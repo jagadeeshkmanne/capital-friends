@@ -637,7 +637,7 @@ export default function Header() {
               {/* BOTTOM — Disclaimer */}
               {nw.assetAllocation.length > 0 && (
                 <div className="px-6 py-2.5 border-t border-[var(--border-light)] bg-[var(--bg-inset)]">
-                  <p className="text-xs text-[var(--text-dim)] text-center">Approximate: a fund without its breakdown is split by its name. <button type="button" onClick={() => { setNwModalOpen(false); navigate('/investments/mutual-funds?breakdown=1') }} className="underline font-semibold text-violet-400 hover:text-violet-300">Add the fund breakdown</button> for exact numbers.</p>
+                  <p className="text-xs text-[var(--text-dim)] text-center">Approximate: a fund without its breakdown is split by its name. <button type="button" onClick={() => { setNwModalOpen(false); navigate('/investments/mutual-funds?tab=breakdown') }} className="underline font-semibold text-violet-400 hover:text-violet-300">Add the fund breakdown</button> for exact numbers.</p>
                 </div>
               )}
             </div>

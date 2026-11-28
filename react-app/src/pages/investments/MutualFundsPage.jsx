@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
-import { FileUp, Plus, Minus, Pencil, TrendingUp, TrendingDown, Wallet, List, Layers, ChevronDown, ChevronRight, ArrowLeft, ArrowDownCircle, Repeat2, FolderInput, Settings2, MoreVertical, Trash2, Filter, PieChart as PieChartIcon, Lock, LockOpen, IndianRupee, Repeat, Scale } from 'lucide-react'
+import { FileUp, Plus, Minus, Pencil, TrendingUp, TrendingDown, Wallet, List, Layers, ChevronDown, ChevronRight, ArrowLeft, ArrowDownCircle, Repeat2, FolderInput, Settings2, MoreVertical, Trash2, Filter, PieChart as PieChartIcon, Lock, LockOpen, IndianRupee, Repeat, Scale, Gauge } from 'lucide-react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { formatINR, splitFundName } from '../../data/familyData'
 import { useFamily } from '../../context/FamilyContext'
@@ -28,7 +28,8 @@ import { folioOf } from '../../utils/folio'
 import JourneyChartLW from '../../components/JourneyChart'
 import ImportNudge from '../../components/ImportNudge'
 import MFTabs from '../../components/MFTabs'
-import { useFundBreakdown, useImportDue, useBreakdownTodo, MFTodoCards, FundBreakdownDialog } from '../../components/MFTodo'
+import SummaryCards, { toneOf } from '../../components/SummaryCards'
+import { useFundBreakdown, useImportDue, useBreakdownTodo, MFTodoCards, FundBreakdownDialog, FundBreakdownPanel } from '../../components/MFTodo'
 import { useIsPhone } from '../../components/native'
 const MutualFundsPhone = lazy(() => import('./MutualFundsPhone'))
 const PhoneTrade = lazy(() => import('../../phone/PhoneTrade'))
@@ -594,7 +595,7 @@ export default function MutualFundsPage() {
 
   // "Classify funds" placeholders: open the Fund Breakdown tab (in All view, the first portfolio with a fund not yet classified)
   const goBreakdown = () => {
-    if (selectedPortfolioId === 'all') { setBdOpen(true); return }   // All view: one list of every fund and its breakdown
+    if (selectedPortfolioId === 'all') { openBreakdown(); return }   // All view: every fund and its breakdown in one place
     setSubTab('breakdown')
     setTimeout(() => document.getElementById('mf-subtabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
   }
@@ -711,14 +712,18 @@ export default function MutualFundsPage() {
   const fundBreakdown = useFundBreakdown(allHeld)
   const importDue = useImportDue(mfTransactions)
   const breakdownTodo = useBreakdownTodo(fundBreakdown.missing)
+  // Fund breakdown: a tab of its own on a laptop (?tab=breakdown), a full-screen list on a phone
+  const isBreakdownTab = sp.get('tab') === 'breakdown'
+  const openBreakdown = () => { if (isPhone) setBdOpen(true); else setSp({ tab: 'breakdown' }) }
   // links from other places: ?breakdown=1 opens the breakdown list, ?new=1 the New portfolio form
   useEffect(() => {
-    const b = sp.get('breakdown') === '1', n = sp.get('new') === '1'
+    const b = sp.get('breakdown') === '1' || (isPhone && isBreakdownTab), n = sp.get('new') === '1'
     if (!b && !n) return
-    if (b) setBdOpen(true)
+    const q = new URLSearchParams(sp); q.delete('breakdown'); q.delete('new')
+    if (b) { if (isPhone) { setBdOpen(true); q.delete('tab') } else q.set('tab', 'breakdown') }
     if (n) setModal('addPortfolio')
-    const q = new URLSearchParams(sp); q.delete('breakdown'); q.delete('new'); setSp(q, { replace: true })
-  }, [sp]) // eslint-disable-line react-hooks/exhaustive-deps
+    setSp(q, { replace: true })
+  }, [sp, isPhone]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Loading state — after all hooks
   if (mfPortfolios === null || mfHoldings === null) return <PageLoading title="Loading mutual funds" cards={5} />
@@ -850,7 +855,7 @@ export default function MutualFundsPage() {
     showBlockUI('Saving classification...')
     try {
       await updateAssetAllocation(data)
-      showToast('Fund classified')
+      showToast('Breakdown saved')
       setModal(null)
     } catch (err) {
       showToast(err.message || 'Failed to save classification', 'error')
@@ -983,7 +988,7 @@ export default function MutualFundsPage() {
         )}
       </Modal>
 
-      <Modal open={!!modal?.classifyFund} onClose={() => setModal(null)} title="Classify Fund" maxWidth="max-w-4xl">
+      <Modal open={!!modal?.classifyFund} onClose={() => setModal(null)} title="Fund breakdown" maxWidth="max-w-4xl">
         {modal?.classifyFund && (
           <FundAllocationForm
             fund={modal.classifyFund.fund}
@@ -1024,6 +1029,17 @@ export default function MutualFundsPage() {
     )
   }
 
+  // laptop: the Fund breakdown tab (every fund's split, Add / Edit)
+  if (isBreakdownTab && portfolios.length > 0) {
+    return (
+      <div className="flex flex-col gap-4">
+        <MFTabs active="breakdown" missing={fundBreakdown.missing.length} onNew={() => setModal('addPortfolio')} />
+        <FundBreakdownPanel funds={fundBreakdown.funds} />
+        {modals}
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {portfolios.length === 0 ? (
@@ -1041,7 +1057,7 @@ export default function MutualFundsPage() {
       ) : (
         <>
           {/* ── Portfolios | All Funds, and the page's buttons (New portfolio, Import statement) ── */}
-          {!fundDetailHolding && <MFTabs active="portfolios" onPortfolios={() => { setSelectedPortfolioId('all'); setSubTab('holdings') }} onNew={() => setModal('addPortfolio')} />}
+          {!fundDetailHolding && <MFTabs active="portfolios" missing={fundBreakdown.missing.length} onPortfolios={() => { setSelectedPortfolioId('all'); setSubTab('holdings') }} onNew={() => setModal('addPortfolio')} />}
 
           {!fundDetailHolding && selectedPortfolioId !== 'all' && (<>
           {/* ── Back to All + Portfolio Name (phones use the app bar's back arrow) ── */}
@@ -1150,7 +1166,7 @@ export default function MutualFundsPage() {
           {/* ── Reminders: import again (the amber invitation above already asks when history is missing) and fund breakdowns ── */}
           {!fundDetailHolding && selectedPortfolioId === 'all' && (
             <MFTodoCards importDue={{ ...importDue, due: importDue.due && returns?.returnsReason !== 'funds-unreliable' && returns?.returnsReason !== 'no-history' }}
-              breakdown={breakdownTodo} missingCount={fundBreakdown.missing.length} onBreakdown={() => setBdOpen(true)} />
+              breakdown={breakdownTodo} missingCount={fundBreakdown.missing.length} onBreakdown={openBreakdown} />
           )}
 
           {/* ── Phones: one summary card (current value, invested, returns), the rest on tap ── */}
@@ -1159,50 +1175,24 @@ export default function MutualFundsPage() {
           {/* ── Phones: one summary card (current value, invested, returns), the rest on tap ── */}
           <MobileSummary stats={stats} returns={returns} navigate={navigate} />
 
-          {/* ── Stat Cards ── */}
-          <div className="hidden sm:grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-            <StatCard
-              label="Your Money In"
-              value={formatINR(stats.invested)}
-              sub={stats.holdingsCost > 0 ? `Holdings cost ${formatINR(stats.holdingsCost)}` : undefined}
-              title={'Your money in: every purchase and SIP minus what you took out to your bank.\nHoldings cost: what the funds you hold today cost. It is higher when profit you booked (switches, STPs, sells) was put back in – that is not new money.'}
-            />
-            <StatCard label="Current Value" value={formatINR(stats.current)} bold />
-            <StatCard
-              label="Unrealized P&L"
-              value={`${stats.unrealizedPL >= 0 ? '+' : ''}${formatINR(stats.unrealizedPL)}`}
-              sub={`${stats.unrealizedPLPct >= 0 ? '+' : ''}${stats.unrealizedPLPct.toFixed(1)}%`}
-              positive={stats.unrealizedPL >= 0}
-            />
-            <StatCard
-              label="Realized P&L"
-              value={`${stats.realizedPL >= 0 ? '+' : ''}${formatINR(stats.realizedPL)}`}
-              sub={`${stats.realizedPLPct >= 0 ? '+' : ''}${stats.realizedPLPct.toFixed(1)}%`}
-              positive={stats.realizedPL >= 0}
-            />
-            <StatCard
-              label="Total P&L"
-              value={`${stats.totalPL >= 0 ? '+' : ''}${formatINR(stats.totalPL)}`}
-              sub={`${stats.totalPLPct >= 0 ? '+' : ''}${stats.totalPLPct.toFixed(1)}%`}
-              positive={stats.totalPL >= 0}
-              bold
-            />
-            <StatCard
-              label="XIRR"
-              value={ratePct(returns?.xirr)}
-              positive={returns?.xirr == null ? undefined : returns.xirr >= 0}
-              sub={returns?.xirr == null ? <button onClick={() => navigate('/import')} className="underline">Import statement</button> : undefined}
-              title={returns?.xirr == null ? returnsWhy(returns) : 'Yearly return, counting the date and amount of every purchase and sale'}
-            />
-            <StatCard
-              label="CAGR"
-              value={ratePct(returns?.cagr)}
-              positive={returns?.cagr == null ? undefined : returns.cagr >= 0}
-              sub={returns?.cagr == null ? <button onClick={() => navigate('/import')} className="underline">Import statement</button> : undefined}
-              title={returns?.cagr == null ? returnsWhy(returns) : 'Average yearly growth of the money invested'}
-            />
-            <StatCard label="Monthly SIP" value={formatINR(stats.monthlySIP)} sub={stats.sipFunds > 0 ? `${stats.sipFunds} fund${stats.sipFunds > 1 ? 's' : ''} with SIP` : 'No SIP set'} />
-          </div>
+          {/* ── Summary: current value, profit, yearly returns, SIP (every number of the old 8 cards, in 4 cards with icons) ── */}
+          <SummaryCards cards={[
+            { icon: Wallet, color: '#8b5cf6', label: 'Current value', value: formatINR(stats.current),
+              title: 'Your money in: every purchase and SIP minus what you took out to your bank.\nHoldings cost: what the funds you hold today cost. It is higher when profit you booked (switches, STPs, sells) was put back in – that is not new money.',
+              lines: [<>Your money in <b className="font-semibold text-[var(--text-muted)]">{formatINR(stats.invested)}</b></>,
+                stats.holdingsCost > 0 && <>Holdings cost <b className="font-semibold text-[var(--text-muted)]">{formatINR(stats.holdingsCost)}</b></>] },
+            { icon: stats.totalPL >= 0 ? TrendingUp : TrendingDown, color: stats.totalPL >= 0 ? '#10b981' : '#f43f5e', label: 'Total profit',
+              value: `${stats.totalPL >= 0 ? '+' : ''}${formatINR(stats.totalPL)}`, tone: toneOf(stats.totalPL),
+              badge: `${stats.totalPLPct >= 0 ? '+' : ''}${stats.totalPLPct.toFixed(1)}%`,
+              lines: [<>Unrealized <b className={`font-semibold ${stats.unrealizedPL >= 0 ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>{stats.unrealizedPL >= 0 ? '+' : ''}{formatINR(stats.unrealizedPL)}</b> · {stats.unrealizedPLPct >= 0 ? '+' : ''}{stats.unrealizedPLPct.toFixed(1)}%</>,
+                <>Realized <b className={`font-semibold ${stats.realizedPL >= 0 ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>{stats.realizedPL >= 0 ? '+' : ''}{formatINR(stats.realizedPL)}</b> · {stats.realizedPLPct >= 0 ? '+' : ''}{stats.realizedPLPct.toFixed(1)}%</>] },
+            { icon: Gauge, color: '#0ea5e9', label: 'Yearly returns',
+              pair: [[ratePct(returns?.xirr), 'XIRR', toneOf(returns?.xirr), returns?.xirr == null ? returnsWhy(returns) : 'Yearly return, counting the date and amount of every purchase and sale'],
+                [ratePct(returns?.cagr), 'CAGR', toneOf(returns?.cagr), returns?.cagr == null ? returnsWhy(returns) : 'Average yearly growth of the money invested']],
+              lines: [returns?.xirr == null || returns?.cagr == null ? <button onClick={() => navigate('/import')} className="underline font-semibold text-violet-400 hover:text-violet-300">Import statement to see them</button> : null] },
+            { icon: Repeat2, color: '#f59e0b', label: 'Monthly SIP', value: formatINR(stats.monthlySIP),
+              lines: [stats.sipFunds > 0 ? `${stats.sipFunds} fund${stats.sipFunds > 1 ? 's' : ''} with SIP` : 'No SIP set'] },
+          ]} />
 
           {/* ═══ ALL PORTFOLIOS — Breakdown + Table + Chart ═══ */}
           {selectedPortfolioId === 'all' && (

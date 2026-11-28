@@ -153,15 +153,11 @@ export function MFTodoRows({ importDue, breakdown, missingCount, onBreakdown }) 
 // a web search that lands on the fund's page on morningstar.in
 const morningstar = (name) => `https://www.google.com/search?q=${encodeURIComponent(`${splitFundName(name).main} morningstar.in portfolio`)}`
 
-/** One list of the funds with their breakdown state: the Morningstar steps, Add (missing) or Edit (added). */
-export function FundBreakdownDialog({ open, onClose, funds }) {
+// the form to add / edit one fund's breakdown (the same form as a portfolio's Fund Breakdown tab)
+function useBreakdownEditor() {
   const { assetAllocations, updateAssetAllocation } = useData()
   const { showToast, showBlockUI, hideBlockUI } = useToast()
   const [edit, setEdit] = useState(null)
-  useEffect(() => { if (!open) setEdit(null) }, [open])
-  const list = useMemo(() => [...(funds || [])].sort((a, b) => (a.done === b.done ? a.fundName.localeCompare(b.fundName) : a.done ? 1 : -1)), [funds])
-  const left = list.filter((f) => !f.done).length
-
   async function save(data) {
     showBlockUI('Saving breakdown...')
     try {
@@ -174,50 +170,7 @@ export function FundBreakdownDialog({ open, onClose, funds }) {
       hideBlockUI()
     }
   }
-
-  const step = (n, t, s) => (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] px-3 py-2.5">
-      <p className="text-[13px] font-semibold text-[var(--text-primary)]"><span className="text-[var(--accent-violet)] mr-1.5">{n}</span>{t}</p>
-      <p className="text-xs text-[var(--text-dim)] mt-0.5 leading-snug">{s}</p>
-    </div>
-  )
-
-  return (<>
-    <Modal open={open && !edit} onClose={onClose} title={left ? `Fund breakdown · ${left} to add` : 'Fund breakdown'} wide>
-      <div className="space-y-4">
-        <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-          {left
-            ? 'Without it, the app guesses each fund\'s equity, debt and gold split from its name, so your asset allocation can be off.'
-            : 'Every fund has its breakdown. The numbers change slowly; update them every few months.'}
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {step(1, 'Find the fund', 'on morningstar.in (the link under each fund searches for it)')}
-          {step(2, 'Portfolio tab', 'open the fund\'s Portfolio page')}
-          {step(3, 'Copy the numbers', 'asset allocation and market cap (Giant, Large, Mid, Small, Micro)')}
-        </div>
-        <div className="divide-y divide-[var(--border-light)] rounded-xl border border-[var(--border)]">
-          {list.map((f) => (
-            <div key={f.fundCode} className="flex items-center gap-3 px-3.5 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold leading-snug text-[var(--text-primary)] line-clamp-2">{splitFundName(f.fundName).main}</p>
-                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                  <span className={`font-semibold ${f.done ? 'text-emerald-400' : 'text-amber-400'}`}>{f.done ? <><Check size={12} className="inline -mt-0.5" /> Added</> : 'Missing'}</span>
-                  <span className="text-[var(--text-dim)]">·</span>
-                  <a href={morningstar(f.fundName)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-violet)] hover:underline">
-                    Find on Morningstar <ExternalLink size={11} />
-                  </a>
-                </p>
-              </div>
-              <button type="button" onClick={() => setEdit(f)} className={`shrink-0 justify-center min-w-[72px] ${f.done ? `${BTN} border border-[var(--border)] text-[var(--accent-violet)] hover:bg-[var(--bg-hover)]` : PRIMARY}`}>
-                {f.done ? 'Edit' : 'Add'} <ChevronRight size={13} />
-              </button>
-            </div>
-          ))}
-          {!list.length && <p className="px-4 py-6 text-sm text-center text-[var(--text-dim)]">No funds yet.</p>}
-        </div>
-        <div className="flex justify-end"><button type="button" onClick={onClose} className={`${BTN} border border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] px-4 py-2`}>Done</button></div>
-      </div>
-    </Modal>
+  const form = (
     <Modal open={!!edit} onClose={() => setEdit(null)} title="Fund breakdown" maxWidth="max-w-4xl">
       {edit && (
         <FundAllocationForm
@@ -228,5 +181,96 @@ export function FundBreakdownDialog({ open, onClose, funds }) {
         />
       )}
     </Modal>
+  )
+  return { edit, setEdit, form }
+}
+
+// a fund's own split in a few words: "Equity 65% · Debt 30% · Commodities 5%"
+function splitText(a) {
+  return Object.entries(a?.assetAllocation || {}).map(([k, v]) => [k, Number(v) || 0]).filter(([, v]) => v >= 0.5)
+    .sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v)}%`).join(' · ')
+}
+
+/** The funds with their breakdown state (missing first): progress, the Morningstar steps, Add or Edit on each. */
+function FundBreakdownList({ funds, onEdit, wide }) {
+  const { assetAllocations } = useData()
+  const list = useMemo(() => [...(funds || [])].sort((a, b) => (a.done === b.done ? a.fundName.localeCompare(b.fundName) : a.done ? 1 : -1)), [funds])
+  const left = list.filter((f) => !f.done).length
+  const doneN = list.length - left
+  const step = (n, t, s) => (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] px-3 py-2.5">
+      <p className="text-[13px] font-semibold text-[var(--text-primary)]"><span className="text-[var(--accent-violet)] mr-1.5">{n}</span>{t}</p>
+      <p className="text-xs text-[var(--text-dim)] mt-0.5 leading-snug">{s}</p>
+    </div>
+  )
+  return (
+    <div className="space-y-4">
+      {list.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-sm font-semibold text-[var(--text-primary)]">{doneN} of {list.length} funds have their breakdown</p>
+            {left > 0 && <p className="text-xs font-semibold text-amber-400">{left} to add</p>}
+          </div>
+          <div className="h-1.5 rounded-full bg-[var(--bg-inset)] overflow-hidden"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${(doneN / list.length) * 100}%` }} /></div>
+          <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+            {left
+              ? 'Without it, the app guesses a fund\'s equity, debt and gold split from its name, so your asset allocation can be off.'
+              : 'Every fund has its breakdown. The numbers change slowly; update them every few months.'}
+          </p>
+        </div>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        {step(1, 'Find the fund', 'on morningstar.in (the link under each fund searches for it)')}
+        {step(2, 'Portfolio tab', 'open the fund\'s Portfolio page')}
+        {step(3, 'Copy the numbers', 'asset allocation and market cap (Giant, Large, Mid, Small, Micro)')}
+      </div>
+      <div className="divide-y divide-[var(--border-light)] rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
+        {list.map((f) => {
+          const split = f.done && wide ? splitText((assetAllocations || []).find((a) => String(a.fundCode) === f.fundCode)) : ''
+          return (
+            <div key={f.fundCode} className="flex items-center gap-3 px-3.5 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-snug text-[var(--text-primary)] line-clamp-2">{splitFundName(f.fundName).main}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                  <span className={`font-semibold ${f.done ? 'text-emerald-400' : 'text-amber-400'}`}>{f.done ? <><Check size={12} className="inline -mt-0.5" /> Added</> : 'Missing'}</span>
+                  {split && <><span className="text-[var(--text-dim)]">·</span><span className="text-[var(--text-muted)] tabular-nums">{split}</span></>}
+                  <span className="text-[var(--text-dim)]">·</span>
+                  <a href={morningstar(f.fundName)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-violet)] hover:underline">
+                    Find on Morningstar <ExternalLink size={11} />
+                  </a>
+                </p>
+              </div>
+              <button type="button" onClick={() => onEdit(f)} className={`shrink-0 justify-center min-w-[72px] ${f.done ? `${BTN} border border-[var(--border)] text-[var(--accent-violet)] hover:bg-[var(--bg-hover)]` : PRIMARY}`}>
+                {f.done ? 'Edit' : 'Add'} <ChevronRight size={13} />
+              </button>
+            </div>
+          )
+        })}
+        {!list.length && <p className="px-4 py-6 text-sm text-center text-[var(--text-dim)]">No funds yet.</p>}
+      </div>
+    </div>
+  )
+}
+
+/** Laptop: the Fund breakdown tab of Mutual Funds (every fund, Add / Edit). */
+export function FundBreakdownPanel({ funds }) {
+  const ed = useBreakdownEditor()
+  return (<><FundBreakdownList funds={funds} onEdit={ed.setEdit} wide />{ed.form}</>)
+}
+
+/** Phone (and a quick look from elsewhere): the same list as a sheet / dialog. */
+export function FundBreakdownDialog({ open, onClose, funds }) {
+  const ed = useBreakdownEditor()
+  const { setEdit } = ed
+  useEffect(() => { if (!open) setEdit(null) }, [open, setEdit])
+  const left = (funds || []).filter((f) => !f.done).length
+  return (<>
+    <Modal open={open && !ed.edit} onClose={onClose} title={left ? `Fund breakdown · ${left} to add` : 'Fund breakdown'} wide>
+      <div className="space-y-4">
+        <FundBreakdownList funds={funds} onEdit={setEdit} />
+        <div className="flex justify-end"><button type="button" onClick={onClose} className={`${BTN} border border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] px-4 py-2`}>Done</button></div>
+      </div>
+    </Modal>
+    {ed.form}
   </>)
 }

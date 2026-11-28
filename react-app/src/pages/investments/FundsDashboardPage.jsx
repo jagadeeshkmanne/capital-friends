@@ -3,7 +3,7 @@ import { useMemo, useState, useEffect, useRef, Fragment } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Layers, Search, ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown,
-  Eye, EyeOff, Wallet, Check, Info, X, SlidersHorizontal, Presentation, Minimize2, Users,
+  Eye, EyeOff, Wallet, Check, Info, X, SlidersHorizontal, Presentation, Minimize2, Users, TrendingUp, TrendingDown, Gauge,
 } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useFamily } from '../../context/FamilyContext'
@@ -14,7 +14,9 @@ import { CATEGORY_COLORS } from '../../utils/fundCategory'
 import { buildFundsModel, resolvePortfolioOwners } from '../../utils/fundsDashboard'
 import { useSideNavOverride } from '../../components/SideNav'
 import MFTabs from '../../components/MFTabs'
+import SummaryCards, { toneOf } from '../../components/SummaryCards'
 import { useFundBreakdown, FundBreakdownDialog } from '../../components/MFTodo'
+import { useIsPhone } from '../../components/native'
 
 const HIDE_KEY = 'cf_funds_hide_amounts'
 const PRESENT_KEY = 'cf_funds_present'
@@ -153,6 +155,9 @@ export default function FundsDashboardPage() {
   }, [scopedPortfolios, mfHoldings])
   const fundBreakdown = useFundBreakdown(scopedHoldings)
   const [bdOpen, setBdOpen] = useState(false)
+  const isPhone = useIsPhone()
+  // laptop: the Fund breakdown tab of Mutual Funds; phone: the same list full screen, right here
+  const openBreakdown = () => { if (isPhone) setBdOpen(true); else navigate('/investments/mutual-funds?tab=breakdown') }
   const noSplit = (f) => !fundBreakdown.done.has(String(f.schemeCode))
 
   const rows = useMemo(() => {
@@ -231,7 +236,7 @@ export default function FundsDashboardPage() {
     <div className="min-w-0 max-w-full">
       <div className="min-w-0 space-y-4">
         {/* ── Laptop: Portfolios | All Funds with the page's buttons, then the filters as one bar on top of the page ── */}
-        {!present && <MFTabs active="funds" onNew={() => navigate('/investments/mutual-funds?new=1')} />}
+        {!present && <MFTabs active="funds" missing={fundBreakdown.missing.length} onNew={() => navigate('/investments/mutual-funds?new=1')} />}
         {!present && <FilterBar {...filterProps} />}
 
         {/* ── Title row (phones; on a laptop only in present mode) ── */}
@@ -268,16 +273,21 @@ export default function FundsDashboardPage() {
           { k: 'Invested', v: amt(t.netInvested ?? t.invested) },
           { k: 'XIRR / CAGR', v: `${ratePct(t.xirr)} / ${ratePct(t.cagr)}` },
         ]} />
-        <div className="cf-stats max-lg:hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <Stat sz={sz} label="Invested" value={amt(t.netInvested ?? t.invested)} title={t.netInvested != null && Math.abs(t.netInvested - t.invested) > 1 ? `Cost basis of current holdings: ${amt(t.invested)}` : undefined} />
-          <Stat sz={sz} label="Current Value" value={amt(t.currentValue)} bold />
-          <Stat sz={sz} label="Total Gain" positive={(t.totalGain ?? t.pl) >= 0}
-            value={hideAmounts ? pct(t.totalGain != null ? t.totalGainPct : t.plPct) : `${(t.totalGain ?? t.pl) >= 0 ? '+' : ''}${formatINR(t.totalGain ?? t.pl)}`}
-            sub={hideAmounts ? null : pct(t.totalGain != null ? t.totalGainPct : t.plPct)}
-            title={t.totalGain != null ? `Unrealised on current holdings: ${hideAmounts ? '' : formatINR(t.pl) + ' '}${pct(t.plPct)}` : undefined} />
-          <Stat sz={sz} label="XIRR" positive={t.xirr == null ? undefined : t.xirr >= 0} value={ratePct(t.xirr)} title={reasonLong(t.returnsReason)} />
-          <Stat sz={sz} label="CAGR" positive={t.cagr == null ? undefined : t.cagr >= 0} value={ratePct(t.cagr)} title={reasonLong(t.returnsReason) || (t.cagr != null ? `Over ${holdingSince(t.cagrSince)} average holding, since ${monthYear(t.since)}` : undefined)} />
-        </div>
+        {/* ── Summary (laptop): the same cards as the Portfolios tab ── */}
+        <SummaryCards className="cf-stats max-lg:hidden grid" big={present} cards={[
+          { icon: Wallet, color: '#8b5cf6', label: 'Current value', value: amt(t.currentValue),
+            lines: [<>Invested <b className="font-semibold text-[var(--text-muted)]">{amt(t.netInvested ?? t.invested)}</b></>,
+              t.netInvested != null && Math.abs(t.netInvested - t.invested) > 1 && <>Holdings cost <b className="font-semibold text-[var(--text-muted)]">{amt(t.invested)}</b></>] },
+          { icon: (t.totalGain ?? t.pl) >= 0 ? TrendingUp : TrendingDown, color: (t.totalGain ?? t.pl) >= 0 ? '#10b981' : '#f43f5e', label: 'Total gain',
+            value: hideAmounts ? pct(t.totalGain != null ? t.totalGainPct : t.plPct) : `${(t.totalGain ?? t.pl) >= 0 ? '+' : ''}${formatINR(t.totalGain ?? t.pl)}`,
+            tone: toneOf(t.totalGain ?? t.pl), badge: hideAmounts ? null : pct(t.totalGain != null ? t.totalGainPct : t.plPct),
+            lines: [t.totalGain != null && <>Unrealised on holdings <b className={`font-semibold ${t.pl >= 0 ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>{hideAmounts ? '' : `${t.pl >= 0 ? '+' : ''}${formatINR(t.pl)} · `}{pct(t.plPct)}</b></>] },
+          { icon: Gauge, color: '#0ea5e9', label: 'Yearly returns',
+            pair: [[ratePct(t.xirr), 'XIRR', toneOf(t.xirr), reasonLong(t.returnsReason) || 'Yearly return, counting the date and amount of every purchase and sale'],
+              [ratePct(t.cagr), 'CAGR', toneOf(t.cagr), reasonLong(t.returnsReason) || (t.cagr != null ? `Over ${holdingSince(t.cagrSince)} average holding, since ${monthYear(t.since)}` : undefined)]] },
+          { icon: Layers, color: '#f59e0b', label: 'Funds', value: String(t.fundCount),
+            lines: [`in ${scopedPortfolios.length} portfolio${scopedPortfolios.length === 1 ? '' : 's'} · ${memberLabel}`] },
+        ]} />
 
         {/* ── Tabs (Mutual Funds page style) ── */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -336,7 +346,7 @@ export default function FundsDashboardPage() {
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className={`${sz.name} font-semibold text-[var(--text-primary)] truncate`} title={`${f.fundName}\n${fundFacts(f)}`}>{main}</span>
                             {f.isBuyOpp && <span className={`text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 ${f.isStrongBuy ? 'text-emerald-400 bg-emerald-500/15' : 'text-blue-400 bg-blue-500/15'}`}>{f.isStrongBuy ? 'Far below high' : 'Below high'}</span>}
-                            {noSplit(f) && <button type="button" onClick={(e) => { e.stopPropagation(); setBdOpen(true) }} title="This fund's equity / debt / gold split is only a guess. Add it from Morningstar."
+                            {noSplit(f) && <button type="button" onClick={(e) => { e.stopPropagation(); openBreakdown() }} title="This fund's equity / debt / gold split is only a guess. Add it from Morningstar."
                               className="text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 border border-dashed border-violet-500/50 text-[var(--accent-violet)] hover:bg-violet-500/10">No breakdown</button>}
                           </div>
                         </td>
@@ -398,7 +408,7 @@ export default function FundsDashboardPage() {
                     {(f.xirr != null || f.cagr != null) && <span>XIRR <b className={`font-semibold ${plClass(f.xirr)}`}>{ratePct(f.xirr)}</b> · CAGR <b className={`font-semibold ${plClass(f.cagr)}`}>{ratePct(f.cagr)}</b></span>}
                     <span>{f.weight.toFixed(1)}% of total</span>
                     {f.athNav > 0 && <span className={athTextClass(f.belowATHPct)}>{f.belowATHPct <= 0 ? 'At its high' : `${f.belowATHPct.toFixed(1)}% below high`}</span>}
-                    {noSplit(f) && <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); setBdOpen(true) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setBdOpen(true) } }}
+                    {noSplit(f) && <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); openBreakdown() }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); openBreakdown() } }}
                       className="rounded border border-dashed border-violet-500/50 px-1.5 py-0.5 text-[12px] font-semibold text-[var(--accent-violet)]">No breakdown</span>}
                   </div>
                 </button>
