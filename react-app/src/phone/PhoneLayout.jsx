@@ -102,7 +102,7 @@ export default function PhoneLayout() {
                 {signals && rebalanceCount > 0 && <IonButton className="cf-icon-btn" onClick={() => setDialog('rebalance')} aria-label="Rebalance"><span className="relative text-violet-300"><Scale size={21} /><IonBadge color="primary" className="cf-badge">{rebalanceCount}</IonBadge></span></IonButton>}
                 <IonButton className="cf-icon-btn" onClick={() => navigate('/reminders')} aria-label="Notifications"><span className="relative"><Bell size={21} />{notif > 0 && <IonBadge color="danger" className="cf-badge">{notif}</IonBadge>}</span></IonButton>
               </>)}
-              <IonButton id="cf-feedback-btn" className="cf-icon-btn" onClick={() => openFeedback('issue')} aria-label="Feedback: report an issue, request a feature or rate the app"><span className="text-violet-300"><MessageSquareText size={21} /></span></IonButton>
+              <IonButton id="cf-feedback-btn" className="cf-icon-btn" onClick={() => openFeedback('rate')} aria-label="Feedback: report an issue, request a feature or rate the app"><span className="text-violet-300"><MessageSquareText size={21} /></span></IonButton>
               <IonButton className="cf-icon-btn" onClick={() => setMe(true)} aria-label="Account"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
             </IonButtons>
           </IonToolbar>

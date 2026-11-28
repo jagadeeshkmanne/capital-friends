@@ -82,7 +82,7 @@ export default function FeedbackAdminPage() {
           </h2>
           {!latest.length && <p className="text-sm text-[var(--text-dim)] py-4 text-center">No ratings yet. People are asked 14 days after they sign up, and anyone can use "Rate the app" in the menu.</p>}
           {data.checkin && Object.values(data.checkin).some(Boolean) && (
-            <p className="text-xs text-[var(--text-dim)] mb-3">"Anything not working?" check-in, latest answer per person: <b className="text-emerald-400">{data.checkin.ok} all good</b> · {data.checkin.issue} reported an issue · {data.checkin.idea} had an idea · {data.checkin.later} said later</p>
+            <p className="text-xs text-[var(--text-dim)] mb-3">Monthly question, latest per person: <b className="text-emerald-400">{data.checkin.ok + data.checkin.issue + data.checkin.idea} answered</b> · {data.checkin.later} said not now</p>
           )}
           {latest.length > 0 && (
             <div className="space-y-2">

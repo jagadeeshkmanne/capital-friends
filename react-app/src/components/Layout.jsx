@@ -152,6 +152,7 @@ export default function Layout() {
       <FoundUsDialog />
       <FeedbackAsk />
       <FeedbackHost />
+      <FeedbackTip />
     </div>
   )
 }

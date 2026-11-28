@@ -1,59 +1,80 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { openFeedback } from './FeedbackForm'
 import { popupOpen } from './FoundUsDialog'
 
-// Phones: the feedback button in the top bar is an icon, so point at it once: "Problem or idea? Tap here any time."
-// Once per device, after the welcome question is answered, when nothing else is open. Hides after 9 s or on any tap.
-const KEY = 'cf_feedback_tip'
+// Points at the Feedback button in the top bar (phone and computer): "Problem or idea? Tap here any time."
+// Shown on the first 3 visits on each device (after the welcome question, when nothing else is open), for 15 seconds
+// or until "Got it". Never again once the person taps it, closes it, or opens the feedback form any other way.
+const KEY = 'cf_feedback_tip'   // times shown on this device, or 'done'
+const MAX_SHOWS = 3
+let shownThisLoad = false
+
+const read = () => { try { return localStorage.getItem(KEY) || '0' } catch { return 'done' } }
+const write = (v) => { try { localStorage.setItem(KEY, v) } catch { /* ignore */ } }
+
+function place() {
+  const r = document.getElementById('cf-feedback-btn')?.getBoundingClientRect()
+  if (!r || !r.width) return null
+  const right = Math.max(8, window.innerWidth - r.right - 4)
+  return { top: r.bottom + 8, right, arrow: Math.max(12, window.innerWidth - (r.left + r.width / 2) - right - 7) }
+}
 
 export default function FeedbackTip() {
   const { settings } = useData()
-  const [pos, setPos] = useState(null)   // { top, right, arrow }
+  const [pos, setPos] = useState(null)
   const welcomed = !!settings?.FoundUsVia
+  const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+
+  // opened the feedback form (from the tip or anywhere else): they know where it is now
+  useEffect(() => {
+    const on = () => { write('done'); setPos(null) }
+    window.addEventListener('cf:feedback', on)
+    return () => window.removeEventListener('cf:feedback', on)
+  }, [])
 
   useEffect(() => {
-    if (!welcomed) return
-    try { if (localStorage.getItem(KEY)) return } catch { return }
+    if (!welcomed || shownThisLoad) return
+    const v = read()
+    if (v === 'done' || Number(v) >= MAX_SHOWS) return
     let calm = 0, hide = 0
     const t = setInterval(() => {
-      const b = document.getElementById('cf-feedback-btn')
-      if (!b || document.hidden || popupOpen()) { calm = 0; return }
+      if (document.hidden || popupOpen() || !document.getElementById('cf-feedback-btn')) { calm = 0; return }
       calm += 1000
-      if (calm < 4000) return
+      if (calm < 3000) return
       clearInterval(t)
-      const r = b.getBoundingClientRect()
-      if (!r.width) return
-      try { localStorage.setItem(KEY, '1') } catch { /* ignore */ }
-      const right = Math.max(8, window.innerWidth - r.right - 4)
-      setPos({ top: r.bottom + 8, right, arrow: Math.max(12, window.innerWidth - (r.left + r.width / 2) - right - 7) })
-      hide = setTimeout(() => setPos(null), 9000)
+      const p = place()
+      if (!p) return
+      shownThisLoad = true
+      write(String(Number(read()) + 1))
+      setPos(p)
+      hide = setTimeout(() => setPos(null), 15000)
     }, 1000)
-    return () => { clearInterval(t); clearTimeout(hide) }
+    const onResize = () => setPos((cur) => (cur ? place() || cur : cur))
+    window.addEventListener('resize', onResize)
+    return () => { clearInterval(t); clearTimeout(hide); window.removeEventListener('resize', onResize) }
   }, [welcomed])
-
-  useEffect(() => {
-    if (!pos) return
-    const off = (e) => { if (!e.target.closest?.('.cf-ftip')) setPos(null) }
-    document.addEventListener('pointerdown', off, true)
-    return () => document.removeEventListener('pointerdown', off, true)
-  }, [pos])
 
   if (!pos) return null
   return createPortal(
-    <button type="button" className="cf-ftip" style={{ top: pos.top, right: pos.right }} onClick={() => { setPos(null); openFeedback('issue') }}>
+    <div className="cf-ftip" role="status" style={{ top: pos.top, right: pos.right }}>
       <style>{CSS}</style>
       <span className="cf-ftip-arrow" style={{ right: pos.arrow }} />
-      Problem or idea? Tap here any time.
-    </button>,
+      <button type="button" className="cf-ftip-go" onClick={() => openFeedback('rate')}>Problem or idea? {touch ? 'Tap' : 'Click'} here any time.</button>
+      <button type="button" className="cf-ftip-x" aria-label="Got it" title="Got it" onClick={() => { write('done'); setPos(null) }}><X size={14} /></button>
+    </div>,
     document.body
   )
 }
 
 const CSS = `
-.cf-ftip { position:fixed; z-index:9999; max-width:230px; padding:9px 12px; border:0; border-radius:12px; background:#7c3aed; color:#fff; font-family:inherit; font-size:13px; font-weight:600; line-height:1.35; text-align:left; box-shadow:0 10px 30px rgba(0,0,0,.35); animation:cf-ftip-in .35s ease-out, cf-ftip-bob 1.8s ease-in-out .4s 3 }
+.cf-ftip { position:fixed; z-index:9999; display:flex; align-items:center; gap:6px; max-width:280px; padding:4px 4px 4px 12px; border-radius:12px; background:#7c3aed; color:#fff; box-shadow:0 10px 30px rgba(0,0,0,.35); animation:cf-ftip-in .35s ease-out, cf-ftip-bob 1.8s ease-in-out .4s 3 }
 .cf-ftip-arrow { position:absolute; top:-6px; width:14px; height:14px; background:#7c3aed; border-radius:3px; transform:rotate(45deg) }
+.cf-ftip-go { padding:5px 0; border:0; background:transparent; color:#fff; font-family:inherit; font-size:13px; font-weight:600; line-height:1.35; text-align:left; cursor:pointer }
+.cf-ftip-x { flex:none; width:28px; height:28px; border:0; border-radius:8px; background:rgba(255,255,255,.15); color:#fff; display:grid; place-items:center; cursor:pointer }
+.cf-ftip-x:hover { background:rgba(255,255,255,.25) }
 @keyframes cf-ftip-in { from { opacity:0; transform:translateY(-6px) } }
 @keyframes cf-ftip-bob { 50% { transform:translateY(3px) } }
 @media (prefers-reduced-motion:reduce) { .cf-ftip { animation:none } }

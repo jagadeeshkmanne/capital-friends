@@ -343,7 +343,7 @@ export default function Header() {
             <span className="hidden lg:contents"><HeaderSocial /></span>
             {phoneBar?.right && <span className="lg:hidden flex items-center">{phoneBar.right}</span>}
             {/* Feedback: on every page and at every width, so people always see where to report a problem or share an idea */}
-            <button onClick={() => openFeedback('issue')} className="shrink-0 flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-full border border-violet-500/40 bg-violet-500/10 text-violet-300 hover:bg-violet-500/20 transition-colors" title="Report an issue, request a feature or rate the app" aria-label="Feedback: report an issue, request a feature or rate the app">
+            <button id="cf-feedback-btn" onClick={() => openFeedback('rate')} className="shrink-0 flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-full border border-violet-500/40 bg-violet-500/10 text-violet-300 hover:bg-violet-500/20 transition-colors" title="Report an issue, request a feature or rate the app" aria-label="Feedback: report an issue, request a feature or rate the app">
               <MessageSquareText size={16} />
               <span className="hidden sm:inline text-[13px] font-semibold">Feedback</span>
             </button>

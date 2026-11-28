@@ -1,19 +1,18 @@
 /**
  * HOW DO YOU LIKE CAPITAL FRIENDS? - a 5-face rating with an optional note.
  *
- * The app asks each person by itself once, when they open it 14+ days after signing up (askRating_ in auth:me).
- * Closing it without answering asks once more 30 days later; after that only "Rate the app" in the menu.
+ * The faces are the top of one feedback screen (with an optional problem / idea / comment), opened from the Feedback
+ * button any time, and asked by itself as the monthly question below (askRating_ no longer asks on its own).
  * Ratings, and a copy of every issue / feature report (first 500 characters; files stay in the email), go to the
  * admin's private feedback spreadsheet through the master DB endpoint (master-mf-db/AppFeedback.js).
  * A tiny marker per person in Script Properties ("rt:<email>" = score|date|skips|skipDate) remembers who answered.
  *
- * "Anything not working for you?" check-in: 5 days after signing up, then every 30 days ("Ask me later": 7 days),
- * with Report an issue / I have an idea / Everything works (askCheckin_ in auth:me; marker "ck:<email>" =
- * date|answer|count). Never on the same visit as the rating question, and 7+ days apart from it.
+ * Monthly question "How is Capital Friends working for you?" (the same screen): 7 days after signing up, then every
+ * 30 days; "Not now": 7 days (askCheckin_ in auth:me; marker "ck:<email>" = date|answer|count, answer ok / later).
+ * Not within 7 days of a rating given from the menu.
  * Admin page: /admin/feedback (feedbackAdmin_ below).
  */
-var RATING_FIRST_ASK_DAYS_ = 14, RATING_ASK_AGAIN_DAYS_ = 30;
-var CHECKIN_FIRST_DAYS_ = 5, CHECKIN_EVERY_DAYS_ = 30, CHECKIN_LATER_DAYS_ = 7, PROMPT_GAP_DAYS_ = 7;
+var CHECKIN_FIRST_DAYS_ = 7, CHECKIN_EVERY_DAYS_ = 30, CHECKIN_LATER_DAYS_ = 7, PROMPT_GAP_DAYS_ = 7;
 
 function daysSince_(iso) {
   var t = iso ? new Date(iso).getTime() : 0;
@@ -38,28 +37,16 @@ function feedbackEmail_(userRecord) {
   return String((userRecord && userRecord.email) || Session.getActiveUser().getEmail() || '').toLowerCase();
 }
 
-/** auth:me - should the app ask this person how they like it now? Never throws. */
+/** auth:me - the rating has no question of its own any more: it is the top of the monthly question (askCheckin_). */
 function askRating_(userRecord) {
-  try {
-    var email = feedbackEmail_(userRecord);
-    var since = userRecord && userRecord.createdDate ? new Date(userRecord.createdDate).getTime() : 0;
-    if (!email || !since || Date.now() - since < RATING_FIRST_ASK_DAYS_ * 86400000) return false;
-    var m = ratingMark_(email);
-    if (m.score || m.skips >= 2) return false;
-    if (m.skips === 1 && Date.now() - new Date(m.skipAt).getTime() < RATING_ASK_AGAIN_DAYS_ * 86400000) return false;
-    if (daysSince_(checkinMark_(email).at) < PROMPT_GAP_DAYS_) return false;   // a check-in was shown lately
-    return true;
-  } catch (e) {
-    return false;
-  }
+  return false;
 }
 
-/** auth:me - time for "Anything not working for you?"? Never on a visit that asks for the rating. Never throws. */
+/** auth:me - time for the monthly question? Never throws. */
 function askCheckin_(userRecord) {
   try {
     var email = feedbackEmail_(userRecord);
     if (!email || !userRecord.createdDate || daysSince_(userRecord.createdDate) < CHECKIN_FIRST_DAYS_) return false;
-    if (askRating_(userRecord)) return false;
     var r = ratingMark_(email);
     if (daysSince_(r.at) < PROMPT_GAP_DAYS_ || daysSince_(r.skipAt) < PROMPT_GAP_DAYS_) return false;
     var c = checkinMark_(email);
@@ -69,7 +56,7 @@ function askCheckin_(userRecord) {
   }
 }
 
-/** checkin:done - { answer: ok | issue | idea | later } (the issue / idea itself is sent with the normal form) */
+/** checkin:done - { answer: ok (sent something) | later } (issue / idea: answers of the older check-in screen) */
 function checkinDone_(params, userRecord) {
   var email = feedbackEmail_(userRecord);
   var answer = ({ ok: 1, issue: 1, idea: 1, later: 1 })[params && params.answer] ? params.answer : 'later';
