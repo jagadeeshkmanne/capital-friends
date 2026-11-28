@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Layers, Search, ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown,
   Eye, EyeOff, Wallet, Check, Info, X, SlidersHorizontal, Presentation, Minimize2, Users, TrendingUp, TrendingDown, Gauge,
+  PiggyBank, ReceiptIndianRupee, Sprout, HandCoins, Percent,
 } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useFamily } from '../../context/FamilyContext'
@@ -12,9 +13,9 @@ import { formatINR, splitFundName } from '../../data/familyData'
 import { yearsBetween } from '../../utils/mfMetrics'
 import { CATEGORY_COLORS } from '../../utils/fundCategory'
 import { buildFundsModel, resolvePortfolioOwners } from '../../utils/fundsDashboard'
+import SummaryCards, { toneOf } from '../../components/SummaryCards'
 import { useSideNavOverride } from '../../components/SideNav'
 import MFTabs from '../../components/MFTabs'
-import SummaryCards, { toneOf } from '../../components/SummaryCards'
 import { useFundBreakdown, FundBreakdownDialog } from '../../components/MFTodo'
 import { useIsPhone } from '../../components/native'
 
@@ -273,21 +274,30 @@ export default function FundsDashboardPage() {
           { k: 'Invested', v: amt(t.netInvested ?? t.invested) },
           { k: 'XIRR / CAGR', v: `${ratePct(t.xirr)} / ${ratePct(t.cagr)}` },
         ]} />
-        {/* ── Summary (laptop): the same cards as the Portfolios tab ── */}
-        <SummaryCards className="cf-stats max-lg:hidden grid" big={present} cards={[
-          { icon: Wallet, color: '#8b5cf6', label: 'Current value', value: amt(t.currentValue),
-            lines: [<>Invested <b className="font-semibold text-[var(--text-muted)]">{amt(t.netInvested ?? t.invested)}</b></>,
-              t.netInvested != null && Math.abs(t.netInvested - t.invested) > 1 && <>Holdings cost <b className="font-semibold text-[var(--text-muted)]">{amt(t.invested)}</b></>] },
-          { icon: (t.totalGain ?? t.pl) >= 0 ? TrendingUp : TrendingDown, color: (t.totalGain ?? t.pl) >= 0 ? '#10b981' : '#f43f5e', label: 'Total gain',
-            value: hideAmounts ? pct(t.totalGain != null ? t.totalGainPct : t.plPct) : `${(t.totalGain ?? t.pl) >= 0 ? '+' : ''}${formatINR(t.totalGain ?? t.pl)}`,
-            tone: toneOf(t.totalGain ?? t.pl), badge: hideAmounts ? null : pct(t.totalGain != null ? t.totalGainPct : t.plPct),
-            lines: [t.totalGain != null && <>Unrealised on holdings <b className={`font-semibold ${t.pl >= 0 ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>{hideAmounts ? '' : `${t.pl >= 0 ? '+' : ''}${formatINR(t.pl)} · `}{pct(t.plPct)}</b></>] },
-          { icon: Gauge, color: '#0ea5e9', label: 'Yearly returns',
-            pair: [[ratePct(t.xirr), 'XIRR', toneOf(t.xirr), reasonLong(t.returnsReason) || 'Yearly return, counting the date and amount of every purchase and sale'],
-              [ratePct(t.cagr), 'CAGR', toneOf(t.cagr), reasonLong(t.returnsReason) || (t.cagr != null ? `Over ${holdingSince(t.cagrSince)} average holding, since ${monthYear(t.since)}` : undefined)]] },
-          { icon: Layers, color: '#f59e0b', label: 'Funds', value: String(t.fundCount),
-            lines: [`in ${scopedPortfolios.length} portfolio${scopedPortfolios.length === 1 ? '' : 's'} · ${memberLabel}`] },
-        ]} />
+        {/* ── Summary (laptop): the same boxes as Mutual Funds: the story on top, the details below ── */}
+        {(() => {
+          const total = t.totalGain ?? t.pl, totalPct = t.totalGain != null ? t.totalGainPct : t.plPct
+          const realised = t.totalGain != null ? t.totalGain - t.pl : null
+          const realisedPct = realised != null && t.netInvested > 0 ? (realised / t.netInvested) * 100 : null
+          const signed = (v) => `${v >= 0 ? '+' : ''}${formatINR(v)}`
+          const ret = (v, p) => (hideAmounts ? { value: pct(p), pct: undefined } : { value: v == null ? '—' : signed(v), pct: v == null ? undefined : p })
+          return (
+            <SummaryCards className="cf-stats max-lg:hidden block" big={present} items={[
+              { icon: PiggyBank, color: '#38bdf8', label: 'Invested', sub: 'Money put in, minus withdrawals', value: amt(t.netInvested ?? t.invested),
+                tip: 'Every purchase and SIP, minus what you took out to your bank.' },
+              { icon: Wallet, color: '#a78bfa', label: 'Current value', sub: 'What these funds are worth today', value: amt(t.currentValue), highlight: true },
+              { icon: total >= 0 ? TrendingUp : TrendingDown, color: total >= 0 ? '#34d399' : '#fb7185', label: 'Total returns', sub: 'Current value minus invested', tone: toneOf(total), ...ret(total, totalPct) },
+              { icon: Gauge, color: '#60a5fa', label: 'XIRR', sub: 'Your return per year', value: ratePct(t.xirr), tone: toneOf(t.xirr),
+                tip: reasonLong(t.returnsReason) || 'Yearly return, counting the date and amount of every purchase and sale' },
+              { icon: ReceiptIndianRupee, color: '#94a3b8', label: 'Holdings cost', sub: 'Cost of the funds you hold', value: amt(t.invested),
+                tip: 'What the funds you hold today cost. It is higher than Invested when profit you booked (switches, STPs, sells) was put back in: that is not new money.' },
+              { icon: Sprout, color: '#2dd4bf', label: 'Unrealised returns', sub: 'On funds you still hold', tone: toneOf(t.pl), ...ret(t.pl, t.plPct) },
+              { icon: HandCoins, color: '#fbbf24', label: 'Realised returns', sub: 'Booked when sold or switched', tone: toneOf(realised), ...ret(realised, realisedPct) },
+              { icon: Percent, color: '#818cf8', label: 'CAGR', sub: 'Average growth per year', value: ratePct(t.cagr), tone: toneOf(t.cagr),
+                tip: reasonLong(t.returnsReason) || (t.cagr != null ? `Over ${holdingSince(t.cagrSince)} average holding, since ${monthYear(t.since)}` : undefined) },
+            ]} />
+          )
+        })()}
 
         {/* ── Tabs (Mutual Funds page style) ── */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -580,25 +590,6 @@ function CheckRow({ active, onClick, label, sub, hint, dim }) {
 }
 
 // ── small presentational pieces ──
-// Same markup as StatCard on the Mutual Funds page
-function Stat({ label, value, sub, positive, bold, title, sz }) {
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-3 py-2" title={title}>
-      <p className="text-[11px] text-[var(--text-dim)] uppercase tracking-wider mb-0.5">{label}</p>
-      <p className={`${sz?.stat || 'text-sm'} tabular-nums ${bold ? 'font-bold' : 'font-semibold'} ${
-        positive === undefined ? 'text-[var(--text-primary)]' : positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'
-      }`}>
-        {value}
-      </p>
-      {sub && (
-        <p className={`text-xs font-semibold tabular-nums ${positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>
-          {sub}
-        </p>
-      )}
-    </div>
-  )
-}
-
 function CategoryTag({ category }) {
   const color = CATEGORY_COLORS[category] || CATEGORY_COLORS.Other
   return <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase" style={{ background: `${color}20`, color }}>{category}</span>

@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
-import { FileUp, Plus, Minus, Pencil, TrendingUp, TrendingDown, Wallet, List, Layers, ChevronDown, ChevronRight, ArrowLeft, ArrowDownCircle, Repeat2, FolderInput, Settings2, MoreVertical, Trash2, Filter, PieChart as PieChartIcon, Lock, LockOpen, IndianRupee, Repeat, Scale, Gauge } from 'lucide-react'
+import { FileUp, Plus, Minus, Pencil, TrendingUp, TrendingDown, Wallet, List, Layers, ChevronDown, ChevronRight, ArrowLeft, ArrowDownCircle, Repeat2, FolderInput, Settings2, MoreVertical, Trash2, Filter, PieChart as PieChartIcon, Lock, LockOpen, IndianRupee, Repeat, Scale, Gauge, TriangleAlert, LineChart, PiggyBank, ReceiptIndianRupee, Sprout, HandCoins, Percent } from 'lucide-react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { formatINR, splitFundName } from '../../data/familyData'
 import { useFamily } from '../../context/FamilyContext'
@@ -28,9 +28,9 @@ import { folioOf } from '../../utils/folio'
 import JourneyChartLW from '../../components/JourneyChart'
 import ImportNudge from '../../components/ImportNudge'
 import MFTabs from '../../components/MFTabs'
-import SummaryCards, { toneOf } from '../../components/SummaryCards'
 import { useFundBreakdown, useImportDue, useBreakdownTodo, MFTodoCards, FundBreakdownDialog, FundBreakdownPanel } from '../../components/MFTodo'
 import { useIsPhone } from '../../components/native'
+import SummaryCards, { toneOf } from '../../components/SummaryCards'
 const MutualFundsPhone = lazy(() => import('./MutualFundsPhone'))
 const PhoneTrade = lazy(() => import('../../phone/PhoneTrade'))
 
@@ -278,9 +278,9 @@ export default function MutualFundsPage() {
   const [subTab, setSubTab] = useState('holdings')
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [showClosed, setShowClosed] = useState(false)
+  const [allView, setAllView] = useState('portfolios')   // all portfolios: the list, the breakdown or the journey chart
   const [txnFundFilter, setTxnFundFilter] = useState('all')
   const [txnMenuOpen, setTxnMenuOpen] = useState(null) // transactionId of open menu
-  const [breakdownOpen, setBreakdownOpen] = useState(true)
   const fkey = sp.get('f')
   const setFundDetailHolding = (h) => {
     const q = new URLSearchParams(sp)
@@ -710,6 +710,7 @@ export default function MutualFundsPage() {
   // Reminders (laptop cards, phone rows): import again 30 days after the last import, and funds without a breakdown
   const allHeld = useMemo(() => (mfHoldings || []).filter((h) => portfolios.some((p) => p.portfolioId === h.portfolioId)), [mfHoldings, portfolios])
   const fundBreakdown = useFundBreakdown(allHeld)
+  const pfMissing = useMemo(() => (selectedPortfolioId === 'all' ? fundBreakdown.missing : fundBreakdown.missing.filter((f) => uniqueFunds.some((u) => String(u.fundCode) === f.fundCode))), [fundBreakdown, uniqueFunds, selectedPortfolioId])
   const importDue = useImportDue(mfTransactions)
   const breakdownTodo = useBreakdownTodo(fundBreakdown.missing)
   // Fund breakdown: a tab of its own on a laptop (?tab=breakdown), a full-screen list on a phone
@@ -1175,80 +1176,64 @@ export default function MutualFundsPage() {
           {/* ── Phones: one summary card (current value, invested, returns), the rest on tap ── */}
           <MobileSummary stats={stats} returns={returns} navigate={navigate} />
 
-          {/* ── Summary: current value, profit, yearly returns, SIP (every number of the old 8 cards, in 4 cards with icons) ── */}
-          <SummaryCards cards={[
-            { icon: Wallet, color: '#8b5cf6', label: 'Current value', value: formatINR(stats.current),
-              title: 'Your money in: every purchase and SIP minus what you took out to your bank.\nHoldings cost: what the funds you hold today cost. It is higher when profit you booked (switches, STPs, sells) was put back in – that is not new money.',
-              lines: [<>Your money in <b className="font-semibold text-[var(--text-muted)]">{formatINR(stats.invested)}</b></>,
-                stats.holdingsCost > 0 && <>Holdings cost <b className="font-semibold text-[var(--text-muted)]">{formatINR(stats.holdingsCost)}</b></>] },
-            { icon: stats.totalPL >= 0 ? TrendingUp : TrendingDown, color: stats.totalPL >= 0 ? '#10b981' : '#f43f5e', label: 'Total profit',
-              value: `${stats.totalPL >= 0 ? '+' : ''}${formatINR(stats.totalPL)}`, tone: toneOf(stats.totalPL),
-              badge: `${stats.totalPLPct >= 0 ? '+' : ''}${stats.totalPLPct.toFixed(1)}%`,
-              lines: [<>Unrealized <b className={`font-semibold ${stats.unrealizedPL >= 0 ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>{stats.unrealizedPL >= 0 ? '+' : ''}{formatINR(stats.unrealizedPL)}</b> · {stats.unrealizedPLPct >= 0 ? '+' : ''}{stats.unrealizedPLPct.toFixed(1)}%</>,
-                <>Realized <b className={`font-semibold ${stats.realizedPL >= 0 ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>{stats.realizedPL >= 0 ? '+' : ''}{formatINR(stats.realizedPL)}</b> · {stats.realizedPLPct >= 0 ? '+' : ''}{stats.realizedPLPct.toFixed(1)}%</>] },
-            { icon: Gauge, color: '#0ea5e9', label: 'Yearly returns',
-              pair: [[ratePct(returns?.xirr), 'XIRR', toneOf(returns?.xirr), returns?.xirr == null ? returnsWhy(returns) : 'Yearly return, counting the date and amount of every purchase and sale'],
-                [ratePct(returns?.cagr), 'CAGR', toneOf(returns?.cagr), returns?.cagr == null ? returnsWhy(returns) : 'Average yearly growth of the money invested']],
-              lines: [returns?.xirr == null || returns?.cagr == null ? <button onClick={() => navigate('/import')} className="underline font-semibold text-violet-400 hover:text-violet-300">Import statement to see them</button> : null] },
-            { icon: Repeat2, color: '#f59e0b', label: 'Monthly SIP', value: formatINR(stats.monthlySIP),
-              lines: [stats.sipFunds > 0 ? `${stats.sipFunds} fund${stats.sipFunds > 1 ? 's' : ''} with SIP` : 'No SIP set'] },
+          {/* ── Summary: a box per number. Top row the story (invested → value today → total returns → XIRR); each box
+                below explains the one above it (holdings cost, unrealised, realised, CAGR) ── */}
+          <SummaryCards items={[
+            { icon: PiggyBank, color: '#38bdf8', label: 'Invested', sub: 'Money put in, minus withdrawals', value: formatINR(stats.invested),
+              tip: 'Every purchase and SIP, minus what you took out to your bank.' },
+            { icon: Wallet, color: '#a78bfa', label: 'Current value', sub: 'What your funds are worth today', value: formatINR(stats.current), highlight: true },
+            { icon: stats.totalPL >= 0 ? TrendingUp : TrendingDown, color: stats.totalPL >= 0 ? '#34d399' : '#fb7185', label: 'Total returns', sub: 'Current value minus invested',
+              value: `${stats.totalPL >= 0 ? '+' : ''}${formatINR(stats.totalPL)}`, tone: toneOf(stats.totalPL), pct: stats.totalPLPct },
+            { icon: Gauge, color: '#60a5fa', label: 'XIRR', value: ratePct(returns?.xirr), tone: toneOf(returns?.xirr),
+              tip: returns?.xirr == null ? returnsWhy(returns) : 'Yearly return, counting the date and amount of every purchase and sale',
+              sub: returns?.xirr == null ? <button onClick={() => navigate('/import')} className="underline font-semibold text-violet-400 hover:text-violet-300">Import statement to see it</button> : 'Your return per year' },
+            { icon: ReceiptIndianRupee, color: '#94a3b8', label: 'Holdings cost', sub: 'Cost of the funds you hold', value: formatINR(stats.holdingsCost),
+              tip: 'What the funds you hold today cost. It is higher than Invested when profit you booked (switches, STPs, sells) was put back in: that is not new money.' },
+            { icon: Sprout, color: '#2dd4bf', label: 'Unrealised returns', sub: 'On funds you still hold', value: `${stats.unrealizedPL >= 0 ? '+' : ''}${formatINR(stats.unrealizedPL)}`,
+              tone: toneOf(stats.unrealizedPL), pct: stats.unrealizedPLPct },
+            { icon: HandCoins, color: '#fbbf24', label: 'Realised returns', sub: 'Booked when sold or switched', value: `${stats.realizedPL >= 0 ? '+' : ''}${formatINR(stats.realizedPL)}`,
+              tone: toneOf(stats.realizedPL), pct: stats.realizedPLPct },
+            { icon: Percent, color: '#818cf8', label: 'CAGR', value: ratePct(returns?.cagr), tone: toneOf(returns?.cagr),
+              tip: returns?.cagr == null ? returnsWhy(returns) : 'Average yearly growth of the money invested',
+              sub: returns?.cagr == null ? <button onClick={() => navigate('/import')} className="underline font-semibold text-violet-400 hover:text-violet-300">Import statement to see it</button> : 'Average growth per year' },
           ]} />
 
           {/* ═══ ALL PORTFOLIOS — Breakdown + Table + Chart ═══ */}
           {selectedPortfolioId === 'all' && (
             <>
-            {/* Portfolio Breakdown — Pie Charts (shown first in All view) */}
-            {breakdown && breakdown.assetList.length > 0 && (
-              <div className="max-sm:order-last bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">
-                <button onClick={() => setBreakdownOpen(p => !p)} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-[var(--bg-hover)] transition-colors">
-                  <span className="text-sm font-bold text-[var(--text-muted)] uppercase tracking-wider">Portfolio Breakdown</span>
-                  <ChevronDown size={14} className={`text-[var(--text-dim)] transition-transform duration-200 ${breakdownOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {breakdownOpen && (
-                  <div className="px-4 pb-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <DonutCard onClick={goBreakdown} title="Asset Class" data={breakdown.assetList} bgMap={ASSET_BG} />
-                      {breakdown.capList.length > 0
-                        ? <DonutCard onClick={goBreakdown} title="Market Cap" data={breakdown.capList} bgMap={CAP_BG} />
-                        : <button onClick={goBreakdown} className="max-sm:hidden flex items-center justify-center rounded-lg bg-[var(--bg-inset)] border border-dashed border-[var(--border-light)] p-4 hover:border-violet-500/50 hover:bg-[var(--bg-hover)] transition-colors">
-                            <p className="text-xs text-[var(--text-dim)] text-center">Classify funds for<br/>market cap breakdown<br/><span className="text-violet-400 font-semibold">Add in Fund Breakdown →</span></p>
-                          </button>
-                      }
-                      {breakdown.geoList?.length > 0
-                        ? <DonutCard onClick={goBreakdown} title="Geography" data={breakdown.geoList} bgMap={GEO_BG} />
-                        : <button onClick={goBreakdown} className="max-sm:hidden flex items-center justify-center rounded-lg bg-[var(--bg-inset)] border border-dashed border-[var(--border-light)] p-4 hover:border-violet-500/50 hover:bg-[var(--bg-hover)] transition-colors">
-                            <p className="text-xs text-[var(--text-dim)] text-center">Classify funds for<br/>geography breakdown<br/><span className="text-violet-400 font-semibold">Add in Fund Breakdown →</span></p>
-                          </button>
-                      }
-                    </div>
-                    {(!breakdown.capList.length || !breakdown.geoList?.length) && (
-                      <button onClick={goBreakdown} className="sm:hidden w-full mt-3 py-2 rounded-lg border border-dashed border-[var(--border-light)] text-xs text-[var(--text-dim)]">Market cap and geography: <span className="text-violet-400 font-semibold whitespace-nowrap">add in Fund Breakdown →</span></button>
+            {/* ── All portfolios: the list, the breakdown and the journey chart as tabs, so the list shows without scrolling ── */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-1 bg-[var(--bg-inset)] rounded-lg p-0.5 shrink-0">
+                {[['portfolios', <Wallet key="i" size={12} />, `Portfolios (${openData.length})`, true],
+                  ['breakdown', <PieChartIcon key="i" size={12} />, 'Portfolio breakdown', !!(breakdown && breakdown.assetList.length > 0)],
+                  ['journey', <LineChart key="i" size={12} />, 'Investment journey', !!(insights && insights.timeline.length >= 2)]].filter((t) => t[3]).map(([key, icon, label]) => (
+                  <button key={key} type="button" onClick={() => setAllView(key)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${allView === key
+                      ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'}`}>
+                    {icon} {label}
+                    {key === 'breakdown' && fundBreakdown.missing.length > 0 && (
+                      <span className="min-w-[16px] h-4 px-1 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-bold grid place-items-center tabular-nums" title={`${fundBreakdown.missing.length} fund${fundBreakdown.missing.length === 1 ? '' : 's'} not classified`}>{fundBreakdown.missing.length}</span>
                     )}
-                    {!breakdown.hasDetailedAlloc && (
-                      <p className="text-xs text-[var(--text-dim)]/50 mt-2 text-center">Based on fund category. <button onClick={goBreakdown} className="underline hover:text-violet-400">Go to Fund Breakdown</button> to add detailed data from Morningstar.</p>
-                    )}
-                    {breakdown.hasDetailedAlloc && breakdown.configuredCount < breakdown.totalFunds && (
-                      <p className="text-xs text-amber-400/70 mt-2 text-center">
-                        {breakdown.totalFunds - breakdown.configuredCount} of {breakdown.totalFunds} funds not yet classified
-                      </p>
-                    )}
-                  </div>
-                )}
+                  </button>
+                ))}
               </div>
+            </div>
+
+            {/* Portfolio breakdown tab: a warning while some funds are not classified, then the three charts */}
+            {allView === 'breakdown' && breakdown && breakdown.assetList.length > 0 && (
+              <BreakdownPanel breakdown={breakdown} missing={fundBreakdown.missing} total={fundBreakdown.funds.length} onClassify={openBreakdown} onOpen={goBreakdown} />
             )}
 
-            {/* Investment Journey Chart */}
-            {insights && insights.timeline.length >= 2 && (
-              <div className="max-sm:order-last bg-[var(--bg-card)] rounded-xl border border-[var(--border)] p-4">
-                <p className="text-sm font-bold text-[var(--text-muted)] uppercase tracking-wider mb-3">Investment Journey</p>
+            {/* Investment journey tab */}
+            {allView === 'journey' && insights && insights.timeline.length >= 2 && (
+              <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] p-4">
                 <JourneyChartLW data={insights.timeline} txns={insights.valueTxns} formatMoney={formatINR} />
               </div>
             )}
 
-            {/* Portfolio Summary Table */}
-            <div className="flex items-center justify-between -mb-2 sm:mb-0">
-              <p className="text-[17px] sm:text-sm font-bold sm:font-bold text-[var(--text-primary)] sm:text-[var(--text-muted)] sm:uppercase sm:tracking-wider">Portfolios</p>
-            </div>
+            {/* Portfolios tab: the list */}
+            {allView === 'portfolios' && (<>
             {portfolioData.length > 0 ? (
               <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">
                 {/* Desktop table */}
@@ -1258,7 +1243,7 @@ export default function MutualFundsPage() {
                       <tr className="border-b border-[var(--border-light)] bg-[var(--bg-inset)]">
                         <th className="text-left py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Portfolio</th>
                         <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Funds</th>
-                        <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider" title="Your money in: purchases and SIPs minus withdrawals to your bank">Money In</th>
+                        <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider" title="Every purchase and SIP, minus the money you took out to your bank">Invested</th>
                         <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Current</th>
                         <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Unrealized P&L</th>
                         <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Realized P&L</th>
@@ -1386,6 +1371,7 @@ export default function MutualFundsPage() {
                 </button>
               </div>
             )}
+            </>)}
 
             </>
           )}
@@ -1622,54 +1608,6 @@ export default function MutualFundsPage() {
               </div>
             )
           })() : (<>
-          {/* ── Portfolio Breakdown — Collapsible Donut Charts (individual portfolio only) ── */}
-          {selectedPortfolioId !== 'all' && breakdown && breakdown.assetList.length > 0 && (
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">
-              <button onClick={() => setBreakdownOpen(p => !p)} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-[var(--bg-hover)] transition-colors">
-                <span className="text-sm font-bold text-[var(--text-muted)] uppercase tracking-wider">Portfolio Breakdown</span>
-                <ChevronDown size={14} className={`text-[var(--text-dim)] transition-transform duration-200 ${breakdownOpen ? 'rotate-180' : ''}`} />
-              </button>
-              {breakdownOpen && (
-                <div className="px-4 pb-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <DonutCard onClick={goBreakdown} title="Asset Class" data={breakdown.assetList} bgMap={ASSET_BG} />
-                    {breakdown.capList.length > 0
-                      ? <DonutCard onClick={goBreakdown} title="Market Cap" data={breakdown.capList} bgMap={CAP_BG} />
-                      : <button onClick={goBreakdown} className="max-sm:hidden flex items-center justify-center rounded-lg bg-[var(--bg-inset)] border border-dashed border-[var(--border-light)] p-4 hover:border-violet-500/50 hover:bg-[var(--bg-hover)] transition-colors">
-                          <p className="text-xs text-[var(--text-dim)] text-center">Classify funds for<br/>market cap breakdown<br/><span className="text-violet-400 font-semibold">Add in Fund Breakdown →</span></p>
-                        </button>
-                    }
-                    {breakdown.geoList?.length > 0
-                      ? <DonutCard onClick={goBreakdown} title="Geography" data={breakdown.geoList} bgMap={GEO_BG} />
-                      : <button onClick={goBreakdown} className="max-sm:hidden flex items-center justify-center rounded-lg bg-[var(--bg-inset)] border border-dashed border-[var(--border-light)] p-4 hover:border-violet-500/50 hover:bg-[var(--bg-hover)] transition-colors">
-                          <p className="text-xs text-[var(--text-dim)] text-center">Classify funds for<br/>geography breakdown<br/><span className="text-violet-400 font-semibold">Add in Fund Breakdown →</span></p>
-                        </button>
-                    }
-                  </div>
-                  {(!breakdown.capList.length || !breakdown.geoList?.length) && (
-                    <button onClick={goBreakdown} className="sm:hidden w-full mt-3 py-2 rounded-lg border border-dashed border-[var(--border-light)] text-xs text-[var(--text-dim)]">Market cap and geography: <span className="text-violet-400 font-semibold whitespace-nowrap">add in Fund Breakdown →</span></button>
-                  )}
-                  {!breakdown.hasDetailedAlloc && (
-                    <p className="text-xs text-[var(--text-dim)]/50 mt-2 text-center">Based on fund category. <button onClick={goBreakdown} className="underline hover:text-violet-400">Go to Fund Breakdown</button> to add detailed data from Morningstar.</p>
-                  )}
-                  {breakdown.hasDetailedAlloc && breakdown.configuredCount < breakdown.totalFunds && (
-                    <p className="text-xs text-amber-400/70 mt-2 text-center">
-                      {breakdown.totalFunds - breakdown.configuredCount} of {breakdown.totalFunds} funds not yet classified
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Investment Journey (individual portfolio) ── */}
-          {selectedPortfolioId !== 'all' && insights && insights.timeline.length >= 2 && (
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] p-4">
-              <p className="text-sm font-bold text-[var(--text-muted)] uppercase tracking-wider mb-3">Investment Journey</p>
-              <JourneyChartLW data={insights.timeline} txns={insights.valueTxns} height={200} formatMoney={formatINR} />
-            </div>
-          )}
-
           {/* ── Sub-tabs + Action Buttons (only for individual portfolio) ── */}
           {selectedPortfolioId !== 'all' && (
           <div id="mf-subtabs" className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-mt-28">
@@ -1704,6 +1642,31 @@ export default function MutualFundsPage() {
               >
                 <PieChartIcon size={12} /> <span className="max-sm:hidden">Fund </span>Breakdown ({uniqueFunds.length})
               </button>
+              {breakdown && breakdown.assetList.length > 0 && (
+              <button
+                onClick={() => setSubTab('pbreakdown')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  subTab === 'pbreakdown'
+                    ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                }`}
+              >
+                <PieChartIcon size={12} /> <span className="max-sm:hidden">Portfolio </span>breakdown
+                {pfMissing.length > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-bold grid place-items-center tabular-nums" title={`${pfMissing.length} fund${pfMissing.length === 1 ? '' : 's'} not classified`}>{pfMissing.length}</span>}
+              </button>
+              )}
+              {insights && insights.timeline.length >= 2 && (
+              <button
+                onClick={() => setSubTab('journey')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  subTab === 'journey'
+                    ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                }`}
+              >
+                <LineChart size={12} /> <span className="max-sm:hidden">Investment </span>journey
+              </button>
+              )}
             </div>
             <div className="flex items-center gap-1.5 ml-auto shrink-0">
               <button
@@ -2432,6 +2395,18 @@ export default function MutualFundsPage() {
             </>
           )}
 
+
+          {/* ── Portfolio breakdown tab (this portfolio): a warning while its funds are not classified, then the three charts ── */}
+          {selectedPortfolioId !== 'all' && subTab === 'pbreakdown' && breakdown && breakdown.assetList.length > 0 && (
+            <BreakdownPanel breakdown={breakdown} missing={pfMissing} total={uniqueFunds.length} onClassify={() => setSubTab('breakdown')} onOpen={() => setSubTab('breakdown')} />
+          )}
+
+          {/* ── Investment journey tab (this portfolio) ── */}
+          {selectedPortfolioId !== 'all' && subTab === 'journey' && insights && insights.timeline.length >= 2 && (
+            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] p-4">
+              <JourneyChartLW data={insights.timeline} txns={insights.valueTxns} formatMoney={formatINR} />
+            </div>
+          )}
           </>)}
         </>
       )}
@@ -2442,24 +2417,6 @@ export default function MutualFundsPage() {
 }
 
 /* ── Stat Card ── */
-function StatCard({ label, value, sub, positive, bold, title }) {
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3" title={title}>
-      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">{label}</p>
-      <p className={`text-sm tabular-nums ${bold ? 'font-bold' : 'font-semibold'} ${
-        positive === undefined ? 'text-[var(--text-primary)]' : positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'
-      }`}>
-        {value}
-      </p>
-      {sub && (
-        <p className={`text-xs font-semibold tabular-nums mt-0.5 ${positive === undefined ? 'text-[var(--text-dim)]' : positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>
-          {sub}
-        </p>
-      )}
-    </div>
-  )
-}
-
 /* ── Detail Row (for fund detail page) ── */
 function DetailRow({ label, value, valueStyle, valueClass }) {
   return (
@@ -2742,6 +2699,46 @@ function FundAllocationRow({ fund, existing, onConfigure }) {
 }
 
 /* ── Donut Chart Card (Recharts) ── */
+/** The Portfolio breakdown tab (all portfolios, or one): a warning while some funds are not classified (their split
+ *  is guessed from the name) with a button to classify them, then asset class, market cap and geography. */
+function BreakdownPanel({ breakdown, missing = [], total, onClassify, onOpen }) {
+  return (<>
+    {missing.length > 0 && (
+      <div className="flex flex-wrap sm:flex-nowrap items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.07] px-4 py-3">
+        <TriangleAlert size={18} className="text-amber-400 shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">{missing.length} of {total} funds are not classified yet</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">Their asset class, market cap and geography are guessed from the fund name, so this breakdown can be off. Classify them with the numbers from Morningstar.</p>
+          <p className="text-xs text-amber-400/90 mt-1 truncate">{missing.slice(0, 4).map((f) => splitFundName(f.fundName).main).join(' · ')}{missing.length > 4 ? ` +${missing.length - 4} more` : ''}</p>
+        </div>
+        <button type="button" onClick={onClassify} className="shrink-0 flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
+          <PieChartIcon size={13} /> Classify funds
+        </button>
+      </div>
+    )}
+    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] p-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <DonutCard onClick={onOpen} title="Asset Class" data={breakdown.assetList} bgMap={ASSET_BG} />
+        {breakdown.capList.length > 0
+          ? <DonutCard onClick={onOpen} title="Market Cap" data={breakdown.capList} bgMap={CAP_BG} />
+          : <button onClick={onOpen} className="max-sm:hidden flex items-center justify-center rounded-lg bg-[var(--bg-inset)] border border-dashed border-[var(--border-light)] p-4 hover:border-violet-500/50 hover:bg-[var(--bg-hover)] transition-colors">
+              <p className="text-xs text-[var(--text-dim)] text-center">Classify funds for<br/>market cap breakdown<br/><span className="text-violet-400 font-semibold">Add in Fund Breakdown →</span></p>
+            </button>
+        }
+        {breakdown.geoList?.length > 0
+          ? <DonutCard onClick={onOpen} title="Geography" data={breakdown.geoList} bgMap={GEO_BG} />
+          : <button onClick={onOpen} className="max-sm:hidden flex items-center justify-center rounded-lg bg-[var(--bg-inset)] border border-dashed border-[var(--border-light)] p-4 hover:border-violet-500/50 hover:bg-[var(--bg-hover)] transition-colors">
+              <p className="text-xs text-[var(--text-dim)] text-center">Classify funds for<br/>geography breakdown<br/><span className="text-violet-400 font-semibold">Add in Fund Breakdown →</span></p>
+            </button>
+        }
+      </div>
+      {(!breakdown.capList.length || !breakdown.geoList?.length) && (
+        <button onClick={onOpen} className="sm:hidden w-full mt-3 py-2 rounded-lg border border-dashed border-[var(--border-light)] text-xs text-[var(--text-dim)]">Market cap and geography: <span className="text-violet-400 font-semibold whitespace-nowrap">add in Fund Breakdown →</span></button>
+      )}
+    </div>
+  </>)
+}
+
 function DonutCard({ title, data, bgMap, onClick }) {
   return (
     <div onClick={onClick} role={onClick ? 'button' : undefined} title={onClick ? 'Open Fund Breakdown to see or edit each fund' : undefined}
