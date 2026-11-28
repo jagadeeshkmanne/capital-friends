@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { getFoundUsStats } from '../services/api'
 import { FOUND_US_OPTIONS } from '../components/FoundUsDialog'
+import PageLoading from '../components/PageLoading'
 
 // Hidden admin page (/admin/found-us): where families heard about Capital Friends.
 // Answers to the welcome question (FoundUsDialog). Only the admin email gets data (checked on the server too).
@@ -31,6 +32,7 @@ export default function FoundUsAdminPage() {
   const list = useMemo(() => (data?.list || []).filter((r) => !filter || r.via === filter), [data, filter])
 
   if (!isAdmin) return <Navigate to="/dashboard" replace />
+  if (!data && !err) return <PageLoading title="Loading answers" />
 
   const total = data?.total || 0, families = data?.families
   const max = rows.length ? rows[0].n : 1
@@ -48,7 +50,6 @@ export default function FoundUsAdminPage() {
       </div>
 
       {err && <p className="text-sm text-rose-400">{err}</p>}
-      {!data && !err && <p className="text-sm text-[var(--text-dim)] py-10 text-center">Loading…</p>}
 
       {data && (<>
         <div className="grid grid-cols-3 gap-3">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, Users, Landmark, Briefcase, PieChart, Layers, CandlestickChart, Gem, FileUp, ShieldCheck, CreditCard, Target, Bell,
+  LayoutDashboard, Users, Landmark, Briefcase, PieChart, CandlestickChart, Gem, ShieldCheck, CreditCard, Target, Bell,
   HeartPulse, BookUser, TrendingUp, CalendarCheck, KeyRound, LineChart, FlaskConical, Compass, Inbox, Settings, MessageSquareText, Pin,
   Eye, EyeOff, Sun, Moon, LogOut, ChevronsUpDown, ChevronDown, Check,
 } from 'lucide-react'
@@ -29,8 +29,9 @@ const GROUPS = [
     ['/family', 'Family Members', Users, '#a78bfa'], ['/accounts/bank', 'Bank Accounts', Landmark, '#38bdf8'], ['/accounts/investment', 'Investment Accounts', Briefcase, '#60a5fa'],
     ['/insurance', 'Insurance', ShieldCheck, '#22d3ee'], ['/liabilities', 'Liabilities', CreditCard, '#fb7185']] },
   { key: 'invest', title: 'Investments', icon: TrendingUp, items: [
-    ['/investments/mutual-funds', 'Mutual Funds', PieChart, '#8b5cf6'], ['/investments/funds', 'All Funds', Layers, '#34d399'], ['/investments/stocks', 'Stocks', CandlestickChart, '#818cf8'],
-    ['/investments/other', 'Other Investments', Gem, '#2dd4bf'], ['/import', 'Import statement', FileUp, '#c084fc']] },
+    // All Funds and Import statement are part of Mutual Funds (tabs and buttons on that page), so it stays lit there
+    ['/investments/mutual-funds', 'Mutual Funds', PieChart, '#8b5cf6', ['/investments/funds', '/import']], ['/investments/stocks', 'Stocks', CandlestickChart, '#818cf8'],
+    ['/investments/other', 'Other Investments', Gem, '#2dd4bf']] },
   { key: 'plan', title: 'Planning', icon: CalendarCheck, items: [
     ['/goals', 'Goals', Target, '#f472b6'], ['/reminders', 'Reminders', Bell, '#fbbf24'], ['/health-check', 'Health Check', HeartPulse, '#34d399']] },
 ]
@@ -86,7 +87,8 @@ export default function SideNav() {
   const admin = isAdmin ? ADMIN_PAGES : isResearch ? RESEARCH_PAGES : []
   const groups = admin.length ? [...GROUPS, { key: 'admin', title: isAdmin ? 'Admin · only you' : 'Research', icon: KeyRound, items: admin }] : GROUPS
   const hit = (to) => pathname === to || pathname.startsWith(to + '/')
-  const activeKey = groups.find((g) => g.items.some(([to]) => hit(to)))?.key || (pathname === '/accounts' ? 'family' : null)
+  const lit = (to, also) => hit(to) || (also || []).some(hit)
+  const activeKey = groups.find((g) => g.items.some(([to, , , , also]) => lit(to, also)))?.key || (pathname === '/accounts' ? 'family' : null)
 
   useEffect(() => { listeners.add(setOv); return () => { listeners.delete(setOv) } }, [])
   useEffect(() => { try { localStorage.setItem(PIN_KEY, pinned ? '1' : '0') } catch { /* ignore */ } }, [pinned])
@@ -170,8 +172,8 @@ export default function SideNav() {
                   {!isOpen && count > 0 && <em className="csn-bdg">{count}</em>}
                   <ChevronDown size={14} className="csn-t csn-chev" />
                 </button>
-                {isOpen && g.items.map(([to, label, Icon, c]) => (
-                  <NavLink key={to} to={to} title={label} className={({ isActive }) => `csn-it${isActive ? ' on' : ''}`}>
+                {isOpen && g.items.map(([to, label, Icon, c, also]) => (
+                  <NavLink key={to} to={to} title={label} className={({ isActive }) => `csn-it${isActive || (also || []).some(hit) ? ' on' : ''}`}>
                     <Tile I={Icon} c={c} /><span className="csn-t">{label}</span>
                     {to === '/reminders' && reminders > 0 && <em className="csn-bdg">{reminders}</em>}
                   </NavLink>

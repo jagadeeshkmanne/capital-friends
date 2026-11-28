@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Navigate, Link } from 'react-router-dom'
 import { RefreshCw, Target, FlaskConical, BookOpen } from 'lucide-react'
 import Modal from '../components/Modal'
+import PageLoading from '../components/PageLoading'
 import ResearchViewers from '../components/ResearchViewers'
 import { useAuth } from '../context/AuthContext'
 import { getPaperBook, getPaperLive } from '../services/api'
@@ -287,7 +288,7 @@ export default function PaperBookPage() {
 
   if (!isResearch) return <Navigate to="/dashboard" replace />
   if (err) return <p className="text-sm text-[var(--accent-rose)] p-4">{err}</p>
-  if (data === undefined) return <p className="text-sm text-[var(--text-dim)] p-4">Loading…</p>
+  if (data === undefined) return <PageLoading title="Loading the stock rule" />
   if (!data || !b || !view) return <p className="text-sm text-[var(--text-dim)] p-4">No snapshot of book H yet. It appears after the next morning run.</p>
 
   // the split: the rule's today (from the NAVs) or, if they did not load, the paper book's own split from the snapshot

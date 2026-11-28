@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/Layout'
+import PageLoading from './components/PageLoading'
 import ProtectedRoute from './components/ProtectedRoute'
 import HomePage from './components/HomePage'
 import LandingPage from './pages/LandingPage'
@@ -67,7 +68,7 @@ export default function App() {
           <Route path="investments/mutual-funds" element={<MutualFundsPage />} />
           <Route path="investments/funds" element={<FundsDashboardPage />} />
           <Route path="investments/stocks" element={<StocksPage />} />
-          <Route path="investments/stocks/import-trades" element={<Suspense fallback={null}><StockTradesImportPage /></Suspense>} />
+          <Route path="investments/stocks/import-trades" element={<Suspense fallback={<PageLoading />}><StockTradesImportPage /></Suspense>} />
           <Route path="investments/other" element={<OtherInvestmentsTab />} />
 
           {/* Liabilities */}
@@ -90,11 +91,11 @@ export default function App() {
 
           {/* Settings */}
           <Route path="settings" element={<SettingsPage />} />
-          <Route path="import" element={<Suspense fallback={null}><ImportStatementPage /></Suspense>} />
-          <Route path="admin/paper" element={<Suspense fallback={null}><PaperBookPage /></Suspense>} />
-          <Route path="admin/found-us" element={<Suspense fallback={null}><FoundUsAdminPage /></Suspense>} />
-          <Route path="admin/feedback" element={<Suspense fallback={null}><FeedbackAdminPage /></Suspense>} />
-          <Route path="admin/fund-rule" element={<Suspense fallback={null}><FundRulePage /></Suspense>} />
+          <Route path="import" element={<Suspense fallback={<PageLoading />}><ImportStatementPage /></Suspense>} />
+          <Route path="admin/paper" element={<Suspense fallback={<PageLoading />}><PaperBookPage /></Suspense>} />
+          <Route path="admin/found-us" element={<Suspense fallback={<PageLoading />}><FoundUsAdminPage /></Suspense>} />
+          <Route path="admin/feedback" element={<Suspense fallback={<PageLoading />}><FeedbackAdminPage /></Suspense>} />
+          <Route path="admin/fund-rule" element={<Suspense fallback={<PageLoading />}><FundRulePage /></Suspense>} />
 
           {/* More (mobile) */}
           <Route path="more" element={<MorePage />} />

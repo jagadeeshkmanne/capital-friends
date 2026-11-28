@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, lazy, Suspense } from 'react'
+import { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { FileUp, Plus, Minus, Pencil, TrendingUp, TrendingDown, Wallet, List, Layers, ChevronDown, ChevronRight, ArrowLeft, ArrowDownCircle, Repeat2, FolderInput, Settings2, MoreVertical, Trash2, Filter, PieChart as PieChartIcon, Lock, LockOpen, IndianRupee, Repeat, Scale } from 'lucide-react'
@@ -27,6 +27,8 @@ import { buildFundsModel } from '../../utils/fundsDashboard'
 import { folioOf } from '../../utils/folio'
 import JourneyChartLW from '../../components/JourneyChart'
 import ImportNudge from '../../components/ImportNudge'
+import MFTabs from '../../components/MFTabs'
+import { useFundBreakdown, useImportDue, useBreakdownTodo, MFTodoCards, FundBreakdownDialog } from '../../components/MFTodo'
 import { useIsPhone } from '../../components/native'
 const MutualFundsPhone = lazy(() => import('./MutualFundsPhone'))
 const PhoneTrade = lazy(() => import('../../phone/PhoneTrade'))
@@ -261,6 +263,7 @@ export default function MutualFundsPage() {
   const chipProps = { goalLinks, navigate, mt }
 
   const [modal, setModal] = useState(null)
+  const [bdOpen, setBdOpen] = useState(false)   // the list of funds and their breakdown
   // the open portfolio / fund live in the URL (?p=…&f=…), so the phone's Back button and the app bar's back arrow work
   const [sp, setSp] = useSearchParams()
   const selectedPortfolioId = sp.get('p') || 'all'
@@ -591,14 +594,7 @@ export default function MutualFundsPage() {
 
   // "Classify funds" placeholders: open the Fund Breakdown tab (in All view, the first portfolio with a fund not yet classified)
   const goBreakdown = () => {
-    let pid = selectedPortfolioId
-    if (pid === 'all') {
-      const done = new Set((assetAllocations || []).map((a) => String(a.fundCode)))
-      const h = (mfHoldings || []).find((x) => x.units > 0 && !done.has(String(x.fundCode || x.schemeCode)) && portfolioData.some((p) => p.portfolioId === x.portfolioId))
-      pid = h?.portfolioId || portfolioData[0]?.portfolioId
-      if (!pid) return
-      setSelectedPortfolioId(pid)
-    }
+    if (selectedPortfolioId === 'all') { setBdOpen(true); return }   // All view: one list of every fund and its breakdown
     setSubTab('breakdown')
     setTimeout(() => document.getElementById('mf-subtabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
   }
@@ -709,6 +705,20 @@ export default function MutualFundsPage() {
 
     return { weightedDrawdown, athSorted, athDeduped, topPerformers, bottomPerformers, losersDeduped, gainersDeduped, concentration, concentrationDeduped, top5Pct, xirr, cagr, totalValue, totalInvested, totalPL, totalPLPct, timeline, valueTxns, categoryBreakdown }
   }, [enrichedHoldings, holdings, allFilteredTxns])
+
+  // Reminders (laptop cards, phone rows): import again 30 days after the last import, and funds without a breakdown
+  const allHeld = useMemo(() => (mfHoldings || []).filter((h) => portfolios.some((p) => p.portfolioId === h.portfolioId)), [mfHoldings, portfolios])
+  const fundBreakdown = useFundBreakdown(allHeld)
+  const importDue = useImportDue(mfTransactions)
+  const breakdownTodo = useBreakdownTodo(fundBreakdown.missing)
+  // links from other places: ?breakdown=1 opens the breakdown list, ?new=1 the New portfolio form
+  useEffect(() => {
+    const b = sp.get('breakdown') === '1', n = sp.get('new') === '1'
+    if (!b && !n) return
+    if (b) setBdOpen(true)
+    if (n) setModal('addPortfolio')
+    const q = new URLSearchParams(sp); q.delete('breakdown'); q.delete('new'); setSp(q, { replace: true })
+  }, [sp]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Loading state — after all hooks
   if (mfPortfolios === null || mfHoldings === null) return <PageLoading title="Loading mutual funds" cards={5} />
@@ -983,6 +993,7 @@ export default function MutualFundsPage() {
           />
         )}
       </Modal>
+      <FundBreakdownDialog open={bdOpen} onClose={() => setBdOpen(false)} funds={fundBreakdown.funds} />
 
   </>)
 
@@ -998,6 +1009,8 @@ export default function MutualFundsPage() {
           setModal={setModal} goalLinks={goalLinks} navigate={navigate} mv={mv} mt={mt} dn={dn}
           journeyOf={(t, cv) => ({ data: buildJourney(t, cv), vt: toValueTxns(t) })}
           onToggleLump={handleToggleLumpsumRestricted} onToggleSip={handleToggleSipRestricted} onDeleteFund={handleDeleteFund} onDeleteTxn={handleDeleteTransaction}
+          todo={{ importDue: { ...importDue, due: importDue.due && returns?.returnsReason !== 'funds-unreliable' && returns?.returnsReason !== 'no-history' },
+            breakdown: breakdownTodo, missingCount: fundBreakdown.missing.length, onBreakdown: () => setBdOpen(true) }}
         /></Suspense>
         {modals}
         {(() => {
@@ -1027,6 +1040,9 @@ export default function MutualFundsPage() {
         </div>
       ) : (
         <>
+          {/* ── Portfolios | All Funds, and the page's buttons (New portfolio, Import statement) ── */}
+          {!fundDetailHolding && <MFTabs active="portfolios" onPortfolios={() => { setSelectedPortfolioId('all'); setSubTab('holdings') }} onNew={() => setModal('addPortfolio')} />}
+
           {!fundDetailHolding && selectedPortfolioId !== 'all' && (<>
           {/* ── Back to All + Portfolio Name (phones use the app bar's back arrow) ── */}
           <div className="hidden lg:flex items-center gap-2">
@@ -1111,15 +1127,6 @@ export default function MutualFundsPage() {
                   </button>
                 </>
               )}
-              <button onClick={() => navigate('/import')} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
-                <FileUp size={13} /> Import statement
-              </button>
-              <button onClick={() => setModal('addPortfolio')} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors">
-                <Plus size={13} /> New<span className="max-sm:hidden"> Portfolio</span>
-              </button>
-              <button onClick={() => navigate('/investments/funds')} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors">
-                <Layers size={12} /> All Funds
-              </button>
             </div>
           </div>
 
@@ -1139,6 +1146,12 @@ export default function MutualFundsPage() {
 
           {/* ── Invite to import the CAMS statement (hidden once imported with full history) ── */}
           {!fundDetailHolding && <ImportNudge transactions={mfTransactions} returnsReason={returns?.returnsReason} funds={returns?.unreliableFunds} />}
+
+          {/* ── Reminders: import again (the amber invitation above already asks when history is missing) and fund breakdowns ── */}
+          {!fundDetailHolding && selectedPortfolioId === 'all' && (
+            <MFTodoCards importDue={{ ...importDue, due: importDue.due && returns?.returnsReason !== 'funds-unreliable' && returns?.returnsReason !== 'no-history' }}
+              breakdown={breakdownTodo} missingCount={fundBreakdown.missing.length} onBreakdown={() => setBdOpen(true)} />
+          )}
 
           {/* ── Phones: one summary card (current value, invested, returns), the rest on tap ── */}
           {!fundDetailHolding && <MobileSummary stats={stats} returns={returns} navigate={navigate} />}
@@ -1245,17 +1258,6 @@ export default function MutualFundsPage() {
             {/* Portfolio Summary Table */}
             <div className="flex items-center justify-between -mb-2 sm:mb-0">
               <p className="text-[17px] sm:text-sm font-bold sm:font-bold text-[var(--text-primary)] sm:text-[var(--text-muted)] sm:uppercase sm:tracking-wider">Portfolios</p>
-              <div className="flex items-center gap-2">
-                <button onClick={() => navigate('/import')} className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors shadow-sm">
-                  <FileUp size={13} /> Import statement
-                </button>
-                <button onClick={() => setModal('addPortfolio')} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors shadow-sm">
-                  <Plus size={13} /> <span className="sm:hidden">New</span><span className="hidden sm:inline">New Portfolio</span>
-                </button>
-                <button onClick={() => navigate('/investments/funds')} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors shadow-sm">
-                  <Layers size={12} /> All Funds
-                </button>
-              </div>
             </div>
             {portfolioData.length > 0 ? (
               <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">

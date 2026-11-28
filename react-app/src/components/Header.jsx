@@ -153,7 +153,7 @@ export function mobileTitle(pathname) {
   return hit ? hit[1] : ''
 }
 // Web top bar: the page's name (phones use mobileTitle, where the dashboard is 'Home')
-const DESKTOP_TITLES = [['/dashboard', 'Dashboard'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/import', 'Import statement']]
+const DESKTOP_TITLES = [['/dashboard', 'Dashboard'], ['/investments/funds', 'Mutual Funds'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/import', 'Import statement']]
 function desktopTitle(pathname) {
   const hit = DESKTOP_TITLES.find(([p]) => pathname === p || pathname.startsWith(p + '/'))
   return hit ? hit[1] : mobileTitle(pathname)
@@ -637,7 +637,7 @@ export default function Header() {
               {/* BOTTOM — Disclaimer */}
               {nw.assetAllocation.length > 0 && (
                 <div className="px-6 py-2.5 border-t border-[var(--border-light)] bg-[var(--bg-inset)]">
-                  <p className="text-xs text-[var(--text-dim)] text-center">Approximate. MF splits are estimated from fund names. Add Morningstar data in Fund Breakdown for accuracy.</p>
+                  <p className="text-xs text-[var(--text-dim)] text-center">Approximate: a fund without its breakdown is split by its name. <button type="button" onClick={() => { setNwModalOpen(false); navigate('/investments/mutual-funds?breakdown=1') }} className="underline font-semibold text-violet-400 hover:text-violet-300">Add the fund breakdown</button> for exact numbers.</p>
                 </div>
               )}
             </div>

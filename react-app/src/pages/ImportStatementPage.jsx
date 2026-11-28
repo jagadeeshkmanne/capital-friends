@@ -8,6 +8,7 @@ import { readCasPdf, statementForServer } from '../utils/cas/casPdf'
 import ImportHelp, { HowToStrip } from './ImportHelp'
 import Modal from '../components/Modal'
 import FollowCard from '../components/FollowCard'
+import { markImported } from '../components/MFTodo'
 import AddMissingMembers from './AddMissingMembers'
 
 // Import a CAMS consolidated statement (beta). Steps: choose PDF -> Check (nothing is written) -> Import.
@@ -208,6 +209,7 @@ export default function ImportStatementPage() {
       try { await refreshUntilSettled() } catch { /* the values still load on the next open */ }
       setResult(r)
       setParsed(null); setPreview(null)
+      markImported()
       showToast(`Imported: ${r.summary}`, 'success')
     } catch (e) {
       setCheckErr(e.message)

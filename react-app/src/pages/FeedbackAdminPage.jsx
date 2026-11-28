@@ -4,6 +4,7 @@ import { RefreshCw, CircleAlert, Lightbulb, ExternalLink } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { getFeedbackAdmin } from '../services/api'
 import { FACES } from '../components/FeedbackForm'
+import PageLoading from '../components/PageLoading'
 
 // Hidden admin page (/admin/feedback): how people feel about Capital Friends (the 5-face rating) and every issue /
 // feature report sent from the app. Only the admin email gets data (checked on the server too).
@@ -39,11 +40,12 @@ export default function FeedbackAdminPage() {
   const list = useMemo(() => rows.filter((r) => !tab || (tab === 'low' ? r.type === 'rating' && r.score <= 3 : r.type === tab)), [rows, tab])
 
   if (!isAdmin) return <Navigate to="/dashboard" replace />
+  if (!data && !err) return <PageLoading title="Loading feedback" />
 
   const avg = latest.length ? latest.reduce((s, r) => s + r.score, 0) / latest.length : 0
   const issues = rows.filter((r) => r.type === 'issue').length
   const features = rows.filter((r) => r.type === 'feature').length
-  const users = data?.users?.users
+  const users = data?.users?.users, families = data?.users?.families
   const max = Math.max(1, ...Object.values(counts))
 
   return (
@@ -66,12 +68,12 @@ export default function FeedbackAdminPage() {
       </div>
 
       {err && <p className="text-sm text-rose-400">{err}</p>}
-      {!data && !err && <p className="text-sm text-[var(--text-dim)] py-10 text-center">Loading…</p>}
 
       {data && (<>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Stat label="Average rating" value={latest.length ? `${avg.toFixed(1)} / 5` : '—'} />
-          <Stat label="People rated" value={users ? `${latest.length} of ${users}` : latest.length} />
+          <Stat label="People rated" value={users ? `${latest.length} of ${users}` : latest.length}
+            sub={users ? `${users} people signed in${families ? ` · ${families} families` : ''}` : null} />
           <Stat label="Issues" value={issues} />
           <Stat label="Feature requests" value={features} />
         </div>
@@ -144,11 +146,12 @@ function Row({ r }) {
   )
 }
 
-function Stat({ label, value }) {
+function Stat({ label, value, sub }) {
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-3">
       <p className="text-xs text-[var(--text-dim)]">{label}</p>
       <p className="text-xl font-bold text-[var(--text-primary)] tabular-nums mt-0.5">{value}</p>
+      {sub && <p className="text-[11px] text-[var(--text-dim)] mt-0.5">{sub}</p>}
     </div>
   )
 }

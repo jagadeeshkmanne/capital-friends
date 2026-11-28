@@ -9,7 +9,7 @@ import {
 } from '@ionic/react'
 import { useMask } from '../../context/MaskContext'
 import '../../phone/ionic-setup'
-import { FileUp, Plus, MoreVertical, Repeat2, TrendingDown, Scale, Target, ChevronRight, ArrowDownLeft, ArrowUpRight, Lock, Trash2, X, List as ListIcon, Eye, EyeOff, LineChart } from 'lucide-react'
+import { FileUp, Plus, MoreVertical, Repeat2, TrendingDown, Scale, Target, ChevronRight, ArrowDownLeft, ArrowUpRight, Lock, Trash2, X, List as ListIcon, Eye, EyeOff, LineChart, PieChart } from 'lucide-react'
 import { formatINR, splitFundName } from '../../data/familyData'
 import { useData } from '../../context/DataContext'
 import { buildFundsModel } from '../../utils/fundsDashboard'
@@ -32,6 +32,7 @@ import { folioOf, maskFolio } from '../../utils/folio'
 import JourneyChartLW from '../../components/JourneyChart'
 import { Screen, FadeIn, setPhoneBar } from '../../components/native'
 import { Lead, FundLead, PortfolioLead } from '../../phone/LeadIcon'
+import { MFTodoRows } from '../../components/MFTodo'
 
 const pctTxt = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v || 0).toFixed(2)}%`
 const upCls = (v) => (v >= 0 ? 'text-emerald-400' : 'text-rose-400')
@@ -354,7 +355,7 @@ function SignalRows({ ind, onBuy, onRebalance, extra = [], empty }) {
 }
 
 // ── 1. all portfolios ──
-function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, stats, returns, enrichedHoldings, allFilteredTxns, setModal, open, dn, mv, onDeleteTxn }) {
+function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, stats, returns, enrichedHoldings, allFilteredTxns, setModal, open, dn, mv, onDeleteTxn, todo }) {
   const navigate = useNavigate()
   const [txn, setTxn] = useState(null)
   const [tab, setTab] = useState('portfolios')
@@ -378,9 +379,10 @@ function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, sta
           <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal('rebalance')}
             empty={<p className="pt-6 pb-2 text-center text-[14px] text-[var(--ion-color-medium)]">✓ Nothing to do: no fund far below its high, no split off its target.</p>} />
           <IonListHeader className="!pl-1 mt-2"><IonLabel className="cf-group">Keep it exact</IonLabel></IonListHeader>
-          <SignalRows ind={{}} extra={[importRow(navigate)]} />
+          <SignalRows ind={{}} extra={[importRow(navigate), todo && [PieChart, 'Fund breakdown', todo.missingCount ? `${todo.missingCount} fund${todo.missingCount === 1 ? '' : 's'} without breakdown: add the split from Morningstar` : 'Every fund has its breakdown', '#8b5cf6', todo.onBreakdown]].filter(Boolean)} />
         </>)}
         {tab === 'portfolios' && (<>
+          {todo && <MFTodoRows {...todo} />}
           <HoldingsCard count={funds.length} stats={stats} returns={returns} onChart={() => open({ v: 'growth' })} />
           <IonList lines="full" className="cf-flat -mx-4 mt-2">
             {portfolioData.filter((p) => !p.closed).map((p) => {

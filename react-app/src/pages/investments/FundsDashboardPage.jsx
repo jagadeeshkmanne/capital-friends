@@ -1,5 +1,5 @@
 import PhoneSummary from '../../components/PhoneSummary'
-import { useMemo, useState, useEffect, Fragment } from 'react'
+import { useMemo, useState, useEffect, useRef, Fragment } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Layers, Search, ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown,
@@ -13,6 +13,8 @@ import { yearsBetween } from '../../utils/mfMetrics'
 import { CATEGORY_COLORS } from '../../utils/fundCategory'
 import { buildFundsModel, resolvePortfolioOwners } from '../../utils/fundsDashboard'
 import { useSideNavOverride } from '../../components/SideNav'
+import MFTabs from '../../components/MFTabs'
+import { useFundBreakdown, FundBreakdownDialog } from '../../components/MFTodo'
 
 const HIDE_KEY = 'cf_funds_hide_amounts'
 const PRESENT_KEY = 'cf_funds_present'
@@ -104,7 +106,7 @@ export default function FundsDashboardPage() {
   useEffect(() => {
     try { localStorage.setItem(PRESENT_KEY, String(present)) } catch {}
   }, [present])
-  useSideNavOverride(present ? 'hidden' : 'rail')   // this page has its own filter panel on the left: main menu as the thin strip
+  useSideNavOverride(present ? 'hidden' : null)   // present mode (screen recording): no main menu; otherwise it stays as on every page
   const sz = present
     ? { stat: 'text-lg', row: 'py-3', cell: 'text-sm', num: 'text-sm', name: 'text-base' }
     : { stat: 'text-sm', row: 'py-2.5', cell: 'text-sm', num: 'text-xs', name: 'text-sm' }
@@ -144,6 +146,14 @@ export default function FundsDashboardPage() {
     () => buildFundsModel({ portfolios: scopedPortfolios, holdings: mfHoldings, transactions: mfTransactions }),
     [scopedPortfolios, mfHoldings, mfTransactions],
   )
+  // funds without a breakdown (equity / debt / gold split...): a "No breakdown" tag that opens the list to add it
+  const scopedHoldings = useMemo(() => {
+    const ids = new Set(scopedPortfolios.map((p) => p.portfolioId))
+    return (mfHoldings || []).filter((h) => ids.has(h.portfolioId))
+  }, [scopedPortfolios, mfHoldings])
+  const fundBreakdown = useFundBreakdown(scopedHoldings)
+  const [bdOpen, setBdOpen] = useState(false)
+  const noSplit = (f) => !fundBreakdown.done.has(String(f.schemeCode))
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -194,38 +204,38 @@ export default function FundsDashboardPage() {
 
   const t = model.totals
 
-  const filterPanel = (
-    <FilterPanel
-      members={(familyMembers || []).map((m) => ({
-        id: m.memberId,
-        label: labelFor(m.memberId, m.memberName),
-        count: enrichedPortfolios.filter((p) => p.ownerId === m.memberId).length,
-      }))}
-      memberSel={memberSel}
-      onToggleMember={toggleMember}
-      onAllMembers={() => setMemberSel(new Set())}
-      portfolios={memberPortfolios}
-      portfolioSel={portfolioSel}
-      onTogglePortfolio={togglePortfolio}
-      onAllPortfolios={() => setPortfolioSel(new Set())}
-      showOwner={memberSel.size !== 1}
-      hideAmounts={hideAmounts}
-      onToggleHide={() => setHideAmounts((v) => !v)}
-      present={present}
-      onTogglePresent={() => setPresent((v) => !v)}
-      onClear={clearFilters}
-      activeCount={activeFilterCount}
-    />
-  )
+  const filterProps = {
+    members: (familyMembers || []).map((m) => ({
+      id: m.memberId,
+      label: labelFor(m.memberId, m.memberName),
+      count: enrichedPortfolios.filter((p) => p.ownerId === m.memberId).length,
+    })),
+    memberSel,
+    onToggleMember: toggleMember,
+    onAllMembers: () => setMemberSel(new Set()),
+    portfolios: memberPortfolios,
+    portfolioSel,
+    onTogglePortfolio: togglePortfolio,
+    onAllPortfolios: () => setPortfolioSel(new Set()),
+    showOwner: memberSel.size !== 1,
+    hideAmounts,
+    onToggleHide: () => setHideAmounts((v) => !v),
+    present,
+    onTogglePresent: () => setPresent((v) => !v),
+    onClear: clearFilters,
+    activeCount: activeFilterCount,
+  }
+  const filterPanel = <FilterPanel {...filterProps} />
 
   return (
-    <div className="min-w-0 max-w-full lg:flex lg:items-start lg:gap-5">
-      {/* ── Left filter panel (desktop) ── */}
-      {!present && <aside className="hidden lg:block w-60 shrink-0 sticky top-4">{filterPanel}</aside>}
+    <div className="min-w-0 max-w-full">
+      <div className="min-w-0 space-y-4">
+        {/* ── Laptop: Portfolios | All Funds with the page's buttons, then the filters as one bar on top of the page ── */}
+        {!present && <MFTabs active="funds" onNew={() => navigate('/investments/mutual-funds?new=1')} />}
+        {!present && <FilterBar {...filterProps} />}
 
-      <div className="flex-1 min-w-0 space-y-4">
-        {/* ── Title row ── */}
-        <div className="flex items-center justify-between gap-3">
+        {/* ── Title row (phones; on a laptop only in present mode) ── */}
+        <div className={`${present ? 'flex' : 'flex lg:hidden'} items-center justify-between gap-3`}>
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-violet-500/15 flex items-center justify-center shrink-0"><Layers size={18} className="text-violet-400" /></div>
             <div className="min-w-0">
@@ -326,6 +336,8 @@ export default function FundsDashboardPage() {
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className={`${sz.name} font-semibold text-[var(--text-primary)] truncate`} title={`${f.fundName}\n${fundFacts(f)}`}>{main}</span>
                             {f.isBuyOpp && <span className={`text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 ${f.isStrongBuy ? 'text-emerald-400 bg-emerald-500/15' : 'text-blue-400 bg-blue-500/15'}`}>{f.isStrongBuy ? 'Far below high' : 'Below high'}</span>}
+                            {noSplit(f) && <button type="button" onClick={(e) => { e.stopPropagation(); setBdOpen(true) }} title="This fund's equity / debt / gold split is only a guess. Add it from Morningstar."
+                              className="text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 border border-dashed border-violet-500/50 text-[var(--accent-violet)] hover:bg-violet-500/10">No breakdown</button>}
                           </div>
                         </td>
                         <td className={`${sz.row} px-3 text-right whitespace-nowrap ${sz.num} tabular-nums`}>
@@ -386,6 +398,8 @@ export default function FundsDashboardPage() {
                     {(f.xirr != null || f.cagr != null) && <span>XIRR <b className={`font-semibold ${plClass(f.xirr)}`}>{ratePct(f.xirr)}</b> · CAGR <b className={`font-semibold ${plClass(f.cagr)}`}>{ratePct(f.cagr)}</b></span>}
                     <span>{f.weight.toFixed(1)}% of total</span>
                     {f.athNav > 0 && <span className={athTextClass(f.belowATHPct)}>{f.belowATHPct <= 0 ? 'At its high' : `${f.belowATHPct.toFixed(1)}% below high`}</span>}
+                    {noSplit(f) && <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); setBdOpen(true) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setBdOpen(true) } }}
+                      className="rounded border border-dashed border-violet-500/50 px-1.5 py-0.5 text-[12px] font-semibold text-[var(--accent-violet)]">No breakdown</span>}
                   </div>
                 </button>
                 {isOpen && (
@@ -406,11 +420,78 @@ export default function FundsDashboardPage() {
           <span>Total invested is buys minus sells; switches move money between funds and are never counted as investment. Total gain is current value minus total invested, so it includes gains realised through switches. XIRR is the money-weighted annual return from every recorded purchase and redemption. CAGR uses the amount-weighted average purchase date as its start, so later top-ups shorten the holding period rather than being ignored. Both are N/A for holdings added as an opening balance less than a year ago; edit that transaction and set the real first purchase date. Below ATH compares each fund's NAV to its own all-time high.</span>
         </p>}
       </div>
+      <FundBreakdownDialog open={bdOpen} onClose={() => setBdOpen(false)} funds={fundBreakdown.funds} />
     </div>
   )
 }
 
-// ── Left filter panel ──
+// ── Laptop: the filters as one bar on top of the page (members as chips, portfolios in a menu, the two switches) ──
+function FilterBar({ members, memberSel, onToggleMember, onAllMembers, portfolios, portfolioSel, onTogglePortfolio, onAllPortfolios, showOwner, hideAmounts, onToggleHide, onTogglePresent, onClear, activeCount }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const off = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', off); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', off); document.removeEventListener('keydown', esc) }
+  }, [open])
+  const one = portfolioSel.size === 1 ? portfolios.find((p) => portfolioSel.has(p.portfolioId)) : null
+  const pLabel = portfolioSel.size === 0 ? `All portfolios (${portfolios.length})` : one ? one.portfolioName : `${portfolioSel.size} portfolios`
+  return (
+    <div className="hidden lg:flex items-center gap-x-4 gap-y-2 flex-wrap rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-2.5">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-dim)]">Members</span>
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <Chip active={memberSel.size === 0} onClick={onAllMembers} label="Everyone" />
+        {members.map((m) => <Chip key={m.id} active={memberSel.has(m.id)} onClick={() => onToggleMember(m.id)} label={m.label} hint={m.count} dim={m.count === 0} />)}
+      </div>
+      <span className="w-px h-6 bg-[var(--border)]" />
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-dim)]">Portfolios</span>
+      <div className="relative" ref={ref}>
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+          className={`flex items-center gap-2 h-8 max-w-[280px] px-3 rounded-lg border text-[13px] font-medium transition-colors ${portfolioSel.size ? 'border-violet-500/40 bg-violet-500/10 text-[var(--accent-violet)]' : 'border-[var(--border)] bg-[var(--bg-inset)] text-[var(--text-primary)] hover:border-violet-500/40'}`}>
+          <span className="truncate">{pLabel}</span><ChevronDown size={14} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && (
+          <div className="absolute left-0 top-full mt-1.5 z-40 w-80 max-h-[60vh] overflow-auto rounded-xl border border-[var(--border)] bg-[var(--bg-dropdown)] shadow-xl p-2 space-y-0.5">
+            <CheckRow active={portfolioSel.size === 0} onClick={onAllPortfolios} label="All portfolios" />
+            {portfolios.map((p) => (
+              <CheckRow key={p.portfolioId} active={portfolioSel.has(p.portfolioId)} onClick={() => onTogglePortfolio(p.portfolioId)} label={p.portfolioName} sub={showOwner ? p.ownerName : ''} />
+            ))}
+            {portfolios.length === 0 && <p className="text-xs text-[var(--text-dim)] px-1 py-1">No portfolios for the selected members</p>}
+          </div>
+        )}
+      </div>
+      {activeCount > 0 && <button type="button" onClick={onClear} className="text-xs font-semibold text-violet-400 hover:text-violet-300">Clear filters</button>}
+      <span className="flex-1" />
+      <BarSwitch on={hideAmounts} onClick={onToggleHide} icon={hideAmounts ? <EyeOff size={14} className="text-amber-400" /> : <Eye size={14} />} label="Hide amounts" />
+      <BarSwitch on={false} onClick={onTogglePresent} icon={<Presentation size={14} />} label="Present" title="Bigger type, fewer details (for screen recording)" />
+    </div>
+  )
+}
+
+function Chip({ active, onClick, label, hint, dim }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`flex items-center gap-1.5 h-8 px-3 rounded-full border text-[13px] font-semibold transition-colors ${active ? 'bg-violet-500/15 border-violet-500/40 text-[var(--accent-violet)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'} ${dim ? 'opacity-60' : ''}`}>
+      {active && <Check size={13} strokeWidth={3} />}<span className="max-w-[160px] truncate">{label}</span>
+      {hint != null && <span className="text-[11px] font-medium tabular-nums text-[var(--text-dim)]">{hint}</span>}
+    </button>
+  )
+}
+
+function BarSwitch({ on, onClick, icon, label, title }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} title={title || label} className="flex items-center gap-2 h-8 px-1 text-[13px] text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+      {icon}<span>{label}</span>
+      <span className={`w-8 h-[18px] rounded-full relative transition-colors shrink-0 ${on ? 'bg-violet-500' : 'bg-[var(--bg-inset)] border border-[var(--border)]'}`}>
+        <span className={`absolute top-[2px] w-[12px] h-[12px] rounded-full bg-white transition-all ${on ? 'left-[16px]' : 'left-[2px]'}`} />
+      </span>
+    </button>
+  )
+}
+
+// ── Filter panel (phones, and a laptop in present mode) ──
 function FilterPanel({ members, memberSel, onToggleMember, onAllMembers, portfolios, portfolioSel, onTogglePortfolio, onAllPortfolios, showOwner, hideAmounts, onToggleHide, present, onTogglePresent, onClear, activeCount }) {
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] overflow-hidden">

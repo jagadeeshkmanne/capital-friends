@@ -1,0 +1,232 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { FileUp, PieChart, X, Check, ExternalLink, ChevronRight } from 'lucide-react'
+import Modal from './Modal'
+import FundAllocationForm from './forms/FundAllocationForm'
+import { useData } from '../context/DataContext'
+import { useToast } from '../context/ToastContext'
+import { splitFundName } from '../data/familyData'
+import { importStatus } from '../services/api'
+
+// Mutual Funds reminders (laptop: two cards on the Mutual Funds page; phone: two rows on top of the list):
+//  1. import the newest CAMS statement again, 30 days after the last import (new SIPs, switches, sales)
+//  2. funds whose breakdown (equity / debt / gold split, market cap, India / global) is not added yet, so the
+//     asset allocation is only a guess from the fund's name. The list (FundBreakdownDialog) shows every fund with
+//     its state, the Morningstar steps and Add / Edit.
+// "Later" hides a reminder for a week on this device. The list also opens from the "No breakdown" tags on All Funds
+// and the net worth box (/investments/mutual-funds?breakdown=1).
+
+const DAY = 86400000
+const DUE_DAYS = 30, LATER_DAYS = 7
+const LAST_KEY = 'cf_last_import'   // { at: date of the last import, checked: when the server was last asked }
+const SNOOZE = { import: 'cf_import_due_snooze', breakdown: 'cf_breakdown_snooze' }
+
+const read = (k) => { try { return localStorage.getItem(k) } catch { return null } }
+const write = (k, v) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
+const readJSON = (k) => { try { return JSON.parse(read(k) || 'null') } catch { return null } }
+const snoozed = (which) => Number(read(SNOOZE[which])) > Date.now()
+const snooze = (which) => write(SNOOZE[which], String(Date.now() + LATER_DAYS * DAY))
+
+/** The import page calls this after a successful import, so the reminder goes away at once. */
+export function markImported() { write(LAST_KEY, JSON.stringify({ at: new Date().toISOString(), checked: Date.now() })) }
+
+const hasSplit = (a) => !!a?.assetAllocation && Object.values(a.assetAllocation).some((v) => Number(v) > 0)
+
+/** Every fund held (units > 0) in these holdings, with whether its breakdown has been added. */
+export function useFundBreakdown(holdings) {
+  const { assetAllocations } = useData()
+  return useMemo(() => {
+    const done = new Set((assetAllocations || []).filter(hasSplit).map((a) => String(a.fundCode)))
+    const map = new Map()
+    ;(holdings || []).forEach((h) => {
+      const code = String(h.fundCode || h.schemeCode || '')
+      if (!code || !(Number(h.units) > 0) || map.has(code)) return
+      map.set(code, { fundCode: code, fundName: h.fundName || '', done: done.has(code) })
+    })
+    const funds = [...map.values()].sort((a, b) => a.fundName.localeCompare(b.fundName))
+    return { funds, missing: funds.filter((f) => !f.done), done }
+  }, [holdings, assetAllocations])
+}
+
+/** When the last CAMS import was (null: never, or unknown). Asks the server at most once a day on each device. */
+function useLastImport(imported) {
+  const [at, setAt] = useState(() => readJSON(LAST_KEY)?.at || null)
+  useEffect(() => {
+    if (!imported) return undefined
+    const cached = readJSON(LAST_KEY)
+    if (cached && Date.now() - (Number(cached.checked) || 0) < DAY) { setAt(cached.at || null); return undefined }
+    let on = true
+    importStatus().then((s) => {
+      // 'yyyy-MM-dd HH:mm:ss' (the sheet's time zone): the newest import that is in the data now
+      const last = (s?.history || []).filter((h) => h.status === 'DONE').map((h) => String(h.started || '').trim().replace(' ', 'T')).filter(Boolean).sort().pop() || null
+      write(LAST_KEY, JSON.stringify({ at: last, checked: Date.now() }))
+      if (on) setAt(last)
+    }).catch(() => { /* the server could not say: no reminder */ })
+    return () => { on = false }
+  }, [imported])
+  const d = at ? new Date(at) : null
+  return d && !Number.isNaN(d.getTime()) ? d : null
+}
+
+/** Reminder 1: imported before, and the last import is 30 days old or more. */
+export function useImportDue(transactions) {
+  const imported = useMemo(() => (transactions || []).some((t) => /^CAMS · folio/.test(String(t.notes || ''))), [transactions])
+  const last = useLastImport(imported)
+  const [later, setLater] = useState(() => snoozed('import'))
+  const days = last ? Math.max(0, Math.floor((Date.now() - last.getTime()) / DAY)) : null
+  return {
+    due: imported && days != null && days >= DUE_DAYS && !later,
+    last, days,
+    later: () => { snooze('import'); setLater(true) },
+  }
+}
+
+/** Reminder 2: some funds have no breakdown yet. */
+export function useBreakdownTodo(missing) {
+  const [later, setLater] = useState(() => snoozed('breakdown'))
+  return { show: missing.length > 0 && !later, later: () => { snooze('breakdown'); setLater(true) } }
+}
+
+export const dayText = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+const ago = (n) => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`)
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
+
+const BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors'
+const PRIMARY = `${BTN} bg-violet-600 hover:bg-violet-500 text-white`
+const QUIET = `${BTN} text-[var(--text-dim)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]`
+
+function TodoCard({ color, icon: I, title, children, action, onLater }) {
+  return (
+    <div className="flex-1 basis-[340px] min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 flex items-start gap-3.5">
+      <span className="w-10 h-10 rounded-xl shrink-0 grid place-items-center" style={{ background: `${color}24`, color }}><I size={19} /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold text-[var(--text-primary)]">{title}</p>
+        <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">{children}</p>
+        <div className="flex flex-wrap items-center gap-2 mt-3">{action}<button type="button" onClick={onLater} className={QUIET}>Later</button></div>
+      </div>
+    </div>
+  )
+}
+
+/** Laptop: the two reminder cards side by side (one card takes the whole row). Nothing when neither is due. */
+export function MFTodoCards({ importDue, breakdown, missingCount, onBreakdown }) {
+  const navigate = useNavigate()
+  if (!importDue.due && !breakdown.show) return null
+  return (
+    <div className="flex flex-wrap gap-3">
+      {importDue.due && (
+        <TodoCard color="#f59e0b" icon={FileUp} title="Bring in your latest transactions" onLater={importDue.later}
+          action={<button type="button" onClick={() => navigate('/import')} className={PRIMARY}><FileUp size={13} /> Import statement</button>}>
+          Last import: {dayText(importDue.last)}, {ago(importDue.days)}. Import your newest CAMS statement so new SIPs, switches and sales show up here. Funds already in the app are not added twice.
+        </TodoCard>
+      )}
+      {breakdown.show && (
+        <TodoCard color="#8b5cf6" icon={PieChart} title={`${plural(missingCount, 'fund')} ${missingCount === 1 ? 'has' : 'have'} no breakdown`} onLater={breakdown.later}
+          action={<button type="button" onClick={onBreakdown} className={PRIMARY}><PieChart size={13} /> Add breakdown</button>}>
+          Your equity, debt and gold split is only a guess for {missingCount === 1 ? 'this fund' : 'these funds'}. Copy the real split from Morningstar. It takes about a minute per fund.
+        </TodoCard>
+      )}
+    </div>
+  )
+}
+
+/** Phone: the same two reminders as compact rows (tap: do it, ×: later). */
+export function MFTodoRows({ importDue, breakdown, missingCount, onBreakdown }) {
+  const navigate = useNavigate()
+  if (!importDue.due && !breakdown.show) return null
+  const row = (key, color, I, title, sub, onTap, onLater) => (
+    <div key={key} role="button" tabIndex={0} onClick={onTap} onKeyDown={(e) => { if (e.key === 'Enter') onTap() }}
+      className="w-full flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-3 text-left active:bg-[var(--bg-hover)] cursor-pointer">
+      <span className="w-9 h-9 rounded-xl shrink-0 grid place-items-center" style={{ background: `${color}24`, color }}><I size={18} /></span>
+      <span className="flex-1 min-w-0"><span className="block text-[15px] font-semibold text-[var(--text-primary)]">{title}</span><span className="block text-[13px] text-[var(--text-muted)]">{sub}</span></span>
+      <button type="button" onClick={(e) => { e.stopPropagation(); onLater() }} aria-label="Later" className="p-1.5 -mr-1 rounded-full"><X size={16} className="text-[var(--text-dim)]" /></button>
+    </div>
+  )
+  return (
+    <div className="flex flex-col gap-2 mt-2">
+      {importDue.due && row('imp', '#f59e0b', FileUp, 'Import your latest statement', `Last import ${dayText(importDue.last)} · new SIPs and switches`, () => navigate('/import'), importDue.later)}
+      {breakdown.show && row('bd', '#8b5cf6', PieChart, `${plural(missingCount, 'fund')} without breakdown`, 'Add the split from Morningstar', onBreakdown, breakdown.later)}
+    </div>
+  )
+}
+
+// a web search that lands on the fund's page on morningstar.in
+const morningstar = (name) => `https://www.google.com/search?q=${encodeURIComponent(`${splitFundName(name).main} morningstar.in portfolio`)}`
+
+/** One list of the funds with their breakdown state: the Morningstar steps, Add (missing) or Edit (added). */
+export function FundBreakdownDialog({ open, onClose, funds }) {
+  const { assetAllocations, updateAssetAllocation } = useData()
+  const { showToast, showBlockUI, hideBlockUI } = useToast()
+  const [edit, setEdit] = useState(null)
+  useEffect(() => { if (!open) setEdit(null) }, [open])
+  const list = useMemo(() => [...(funds || [])].sort((a, b) => (a.done === b.done ? a.fundName.localeCompare(b.fundName) : a.done ? 1 : -1)), [funds])
+  const left = list.filter((f) => !f.done).length
+
+  async function save(data) {
+    showBlockUI('Saving breakdown...')
+    try {
+      await updateAssetAllocation(data)
+      showToast('Breakdown saved')
+      setEdit(null)
+    } catch (err) {
+      showToast(err.message || 'Could not save the breakdown', 'error')
+    } finally {
+      hideBlockUI()
+    }
+  }
+
+  const step = (n, t, s) => (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] px-3 py-2.5">
+      <p className="text-[13px] font-semibold text-[var(--text-primary)]"><span className="text-[var(--accent-violet)] mr-1.5">{n}</span>{t}</p>
+      <p className="text-xs text-[var(--text-dim)] mt-0.5 leading-snug">{s}</p>
+    </div>
+  )
+
+  return (<>
+    <Modal open={open && !edit} onClose={onClose} title={left ? `Fund breakdown · ${left} to add` : 'Fund breakdown'} wide>
+      <div className="space-y-4">
+        <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+          {left
+            ? 'Without it, the app guesses each fund\'s equity, debt and gold split from its name, so your asset allocation can be off.'
+            : 'Every fund has its breakdown. The numbers change slowly; update them every few months.'}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {step(1, 'Find the fund', 'on morningstar.in (the link under each fund searches for it)')}
+          {step(2, 'Portfolio tab', 'open the fund\'s Portfolio page')}
+          {step(3, 'Copy the numbers', 'asset allocation and market cap (Giant, Large, Mid, Small, Micro)')}
+        </div>
+        <div className="divide-y divide-[var(--border-light)] rounded-xl border border-[var(--border)]">
+          {list.map((f) => (
+            <div key={f.fundCode} className="flex items-center gap-3 px-3.5 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-snug text-[var(--text-primary)] line-clamp-2">{splitFundName(f.fundName).main}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                  <span className={`font-semibold ${f.done ? 'text-emerald-400' : 'text-amber-400'}`}>{f.done ? <><Check size={12} className="inline -mt-0.5" /> Added</> : 'Missing'}</span>
+                  <span className="text-[var(--text-dim)]">·</span>
+                  <a href={morningstar(f.fundName)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-violet)] hover:underline">
+                    Find on Morningstar <ExternalLink size={11} />
+                  </a>
+                </p>
+              </div>
+              <button type="button" onClick={() => setEdit(f)} className={`shrink-0 justify-center min-w-[72px] ${f.done ? `${BTN} border border-[var(--border)] text-[var(--accent-violet)] hover:bg-[var(--bg-hover)]` : PRIMARY}`}>
+                {f.done ? 'Edit' : 'Add'} <ChevronRight size={13} />
+              </button>
+            </div>
+          ))}
+          {!list.length && <p className="px-4 py-6 text-sm text-center text-[var(--text-dim)]">No funds yet.</p>}
+        </div>
+        <div className="flex justify-end"><button type="button" onClick={onClose} className={`${BTN} border border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] px-4 py-2`}>Done</button></div>
+      </div>
+    </Modal>
+    <Modal open={!!edit} onClose={() => setEdit(null)} title="Fund breakdown" maxWidth="max-w-4xl">
+      {edit && (
+        <FundAllocationForm
+          fund={edit}
+          initial={(assetAllocations || []).find((a) => String(a.fundCode) === edit.fundCode)}
+          onSave={save}
+          onCancel={() => setEdit(null)}
+        />
+      )}
+    </Modal>
+  </>)
+}
