@@ -6,16 +6,19 @@ import { CheckCircle2, XCircle, AlertTriangle, X } from 'lucide-react'
 
 const ToastContext = createContext()
 
+// Error toasts get a Report button: opens the issue form (FeedbackForm, listening for 'cf:feedback') with the error written in
+const reportError = (message) => window.dispatchEvent(new CustomEvent('cf:feedback', { detail: { kind: 'issue', text: `I got this error: "${message}"\n\nWhat I was doing: ` } }))
+
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([])
   const [blockUI, setBlockUI] = useState(null)
   const idRef = useRef(0)
   const phone = useIsPhone()
 
-  const showToast = useCallback((message, type = 'success', duration = 3000) => {
+  const showToast = useCallback((message, type = 'success', duration) => {
     const id = ++idRef.current
     setToasts((prev) => [...prev, { id, message, type }])
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), duration)
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), duration ?? (type === 'error' ? 7000 : 3000))   // errors stay longer: time to tap Report
   }, [])
 
   const dismiss = useCallback((id) => {
@@ -34,7 +37,7 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={{ showToast, showBlockUI, hideBlockUI }}>
       {children}
 
-      {phone && <Suspense fallback={null}><PhoneLoading message={blockUI} /><PhoneToasts toasts={toasts} dismiss={dismiss} /></Suspense>}
+      {phone && <Suspense fallback={null}><PhoneLoading message={blockUI} /><PhoneToasts toasts={toasts} dismiss={dismiss} report={reportError} /></Suspense>}
       {/* Block UI overlay */}
       {!phone && blockUI && (
         <div className="fixed inset-0 z-[200] bg-black/50 backdrop-blur-sm flex items-center justify-center">
@@ -62,6 +65,9 @@ export function ToastProvider({ children }) {
             >
               {t.type === 'error' ? <XCircle size={16} /> : t.type === 'warning' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
               <span>{t.message}</span>
+              {t.type === 'error' && window.cfFeedbackReady && (
+                <button onClick={() => { dismiss(t.id); reportError(t.message) }} className="ml-1 px-2 py-0.5 rounded-md border border-rose-400/40 text-xs font-semibold hover:bg-rose-500/15 transition-colors">Report</button>
+              )}
               <button onClick={() => dismiss(t.id)} className="ml-1 opacity-60 hover:opacity-100 transition-opacity">
                 <X size={14} />
               </button>

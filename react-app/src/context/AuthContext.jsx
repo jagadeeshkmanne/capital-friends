@@ -157,6 +157,8 @@ export function AuthProvider({ children }) {
         role: me.role,
         isAdmin: !!me.isAdmin,
         isResearch: !!me.isResearch,
+        askRating: !!me.askRating,
+        askCheckin: !!me.askCheckin,
         picture: profile.picture || '',
       })
     } catch (err) {
@@ -194,6 +196,8 @@ export function AuthProvider({ children }) {
         role: me.role,
         isAdmin: !!me.isAdmin,
         isResearch: !!me.isResearch,
+        askRating: !!me.askRating,
+        askCheckin: !!me.askCheckin,
         picture: profile.picture || '',
       })
     } catch {

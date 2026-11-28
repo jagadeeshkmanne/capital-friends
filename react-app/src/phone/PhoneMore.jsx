@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { IonList, IonItem, IonLabel, IonListHeader, IonNote, IonBadge } from '@ionic/react'
 import './ionic-setup'
-import { Users, CreditCard, Briefcase, Shield, BarChart3, Package, Landmark, Bell, Zap, FileUp, Settings, Info, Heart, Youtube, Instagram, Lock, FileText, PieChart, CircleAlert, Lightbulb, Scale, FlaskConical, Compass } from 'lucide-react'
+import { Users, CreditCard, Briefcase, Shield, BarChart3, Package, Landmark, Bell, Zap, FileUp, Settings, Info, Heart, Youtube, Instagram, Lock, FileText, PieChart, CircleAlert, Lightbulb, Scale, FlaskConical, Compass, Smile } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import DonateDialog from '../components/DonateDialog'
 import { openFeedback } from '../components/FeedbackForm'
@@ -65,6 +65,7 @@ function HelpGroup() {
       <IonList inset lines="inset" className="cf-inset">
         <IonItem button detail onClick={() => openFeedback('issue')}><Icon I={CircleAlert} c="#f87171" /><IonLabel><h3 className="!text-[15px] !font-semibold">Report an issue</h3><p>Something not working? Tell us</p></IonLabel></IonItem>
         <IonItem button detail onClick={() => openFeedback('feature')}><Icon I={Lightbulb} c="#fbbf24" /><IonLabel><h3 className="!text-[15px] !font-semibold">Request a feature</h3><p>An idea to make it better</p></IonLabel></IonItem>
+        <IonItem button detail onClick={() => openFeedback('rate')}><Icon I={Smile} c="#a78bfa" /><IonLabel><h3 className="!text-[15px] !font-semibold">Rate the app</h3><p>How do you like Capital Friends?</p></IonLabel></IonItem>
       </IonList>
     </>
   )

@@ -194,7 +194,9 @@ function routeAction(action, params, userRecord) {
         spreadsheetId: userRecord.spreadsheetId,
         isNew: !!userRecord.isNew,
         isAdmin: Session.getActiveUser().getEmail() === CONFIG.adminEmail,
-        isResearch: isResearchViewer_()     // may open the research pages (fund rule, paper books) read-only
+        isResearch: isResearchViewer_(),    // may open the research pages (fund rule, paper books) read-only
+        askRating: askRating_(userRecord),  // ask "How do you like Capital Friends?" now (AppFeedback.js)
+        askCheckin: askCheckin_(userRecord) // ask "Anything not working for you?" now (AppFeedback.js)
       };
 
     case 'admin:paper-live':   // research page: live prices (Yahoo Finance) for the paper holdings and top-40 charts
@@ -212,6 +214,10 @@ function routeAction(action, params, userRecord) {
         PropertiesService.getScriptProperties().setProperty('RESEARCH_VIEWERS', clean.join(','));
       }
       return { viewers: researchViewers_() };
+
+    case 'admin:feedback':     // hidden admin page: ratings + issue / feature reports (AppFeedback.js)
+      if (Session.getActiveUser().getEmail() !== CONFIG.adminEmail) throw new Error('Not available');
+      return feedbackAdmin_();
 
     case 'admin:found-us':     // hidden admin page: where families heard about the app (FoundUs.js)
       if (Session.getActiveUser().getEmail() !== CONFIG.adminEmail) throw new Error('Not available');
@@ -503,6 +509,15 @@ function routeAction(action, params, userRecord) {
 
     case 'feedback:send':     // report a bug / request a feature, sent with the user's Gmail (FoundUs.js)
       return sendFeedback_(params, userRecord);
+
+    case 'rating:save':       // "How do you like Capital Friends?" 1-5 + optional note (AppFeedback.js)
+      return saveRating_(params, userRecord);
+
+    case 'rating:skip':       // closed the rating question without answering (asked once more 30 days later)
+      return skipRating_(params, userRecord);
+
+    case 'checkin:done':      // "Anything not working for you?" answered: ok / issue / idea / later (AppFeedback.js)
+      return checkinDone_(params, userRecord);
 
     // ── Master Data Refresh ──
     case 'data:refresh-master':

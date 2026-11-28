@@ -6,7 +6,8 @@
  * project's Script Properties ("fu:<sheet id>") so the developer can count where families come from:
  * run foundUsReport() in the editor.
  *
- * Report an issue / request a feature (from anywhere in the app): sendFeedback_ below.
+ * Report an issue / request a feature (from anywhere in the app): sendFeedback_ below; a copy of each also goes to
+ * the private feedback sheet for /admin/feedback (AppFeedback.js).
  */
 var FOUNDUS_OPTIONS_ = { google: 1, youtube: 1, friend: 1, whatsapp: 1, social: 1, linkedin: 1, article: 1, other: 1 };
 
@@ -76,6 +77,10 @@ function sendFeedback_(params, userRecord) {
   if (blobs.length) opts.attachments = blobs;
   GmailApp.sendEmail(DEV_EMAIL_, subject, body, opts);
   cache.put('feedback_sent', String(sent + 1), 24 * 3600);
+  try {   // a copy for the /admin/feedback page (AppFeedback.js); the email above is what counts
+    logFeedback_({ type: feature ? 'feature' : 'issue', message: text.slice(0, 500), page: String(params.page || '').slice(0, 120),
+      device: String(params.deviceShort || '').slice(0, 80), version: String(params.version || '').slice(0, 40), files: blobs.length }, userRecord);
+  } catch (e) { log('sendFeedback_ copy to the feedback sheet failed (ignored): ' + e.message); }
   return { sent: true };
 }
 

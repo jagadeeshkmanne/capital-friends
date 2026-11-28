@@ -14,10 +14,11 @@ export function PhoneConfirm({ dialog, onConfirm, onCancel }) {
 }
 
 const COLOR = { error: 'danger', warning: 'warning', success: 'success' }
-export function PhoneToasts({ toasts, dismiss }) {
+export function PhoneToasts({ toasts, dismiss, report }) {
   return toasts.map((t) => (
     <IonToast key={t.id} isOpen message={t.message} position="top" positionAnchor="cf-phone-header" duration={0}
-      color={COLOR[t.type] || 'success'} className="cf-toast" swipeGesture="vertical" onDidDismiss={() => dismiss(t.id)} />
+      color={COLOR[t.type] || 'success'} className="cf-toast" swipeGesture="vertical" onDidDismiss={() => dismiss(t.id)}
+      buttons={t.type === 'error' && report && window.cfFeedbackReady ? [{ text: 'Report', handler: () => report(t.message) }] : undefined} />
   ))
 }
 

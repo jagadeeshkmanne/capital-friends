@@ -9,7 +9,7 @@ import {
   IonTabBar, IonTabButton, IonLabel, IonBadge, IonModal, IonList, IonListHeader, IonItem, IonRadioGroup, IonRadio,
   IonToggle, IonAvatar, IonNote, IonRefresher, IonRefresherContent,
 } from '@ionic/react'
-import { LayoutDashboard, Wallet, BarChart3, Target, Menu, ChevronLeft, Bell, TrendingDown, Scale, Settings, LogOut, Eye, Moon, X, CircleAlert, Lightbulb } from 'lucide-react'
+import { LayoutDashboard, Wallet, BarChart3, Target, Menu, ChevronLeft, Bell, TrendingDown, Scale, Settings, LogOut, Eye, Moon, X, CircleAlert, Lightbulb, MessageSquareText, Smile } from 'lucide-react'
 import { openFeedback } from '../components/FeedbackForm'
 import './ionic-setup'
 import { usePhoneBar } from '../components/native'
@@ -102,6 +102,7 @@ export default function PhoneLayout() {
                 {signals && rebalanceCount > 0 && <IonButton className="cf-icon-btn" onClick={() => setDialog('rebalance')} aria-label="Rebalance"><span className="relative text-violet-300"><Scale size={21} /><IonBadge color="primary" className="cf-badge">{rebalanceCount}</IonBadge></span></IonButton>}
                 <IonButton className="cf-icon-btn" onClick={() => navigate('/reminders')} aria-label="Notifications"><span className="relative"><Bell size={21} />{notif > 0 && <IonBadge color="danger" className="cf-badge">{notif}</IonBadge>}</span></IonButton>
               </>)}
+              <IonButton id="cf-feedback-btn" className="cf-icon-btn" onClick={() => openFeedback('issue')} aria-label="Feedback: report an issue, request a feature or rate the app"><span className="text-violet-300"><MessageSquareText size={21} /></span></IonButton>
               <IonButton className="cf-icon-btn" onClick={() => setMe(true)} aria-label="Account"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
             </IonButtons>
           </IonToolbar>
@@ -192,6 +193,7 @@ function AccountSheet({ open, onClose, navigate }) {
         <IonList inset lines="inset" className="cf-inset">
           <IonItem button detail onClick={() => { onClose(); setTimeout(() => openFeedback('issue'), 250) }}><span slot="start" className="text-rose-400"><CircleAlert size={20} /></span><IonLabel>Report an issue</IonLabel></IonItem>
           <IonItem button detail onClick={() => { onClose(); setTimeout(() => openFeedback('feature'), 250) }}><span slot="start" className="text-amber-400"><Lightbulb size={20} /></span><IonLabel>Request a feature</IonLabel></IonItem>
+          <IonItem button detail onClick={() => { onClose(); setTimeout(() => openFeedback('rate'), 250) }}><span slot="start" className="text-violet-400"><Smile size={20} /></span><IonLabel>Rate the app</IonLabel></IonItem>
         </IonList>
         <IonList inset lines="none" className="cf-inset">
           <IonItem button onClick={() => { onClose(); signOut() }}><span slot="start" className="text-rose-400"><LogOut size={20} /></span><IonLabel color="danger">Sign out</IonLabel></IonItem>

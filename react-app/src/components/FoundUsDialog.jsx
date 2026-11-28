@@ -52,7 +52,7 @@ export default function FoundUsDialog() {
 }
 
 // Is any dialog, sheet or menu open right now? App pop-ups are full-screen fixed layers (z-40 and up) or Ionic overlays on phones.
-function popupOpen() {
+export function popupOpen() {
   if (document.querySelector('ion-modal:not(.overlay-hidden), ion-alert:not(.overlay-hidden), ion-loading:not(.overlay-hidden), ion-action-sheet:not(.overlay-hidden), ion-popover:not(.overlay-hidden)')) return true
   for (const el of document.querySelectorAll('.fixed.inset-0, [role="dialog"], [aria-modal="true"]')) {
     if (el.closest('.cfq-ov') || !el.getClientRects().length) continue

@@ -11,6 +11,8 @@
  *   refreshNifty      — refreshNiftyData()
  *   rescoreWatchlist   — _scoreAllWatchlistStocks()
  *   fullPipeline       — all three in sequence
+ *   setAppStats / paperGet — app usage numbers, the private paper book
+ *   feedbackAdd / feedbackList — ratings and issue / feature reports (AppFeedback.js, private sheet)
  *
  * Setup:
  *   1. Run setAdminSecret() once from Script Editor
@@ -77,6 +79,12 @@ function doPost(e) {
 
     case 'paperGet':      // from gas-webapp, admin only: the private paper book
       return _runAction('paperGet', function() { return paperGet_(); });
+
+    case 'feedbackAdd':   // from gas-webapp: a rating, or a copy of an issue / feature report (AppFeedback.js)
+      return _runAction('feedbackAdd', function() { return feedbackAdd_(body.row || {}); });
+
+    case 'feedbackList':  // from gas-webapp, admin only: everything for the /admin/feedback page
+      return _runAction('feedbackList', function() { return feedbackList_(body.limit); });
 
     case 'status':
       return _runAction('status', function() {

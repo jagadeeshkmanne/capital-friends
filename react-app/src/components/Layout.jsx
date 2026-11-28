@@ -12,6 +12,8 @@ import BrandedLoading from './BrandedLoading'
 import DonateDialog from './DonateDialog'
 import FoundUsDialog from './FoundUsDialog'
 import FeedbackHost, { openFeedback } from './FeedbackForm'
+import FeedbackAsk from './FeedbackAsk'
+import FeedbackTip from './FeedbackTip'
 import DailyUpdatesBanner from './DailyUpdatesBanner'
 import GoalsReachBanner from './GoalsReachBanner'
 import { useData } from '../context/DataContext'
@@ -61,7 +63,7 @@ export default function Layout() {
   }
 
   // phones: Ionic app shell (native app bar, tab bar, sheets)
-  if (phone) return <><Suspense fallback={<BrandedLoading />}><PhoneLayout /></Suspense><FoundUsDialog /><FeedbackHost /></>
+  if (phone) return <><Suspense fallback={<BrandedLoading />}><PhoneLayout /></Suspense><FoundUsDialog /><FeedbackAsk /><FeedbackHost /><FeedbackTip /></>
 
   return (
     <div className="cf-app flex flex-col h-dvh bg-[var(--bg-base)] overflow-hidden">
@@ -102,6 +104,7 @@ export default function Layout() {
             <div className="flex items-center gap-3">
               <button onClick={() => openFeedback('issue')} className="text-xs text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors">Report an issue</button>
               <button onClick={() => openFeedback('feature')} className="text-xs text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors">Request a feature</button>
+              <button onClick={() => openFeedback('rate')} className="text-xs text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors">Rate the app</button>
               <Link to="/privacy" className="text-xs text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors no-underline">Privacy</Link>
               <Link to="/terms" className="text-xs text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors no-underline">Terms</Link>
               <button onClick={() => { setShowDonate(true); dismissBanner() }}
@@ -147,6 +150,7 @@ export default function Layout() {
 
       <DonateDialog open={showDonate} onClose={() => setShowDonate(false)} />
       <FoundUsDialog />
+      <FeedbackAsk />
       <FeedbackHost />
     </div>
   )

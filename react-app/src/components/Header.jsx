@@ -1,6 +1,6 @@
 import { usePhoneBar } from './native'
 import { useMemo, useState, useRef, useEffect } from 'react'
-import { Sun, Moon, Users, ChevronDown, Check, LogOut, ChevronRight, ChevronLeft, Bell, TrendingDown, Scale, X, Settings as SettingsIcon, Eye, EyeOff, CircleAlert, Lightbulb, ShieldCheck } from 'lucide-react'
+import { Sun, Moon, Users, ChevronDown, Check, LogOut, ChevronRight, ChevronLeft, Bell, TrendingDown, Scale, X, Settings as SettingsIcon, Eye, EyeOff, CircleAlert, Lightbulb, ShieldCheck, MessageSquareText, Smile } from 'lucide-react'
 import { openFeedback } from './FeedbackForm'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
@@ -342,6 +342,11 @@ export default function Header() {
             {/* YouTube + Instagram — eye-catching pills (on phones they live in More) */}
             <span className="hidden lg:contents"><HeaderSocial /></span>
             {phoneBar?.right && <span className="lg:hidden flex items-center">{phoneBar.right}</span>}
+            {/* Feedback: on every page and at every width, so people always see where to report a problem or share an idea */}
+            <button onClick={() => openFeedback('issue')} className="shrink-0 flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-full border border-violet-500/40 bg-violet-500/10 text-violet-300 hover:bg-violet-500/20 transition-colors" title="Report an issue, request a feature or rate the app" aria-label="Feedback: report an issue, request a feature or rate the app">
+              <MessageSquareText size={16} />
+              <span className="hidden sm:inline text-[13px] font-semibold">Feedback</span>
+            </button>
             <span className={phoneBar?.right ? 'hidden lg:contents' : 'contents'}>
 
             {/* Below high — icon button with count badge (phones: only on Dashboard and Mutual Funds) */}
@@ -549,6 +554,13 @@ export default function Header() {
                     >
                       <Lightbulb size={16} />
                       <span className="text-sm font-medium">Request a feature</span>
+                    </button>
+                    <button
+                      onClick={() => { setDropdownOpen(false); openFeedback('rate') }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                    >
+                      <Smile size={16} />
+                      <span className="text-sm font-medium">Rate the app</span>
                     </button>
                     <Link
                       to="/settings"

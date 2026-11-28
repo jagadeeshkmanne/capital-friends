@@ -348,6 +348,9 @@ export const markRefillDone = (data) => callAPI('income:refill-done', data)
 export const saveSettings = (data) => callAPI('settings:update', data)
 export const saveFoundUs = (data) => callAPI('survey:found-us', data)
 export const sendFeedback = (data) => callAPI('feedback:send', data)
+export const saveRating = (data) => callAPI('rating:save', data)
+export const skipRating = () => callAPI('rating:skip')
+export const checkinDone = (answer) => callAPI('checkin:done', { answer })
 
 // Master Data Refresh
 export const refreshMasterData = () => callAPI('data:refresh-master')
@@ -377,6 +380,7 @@ export const getMarketData = () => callAPI('data:market')
 export const getPaperBook = () => callAPI('admin:paper-book')
 export const getPaperLive = (symbols) => callAPI('admin:paper-live', { symbols })
 export const getFoundUsStats = () => callAPI('admin:found-us')
+export const getFeedbackAdmin = () => callAPI('admin:feedback')
 export const getResearchViewers = () => callAPI('admin:research-viewers')
 export const setResearchViewers = (emails) => callAPI('admin:research-viewers', { set: emails })
 
