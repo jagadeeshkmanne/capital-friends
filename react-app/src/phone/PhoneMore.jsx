@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { IonList, IonItem, IonLabel, IonListHeader, IonNote, IonBadge } from '@ionic/react'
 import './ionic-setup'
-import { Users, CreditCard, Briefcase, Shield, BarChart3, Package, Landmark, Bell, Zap, FileUp, Settings, Info, Heart, Youtube, Instagram, Lock, FileText, PieChart, CircleAlert, Lightbulb, Scale, FlaskConical, Compass, Smile } from 'lucide-react'
+import { Users, CreditCard, Briefcase, Shield, BarChart3, Package, Landmark, Bell, Zap, FileUp, Settings, Info, Heart, Youtube, Instagram, Lock, FileText, PieChart, CircleAlert, Lightbulb, Scale, FlaskConical, Compass, Smile, MessageSquareText } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import DonateDialog from '../components/DonateDialog'
 import { openFeedback } from '../components/FeedbackForm'
@@ -45,6 +45,7 @@ function ResearchGroup() {
   if (!isResearch) return null
   const items = [['Fund rule', 'Index fund + gold rule', Scale, '/admin/fund-rule', '#38bdf8'], ['Stock rule', '15 momentum stocks + gold rule', FlaskConical, '/admin/paper', '#a3e635']]
   if (isAdmin) items.push(['Found us', 'How families heard about the app', Compass, '/admin/found-us', '#34d399'])
+  if (isAdmin) items.push(['Feedback', 'Ratings, problems and ideas from people', MessageSquareText, '/admin/feedback', '#a78bfa'])
   return (
     <>
       <IonListHeader className="!pl-5"><IonLabel className="cf-group">{isAdmin ? 'Admin · only you' : 'Research · shared with you'}</IonLabel></IonListHeader>

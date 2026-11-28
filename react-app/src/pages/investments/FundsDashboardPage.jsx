@@ -12,6 +12,7 @@ import { formatINR, splitFundName } from '../../data/familyData'
 import { yearsBetween } from '../../utils/mfMetrics'
 import { CATEGORY_COLORS } from '../../utils/fundCategory'
 import { buildFundsModel, resolvePortfolioOwners } from '../../utils/fundsDashboard'
+import { useSideNavOverride } from '../../components/SideNav'
 
 const HIDE_KEY = 'cf_funds_hide_amounts'
 const PRESENT_KEY = 'cf_funds_present'
@@ -103,6 +104,7 @@ export default function FundsDashboardPage() {
   useEffect(() => {
     try { localStorage.setItem(PRESENT_KEY, String(present)) } catch {}
   }, [present])
+  useSideNavOverride(present ? 'hidden' : 'rail')   // this page has its own filter panel on the left: main menu as the thin strip
   const sz = present
     ? { stat: 'text-lg', row: 'py-3', cell: 'text-sm', num: 'text-sm', name: 'text-base' }
     : { stat: 'text-sm', row: 'py-2.5', cell: 'text-sm', num: 'text-xs', name: 'text-sm' }

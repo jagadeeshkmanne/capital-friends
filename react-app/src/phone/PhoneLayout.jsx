@@ -34,9 +34,13 @@ const TABS = [
   { key: '/goals', label: 'Goals', icon: Target },
   { key: '/more', label: 'More', icon: Menu },
 ]
-const tabOf = (path) => (path.startsWith('/investments/funds') ? TABS[1] : path.startsWith('/retirement-buckets') ? TABS[3] : TABS.find((t) => path === t.key || path.startsWith(t.key + '/')) || (/^\/(family|insurance|investments\/other|liabilities|reminders|settings|import|health-check|about|accounts\/(investment|bank))/.test(path) ? TABS[4] : TABS[0])).key
+const tabOf = (path) => (path.startsWith('/investments/funds') ? TABS[1] : path.startsWith('/retirement-buckets') ? TABS[3] : TABS.find((t) => path === t.key || path.startsWith(t.key + '/')) || (/^\/(family|insurance|investments\/other|liabilities|reminders|settings|import|health-check|about|admin|privacy|terms|accounts\/(investment|bank))/.test(path) ? TABS[4] : TABS[0])).key
 
 const LOGO = `${import.meta.env.BASE_URL}logo-new.png`
+// step-by-step screens keep the whole height: no bottom tab bar there
+const FOCUS = /^\/(health-check|import|investments\/stocks\/import-trades)/
+// admin / research pages: a row of chips to hop between them (replaces the page, so Back still goes to More)
+const ADMIN_TABS = [['/admin/fund-rule', 'Fund rule'], ['/admin/paper', 'Stock rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback']]
 
 export default function PhoneLayout() {
   const { pathname, search } = useLocation()
@@ -54,8 +58,9 @@ export default function PhoneLayout() {
   const navType = useNavigationType()
   const prevPath = useRef(pathname)
   const first = prevPath.current === pathname // first page after load: no slide
-  const kind = first ? 'none' : isTabPath(pathname) && isTabPath(prevPath.current) ? 'fade' : navType === 'POP' ? 'back' : 'push'
-  useEffect(() => { prevPath.current = pathname }, [pathname])
+  const tabTap = useRef(false)   // a bottom tab was tapped: cross-fade like a tab change, from any screen
+  const kind = first ? 'none' : tabTap.current || (isTabPath(pathname) && isTabPath(prevPath.current)) ? 'fade' : navType === 'POP' ? 'back' : 'push'
+  useEffect(() => { prevPath.current = pathname; tabTap.current = false }, [pathname])
   const from = { none: false, fade: { opacity: 0 }, push: { x: '30%', opacity: 0 }, back: { x: '-25%', opacity: 0 } }[kind]
 
   // every new page (or pushed screen) starts at the top
@@ -81,9 +86,13 @@ export default function PhoneLayout() {
   const notif = criticalAlerts.length + upcomingReminders.length
   const signals = !bar?.onBack && (pathname === '/dashboard' || pathname.startsWith('/investments/mutual-funds')) // buy / rebalance badges only where they matter
   const active = tabOf(pathname)
+  // the bottom tab bar stays on every screen (the right tab lit), except step-by-step screens and pages with their own bottom buttons
+  const showTabs = !bar?.onBack && !bar?.footer && !FOCUS.test(pathname)
+  const { isAdmin, isResearch } = useAuth()
+  const adminTabs = pathname.startsWith('/admin/') ? (isAdmin ? ADMIN_TABS : isResearch ? ADMIN_TABS.slice(0, 2) : []) : []
 
   return (
-    <IonApp className="cf-phone" style={{ '--cf-fab-bottom': sub ? '20px' : '84px' }}>
+    <IonApp className="cf-phone" style={{ '--cf-fab-bottom': showTabs ? '84px' : '20px' }}>
       <div className="ion-page">
         <IonHeader id="cf-phone-header" className="ion-no-border cf-phone-header">
           <IonToolbar>
@@ -127,6 +136,18 @@ export default function PhoneLayout() {
             )}
             <DailyUpdatesBanner />
             <GoalsReachBanner />
+            {adminTabs.length > 0 && (
+              <div className="-mx-4 px-4 pb-2 flex gap-1.5 overflow-x-auto no-scrollbar">
+                {adminTabs.map(([to, label]) => {
+                  const on = pathname === to || pathname.startsWith(to + '/')
+                  return (
+                    <button key={to} type="button" onClick={() => { if (!on) navigate(to, { replace: true }) }}
+                      className={`shrink-0 px-3 py-1.5 rounded-full text-[13px] font-semibold border transition-colors ${on ? 'bg-violet-500/15 border-violet-500/40' : 'border-[var(--border)] text-[var(--text-muted)]'}`}
+                      style={on ? { color: 'var(--fb-ink)' } : undefined}>{label}</button>
+                  )
+                })}
+              </div>
+            )}
             <motion.div key={pathname} initial={from} animate={{ x: 0, opacity: 1 }} transition={kind === 'fade' ? { duration: 0.16 } : { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 }}>
               <Outlet />
             </motion.div>
@@ -135,15 +156,15 @@ export default function PhoneLayout() {
 
         <IonFooter className="ion-no-border cf-phone-footer">
           {bar?.footer && <div className="cf-footer-actions">{bar.footer}</div>}
-          {!sub && <IonTabBar selectedTab={active} className="cf-tabbar">
+          {showTabs && <IonTabBar selectedTab={active} className="cf-tabbar">
             {TABS.map(({ key, label, icon: I }) => (
-              <IonTabButton key={key} tab={key} selected={active === key} onClick={(e) => { e.preventDefault(); navigate(key) }}>
+              <IonTabButton key={key} tab={key} selected={active === key} onClick={(e) => { e.preventDefault(); tabTap.current = true; navigate(key) }}>
                 <span className={`cf-tab-pill ${active === key ? 'on' : ''}`}><I size={22} strokeWidth={active === key ? 2.3 : 1.8} /></span>
                 <IonLabel>{label}</IonLabel>
               </IonTabButton>
             ))}
           </IonTabBar>}
-          {sub && <div style={{ height: 'env(safe-area-inset-bottom)' }} />}
+          {!showTabs && <div style={{ height: 'env(safe-area-inset-bottom)' }} />}
         </IonFooter>
       </div>
 

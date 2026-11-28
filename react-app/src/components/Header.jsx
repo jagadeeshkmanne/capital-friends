@@ -145,12 +145,18 @@ const TAB_PATHS = ['/dashboard', '/investments/mutual-funds', '/investments/stoc
 const TITLES = [
   ['/dashboard', 'Home'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
   ['/accounts/bank', 'Bank Accounts'], ['/accounts/investment', 'Investment Accounts'], ['/goals', 'Goals'], ['/more', 'More'], ['/family', 'Family'],
-  ['/insurance', 'Insurance'], ['/liabilities', 'Liabilities'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'],
+  ['/insurance', 'Insurance'], ['/liabilities', 'Liabilities'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/accounts', 'Bank Accounts'],
   ['/health-check', 'Health Check'], ['/about', 'About'],
 ]
 export function mobileTitle(pathname) {
   const hit = TITLES.filter(([p]) => pathname === p || pathname.startsWith(p + '/')).sort((a, b) => b[0].length - a[0].length)[0]
   return hit ? hit[1] : ''
+}
+// Web top bar: the page's name (phones use mobileTitle, where the dashboard is 'Home')
+const DESKTOP_TITLES = [['/dashboard', 'Dashboard'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/import', 'Import statement']]
+function desktopTitle(pathname) {
+  const hit = DESKTOP_TITLES.find(([p]) => pathname === p || pathname.startsWith(p + '/'))
+  return hit ? hit[1] : mobileTitle(pathname)
 }
 export const isTabPath = (pathname) => TAB_PATHS.some((p) => pathname === p)
 
@@ -328,25 +334,21 @@ export default function Header() {
               {phoneBar?.subtitle && <p className="text-[12px] leading-tight text-[var(--text-dim)] truncate">{phoneBar.subtitle}</p>}
             </div>
           </div>
-          {/* Left: logo (clickable → Dashboard) */}
-          <Link to="/dashboard" className="hidden lg:flex items-center gap-2">
-            <img src={LOGO_ICON} alt="Capital Friends" className="h-9 sm:h-12 w-auto" />
-            <span className="hidden sm:flex items-baseline gap-1 text-lg tracking-tight" style={{ fontFamily: "'Poppins', sans-serif" }}>
-              <span className="font-bold text-[var(--text-primary)]">Capital</span>
-              <span className="font-extrabold text-emerald-400">Friends</span>
-            </span>
-          </Link>
+          {/* Left: the page's name (the logo and the pages are in the side menu, SideNav) */}
+          <h1 className="hidden lg:block min-w-0 text-lg font-bold tracking-tight text-[var(--text-primary)] truncate">{desktopTitle(location.pathname)}</h1>
 
           {/* Right: icon buttons + avatar */}
           <div className="flex items-center gap-1 sm:gap-2">
+            {/* Net worth: opens the breakdown (was at the end of the old page strip) */}
+            <button onClick={() => { setNwModalOpen(true); closeAll() }} title="Net worth breakdown"
+              className={`hidden lg:flex shrink-0 items-center gap-1.5 h-8 px-3 rounded-full border transition-colors ${nw.netWorth >= 0 ? 'bg-emerald-500/10 border-emerald-500/25 hover:bg-emerald-500/15' : 'bg-rose-500/10 border-rose-500/25 hover:bg-rose-500/15'}`}>
+              <span className={`text-[11.5px] font-bold uppercase tracking-wider ${nw.netWorth >= 0 ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>Net worth</span>
+              <span className={`text-[13px] font-extrabold tabular-nums ${nw.netWorth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{formatINR(nw.netWorth)}</span>
+              <ChevronRight size={12} className={nw.netWorth >= 0 ? 'text-emerald-400/60' : 'text-rose-400/60'} />
+            </button>
             {/* YouTube + Instagram — eye-catching pills (on phones they live in More) */}
             <span className="hidden lg:contents"><HeaderSocial /></span>
             {phoneBar?.right && <span className="lg:hidden flex items-center">{phoneBar.right}</span>}
-            {/* Feedback: on every page and at every width, so people always see where to report a problem or share an idea */}
-            <button id="cf-feedback-btn" onClick={() => openFeedback('rate')} className="shrink-0 flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-full border border-violet-500/40 bg-violet-500/10 text-violet-300 hover:bg-violet-500/20 transition-colors" title="Report an issue, request a feature or rate the app" aria-label="Feedback: report an issue, request a feature or rate the app">
-              <MessageSquareText size={16} />
-              <span className="hidden sm:inline text-[13px] font-semibold">Feedback</span>
-            </button>
             <span className={phoneBar?.right ? 'hidden lg:contents' : 'contents'}>
 
             {/* Below high — icon button with count badge (phones: only on Dashboard and Mutual Funds) */}
@@ -380,16 +382,6 @@ export default function Header() {
                 <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 flex items-center justify-center text-xs font-bold text-white bg-violet-500 rounded-full px-1">{rebalanceCount}</span>
               </button>
             )}
-
-            {/* Mask toggle — desktop only, moved to avatar dropdown on mobile */}
-            <button onClick={toggleMask} className={`hidden sm:block p-2 rounded-lg transition-colors ${masked ? 'text-amber-400 bg-amber-500/10' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'}`} title={masked ? 'Data masked — click to reveal' : 'Mask sensitive data'}>
-              {masked ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-
-            {/* Theme toggle — desktop only, moved to avatar dropdown on mobile */}
-            <button onClick={toggle} className="hidden sm:block p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors" title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-              {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
 
             {/* Notification bell */}
             {notifCount > 0 && (
@@ -455,193 +447,11 @@ export default function Header() {
             )}
 
             </span>
-            {/* Member avatar + dropdown */}
-            <div className="relative" ref={dropdownRef}>
-              <button
-                onClick={() => { setDropdownOpen(!dropdownOpen); setNotifOpen(false) }}
-                className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full hover:bg-[var(--bg-hover)] transition-colors"
-              >
-                {selectedObj ? (
-                  <div className={`w-8 h-8 rounded-full bg-gradient-to-br ${avatarColors[selectedIdx % avatarColors.length]} flex items-center justify-center text-white text-xs font-bold shadow-sm`}>
-                    {selectedObj.memberName.charAt(0)}
-                  </div>
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 flex items-center justify-center text-white shadow-sm">
-                    <Users size={14} />
-                  </div>
-                )}
-                <ChevronDown size={14} className={`text-[var(--text-muted)] transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              {dropdownOpen && (
-                <div className="absolute right-0 top-full mt-2 w-56 rounded-xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl shadow-black/20 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 z-50">
-                  <div className="px-4 py-2.5 border-b border-[var(--border-light)]">
-                    <p className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">Viewing as</p>
-                  </div>
-
-                  <div className="py-1.5">
-                    <button
-                      onClick={() => { setSelectedMember('all'); setDropdownOpen(false) }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${
-                        selectedMember === 'all' ? 'bg-violet-500/10' : 'hover:bg-[var(--bg-hover)]'
-                      }`}
-                    >
-                      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 flex items-center justify-center text-white shadow-sm shrink-0">
-                        <Users size={15} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className={`text-sm font-semibold truncate ${selectedMember === 'all' ? 'text-violet-400' : 'text-[var(--text-primary)]'}`}>Everyone</p>
-                        <p className="text-xs text-[var(--text-muted)]">All family members</p>
-                      </div>
-                      {selectedMember === 'all' && <Check size={16} className="text-violet-400 shrink-0" />}
-                    </button>
-
-                    {familyMembers.length > 0 && <div className="mx-4 my-1 border-t border-[var(--border-light)]" />}
-
-                    {familyMembers.map((m, i) => {
-                      const isSelected = selectedMember === m.memberId
-                      return (
-                        <button
-                          key={m.memberId}
-                          onClick={() => { setSelectedMember(m.memberId); setDropdownOpen(false) }}
-                          className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${
-                            isSelected ? `${avatarSolids[i % avatarSolids.length]}/10` : 'hover:bg-[var(--bg-hover)]'
-                          }`}
-                        >
-                          <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${avatarColors[i % avatarColors.length]} flex items-center justify-center text-white text-sm font-bold shadow-sm shrink-0`}>
-                            {m.memberName.charAt(0)}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold truncate text-[var(--text-primary)]">{mv(m.memberName, 'name')}</p>
-                            <p className="text-xs text-[var(--text-muted)]">{m.relationship || 'Family member'}</p>
-                          </div>
-                          {isSelected && <Check size={16} className="text-emerald-400 shrink-0" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  {/* Quick actions (mobile only — these icons are hidden from header on mobile) */}
-                  <div className="sm:hidden border-t border-[var(--border-light)] py-1.5">
-                    <button
-                      onClick={() => { toggleMask(); setDropdownOpen(false) }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                    >
-                      {masked ? <EyeOff size={16} /> : <Eye size={16} />}
-                      <span className="text-sm font-medium">{masked ? 'Unmask Data' : 'Mask Data'}</span>
-                    </button>
-                    <button
-                      onClick={() => { toggle(); setDropdownOpen(false) }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                    >
-                      {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-                      <span className="text-sm font-medium">{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
-                    </button>
-                  </div>
-
-                  {/* Settings + Sign out */}
-                  <div className="border-t border-[var(--border-light)] py-1.5">
-                    <button
-                      onClick={() => { setDropdownOpen(false); openFeedback('issue') }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                    >
-                      <CircleAlert size={16} />
-                      <span className="text-sm font-medium">Report an issue</span>
-                    </button>
-                    <button
-                      onClick={() => { setDropdownOpen(false); openFeedback('feature') }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                    >
-                      <Lightbulb size={16} />
-                      <span className="text-sm font-medium">Request a feature</span>
-                    </button>
-                    <button
-                      onClick={() => { setDropdownOpen(false); openFeedback('rate') }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                    >
-                      <Smile size={16} />
-                      <span className="text-sm font-medium">Rate the app</span>
-                    </button>
-                    <Link
-                      to="/settings"
-                      onClick={() => setDropdownOpen(false)}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                    >
-                      <SettingsIcon size={16} />
-                      <span className="text-sm font-medium">Settings</span>
-                    </Link>
-                    {isResearch && (
-                      <div className="border-t border-[var(--border)] mt-1 pt-1">
-                        <p className="px-4 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-dim)] flex items-center gap-1.5"><ShieldCheck size={11} /> {isAdmin ? 'Admin · only you' : 'Research · shared with you'}</p>
-                        {(isAdmin ? [['/admin/fund-rule', 'Fund rule'], ['/admin/paper', 'Stock rule'], ['/admin/found-us', 'Found us']] : [['/admin/fund-rule', 'Fund rule'], ['/admin/paper', 'Stock rule']]).map(([p, l]) => (
-                          <Link key={p} to={p} onClick={() => setDropdownOpen(false)}
-                            className="w-full flex items-center gap-3 px-4 py-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors">
-                            <span className="w-4 text-center text-[10px] font-bold text-sky-400">{isAdmin ? 'A' : 'R'}</span>
-                            <span className="text-sm font-medium">{l}</span>
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                    {user && (
-                      <div className="px-4 py-1.5">
-                        <p className="text-xs text-[var(--text-muted)] truncate">{mv(user.email, 'email')}</p>
-                      </div>
-                    )}
-                    <button
-                      onClick={() => { signOut(); setDropdownOpen(false) }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-rose-400 hover:bg-rose-500/10 transition-colors"
-                    >
-                      <LogOut size={16} />
-                      <span className="text-sm font-medium">Sign out</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>
 
       {/* Market Ticker removed */}
-
-      {/* ── Navigation Strip (desktop only — mobile uses sidebar + bottom nav) ── */}
-      <nav className="hidden lg:block bg-[var(--bg-header)]/90 backdrop-blur-sm border-b border-[var(--border)]">
-        <div className="flex items-center px-3 sm:px-4 py-1.5">
-          {/* Nav links — scrollable */}
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0">
-            {NAV_ITEMS.map((item) => {
-              const isActive = location.pathname.startsWith(item.match)
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
-                    isActive
-                      ? 'bg-violet-500/15 text-violet-400'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              )
-            })}
-          </div>
-
-          {/* Net Worth — opens modal */}
-          <button
-            onClick={() => { setNwModalOpen(true); closeAll() }}
-            className={`shrink-0 ml-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
-              nw.netWorth >= 0
-                ? 'bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/15'
-                : 'bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/15'
-            }`}
-          >
-            <span className={`text-sm font-bold uppercase tracking-wider ${nw.netWorth >= 0 ? 'text-emerald-400/70' : 'text-rose-400/70'}`}>Net Worth</span>
-            <span className={`text-sm font-extrabold tabular-nums ${nw.netWorth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{formatINR(nw.netWorth)}</span>
-            <ChevronRight size={12} className={nw.netWorth >= 0 ? 'text-emerald-400/60' : 'text-rose-400/60'} />
-          </button>
-        </div>
-      </nav>
 
       {/* ── Mobile Net Worth + Alert pills (since nav strip is hidden) ── */}
       <div className="hidden bg-[var(--bg-header)]/90 backdrop-blur-sm border-b border-[var(--border)] px-3 py-1.5 items-center gap-2 justify-end">

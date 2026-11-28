@@ -14,6 +14,7 @@ import FoundUsDialog from './FoundUsDialog'
 import FeedbackHost, { openFeedback } from './FeedbackForm'
 import FeedbackAsk from './FeedbackAsk'
 import FeedbackTip from './FeedbackTip'
+import SideNav from './SideNav'
 import DailyUpdatesBanner from './DailyUpdatesBanner'
 import GoalsReachBanner from './GoalsReachBanner'
 import { useData } from '../context/DataContext'
@@ -66,7 +67,9 @@ export default function Layout() {
   if (phone) return <><Suspense fallback={<BrandedLoading />}><PhoneLayout /></Suspense><FoundUsDialog /><FeedbackAsk /><FeedbackHost /><FeedbackTip /></>
 
   return (
-    <div className="cf-app flex flex-col h-dvh bg-[var(--bg-base)] overflow-hidden">
+    <div className="cf-app flex h-dvh bg-[var(--bg-base)] overflow-hidden">
+      <SideNav />
+      <div className="flex-1 min-w-0 flex flex-col">
       <Header />
 
       <main ref={mainRef} className="flex-1 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0">
@@ -148,6 +151,7 @@ export default function Layout() {
         </div>
       )}
 
+      </div>
       <DonateDialog open={showDonate} onClose={() => setShowDonate(false)} />
       <FoundUsDialog />
       <FeedbackAsk />
