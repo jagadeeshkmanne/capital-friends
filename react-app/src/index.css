@@ -37,6 +37,7 @@
   --accent-blue: #93c5fd;
   --accent-orange: #fdba74;
   --accent-violet: #c4b5fd;
+  --fb-ink: #c4b5fd;          /* the Feedback button on phones */
   --accent-green: #4ade80;
   --bg-expanded: #111827;
   --sidebar-active-bg: rgba(139, 92, 246, 0.12);
@@ -45,6 +46,7 @@
 }
 
 [data-theme="light"] {
+  --fb-ink: #6d28d9;
   color-scheme: light;
   --bg-base: #f0f2f5;
   --bg-sidebar: #ffffff;

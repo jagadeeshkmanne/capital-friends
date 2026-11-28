@@ -102,7 +102,11 @@ export default function PhoneLayout() {
                 {signals && rebalanceCount > 0 && <IonButton className="cf-icon-btn" onClick={() => setDialog('rebalance')} aria-label="Rebalance"><span className="relative text-violet-300"><Scale size={21} /><IonBadge color="primary" className="cf-badge">{rebalanceCount}</IonBadge></span></IonButton>}
                 <IonButton className="cf-icon-btn" onClick={() => navigate('/reminders')} aria-label="Notifications"><span className="relative"><Bell size={21} />{notif > 0 && <IonBadge color="danger" className="cf-badge">{notif}</IonBadge>}</span></IonButton>
               </>)}
-              <IonButton id="cf-feedback-btn" className="cf-icon-btn" onClick={() => openFeedback('rate')} aria-label="Feedback: report an issue, request a feature or rate the app"><span className="text-violet-300"><MessageSquareText size={21} /></span></IonButton>
+              {sub   // main tabs: icon + "Feedback" so people see where to report a problem; inner pages: the icon (room for the title)
+                ? <IonButton id="cf-feedback-btn" className="cf-icon-btn" onClick={() => openFeedback('rate')} aria-label="Feedback: report an issue, request a feature or rate the app"><span style={{ color: 'var(--fb-ink)' }}><MessageSquareText size={21} /></span></IonButton>
+                : <IonButton id="cf-feedback-btn" fill="clear" onClick={() => openFeedback('rate')} aria-label="Feedback: report an issue, request a feature or rate the app" style={{ '--padding-start': '2px', '--padding-end': '2px' }}>
+                    <span className="flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-violet-500/40 bg-violet-500/10 text-[13px] font-semibold normal-case tracking-normal" style={{ color: 'var(--fb-ink)' }}><MessageSquareText size={16} />Feedback</span>
+                  </IonButton>}
               <IonButton className="cf-icon-btn" onClick={() => setMe(true)} aria-label="Account"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
             </IonButtons>
           </IonToolbar>

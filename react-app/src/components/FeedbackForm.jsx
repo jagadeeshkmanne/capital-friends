@@ -151,6 +151,7 @@ function FeedbackSheet({ req, onClose }) {
         } catch (e) { if (!mailed) throw e }   // the email already went: don't ask them to send it again
       }
       sentRef.current = true
+      window.dispatchEvent(new CustomEvent('cf:feedback-sent'))   // FeedbackTip: they have used it, stop pointing at it
       setDone({ message: mailed, kind })
       setState('sent'); req.onSent?.()
       setTimeout(() => replay(mOk.current, 'leap'), 30)
@@ -169,7 +170,8 @@ function FeedbackSheet({ req, onClose }) {
     try { navigator.clipboard.writeText(DEV_EMAIL).then(ok, ok) } catch { ok() }
   }
 
-  const label = kind === 'issue' ? 'What went wrong?' : kind === 'feature' ? 'What would you like?' : kind === 'comment' ? 'Your comment (optional)' : 'Anything to tell us? (optional)'
+  const label = kind === 'issue' ? 'What went wrong?' : kind === 'feature' ? 'What would you like?' : kind === 'comment' ? 'Your comment' : 'Anything to tell us?'
+  const optional = !kind || kind === 'comment'
   const hint = kind === 'issue' ? 'What did you do, what happened, and what did you expect?' : kind === 'feature' ? 'Describe the idea. How would it help your family?'
     : kind === 'comment' ? (score >= 4 ? 'What do you like most?' : 'What was hard, confusing or missing?') : 'A problem, an idea, or anything else'
 
@@ -221,8 +223,9 @@ function FeedbackSheet({ req, onClose }) {
                 ))}
               </div>
             </div>
-            <div>
-              <label className="cff-l" htmlFor="cff-text"><span>{label}</span><span className="cff-cnt">{text.length} / 4000</span></label>
+            <div className="cff-msg">
+              <label className="cff-l" htmlFor="cff-text"><span>{label}{optional && <em>(optional)</em>}</span><span className="cff-cnt">{text.length} / 4000</span></label>
+              {!kind && <p className="cff-msub">Report a problem, share an idea, or leave a comment.</p>}
               <div className="cff-topics" role="radiogroup" aria-label="What is it about?">
                 {TOPICS.map(({ k, label: tl, Icon }) => (
                   <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''}
@@ -346,6 +349,11 @@ const CSS = `
 .cff-ico { display:inline; vertical-align:-2px }
 .cff-ok .cff-link { margin-bottom:4px }
 .cff-ok .cff-send { margin-top:10px }
+.cff-msg { padding:12px; border-radius:14px; border:1.5px solid rgba(139,92,246,.45); background:rgba(139,92,246,.07) }
+.cff-msg .cff-l > span:first-child { font-size:14px; font-weight:700; color:var(--text-primary) }
+.cff-l em { margin-left:5px; font-style:normal; font-weight:400; color:var(--text-dim) }
+.cff-msub { margin:2px 0 0; font-size:12.5px; color:var(--text-muted) }
+.cff-msg textarea { background:var(--bg-card) }
 .cff-q { margin:0 0 7px; font-size:12.5px; font-weight:600; color:var(--text-muted) }
 .cff-q span { font-weight:400; color:var(--text-dim) }
 .cff-topics { display:flex; flex-wrap:wrap; gap:6px; margin:7px 0 0 }

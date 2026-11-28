@@ -6,10 +6,10 @@ import { openFeedback } from './FeedbackForm'
 import { popupOpen } from './FoundUsDialog'
 
 // Points at the Feedback button in the top bar (phone and computer): "Problem or idea? Tap here any time."
-// Shown on the first 3 visits on each device (after the welcome question, when nothing else is open), for 15 seconds
-// or until "Got it". Never again once the person taps it, closes it, or opens the feedback form any other way.
-const KEY = 'cf_feedback_tip'   // times shown on this device, or 'done'
-const MAX_SHOWS = 3
+// Shown on the first 5 visits on each device (after the welcome question, when nothing else is open), for 15 seconds.
+// Never again once the person taps "Got it" or sends feedback; opening the form only hides it for this visit.
+const KEY = 'cf_feedback_tip_v2'   // times shown on this device, or 'done'
+const MAX_SHOWS = 5
 let shownThisLoad = false
 
 const read = () => { try { return localStorage.getItem(KEY) || '0' } catch { return 'done' } }
@@ -28,11 +28,13 @@ export default function FeedbackTip() {
   const welcomed = !!settings?.FoundUsVia
   const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
 
-  // opened the feedback form (from the tip or anywhere else): they know where it is now
+  // the feedback form opened: hide for now; feedback sent: they know where it is, never point at it again
   useEffect(() => {
-    const on = () => { write('done'); setPos(null) }
-    window.addEventListener('cf:feedback', on)
-    return () => window.removeEventListener('cf:feedback', on)
+    const opened = () => setPos(null)
+    const sent = () => { write('done'); setPos(null) }
+    window.addEventListener('cf:feedback', opened)
+    window.addEventListener('cf:feedback-sent', sent)
+    return () => { window.removeEventListener('cf:feedback', opened); window.removeEventListener('cf:feedback-sent', sent) }
   }, [])
 
   useEffect(() => {
