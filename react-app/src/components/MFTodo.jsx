@@ -79,34 +79,43 @@ function toDate(v) {
 // the same day next month (the 31st becomes the month's last day)
 const nextMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate()))
 
-/** SIP instalments that should be in the statement by now but are not in the app: for each fund with an ongoing SIP,
- *  the instalment a month after its latest purchase, once a week has passed since that date. Oldest first. */
-export function sipsDue(transactions, holdings, now = Date.now()) {
+const STOPPED_DAYS = 45   // a SIP with no purchase in the 45 days before the data's date has stopped (its SIP amount may be stale)
+
+/** SIP instalments that should be in the statement by now but are not in the app. `asOf` is the date the data is
+ *  complete to (the last import; if unknown, the newest transaction). For each fund with an ongoing SIP that is still
+ *  running (a purchase in the 45 days before asOf), the first instalment after asOf (same day of the month as its last
+ *  purchase), once a week has passed since that date. Returns the running SIPs' count and the missing ones, oldest first. */
+export function sipsDue(transactions, holdings, asOf, now = Date.now()) {
+  const buys = (transactions || []).filter((t) => t.type === 'BUY' && !/^(SWITCH|DIVIDEND)$/i.test(String(t.transactionType || '')))
+  const newest = (list) => list.map((t) => toDate(t.date)).filter(Boolean).sort((x, y) => y - x)[0] || null
+  const upTo = asOf || newest(transactions || [])
   const out = []
+  let running = 0
+  if (!upTo) return { running, due: out }
   ;(holdings || []).forEach((h) => {
     if (!(Number(h.ongoingSIP) > 0) || !(Number(h.units) > 0)) return
     const code = String(h.fundCode || h.schemeCode || '')
-    const last = (transactions || [])
-      .filter((t) => t.portfolioId === h.portfolioId && String(t.fundCode || '') === code && t.type === 'BUY' && !/^(SWITCH|DIVIDEND)$/i.test(String(t.transactionType || '')))
-      .map((t) => toDate(t.date)).filter(Boolean).sort((a, b) => b - a)[0]
-    if (!last) return
-    const next = nextMonth(last)
+    const last = newest(buys.filter((t) => t.portfolioId === h.portfolioId && String(t.fundCode || '') === code))
+    if (!last || upTo - last > STOPPED_DAYS * DAY) return
+    running += 1
+    let next = nextMonth(last)
+    while (next <= upTo) next = nextMonth(next)
     if (now - next.getTime() >= READY_DAYS * DAY) out.push({ fundName: h.fundName || '', date: next })
   })
-  return out.sort((a, b) => a.date - b.date)
+  return { running, due: out.sort((x, y) => x.date - y.date) }
 }
 
-/** Reminder 1: imported before, and a SIP instalment should be in the statement but is not in the app (with no SIPs:
- *  the last import is 30 days old or more). */
+/** Reminder 1: imported before, and a running SIP's instalment should be in the statement but is not in the app (with
+ *  no running SIPs: the last import is 30 days old or more). */
 export function useImportDue(transactions, holdings) {
   const imported = useMemo(() => (transactions || []).some((t) => /^CAMS · folio/.test(String(t.notes || ''))), [transactions])
   const last = useLastImport(imported)
   const [later, setLater] = useState(() => snoozed('import'))
   const days = last ? Math.max(0, Math.floor((Date.now() - last.getTime()) / DAY)) : null
-  const sips = useMemo(() => sipsDue(transactions, holdings), [transactions, holdings])
-  const hasSips = useMemo(() => (holdings || []).some((h) => Number(h.ongoingSIP) > 0 && Number(h.units) > 0), [holdings])
+  const lastMs = last ? last.getTime() : null
+  const { running, due: sips } = useMemo(() => sipsDue(transactions, holdings, lastMs ? new Date(lastMs) : null), [transactions, holdings, lastMs])
   return {
-    due: imported && (hasSips ? sips.length > 0 : days != null && days >= DUE_DAYS) && !later,
+    due: imported && (running > 0 ? sips.length > 0 : days != null && days >= DUE_DAYS) && !later,
     last, days, sips,
     later: () => { snooze('import'); setLater(true) },
   }
