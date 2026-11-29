@@ -1,11 +1,13 @@
-// The Goals page (one page): To do this month → all goals together → free money → the road of goals by year.
+// The Goals page (one page): the summary card → To do (quiet lines that open in place) → the goals on a one-row
+// timeline (nearest first) → a compact card per goal in the same order, 2 per row.
 // Numbers come from the goals pool (Money for goals), buildGoalPlan (pool mode), familyPlan and goalTodo.
 import { goalStatus, goalIcon, monthsPast, agoText } from '../../utils/goalStatus'
 import WithdrawPanel from './WithdrawPanel'
 import { useState, useRef, useLayoutEffect, useEffect, createContext, useContext } from 'react'
 import { formatINR, splitFundName } from '../../data/familyData'
 import Modal from '../../components/Modal'
-import { List, Layers, Pencil, ChevronRight } from 'lucide-react'
+import { List, Layers, Pencil, ChevronRight, ChevronDown, Wallet, Flag, Target, Repeat, Scale, PiggyBank, ArrowLeftRight, TrendingUp } from 'lucide-react'
+import PageSummary from '../../components/PageSummary'
 import { createPortal } from 'react-dom'
 import { RetirementActions } from './RetirementBucketsPage'
 import { bucketCheck, lastsYears, bucketReminders } from '../../utils/bucketCheck'
@@ -122,63 +124,64 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
   const groups = [...new Set(live.map((p) => yearOf(p.goal)))].sort((a, b) => a - b).map((y) => { const ps = live.filter((p) => yearOf(p.goal) === y); return { y, ps, past: ps.every((p) => p.years <= 0) } })
 
   const nPast = groups.filter((x) => x.past).length
-  const sideOf = (i) => (i === 0 ? 'side-c' : i % 2 ? 'side-r' : 'side-l')
-  const [roadRef, curve] = useCurve(live.length + ':' + closed.length)
   if (!live.length) return <EmptyGoals navigate={navigate} actions={actions} />
+  const shortN = live.filter((p) => goalStatus(p).tone === 'warn').length
+  // equity + gold against the plan, as the goal cards' mix line counts it
+  const mixEq = famMix ? famMix.e + (famMix.g || 0) : 0, mixPlan = fam && fam.P > 0 ? Math.round(fam.needEq) : null
+  const card = (p) => <GoalCard key={p.goal.goalId} p={p} mt={mt} pname={pname} renderBuckets={renderBuckets} ready={readyOf[p.goal.goalId]} protect={protectOf[p.goal.goalId]} familyOk={fam?.status !== 'steps'} closeGoal={closeGoal} navigate={navigate} />
 
   return (
     <AsideCtx.Provider value={pool?.aside || {}}><div className="g2">
       <style>{GOALS_HOME_CSS}</style>
 
-      {/* one row like the other pages: what waits on a goal card (left), the page's buttons (right) */}
-      <div className="g2-top">
+      {/* what waits on a goal card (date reached, retirement actions) on the left, the page's buttons on the right */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="g2-onc">
           {Object.values(readyOf).map((r) => <button key={r.goal.goalId} type="button" className="g2-jump" onClick={() => document.getElementById(`goal-${r.goal.goalId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{icon(r.goal)} {mt(r.goal.goalName)}: date reached ›</button>)}
           {live.filter((p) => p.isRet).map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="chip" />)}
         </div>
+        <div className="g2-acts2">{actions}</div>
       </div>
 
-      {/* 1. To do this month (only when there is something to do) */}
-      {steps.length > 0 && (
-        <div className="g2-card g2-todo">
-          <div className="g2-lbl"><span>Rebalance this month</span><span>{steps.length} step{steps.length > 1 ? 's' : ''}</span></div>
-          <p className="g2-hint" style={{ margin: '10px 0 0' }}>Before you act: import your latest CAS if you bought or sold since, so the units and amounts are today's. Do the steps in order.</p>
-          {steps.map((s, i) => <Step key={i} s={s} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />)}
+      {/* 1. All goals together: the shared summary card (money for goals big, the gap beside it) */}
+      <PageSummary
+        hero={{ icon: Wallet, color: '#a78bfa', label: 'Have today', sub: 'In Money for goals', value: L(has) }}
+        side={{ icon: Flag, color: short > 1000 ? '#fbbf24' : '#34d399', label: 'Gap', sub: short > 1000 ? 'What the goals need today beyond what they have: see Close the gap' : 'Nothing to add',
+          value: short > 1000 ? `${L(short)} short` : 'On track', tone: short > 1000 ? 'warn' : 'up' }}
+        items={[
+          { icon: Target, color: '#38bdf8', label: 'Need today', sub: 'What the goals need today, with your SIPs', value: L(need) },
+          { icon: Repeat, color: '#a78bfa', label: 'SIPs running', value: `${L(todo.runningSip)}/mo`, note: todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)}/mo into EPF / PPF / NPS` : 'all portfolios' },
+          { icon: Flag, color: '#34d399', label: 'Goals', value: live.length, note: `${live.length - shortN} on track${shortN ? ` · ${shortN} short` : ''}`, tone: undefined },
+          famMix && { icon: Scale, color: '#94a3b8', label: famMix.g > 0 ? 'Equity + gold / debt' : 'Equity / debt', sub: 'All goals together, against their plan', value: `${mixEq}% / ${famMix.d}%`,
+            note: fam?.status === 'steps' ? 'over 10 points off: see Rebalance' : mixPlan != null ? `plan ${mixPlan}% / ${Math.max(0, 100 - mixPlan)}%${Math.abs(mixEq - mixPlan) <= 10 ? ' · on target' : ''}` : undefined, tone: fam?.status === 'steps' ? 'warn' : undefined },
+          extra > 1000 && { icon: PiggyBank, color: '#34d399', label: 'Free money', sub: 'Liquid, and no goal needs it yet', value: L(extra), note: `${extraEq}% equity` },
+        ]} />
+
+      {/* 2. To do: a quiet line each; its details open in place */}
+      {(steps.length > 0 || shortStep) && (
+        <div className="flex flex-col gap-1.5">
+          {steps.length > 0 && (
+            <TodoLine tone="amber" icon={ArrowLeftRight} title={`Rebalance this month · ${steps.length} step${steps.length > 1 ? 's' : ''}`}
+              text={[...new Set(steps.map((x) => x.goal && mt(x.goal.goalName)).filter(Boolean))].join(', ')} action="See steps">
+              <div className="g2-card g2-todo g2-in">
+                <p className="g2-hint" style={{ margin: '10px 0 0' }}>Before you act: import your latest CAS if you bought or sold since, so the units and amounts are today's. Do the steps in order.</p>
+                {steps.map((x, i) => <Step key={i} s={x} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />)}
+              </div>
+            </TodoLine>
+          )}
+          {shortStep && (
+            <TodoLine tone="sky" icon={TrendingUp} title="Close the gap" text={`${L(short)} short today: raise SIPs, or invest once`} action="See options">
+              <div className="g2-card g2-all g2-in"><ShortStep s={shortStep} pname={pname} /></div>
+            </TodoLine>
+          )}
         </div>
       )}
 
-      {/* 2. All goals together: the same small boxes as the goal cards */}
-      <div className="g2-card g2-all">
-        <div className="g2-lbl g2-lblb"><span>All goals together · {live.length} goal{live.length > 1 ? 's' : ''}</span><span className="g2-acts2">{actions}</span></div>
-        <div className={`g2-stats ${extra > 1000 ? 'five' : ''}`}>
-          <div className="hv"><span><i>₹</i>Have today</span><b>{L(has)}</b><small>in Money for goals</small></div>
-          <div className="nd"><span><i>◎</i>Need today</span><b>{L(need)}</b><small>with your SIPs</small></div>
-          <div className={`gp ${short > 1000 ? 'warn' : 'ok'}`}><span><i>{short > 1000 ? '!' : '✓'}</i>Gap</span><b className={short > 1000 ? 'warn' : 'ok'}>{short > 1000 ? `${L(short)} short` : 'On track'}</b><small>{short > 1000 ? 'see below' : 'nothing to add'}</small></div>
-          <div className="tg"><span><i>↻</i>SIPs running</span><b>{L(todo.runningSip)}<em>/mo</em></b><small>{todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)}/mo into EPF / PPF / NPS` : 'all portfolios'}</small></div>
-          {extra > 1000 && <div className="fr"><span><i>+</i>Free money</span><b>{L(extra)}</b><small>liquid · {extraEq}% equity · no goal needs it yet</small></div>}
-        </div>
-        <div className="g2-sumf"><Mix m={famMix} plan={fam && fam.P > 0 ? Math.round(fam.needEq) : null} /></div>
-        {fam?.status === 'steps' && <p className="g2-okline warn">! Mix more than 10 points off: see Rebalance above</p>}
-        {shortStep && <ShortStep s={shortStep} pname={pname} />}
-      </div>
+      {/* 3. The goals on a timeline, nearest first: a click goes to the goal's card */}
+      <GoalTimeline groups={groups} nPast={nPast} mt={mt} />
 
-      {/* 4. The road: a year, then that year's goals */}
-      <div ref={roadRef} className={`g2-road ${curve ? 'curvy' : ''}`}>
-        {curve && <svg className="g2-curve" aria-hidden="true"><path className="bed" d={curve} /><path className="mid" d={curve} /></svg>}
-        {groups.filter((x) => x.past).map(({ y, ps }, gi) => (
-          <div key={y} className={sideOf(gi)}>
-            <div className="g2-yr due"><i>{icon(ps[0].goal)}</i><b>{y}</b></div>
-            <div className="g2-grp">{ps.map((p) => <GoalCard key={p.goal.goalId} p={p} mt={mt} pname={pname} renderBuckets={renderBuckets} ready={readyOf[p.goal.goalId]} protect={protectOf[p.goal.goalId]} familyOk={fam?.status !== 'steps'} closeGoal={closeGoal} navigate={navigate} />)}</div>
-          </div>
-        ))}
-        <div className={`g2-now ${sideOf(nPast)} ${nPast ? "after" : ""}`}>📍 Today · {new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</div>
-        {groups.filter((x) => !x.past).map(({ y, ps }, gi) => (
-          <div key={y} className={sideOf(gi + nPast)}>
-            <div className={`g2-yr ${ps.some((p) => p.state === 'short') ? 'w' : ''} ${ps.some((p) => p.state === 'due' && !p.isRet) ? 'due' : ''}`}><i>{icon(ps[0].goal)}</i><b>{y}</b></div>
-            <div className="g2-grp">{ps.map((p) => <GoalCard key={p.goal.goalId} p={p} mt={mt} pname={pname} renderBuckets={renderBuckets} ready={readyOf[p.goal.goalId]} protect={protectOf[p.goal.goalId]} familyOk={fam?.status !== 'steps'} closeGoal={closeGoal} navigate={navigate} />)}</div>
-          </div>
-        ))}
-      </div>
+      {/* 4. A compact card per goal, in the same order, 2 per row */}
+      <div className="g2-grid">{groups.map(({ ps }) => ps.map(card))}</div>
       {closed.length > 0 && (
         <div className="g2-card">
           <div className="g2-lbl"><span>Completed goals</span><span>{closed.length}</span></div>
@@ -392,6 +395,54 @@ function RetMonthly({ p, retired }) {
   return <div className="tg"><span><i>↓</i>Monthly income</span><b>{L(v)}</b><small>{retired ? 'about 4% a year of what you have' : `from ${yearOf(g)}${exp > 0 ? ', your expenses then' : ', 4% a year'}`}</small></div>
 }
 
+/** A quiet line on the Goals page (what to do, why), its details open in place. */
+function TodoLine({ tone, icon: I, title, text, action, children }) {
+  const [open, setOpen] = useState(false)
+  const T = tone === 'amber' ? { box: 'border-amber-500/20 bg-amber-500/[0.06]', fg: 'text-amber-400' } : { box: 'border-sky-500/20 bg-sky-500/[0.06]', fg: 'text-sky-400' }
+  return (
+    <div className={`overflow-hidden rounded-lg border ${T.box}`}>
+      <div className="flex items-center gap-3 px-3.5 py-2">
+        <I size={15} className={`shrink-0 ${T.fg}`} />
+        <p className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-muted)]" title={[title, text].filter(Boolean).join(' · ')}>
+          <span className="font-semibold text-[var(--text-primary)]">{title}</span>{text && <><span className="text-[var(--text-dim)]"> · </span>{text}</>}
+        </p>
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+          className={`inline-flex shrink-0 items-center gap-0.5 text-[12.5px] font-semibold hover:underline underline-offset-4 ${T.fg}`}>
+          {open ? 'Hide' : action} <ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      {open && children}
+    </div>
+  )
+}
+
+/** The goals on one row, nearest first (Today where it falls): the year, the goal, its status and how much is set
+ *  aside. A click goes to the goal's card. Scrolls sideways when there are many goals. */
+function GoalTimeline({ groups, nPast, mt }) {
+  const stops = []
+  groups.forEach((gr, i) => { if (i === nPast) stops.push(null); gr.ps.forEach((p) => stops.push(p)) })
+  if (nPast >= groups.length) stops.push(null)
+  const now = new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+  return (
+    <div className="g2-tl" role="list" aria-label="Goals by year">
+      {stops.map((p) => {
+        if (!p) return <div key="now" className="g2-tl-stop now" role="listitem"><b>Today</b><span className="g2-tl-dot">📍</span><span className="g2-tl-name">{now}</span><small>&nbsp;</small></div>
+        const g = p.goal, gs = goalStatus(p)
+        const pct = p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0
+        return (
+          <button key={g.goalId} type="button" role="listitem" className={`g2-tl-stop ${gs.tone}`} title={`${g.goalName} · ${gs.badge}`}
+            onClick={() => document.getElementById(`goal-${g.goalId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+            <b>{yearOf(g)}</b>
+            <span className="g2-tl-dot">{icon(g)}</span>
+            <span className="g2-tl-name">{mt((g.goalName || '').replace(/\s*\(\d{4}\)\s*$/, ''))}</span>
+            <small>{pct}% · {gs.tone === 'warn' ? 'short' : gs.tone === 'due' ? 'ready' : 'on track'}</small>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function GoalCard({ p, mt, pname, renderBuckets, ready, protect, familyOk, closeGoal, navigate }) {
   const [show, setShow] = useState(null)
   const g = p.goal
@@ -407,7 +458,7 @@ function GoalCard({ p, mt, pname, renderBuckets, ready, protect, familyOk, close
     <div id={`goal-${g.goalId}`} className={`g2-card g2-goal ${st[0]}`}>
       <div className="g2-gh">
         <div className={`g2-gi ${st[0]}`}>{icon(g)}</div>
-        <div className="g2-gt"><h3>{mt(g.goalName)}</h3><p>{monthYear(g)} · {yrs}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</p><span className={`g2-badge ${st[0]}`}>{st[1]}</span></div>
+        <div className="g2-gt"><h3>{mt(g.goalName)}</h3><p>{monthYear(g)} · {yrs}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</p><span className={`g2-badge ${st[0]}`}>{st[1]}</span>{g.priority && <span className={`g2-prio ${g.priority}`}>{g.priority} priority</span>}</div>
         <Ring pct={pct} cls={st[0]} />
       </div>
       <div className={`g2-stats ${p.isRet ? 'g2-st5' : ''}`}>
@@ -420,9 +471,9 @@ function GoalCard({ p, mt, pname, renderBuckets, ready, protect, familyOk, close
       {(() => {
         const retOnly = items.filter((it) => it.kind === 'other' && /epf|ppf|nps|vpf/i.test(it.holding?.investmentType || '')).reduce((t, it) => t + it.value, 0)
         const mostlyRet = p.isRet && p.has > 0 && retOnly / p.has >= 0.5
-        return <Mix m={mixOf(items)} plan={due || mostlyRet ? null : p.eqTarget}
-          soft={!protect && familyOk}
-          note={protect ? `⚠ Too much equity for ${p.years < 1 ? 'a few months' : `${Math.round(p.years * 2) / 2} years`} left: see "Make it safer" at the top.` : mostlyRet ? `Mostly EPF / PPF / NPS (${L(retOnly)}), which count as debt and stay for retirement. Your equity is counted in your other goals' share.` : null} />
+        // the equity / debt mix is on View details; the card keeps only its warning
+        const note = protect ? `⚠ Too much equity for ${p.years < 1 ? 'a few months' : `${Math.round(p.years * 2) / 2} years`} left: see Rebalance at the top.` : mostlyRet ? `Mostly EPF / PPF / NPS (${L(retOnly)}), which count as debt and stay for retirement.` : null
+        return note ? <p className={`g2-cnote ${protect ? 'warn' : ''}`}>{note}</p> : null
       })()}
       {due && ready && <ReadyStep s={ready} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />}
       {due && gs.short > 0 && (
@@ -765,4 +816,29 @@ div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2du
  .g2-row{grid-template-columns:70px 1fr;padding-left:0}.g2-v{grid-column:2;text-align:left}.g2-how,.g2-choices,.g2-opts{margin-left:0}
  .g2-yr{width:56px;height:56px}.g2-grp{margin-bottom:48px}.g2-grp .g2-goal+.g2-goal{margin-top:28px}.g2-now{margin-bottom:34px}
 }
+
+.g2-lbl{text-transform:none;letter-spacing:normal}
+.g2-in{border:0;border-top:1px solid var(--border);border-radius:0;background:transparent;box-shadow:none;padding:4px 16px 16px}
+.g2-tl{display:flex;align-items:flex-start;overflow-x:auto;padding:14px 10px 12px;background:var(--bg-card);border:1px solid var(--border);border-radius:14px}
+.g2-tl-stop{flex:1 1 0;min-width:118px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;position:relative;padding:0 6px;background:none;border:0;color:var(--text-primary);cursor:pointer}
+.g2-tl-stop:before{content:"";position:absolute;top:38px;left:0;right:0;height:2px;background:var(--border)}
+.g2-tl-stop:first-child:before{left:50%}.g2-tl-stop:last-child:before{right:50%}
+.g2-tl-stop>b{font-size:13px;font-weight:700;color:var(--text-secondary)}
+.g2-tl-dot{position:relative;z-index:1;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:16px;background:var(--bg-card);border:2px solid #34d399}
+.g2-tl-stop.warn .g2-tl-dot{border-color:#fbbf24}.g2-tl-stop.due .g2-tl-dot{border-color:#38bdf8}
+.g2-tl-stop.now{cursor:default}.g2-tl-stop.now .g2-tl-dot{border-color:var(--accent-violet);border-style:dashed}.g2-tl-stop.now>b{color:var(--accent-violet)}
+.g2-tl-name{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600}
+.g2-tl-stop small{font-size:11px;color:var(--text-dim)}.g2-tl-stop.warn small{color:#fbbf24}
+.g2-tl-stop:not(.now):hover .g2-tl-name{text-decoration:underline;text-underline-offset:3px}
+.g2-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.g2-grid{grid-template-columns:1fr}}
+.g2-grid .g2-goal{padding-top:16px;margin:0}
+.g2-grid .g2-goal+.g2-goal{margin-top:0}
+.g2-grid .g2-stats{gap:6px;margin:10px 0 8px}
+.g2-grid .g2-stats>div{padding:7px 9px 7px 11px;border-radius:10px}
+.g2-grid .g2-stats.g2-st5{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g2-cnote{margin:2px 0 6px;font-size:12px;line-height:1.45;color:var(--text-muted)}.g2-cnote.warn{color:#fbbf24}
+.g2-prio{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:600;color:var(--text-muted);border:1px solid var(--border);border-radius:999px;padding:3px 9px;vertical-align:middle}
+.g2-in .g2-shs{margin-top:0;padding-top:0;border-top:0}
+.g2-prio.High{color:#fb7185;border-color:color-mix(in srgb,#fb7185 40%,transparent)}
 `

@@ -5,9 +5,11 @@
 //   SummaryLine  one slim line for pages that only count things (accounts, reminders, transactions).
 // An item: { icon, color, label, value, tone: 'up' | 'down' | 'warn', pct (number, %), sub, tip, note }
 //   note: a short line under the number (e.g. "6 goals"), always visible.
-//   sub: a short meaning (shown on hover, ⓘ), or a button (e.g. "Import statement to see it"), which stays visible.
+//   sub: a short meaning (the ⓘ shows it on hover, focus or tap), or a button (e.g. "Import statement to see it"),
+//        which stays visible. tip: more text for the ⓘ.
 // Values come already formatted (and masked) by the page.
-import { Fragment } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Info } from 'lucide-react'
 
 const TONE = { up: 'text-emerald-400', down: 'text-[var(--accent-rose)]', warn: 'text-amber-400' }
@@ -28,11 +30,50 @@ function Pill({ pct, lg }) {
   )
 }
 
+/** ⓘ with its meaning: opens at once on hover, focus or tap (phones), stays inside the screen, closes on leave, scroll,
+    Escape or a tap elsewhere. Fixed on top of the page, so no card or scroll box cuts it off. */
+export function InfoTip({ text, size = 11 }) {
+  const [at, setAt] = useState(null)
+  const btn = useRef(null), tip = useRef(null)
+  const show = () => { const r = btn.current?.getBoundingClientRect(); if (r) setAt({ x: r.left + r.width / 2, below: r.bottom + 6, above: r.top - 6 }) }
+  const hide = () => setAt(null)
+  useLayoutEffect(() => {
+    const el = tip.current
+    if (!el || !at) return
+    const w = el.offsetWidth, h = el.offsetHeight
+    el.style.left = `${Math.max(8, Math.min(at.x - w / 2, window.innerWidth - w - 8))}px`
+    el.style.top = `${at.above - h < 8 ? at.below : at.above - h}px`   // above the icon, so the number stays visible
+    el.style.visibility = 'visible'
+  }, [at])
+  useEffect(() => {
+    if (!at) return
+    const key = (e) => { if (e.key === 'Escape') hide() }
+    const away = (e) => { if (!btn.current?.contains(e.target)) hide() }
+    window.addEventListener('scroll', hide, true); window.addEventListener('resize', hide)
+    window.addEventListener('keydown', key); document.addEventListener('pointerdown', away)
+    return () => {
+      window.removeEventListener('scroll', hide, true); window.removeEventListener('resize', hide)
+      window.removeEventListener('keydown', key); document.removeEventListener('pointerdown', away)
+    }
+  }, [at])
+  return (<>
+    <button ref={btn} type="button" aria-label={text} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
+      onClick={(e) => { e.stopPropagation(); show() }}
+      className="inline-flex shrink-0 cursor-help rounded-full p-0.5 -m-0.5 text-[var(--text-dim)] hover:text-[var(--text-secondary)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-violet)]">
+      <Info size={size} />
+    </button>
+    {at && createPortal(
+      <span ref={tip} role="tooltip" style={{ position: 'fixed', left: 0, top: 0, visibility: 'hidden' }}
+        className="pointer-events-none z-[1000] block w-max max-w-[260px] rounded-lg border border-[var(--border)] bg-[var(--bg-dropdown)] px-3 py-2 text-left text-[12px] font-normal normal-case leading-snug tracking-normal text-[var(--text-secondary)] shadow-xl">{text}</span>,
+      document.body)}
+  </>)
+}
+
 const Label = ({ it, cls = '' }) => (
   <p className={`flex items-center gap-1.5 ${cls}`}>
     {it.icon && <it.icon size={14} className="shrink-0" style={{ color: it.color }} />}
     <span className="truncate">{it.label}</span>
-    {typeof it.sub === 'string' && <Info size={11} className="shrink-0 text-[var(--text-dim)]" />}
+    {tipOf(it) && <InfoTip text={tipOf(it)} />}
   </p>
 )
 
@@ -44,13 +85,13 @@ export default function PageSummary({ hero, side, items = [], extra, big, classN
         {/* the main number (and the one beside it) */}
         <div className="px-6 pb-3.5 pt-4" style={{ background: `linear-gradient(120deg, ${hero.color}2b, ${hero.color}0a 60%, transparent)` }}>
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <div title={tipOf(hero)} className="min-w-0">
+            <div className="min-w-0">
               <Label it={hero} cls="text-[13px] font-semibold text-[var(--text-primary)]" />
               <p className={`mt-1.5 ${big ? 'text-[38px]' : 'text-[32px]'} font-bold leading-none tabular-nums ${toneCls(hero.tone)}`}>{hero.value}</p>
               {actionOf(hero) && <div className="mt-1.5 text-xs">{actionOf(hero)}</div>}
             </div>
             {side && (
-              <div title={tipOf(side)} className="min-w-0 @min-[30rem]:text-right">
+              <div className="min-w-0 @min-[30rem]:text-right">
                 <Label it={side} cls="@min-[30rem]:justify-end text-[13px] font-semibold text-[var(--text-secondary)]" />
                 <p className="mt-1.5 flex items-center gap-2 @min-[30rem]:justify-end">
                   <span className={`${big ? 'text-[28px]' : 'text-[24px]'} font-bold leading-none tabular-nums ${toneCls(side.tone)}`}>{side.value}</span>
@@ -69,7 +110,7 @@ export default function PageSummary({ hero, side, items = [], extra, big, classN
             {list.map((it, i) => (
               <Fragment key={it.label}>
                 {i > 0 && <span aria-hidden="true" className="hidden @min-[60rem]:flex flex-1 min-w-6 justify-center"><span className="w-px bg-[var(--border-light)]" /></span>}
-                <div title={tipOf(it)} className="min-w-0">
+                <div className="min-w-0">
                   <Label it={it} cls="text-[12.5px] text-[var(--text-muted)]" />
                   <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     <span className={`${big ? 'text-[20px]' : 'text-[18px]'} font-semibold leading-none tabular-nums ${toneCls(it.tone)}`}>{it.value}</span>

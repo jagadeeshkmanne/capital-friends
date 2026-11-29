@@ -15,7 +15,6 @@ import MutualFundsPage from './pages/investments/MutualFundsPage'
 import FundsDashboardPage from './pages/investments/FundsDashboardPage'
 import StocksPage from './pages/investments/StocksPage'
 import Family from './pages/family/Family'
-import GoalsPage from './pages/goals/GoalsPage'
 import RetirementBucketsPage from './pages/goals/RetirementBucketsPage'
 import GoalsPlanPage from './pages/goals/GoalsPlanPage'
 import MorePage from './pages/MorePage'
@@ -75,9 +74,9 @@ export default function App() {
           <Route path="liabilities" element={<LiabilitiesTab />} />
 
           {/* Goals */}
-          {/* the goals road is the main Goals page; the classic page stays for adding, editing and linking goals */}
+          {/* one Goals page (summary, to do, timeline, goal cards); old links to the classic page open it */}
           <Route path="goals" element={<GoalsPlanPage />} />
-          <Route path="goals/classic" element={<GoalsPage />} />
+          <Route path="goals/classic" element={<Navigate to="/goals" replace />} />
           <Route path="goals/plan" element={<Navigate to="/goals" replace />} />
           <Route path="goals/plan/:goalId" element={<GoalsPlanPage />} />
           <Route path="retirement-buckets" element={<RetirementBucketsPage />} />
