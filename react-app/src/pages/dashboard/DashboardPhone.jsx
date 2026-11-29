@@ -1,6 +1,7 @@
 // Home on phones (Ionic, Groww-style): net worth, quick actions, action items, where the money is, goals,
 // signals, top gainers and losers, reminders. Same numbers as the desktop Dashboard (it passes everything in).
 import { useState, Fragment } from 'react'
+import { InstallBanner } from '../../components/InstallApp'
 import '../../phone/ionic-setup'
 import { IonCard, IonCardContent, IonList, IonItem, IonLabel, IonListHeader, IonNote, IonButton, IonRippleEffect } from '@ionic/react'
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts'
@@ -28,6 +29,11 @@ function FundGroup({ label, funds, mt }) {
     </>
   )
 }
+
+/** One figure of the net worth card: label left, value right, so the two columns line up. */
+const Stat = ({ k, cls = 'text-[var(--ion-text-color)]', children }) => (
+  <div className="flex items-baseline justify-between gap-2"><span className="text-[var(--ion-color-medium)]">{k}</span><b className={`font-semibold ${cls}`}>{children}</b></div>
+)
 
 export default function DashboardPhone({ data, actionItems, upcomingReminders, goalCards, goalTodos, navigate, mt, onRebalance, onBuyOpp, emptyApp }) {
   const [all, setAll] = useState(false)
@@ -61,11 +67,11 @@ export default function DashboardPhone({ data, actionItems, upcomingReminders, g
               <span className="font-normal text-[var(--ion-color-medium)]">returns</span>
             </div>
           )}
-          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
-            <span className="text-[var(--ion-color-medium)]">Assets <b className="text-[var(--ion-text-color)]">{formatINR(data.totalAssets)}</b></span>
-            {data.totalLiabilities > 0 && <span className="text-[var(--ion-color-medium)]">Loans <b className="text-rose-400">{formatINR(data.totalLiabilities)}</b>{data.activeLiabilities?.length ? ` (${data.activeLiabilities.length})` : ''}</span>}
-            {data.totalInvested > 0 && <span className="text-[var(--ion-color-medium)]">Invested <b className="text-[var(--ion-text-color)]">{formatINR(data.totalInvested)}</b></span>}
-            {data.totalEMI > 0 && <span className="text-[var(--ion-color-medium)]">EMI <b className="text-rose-400">{formatINR(data.totalEMI)}</b>/mo</span>}
+          <div className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-1.5 text-[13px] tabular-nums">
+            <Stat k="Assets">{formatINR(data.totalAssets)}</Stat>
+            {data.totalLiabilities > 0 && <Stat k={`Loans${data.activeLiabilities?.length ? ` (${data.activeLiabilities.length})` : ''}`} cls="text-rose-400">{formatINR(data.totalLiabilities)}</Stat>}
+            {data.totalInvested > 0 && <Stat k="Invested">{formatINR(data.totalInvested)}</Stat>}
+            {data.totalEMI > 0 && <Stat k="EMI" cls="text-rose-400">{formatINR(data.totalEMI)}<span className="font-normal text-[var(--ion-color-medium)]">/mo</span></Stat>}
           </div>
           {split.length > 0 && (
             <>
@@ -83,13 +89,14 @@ export default function DashboardPhone({ data, actionItems, upcomingReminders, g
           )}
         </IonCardContent>
       </IonCard>
+      <InstallBanner />
 
       {/* quick actions, like the icon row in broker apps */}
       <div className="grid grid-cols-4 gap-2 px-4 mt-3">
         {quick.map(([l, I, to, c]) => (
-          <button key={l} type="button" onClick={() => navigate(to)} className="ion-activatable relative overflow-hidden flex flex-col items-center gap-1.5 rounded-2xl py-2.5">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl" style={{ background: `${c}22`, color: c }}><I size={21} /></span>
-            <span className="text-[12px] font-medium text-[var(--ion-text-color)]">{l}</span>
+          <button key={l} type="button" onClick={() => navigate(to)} className="ion-activatable relative overflow-hidden flex flex-col items-center justify-start gap-1.5 rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] px-1 py-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ background: `${c}22`, color: c }}><I size={20} /></span>
+            <span className="text-center text-[12px] font-medium leading-tight text-[var(--ion-text-color)]">{l}</span>
             <IonRippleEffect />
           </button>
         ))}

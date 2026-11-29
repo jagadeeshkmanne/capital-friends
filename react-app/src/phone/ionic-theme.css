@@ -242,7 +242,7 @@
 :root { --ion-font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif; }
 
 /* ── Capital Friends phone look (Groww-like: flat bars, big numbers, pill tab indicator) ── */
-.cf-phone-header ion-toolbar { --min-height: 56px; --padding-start: 4px; --padding-end: 4px; }
+.cf-phone-header ion-toolbar { --min-height: 56px; --padding-start: 4px; --padding-end: 10px; }
 .cf-phone-header ion-toolbar { border-bottom: 1px solid var(--ion-toolbar-border-color); }
 /* the header is one solid block in the theme's own colour (title row + screens chips), never see-through: the page behind it is the inline light body of index.html */
 .cf-phone-header { background: var(--ion-toolbar-background); }
@@ -276,6 +276,12 @@ body:has(.cf-phone) { background: var(--ion-background-color) !important; }
 .cf-sheet { --border-radius: 24px; --background: var(--ion-background-color); }
 .cf-sheet ion-content { --background: var(--ion-background-color); }
 .cf-inset { margin: 8px 16px 0 !important; border-radius: 16px !important; }
+/* list pages (Family, accounts ...): the rows run the full screen width, so the text starts at the same 16px edge as the title and the summary card instead of 16px margin + 16px padding */
+.cf-inset.cf-bleed { margin: 8px 0 0 !important; border-radius: 0 !important; border-block: 1px solid var(--ion-border-color); }
+/* flat lists written as -mx-4 (edge to edge): Ionic's own list margin beat the utility class, so say it here */
+ion-list.cf-flat.-mx-4 { margin-inline: -16px !important; }
+/* All Funds list on the phone: edge to edge as well */
+.cf-phone .cf-funds-list { margin-inline: -16px; border-radius: 0; border-inline-width: 0; }
 .cf-group { font-size: 12px !important; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ion-color-medium); }
 ion-list.cf-inset ion-item { --min-height: 56px; }
 ion-item { --inner-padding-end: 12px; }
@@ -350,13 +356,13 @@ ion-segment.cf-top-tabs ion-segment-button { --padding-start: 6px; --padding-end
 ion-segment.cf-top-tabs { padding: 0 4px; scrollbar-width: none; }
 ion-segment.cf-top-tabs::-webkit-scrollbar { display: none; }
 /* the sub-menu as small chips (the filled one is the current view) */
-ion-segment.cf-top-tabs { padding: 8px 12px 10px; gap: 8px; }
+ion-segment.cf-top-tabs { padding: 8px 16px 10px; gap: 8px; }
 ion-segment.cf-top-tabs ion-segment-button { --indicator-height: 100%; --indicator-color: rgba(var(--ion-color-primary-rgb), .2); --indicator-box-shadow: none; --color: var(--ion-color-medium); --color-checked: var(--ion-text-color); --background-checked: transparent; --border-radius: 999px; --border-width: 1px; --border-style: solid; --border-color: var(--ion-border-color); --padding-start: 12px; --padding-end: 12px; min-height: 32px; padding: 0; margin: 0; font-size: 13.5px; font-weight: 600; }
 ion-segment.cf-top-tabs ion-segment-button::part(indicator-background) { border-radius: 999px; }
 ion-segment.cf-top-tabs ion-segment-button.segment-button-checked { --border-color: rgba(var(--ion-color-primary-rgb), .45); }
 
 /* the sub-menu on pages that draw their own tab buttons (Mutual Funds, All Funds): the same chips as the Ionic tab rows */
-.cf-sub-row { display: flex; gap: 8px; padding: 8px 12px 10px; overflow-x: auto; scrollbar-width: none; background: var(--ion-toolbar-background); border-bottom: 1px solid var(--ion-border-color); }
+.cf-sub-row { display: flex; gap: 8px; padding: 8px 16px 10px; overflow-x: auto; scrollbar-width: none; background: var(--ion-toolbar-background); border-bottom: 1px solid var(--ion-border-color); }
 .cf-sub-row::-webkit-scrollbar { display: none; }
 .cf-sub-chip { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--ion-border-color); background: transparent; color: var(--ion-color-medium); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background-color .15s, color .15s, border-color .15s; }
 .cf-sub-chip[aria-selected="true"] { background: rgba(var(--ion-color-primary-rgb), .2); border-color: rgba(var(--ion-color-primary-rgb), .45); color: var(--ion-text-color); }

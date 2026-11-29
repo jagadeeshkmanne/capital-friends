@@ -70,15 +70,17 @@ export default function PhoneList({ summary: summary0 = [], groups: groups0 = []
       )}
       {groups.filter((g) => g.items.length).map((g, gi) => (
         <div key={g.title || gi}>
-          {g.title ? <IonListHeader className="!pl-5"><IonLabel className="cf-group">{g.title}</IonLabel></IonListHeader> : <div className="h-1" />}
-          <IonList inset lines="inset" className="cf-inset">
+          {g.title ? <IonListHeader className="!pl-4"><IonLabel className="cf-group">{g.title}</IonLabel></IonListHeader> : <div className="h-1" />}
+          <IonList inset lines="inset" className="cf-inset cf-bleed">
             {g.items.map((it) => (
               <IonItem key={it.key} button={!!(it.onClick || it.menu)} detail={!!(it.onClick || it.menu)} onClick={it.menu ? () => setMenu(it) : it.onClick}>
                 <Lead lead={it.lead} title={it.title} />
                 <IonLabel className="!my-3 min-w-0">
                   <h3 className="!text-[16px] !font-semibold !leading-snug !whitespace-normal">{it.title}</h3>
                   {it.sub && <p className="!mt-0.5 !text-[13.5px] !leading-snug !whitespace-normal">{it.sub}</p>}
-                  {it.sub2 && <p className="!mt-0.5 !text-[13.5px] !leading-snug !whitespace-normal">{it.sub2}</p>}
+                  {it.sub2 && (Array.isArray(it.sub2)
+                    ? <p className="!mt-0.5 !flex !flex-wrap !gap-x-3 !text-[13.5px] !leading-snug !whitespace-normal">{it.sub2.map((x, i) => <span key={i} className="whitespace-nowrap">{x}</span>)}</p>
+                    : <p className="!mt-0.5 !text-[13.5px] !leading-snug !whitespace-normal">{it.sub2}</p>)}
                   {(it.badge || it.chip || it.chips?.length > 0) && <p className="!mt-1.5 flex flex-wrap gap-1.5">
                     {[it.chip, it.badge, ...(it.chips || [])].filter(Boolean).map((b, i) => <span key={i} className="inline-block rounded-md px-2 py-0.5 text-[12px] font-semibold" style={{ background: `${b.color || '#8b5cf6'}22`, color: b.color || '#a78bfa' }}>{b.text}</span>)}
                   </p>}

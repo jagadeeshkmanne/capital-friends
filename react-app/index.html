@@ -4,11 +4,12 @@
     <meta charset="UTF-8" />
     <script>document.documentElement.setAttribute('data-theme','dark')</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1a3a2a" />
+    <meta name="theme-color" content="#0a0f1f" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/logo-new.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Free Stock &amp; Mutual Fund Portfolio Tracker for Indian Families | Capital Friends</title>
     <meta name="description" content="Free stock and mutual fund portfolio tracker for Indian families. Track mutual funds, stocks, FDs, insurance and loans for every family member in your own Google Sheet (works like a portfolio tracker in Excel). Import your CAMS statement, see XIRR, goals and rebalancing. Open source, no bank login." />
     <meta name="keywords" content="stock portfolio tracker, mutual fund portfolio tracker, best stock portfolio tracker, portfolio tracker excel, portfolio tracker google sheets, family portfolio tracker India, free portfolio tracker India, CAMS CAS statement import, XIRR calculator mutual funds, net worth tracker India, goal planning, retirement planning" />
@@ -42,6 +43,8 @@
         }
       })();
     </script>
+  <script>window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__cfInstall=e;window.dispatchEvent(new Event('cf-install-ready'))})</script>
+    <script>if('serviceWorker' in navigator&&'%MODE%'==='production'){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}</script>
   </head>
   <body style="margin:0;padding:0;background:#f8fafc">
     <!-- Signed-in users: hide the static landing copy (kept for Google and first-time visitors) until the app replaces it,

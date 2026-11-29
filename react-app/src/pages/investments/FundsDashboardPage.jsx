@@ -409,7 +409,7 @@ export default function FundsDashboardPage() {
         </div>
 
         {/* ── Mobile: one clean line per fund (name and value, then return); tap a fund for the rest ── */}
-        <div className="lg:hidden min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] divide-y divide-[var(--row-divider)] overflow-hidden">
+        <div className="cf-funds-list lg:hidden min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] divide-y divide-[var(--row-divider)] overflow-hidden">
           {rows.map((f) => {
             const { main } = splitFundName(f.fundName)
             const isOpen = expanded.has(f.key)

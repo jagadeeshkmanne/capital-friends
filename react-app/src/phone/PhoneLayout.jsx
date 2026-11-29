@@ -148,7 +148,7 @@ export default function PhoneLayout() {
             </IonButtons>
           </IonToolbar>
           {seg && (
-            <div ref={segRow} role="tablist" onScroll={segCheck} style={segFade} className="cf-seg flex overflow-x-auto no-scrollbar px-3 border-b border-[var(--border-light)]">
+            <div ref={segRow} role="tablist" onScroll={segCheck} style={segFade} className="cf-seg flex overflow-x-auto no-scrollbar px-1 border-b border-[var(--border-light)]">
               {seg.g.items.map(([to, label]) => {
                 const on = seg.cur === to
                 return (

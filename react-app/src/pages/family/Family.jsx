@@ -85,7 +85,7 @@ export default function Family() {
           const dfE = Object.entries(m.dynamicFields || {})
           return {
             key: m.memberId, title: mv(m.memberName, 'name'), sub: [m.relationship, mv(m.email, 'email')].filter(Boolean).join(' · '),
-            sub2: [m.mobile ? mv(m.mobile, 'mobile') : null, m.pan ? `PAN ${mv(m.pan, 'pan')}` : null, m.aadhar ? `Aadhaar ${mv(m.aadhar, 'aadhaar')}` : null].filter(Boolean).join(' · ') || null,
+            sub2: [m.mobile ? mv(m.mobile, 'mobile') : null, m.pan ? `PAN ${mv(m.pan, 'pan')}` : null, m.aadhar ? `Aadhaar ${mv(m.aadhar, 'aadhaar')}` : null].filter(Boolean),
             chips: [...dfE.slice(0, 3).map(([k, v]) => ({ text: `${k}: ${v}`, color: '#94a3b8' })), ...(dfE.length > 3 ? [{ text: `+${dfE.length - 3} more`, color: '#94a3b8' }] : [])],
             lead: { text: m.memberName }, onClick: () => setModal({ edit: m }),
           }
