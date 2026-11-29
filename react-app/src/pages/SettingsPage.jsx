@@ -153,20 +153,10 @@ function SettingsDesktop() {
         </div>
       </Card>
 
-      {/* Preferences — theme + privacy */}
+      {/* Preferences — privacy (the app is dark only) */}
       <Card>
         <CardHeader icon={<Palette size={14} />} title="Preferences" />
         <div className="px-4 py-4 space-y-3">
-          <Row label="Theme">
-            <button
-              onClick={toggle}
-              className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--border)] bg-[var(--bg-inset)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-            >
-              {theme === 'dark' ? <Moon size={12} /> : <Sun size={12} />}
-              {theme === 'dark' ? 'Dark' : 'Light'}
-            </button>
-          </Row>
-          <div className="border-t border-[var(--border-light)]" />
           <Row label="Mask sensitive data">
             <button
               onClick={toggleMask}

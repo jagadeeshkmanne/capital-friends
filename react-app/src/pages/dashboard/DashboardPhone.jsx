@@ -150,22 +150,33 @@ export default function DashboardPhone({ data, actionItems, upcomingReminders, g
         </>
       )}
 
-      {/* where the money is */}
+      {/* where the money is: the donut, then every type with its amount and share, then the loans (the laptop's Asset Allocation) */}
       {data.allocByType.length > 0 && (
         <>
           <IonListHeader className="!pl-5"><IonLabel className="cf-group">Where your money is</IonLabel></IonListHeader>
           <IonCard className="cf-card !mt-0">
             <IonCardContent>
-              <div className="flex items-center gap-3">
-                <div className="relative shrink-0" style={{ width: 128, height: 128 }}>
-                  <ResponsiveContainer><PieChart><Pie data={data.allocByType} dataKey="value" innerRadius={40} outerRadius={60} paddingAngle={2} stroke="none">{data.allocByType.map((d) => <Cell key={d.name} fill={d.fill} />)}</Pie></PieChart></ResponsiveContainer>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center"><span className="text-[10px] text-[var(--ion-color-medium)]">Assets</span><span className="text-[13px] font-bold text-[var(--ion-text-color)]">{formatINR(data.totalAssets)}</span></div>
-                </div>
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  {data.allocByType.slice(0, 6).map((d) => (
-                    <div key={d.name} className="flex items-center gap-2 text-[13px]"><span className="w-2 h-2 rounded-full shrink-0" style={{ background: d.fill }} /><span className="flex-1 truncate text-[var(--ion-text-color)]">{d.name}</span><b className="tabular-nums text-[var(--ion-text-color)]">{pct1(d.pct)}%</b></div>
-                  ))}
-                </div>
+              <div className="relative mx-auto" style={{ width: 132, height: 132 }}>
+                <ResponsiveContainer><PieChart><Pie data={data.allocByType} dataKey="value" innerRadius={44} outerRadius={64} paddingAngle={2} stroke="none">{data.allocByType.map((d) => <Cell key={d.name} fill={d.fill} />)}</Pie></PieChart></ResponsiveContainer>
+                <div className="absolute inset-0 flex flex-col items-center justify-center"><span className="text-[11px] text-[var(--ion-color-medium)]">Assets</span><span className="text-[15px] font-bold tabular-nums text-[var(--ion-text-color)]">{formatINR(data.totalAssets)}</span></div>
+              </div>
+              <div className="mt-3 divide-y divide-[var(--ion-border-color)]">
+                {data.allocByType.map((d) => (
+                  <div key={d.name} className="flex items-center gap-2.5 py-2.5 text-[14px]">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: d.fill }} />
+                    <span className="min-w-0 flex-1 truncate text-[var(--ion-text-color)]">{d.name}</span>
+                    <span className="font-semibold tabular-nums text-[var(--ion-text-color)]">{formatINR(d.value)}</span>
+                    <span className="min-w-[44px] rounded-md px-1.5 py-0.5 text-center text-[12.5px] font-semibold tabular-nums text-[var(--ion-text-color)]" style={{ background: `color-mix(in srgb, ${d.fill} 20%, transparent)` }}>{pct1(d.pct)}%</span>
+                  </div>
+                ))}
+                {data.totalLiabilities > 0 && (
+                  <div className="flex items-center gap-2.5 py-2.5 text-[14px]">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-400" />
+                    <span className="min-w-0 flex-1 truncate text-red-400">{data.activeLiabilities?.length || 0} {data.activeLiabilities?.length === 1 ? 'Loan' : 'Loans'}</span>
+                    <span className="font-semibold tabular-nums text-red-400">−{formatINR(data.totalLiabilities)}</span>
+                    <span className="min-w-[44px]" />
+                  </div>
+                )}
               </div>
             </IonCardContent>
           </IonCard>

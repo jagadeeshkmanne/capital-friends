@@ -120,10 +120,6 @@ export default function MobileMenu() {
 
           <div className="mx-4 my-2 border-t border-[var(--border-light)]" />
           <div className="px-2 space-y-0.5">
-            <button onClick={toggle} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-[var(--text-primary)] active:bg-[var(--bg-hover)]">
-              {theme === 'dark' ? <Sun size={19} className="text-[var(--text-muted)]" /> : <Moon size={19} className="text-[var(--text-muted)]" />}
-              <span className="text-[14.5px] font-medium">{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
-            </button>
             <button onClick={toggleMask} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-[var(--text-primary)] active:bg-[var(--bg-hover)]">
               {masked ? <Eye size={19} className="text-[var(--text-muted)]" /> : <EyeOff size={19} className="text-[var(--text-muted)]" />}
               <span className="text-[14.5px] font-medium">{masked ? 'Show amounts' : 'Hide amounts'}</span>

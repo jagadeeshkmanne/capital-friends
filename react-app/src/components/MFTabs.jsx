@@ -41,14 +41,13 @@ export function MFPhoneTabs({ active, missing = 0 }) {
   const navigate = useNavigate()
   const go = (to) => navigate(to, { replace: true })   // views of one page: Back leaves Mutual Funds, not the tab
   const tab = (key, label, to, badge) => (
-    <button key={key} type="button" role="tab" aria-selected={active === key} onClick={() => { if (active !== key) go(to) }}
-      className={`flex-auto flex items-center justify-center gap-1.5 px-2 py-2.5 -mb-px text-[14px] font-semibold whitespace-nowrap border-b-2 transition-colors ${active === key ? 'border-[var(--accent-violet)] text-[var(--text-primary)]' : 'border-transparent text-[var(--text-muted)]'}`}>
+    <button key={key} type="button" role="tab" aria-selected={active === key} onClick={() => { if (active !== key) go(to) }} className="cf-sub-chip">
       {label}
       {badge > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500/20 text-amber-400 text-[11px] font-bold grid place-items-center tabular-nums">{badge}</span>}
     </button>
   )
   return (
-    <div role="tablist" className="flex -mx-4 -mt-2 mb-2 px-2 border-b border-[var(--border-light)]">
+    <div role="tablist" className="cf-sub-row -mx-4 -mt-2 mb-2">
       {tab('portfolios', 'Portfolios', '/investments/mutual-funds')}
       {tab('funds', 'All Funds', '/investments/funds')}
       {tab('breakdown', 'Fund breakdown', '/investments/mutual-funds?tab=breakdown', missing)}

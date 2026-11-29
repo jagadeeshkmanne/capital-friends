@@ -101,7 +101,6 @@ export default function SettingsPhone() {
 
       <Head>Preferences</Head>
       <IonList inset lines="inset" className="cf-inset">
-        <IonItem><Ico I={Moon} /><IonToggle checked={theme === 'dark'} onIonChange={toggle}>Dark mode</IonToggle></IonItem>
         <IonItem><Ico I={Eye} c="#f59e0b" /><IonToggle checked={masked} onIonChange={toggleMask}><span>Mask sensitive data</span><span className="block text-[12px] text-[var(--ion-color-medium)]">Hides PAN, Aadhaar, mobile, email and account numbers</span></IonToggle></IonItem>
       </IonList>
 

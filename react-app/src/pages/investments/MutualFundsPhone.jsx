@@ -401,10 +401,10 @@ function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, sta
       <FadeIn k={tab}>
         {tab === 'breakdown' && <FundBreakdownPanel funds={bdFunds} wide={false} />}
         {tab === 'portfolios' && (<>
-          {todo && <MFTodoRows {...todo} />}
-          {/* buy dips / rebalance: notification lines at the top, like the web (nothing when there is nothing to do) */}
-          <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal('rebalance')} />
+          {/* the summary first; under it the lines that ask for something (buy dips, rebalance) and the to-do cards (nothing when there is nothing to do) */}
           <HoldingsCard count={funds.length} stats={stats} returns={returns} onChart={() => open({ v: 'growth' })} />
+          <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal('rebalance')} />
+          {todo && <MFTodoRows {...todo} />}
           <MFViewPills value={pview} onChange={setPview} options={[['portfolios', `Portfolios (${portfolioData.filter((p) => !p.closed).length})`], ['pbreakdown', 'Portfolio breakdown', bdMissing], ['journey', 'Investment journey']]} />
           {pview === 'pbreakdown' && <BreakdownView breakdown={breakdown} />}
           {pview === 'journey' && <JourneyView insights={insights} />}
@@ -488,9 +488,10 @@ function PortfolioScreen({ p, back, open, stats, returns, enrichedHoldings, allF
           {tab === 'pbreakdown' && <BreakdownView breakdown={breakdown} />}
           {tab === 'journey' && <JourneyView insights={insights} />}
           {tab === 'holdings' && (<>
+            {/* the summary first, then the alerts and the goals this portfolio is for */}
+            <HoldingsCard count={funds.length} stats={stats} returns={returns} onChart={() => open({ p: p.portfolioId, v: 'growth' })} />
             <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal({ rebalance: p.portfolioId })}
               extra={goals.map((g) => [Target, mt(g.goal.goalName), `${g.pct}% of this portfolio is for this goal`, '#38bdf8', () => navigate(`/goals/plan/${encodeURIComponent(g.goal.goalId)}`)])} />
-            <HoldingsCard count={funds.length} stats={stats} returns={returns} onChart={() => open({ p: p.portfolioId, v: 'growth' })} />
             {funds.length
               ? <Holdings funds={funds} sub={targetSub} onOpen={(h) => open({ p: h.portfolioId, f: h._key })} />
               : <p className="py-10 text-center text-[14px] text-[var(--ion-color-medium)]">No funds yet</p>}

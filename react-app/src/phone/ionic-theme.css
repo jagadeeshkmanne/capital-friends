@@ -244,10 +244,24 @@
 /* ── Capital Friends phone look (Groww-like: flat bars, big numbers, pill tab indicator) ── */
 .cf-phone-header ion-toolbar { --min-height: 56px; --padding-start: 4px; --padding-end: 4px; }
 .cf-phone-header ion-toolbar { border-bottom: 1px solid var(--ion-toolbar-border-color); }
-.cf-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; padding-inline: 6px; text-align: left; }
+/* the header is one solid block in the theme's own colour (title row + screens chips), never see-through: the page behind it is the inline light body of index.html */
+.cf-phone-header { background: var(--ion-toolbar-background); }
+.cf-phone-header.cf-has-seg ion-toolbar { border-bottom-color: transparent; }
+/* the page itself, behind the Ionic content and under the bars: the theme's colour, not the light inline body (a thin white line showed under the header) */
+body:has(.cf-phone) { background: var(--ion-background-color) !important; }
+.cf-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; padding-inline: 4px; text-align: left; }
 .cf-title-sub { font-size: 17px; line-height: 1.2; }
+.cf-title-home { font-size: 19px; }
+.cf-phone-header ion-buttons { margin: 0 !important; padding: 0 !important; }
 .cf-subtitle { font-size: 12px; font-weight: 500; color: var(--ion-color-medium); margin-top: 1px; }
-.cf-icon-btn { --padding-start: 8px; --padding-end: 8px; --border-radius: 999px; height: 44px; margin: 0; color: var(--ion-text-color); }
+.cf-icon-btn { --padding-start: 6px !important; --padding-end: 6px !important; --border-radius: 999px; height: 44px; margin: 0 !important; color: var(--ion-text-color); }
+/* MENUS. The screens menu is the MAIN menu: text tabs with a violet underline, in the header block.
+   The views inside a screen are its SUB-menu: small chips right under it, on the same colour, so they read as one block. */
+.cf-seg { gap: 2px; background: transparent; }
+.cf-chip { position: relative; flex: none; height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; color: var(--ion-color-medium); font-size: 15px; font-weight: 600; letter-spacing: -0.005em; transition: color .15s; }
+.cf-chip[aria-selected="true"] { color: var(--ion-text-color); }
+.cf-chip[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--ion-color-primary); }
+.cf-top-tabs-wrap { background: var(--ion-toolbar-background) !important; }
 .cf-badge { position: absolute; top: -7px; right: -9px; font-size: 10px; min-width: 17px; height: 17px; line-height: 17px; padding: 0 4px; border-radius: 9px; }
 .cf-phone-content { --padding-bottom: 0; }
 .cf-phone-footer { background: var(--ion-tab-bar-background); }
@@ -333,4 +347,16 @@ ion-toggle::part(label) { white-space: normal; }
 /* four top tabs fit a 390px phone */
 ion-segment.cf-top-tabs ion-segment-button { padding: 0 8px; font-size: 15px; }
 ion-segment.cf-top-tabs ion-segment-button { --padding-start: 6px; --padding-end: 6px; min-width: 0; }
-ion-segment.cf-top-tabs { padding: 0 4px; }
+ion-segment.cf-top-tabs { padding: 0 4px; scrollbar-width: none; }
+ion-segment.cf-top-tabs::-webkit-scrollbar { display: none; }
+/* the sub-menu as small chips (the filled one is the current view) */
+ion-segment.cf-top-tabs { padding: 8px 12px 10px; gap: 8px; }
+ion-segment.cf-top-tabs ion-segment-button { --indicator-height: 100%; --indicator-color: rgba(var(--ion-color-primary-rgb), .2); --indicator-box-shadow: none; --color: var(--ion-color-medium); --color-checked: var(--ion-text-color); --background-checked: transparent; --border-radius: 999px; --border-width: 1px; --border-style: solid; --border-color: var(--ion-border-color); --padding-start: 12px; --padding-end: 12px; min-height: 32px; padding: 0; margin: 0; font-size: 13.5px; font-weight: 600; }
+ion-segment.cf-top-tabs ion-segment-button::part(indicator-background) { border-radius: 999px; }
+ion-segment.cf-top-tabs ion-segment-button.segment-button-checked { --border-color: rgba(var(--ion-color-primary-rgb), .45); }
+
+/* the sub-menu on pages that draw their own tab buttons (Mutual Funds, All Funds): the same chips as the Ionic tab rows */
+.cf-sub-row { display: flex; gap: 8px; padding: 8px 12px 10px; overflow-x: auto; scrollbar-width: none; background: var(--ion-toolbar-background); border-bottom: 1px solid var(--ion-border-color); }
+.cf-sub-row::-webkit-scrollbar { display: none; }
+.cf-sub-chip { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--ion-border-color); background: transparent; color: var(--ion-color-medium); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background-color .15s, color .15s, border-color .15s; }
+.cf-sub-chip[aria-selected="true"] { background: rgba(var(--ion-color-primary-rgb), .2); border-color: rgba(var(--ion-color-primary-rgb), .45); color: var(--ion-text-color); }

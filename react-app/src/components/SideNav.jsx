@@ -203,7 +203,6 @@ export default function SideNav() {
             <span className="csn-t csn-meta"><b>{name}</b><small>{user?.email ? mv(user.email, 'email') : ''}</small></span>
             <span className="csn-t csn-acts">
               <button type="button" onClick={toggleMask} className={masked ? 'on' : ''} title={masked ? 'Show amounts' : 'Hide amounts'}>{masked ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-              <button type="button" onClick={toggle} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
               <button type="button" onClick={signOut} className="out" title="Sign out"><LogOut size={16} /></button>
             </span>
           </div>

@@ -408,37 +408,38 @@ export default function FundsDashboardPage() {
           </div>
         </div>
 
-        {/* ── Mobile cards ── */}
+        {/* ── Mobile: one clean line per fund (name and value, then return); tap a fund for the rest ── */}
         <div className="lg:hidden min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] divide-y divide-[var(--row-divider)] overflow-hidden">
           {rows.map((f) => {
             const { main } = splitFundName(f.fundName)
-            const expandable = f.positions.length > 1
-            const isOpen = expandable && expanded.has(f.key)
+            const isOpen = expanded.has(f.key)
             return (
               <div key={f.key} className="min-w-0">
-                {/* Groww-style row: name and invested on the left, value and return on the right, one line of numbers below */}
-                <button onClick={() => expandable && toggleExpand(f.key)} className="w-full text-left px-4 py-3.5 min-w-0 active:bg-[var(--bg-hover)]">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-semibold text-[var(--text-primary)] leading-snug">{main}</p>
-                      <p className="mt-0.5 text-[13px] text-[var(--text-dim)] tabular-nums">Invested {amt(f.invested)}{f.positions.length > 1 ? ` · ${f.positions.length} portfolios` : ''}</p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-[15px] font-semibold text-[var(--text-primary)] tabular-nums">{amt(f.currentValue)}</p>
-                      <p className={`mt-0.5 text-[13px] font-medium tabular-nums ${plClass(f.pl)}`}>{hideAmounts ? '' : `${f.pl >= 0 ? '+' : ''}${formatINR(f.pl)} `}({pct(f.plPct)})</p>
-                    </div>
+                <button type="button" aria-expanded={isOpen} onClick={() => toggleExpand(f.key)} className="w-full text-left px-4 py-3 min-w-0 active:bg-[var(--bg-hover)]">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-[var(--text-primary)]">{main}</p>
+                    <p className="shrink-0 text-[15px] font-semibold tabular-nums text-[var(--text-primary)]">{amt(f.currentValue)}</p>
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[var(--text-dim)] tabular-nums">
-                    {(f.xirr != null || f.cagr != null) && <span>XIRR <b className={`font-semibold ${plClass(f.xirr)}`}>{ratePct(f.xirr)}</b> · CAGR <b className={`font-semibold ${plClass(f.cagr)}`}>{ratePct(f.cagr)}</b></span>}
-                    <span>{f.weight.toFixed(1)}% of total</span>
-                    {f.athNav > 0 && <span className={athTextClass(f.belowATHPct)}>{f.belowATHPct <= 0 ? 'At its high' : `${f.belowATHPct.toFixed(1)}% below high`}</span>}
-                    {noSplit(f) && <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); openBreakdown() }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); openBreakdown() } }}
-                      className="rounded border border-dashed border-violet-500/50 px-1.5 py-0.5 text-[12px] font-semibold text-[var(--accent-violet)]">No breakdown</span>}
+                  <div className="mt-0.5 flex items-center justify-between gap-3 text-[13px] tabular-nums">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="min-w-0 truncate text-[var(--text-dim)]">{f.positions.length > 1 ? `${f.positions.length} portfolios` : `Invested ${amt(f.invested)}`}</span>
+                      {noSplit(f) && <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); openBreakdown() }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); openBreakdown() } }}
+                        className="shrink-0 rounded border border-dashed border-violet-500/50 px-1.5 py-px text-[11.5px] font-semibold text-[var(--accent-violet)]">No breakdown</span>}
+                    </div>
+                    <p className={`shrink-0 font-medium ${plClass(f.pl)}`}>{pct(f.plPct)}</p>
                   </div>
                 </button>
                 {isOpen && (
-                  <div className="border-t border-[var(--border-light)] border-l-2 border-l-violet-500/60 bg-violet-500/[0.06] px-3 py-3">
-                    <FundDetail fund={f} amt={amt} hideAmounts={hideAmounts} onOpen={() => navigate('/investments/mutual-funds')} compact />
+                  <div className="border-t border-[var(--border-light)] border-l-2 border-l-violet-500/60 bg-violet-500/[0.06] px-4 py-3">
+                    {/* the numbers that used to crowd the row */}
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] tabular-nums">
+                      <div><dt className="text-[var(--text-dim)]">Invested</dt><dd className="font-semibold text-[var(--text-primary)]">{amt(f.invested)}</dd></div>
+                      <div><dt className="text-[var(--text-dim)]">Gain</dt><dd className={`font-semibold ${plClass(f.pl)}`}>{hideAmounts ? '' : `${f.pl >= 0 ? '+' : ''}${formatINR(f.pl)} `}({pct(f.plPct)})</dd></div>
+                      {(f.xirr != null || f.cagr != null) && <div><dt className="text-[var(--text-dim)]">XIRR · CAGR</dt><dd className="font-semibold"><span className={plClass(f.xirr)}>{ratePct(f.xirr)}</span> · <span className={plClass(f.cagr)}>{ratePct(f.cagr)}</span></dd></div>}
+                      <div><dt className="text-[var(--text-dim)]">Share of funds</dt><dd className="font-semibold text-[var(--text-primary)]">{f.weight.toFixed(1)}%</dd></div>
+                      {f.athNav > 0 && <div><dt className="text-[var(--text-dim)]">Against its high</dt><dd className={`font-semibold ${athTextClass(f.belowATHPct)}`}>{f.belowATHPct <= 0 ? 'At its high' : `${f.belowATHPct.toFixed(1)}% below`}</dd></div>}
+                    </dl>
+                    {f.positions.length > 1 && <div className="mt-3"><FundDetail fund={f} amt={amt} hideAmounts={hideAmounts} onOpen={() => navigate('/investments/mutual-funds')} compact /></div>}
                   </div>
                 )}
               </div>

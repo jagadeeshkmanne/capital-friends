@@ -126,14 +126,14 @@ export default function PhoneLayout() {
   return (
     <IonApp className="cf-phone" style={{ '--cf-fab-bottom': showTabs ? '84px' : '20px' }}>
       <div className="ion-page">
-        <IonHeader id="cf-phone-header" className="ion-no-border cf-phone-header">
+        <IonHeader id="cf-phone-header" className={`ion-no-border cf-phone-header${seg ? ' cf-has-seg' : ''}`}>
           <IonToolbar>
             <IonButtons slot="start">
               {sub
                 ? <IonButton onClick={back} aria-label="Back" className="cf-icon-btn"><ChevronLeft size={26} /></IonButton>
-                : pathname === '/dashboard' ? <img src={LOGO} alt="" className="h-7 w-auto ml-3 mr-1" /> : <span className="w-2" />}
+                : pathname === '/dashboard' ? <img src={LOGO} alt="" className="h-7 w-auto ml-3" /> : <span className="w-2" />}
             </IonButtons>
-            <IonTitle className={sub ? 'cf-title cf-title-sub' : 'cf-title'}>
+            <IonTitle className={sub ? 'cf-title cf-title-sub' : pathname === '/dashboard' ? 'cf-title cf-title-home' : 'cf-title'}>
               <div className="truncate">{title}</div>
               {bar?.subtitle && <div className="cf-subtitle truncate">{bar.subtitle}</div>}
             </IonTitle>
@@ -148,13 +148,12 @@ export default function PhoneLayout() {
             </IonButtons>
           </IonToolbar>
           {seg && (
-            <div ref={segRow} role="tablist" onScroll={segCheck} style={segFade} className="cf-seg flex gap-2 overflow-x-auto no-scrollbar px-4 pt-1 pb-2.5 border-b border-[var(--border-light)]">
+            <div ref={segRow} role="tablist" onScroll={segCheck} style={segFade} className="cf-seg flex overflow-x-auto no-scrollbar px-3 border-b border-[var(--border-light)]">
               {seg.g.items.map(([to, label]) => {
                 const on = seg.cur === to
                 return (
                   <button key={to} type="button" role="tab" aria-selected={on} onClick={() => { if (!on) { tabTap.current = true; navigate(to, { replace: isTabPath(to) }) } }}
-                    className={`shrink-0 h-8 px-3.5 rounded-full text-[13.5px] font-semibold border transition-colors ${on ? 'bg-violet-500/15 border-violet-500/40' : 'border-[var(--border)] text-[var(--text-muted)]'}`}
-                    style={on ? { color: 'var(--fb-ink)' } : undefined}>{label}</button>
+                    className="cf-chip">{label}</button>
                 )
               })}
             </div>
@@ -252,7 +251,6 @@ function AccountSheet({ open, onClose, navigate }) {
         </IonList>
         <IonList inset lines="inset" className="cf-inset">
           <IonItem><span slot="start" className="text-violet-400"><Eye size={20} /></span><IonToggle checked={masked} onIonChange={toggleMask}>Mask sensitive data</IonToggle></IonItem>
-          <IonItem><span slot="start" className="text-violet-400"><Moon size={20} /></span><IonToggle checked={theme === 'dark'} onIonChange={toggle}>Dark mode</IonToggle></IonItem>
           <IonItem button detail onClick={() => go('/settings')}><span slot="start" className="text-violet-400"><Settings size={20} /></span><IonLabel>Settings</IonLabel></IonItem>
         </IonList>
         <IonList inset lines="inset" className="cf-inset">
