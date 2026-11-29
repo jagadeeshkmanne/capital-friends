@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileUp, PieChart, X, Check, ExternalLink, ChevronRight } from 'lucide-react'
+import { FileUp, PieChart, X, Check, ExternalLink, ChevronRight, Pencil } from 'lucide-react'
 import Modal from './Modal'
 import FundAllocationForm from './forms/FundAllocationForm'
 import { useData } from '../context/DataContext'
@@ -8,8 +8,10 @@ import { useToast } from '../context/ToastContext'
 import { splitFundName } from '../data/familyData'
 import { importStatus } from '../services/api'
 
-// Mutual Funds reminders (laptop: two cards on the Mutual Funds page; phone: two rows on top of the list):
-//  1. import the newest CAMS statement again, 30 days after the last import (new SIPs, switches, sales)
+// Mutual Funds reminders (laptop: one card with a row each on the Mutual Funds page; phone: two rows on top of the list):
+//  1. import the newest CAMS statement again: once a month, a week after a SIP instalment should have come (units are
+//     allotted 1-3 working days after the SIP date; a week covers weekends and holidays), until that instalment is in
+//     the app. Without SIPs: 30 days after the last import (new switches, sales)
 //  2. funds whose breakdown (equity / debt / gold split, market cap, India / global) is not added yet, so the
 //     asset allocation is only a guess from the fund's name. The list (FundBreakdownDialog) shows every fund with
 //     its state, the Morningstar steps and Add / Edit.
@@ -17,7 +19,7 @@ import { importStatus } from '../services/api'
 // and the net worth box (/investments/mutual-funds?breakdown=1).
 
 const DAY = 86400000
-const DUE_DAYS = 30, LATER_DAYS = 7
+const DUE_DAYS = 30, LATER_DAYS = 7, READY_DAYS = 7
 const LAST_KEY = 'cf_last_import'   // { at: date of the last import, checked: when the server was last asked }
 const SNOOZE = { import: 'cf_import_due_snooze', breakdown: 'cf_breakdown_snooze' }
 
@@ -68,17 +70,56 @@ function useLastImport(imported) {
   return d && !Number.isNaN(d.getTime()) ? d : null
 }
 
-/** Reminder 1: imported before, and the last import is 30 days old or more. */
-export function useImportDue(transactions) {
+// a date in the app's formats (dd/MM/yyyy from the sheet, or ISO)
+function toDate(v) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(v || ''))
+  const d = m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : new Date(v)
+  return v && !Number.isNaN(d.getTime()) ? d : null
+}
+// the same day next month (the 31st becomes the month's last day)
+const nextMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate()))
+
+/** SIP instalments that should be in the statement by now but are not in the app: for each fund with an ongoing SIP,
+ *  the instalment a month after its latest purchase, once a week has passed since that date. Oldest first. */
+export function sipsDue(transactions, holdings, now = Date.now()) {
+  const out = []
+  ;(holdings || []).forEach((h) => {
+    if (!(Number(h.ongoingSIP) > 0) || !(Number(h.units) > 0)) return
+    const code = String(h.fundCode || h.schemeCode || '')
+    const last = (transactions || [])
+      .filter((t) => t.portfolioId === h.portfolioId && String(t.fundCode || '') === code && t.type === 'BUY' && !/^(SWITCH|DIVIDEND)$/i.test(String(t.transactionType || '')))
+      .map((t) => toDate(t.date)).filter(Boolean).sort((a, b) => b - a)[0]
+    if (!last) return
+    const next = nextMonth(last)
+    if (now - next.getTime() >= READY_DAYS * DAY) out.push({ fundName: h.fundName || '', date: next })
+  })
+  return out.sort((a, b) => a.date - b.date)
+}
+
+/** Reminder 1: imported before, and a SIP instalment should be in the statement but is not in the app (with no SIPs:
+ *  the last import is 30 days old or more). */
+export function useImportDue(transactions, holdings) {
   const imported = useMemo(() => (transactions || []).some((t) => /^CAMS · folio/.test(String(t.notes || ''))), [transactions])
   const last = useLastImport(imported)
   const [later, setLater] = useState(() => snoozed('import'))
   const days = last ? Math.max(0, Math.floor((Date.now() - last.getTime()) / DAY)) : null
+  const sips = useMemo(() => sipsDue(transactions, holdings), [transactions, holdings])
+  const hasSips = useMemo(() => (holdings || []).some((h) => Number(h.ongoingSIP) > 0 && Number(h.units) > 0), [holdings])
   return {
-    due: imported && days != null && days >= DUE_DAYS && !later,
-    last, days,
+    due: imported && (hasSips ? sips.length > 0 : days != null && days >= DUE_DAYS) && !later,
+    last, days, sips,
     later: () => { snooze('import'); setLater(true) },
   }
+}
+
+// what the import reminder says: the missing SIPs, or how old the last import is
+function importText(d) {
+  const lastBit = d.last ? `Last import ${dayText(d.last)}` : ''
+  if (d.sips?.length) {
+    const n = d.sips.length, from = dayText(d.sips[0].date)
+    return [`${n === 1 ? `Your ${splitFundName(d.sips[0].fundName).main} SIP of ${from} is` : `SIPs of ${n} funds since ${from} are`} in your CAMS statement by now, not in the app yet`, lastBit].filter(Boolean).join(' · ')
+  }
+  return [d.last ? `${lastBit}, ${ago(d.days)}` : '', 'new SIPs, switches and sales'].filter(Boolean).join(' · ')
 }
 
 /** Reminder 2: some funds have no breakdown yet. */
@@ -95,37 +136,35 @@ const BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold 
 const PRIMARY = `${BTN} bg-violet-600 hover:bg-violet-500 text-white`
 const QUIET = `${BTN} text-[var(--text-dim)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]`
 
-function TodoCard({ color, icon: I, title, children, action, onLater }) {
-  return (
-    <div className="flex-1 basis-[340px] min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 flex items-start gap-3.5">
-      <span className="w-10 h-10 rounded-xl shrink-0 grid place-items-center" style={{ background: `${color}24`, color }}><I size={19} /></span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-[var(--text-primary)]">{title}</p>
-        <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">{children}</p>
-        <div className="flex flex-wrap items-center gap-2 mt-3">{action}<button type="button" onClick={onLater} className={QUIET}>Later</button></div>
-      </div>
-    </div>
-  )
-}
-
-/** Laptop: the two reminder cards side by side (one card takes the whole row). Nothing when neither is due. */
+/** Laptop: the reminders as quiet notification lines (a soft tint, what to do and why on one line, a text link to do
+ *  it, × for later). Nothing when none is due. */
 export function MFTodoCards({ importDue, breakdown, missingCount, onBreakdown }) {
   const navigate = useNavigate()
   if (!importDue.due && !breakdown.show) return null
+  const line = (key, tone, I, title, text, action, onAction, onLater, more = '') => (
+    <div key={key} className={`flex items-center gap-3 rounded-lg border px-3.5 py-2 ${tone.box}`}>
+      <I size={15} className={`shrink-0 ${tone.icon}`} />
+      <p className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-muted)]" title={`${title}. ${text}${more}`}>
+        <span className="font-semibold text-[var(--text-primary)]">{title}</span><span className="text-[var(--text-dim)]"> · </span>{text}
+      </p>
+      <button type="button" onClick={onAction} className={`inline-flex shrink-0 items-center gap-0.5 text-[12.5px] font-semibold hover:underline underline-offset-4 ${tone.link}`}>
+        {action} <ChevronRight size={13} />
+      </button>
+      <button type="button" onClick={onLater} aria-label="Later" title="Later (remind me in a week)"
+        className="shrink-0 rounded p-1 text-[var(--text-dim)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">
+        <X size={14} />
+      </button>
+    </div>
+  )
+  const AMBER = { box: 'border-amber-500/20 bg-amber-500/[0.06]', icon: 'text-amber-400', link: 'text-amber-400' }
+  const SKY = { box: 'border-sky-500/20 bg-sky-500/[0.06]', icon: 'text-sky-400', link: 'text-sky-400' }
   return (
-    <div className="flex flex-wrap gap-3">
-      {importDue.due && (
-        <TodoCard color="#f59e0b" icon={FileUp} title="Bring in your latest transactions" onLater={importDue.later}
-          action={<button type="button" onClick={() => navigate('/import')} className={PRIMARY}><FileUp size={13} /> Import statement</button>}>
-          Last import: {dayText(importDue.last)}, {ago(importDue.days)}. Import your newest CAMS statement so new SIPs, switches and sales show up here. Funds already in the app are not added twice.
-        </TodoCard>
-      )}
-      {breakdown.show && (
-        <TodoCard color="#8b5cf6" icon={PieChart} title={`${plural(missingCount, 'fund')} ${missingCount === 1 ? 'has' : 'have'} no breakdown`} onLater={breakdown.later}
-          action={<button type="button" onClick={onBreakdown} className={PRIMARY}><PieChart size={13} /> Add breakdown</button>}>
-          Your equity, debt and gold split is only a guess for {missingCount === 1 ? 'this fund' : 'these funds'}. Copy the real split from Morningstar. It takes about a minute per fund.
-        </TodoCard>
-      )}
+    <div className="flex flex-col gap-1.5">
+      {importDue.due && line('imp', AMBER, FileUp, 'Import your latest statement', importText(importDue),
+        'Import statement', () => navigate('/import'), importDue.later, '. Nothing already in the app is added twice.')}
+      {breakdown.show && line('bd', SKY, PieChart, `${plural(missingCount, 'fund')} ${missingCount === 1 ? 'has' : 'have'} no breakdown`,
+        `The equity, debt and gold split is only a guess for ${missingCount === 1 ? 'this fund' : 'these funds'}. Copy it from Morningstar: about a minute per fund.`,
+        'Add breakdown', onBreakdown, breakdown.later)}
     </div>
   )
 }
@@ -144,7 +183,7 @@ export function MFTodoRows({ importDue, breakdown, missingCount, onBreakdown }) 
   )
   return (
     <div className="flex flex-col gap-2 mt-2">
-      {importDue.due && row('imp', '#f59e0b', FileUp, 'Import your latest statement', `Last import ${dayText(importDue.last)} · new SIPs and switches`, () => navigate('/import'), importDue.later)}
+      {importDue.due && row('imp', '#f59e0b', FileUp, 'Import your latest statement', importDue.sips?.length ? `${importDue.sips.length === 1 ? 'Your SIP of' : `SIPs of ${importDue.sips.length} funds since`} ${dayText(importDue.sips[0].date)} not in the app yet` : `${importDue.last ? `Last import ${dayText(importDue.last)} · ` : ''}new SIPs and switches`, () => navigate('/import'), importDue.later)}
       {breakdown.show && row('bd', '#8b5cf6', PieChart, `${plural(missingCount, 'fund')} without breakdown`, 'Add the split from Morningstar', onBreakdown, breakdown.later)}
     </div>
   )
@@ -224,6 +263,12 @@ function FundBreakdownList({ funds, onEdit, wide }) {
         {step(2, 'Portfolio tab', 'open the fund\'s Portfolio page')}
         {step(3, 'Copy the numbers', 'asset allocation and market cap (Giant, Large, Mid, Small, Micro)')}
       </div>
+      {wide ? (
+        <div className="space-y-2">
+          {list.map((f) => <FundBreakdownCard key={f.fundCode} f={f} a={(assetAllocations || []).find((a) => String(a.fundCode) === f.fundCode)} onEdit={onEdit} />)}
+          {!list.length && <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-6 text-sm text-center text-[var(--text-dim)]">No funds yet.</p>}
+        </div>
+      ) : (
       <div className="divide-y divide-[var(--border-light)] rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
         {list.map((f) => {
           const split = f.done && wide ? splitText((assetAllocations || []).find((a) => String(a.fundCode) === f.fundCode)) : ''
@@ -248,6 +293,83 @@ function FundBreakdownList({ funds, onEdit, wide }) {
         })}
         {!list.length && <p className="px-4 py-6 text-sm text-center text-[var(--text-dim)]">No funds yet.</p>}
       </div>
+      )}
+    </div>
+  )
+}
+
+// colours of the breakdown chips (the same as the Portfolio breakdown charts)
+const ASSET_C = { Equity: '#8b5cf6', Debt: '#0ea5e9', Cash: '#2dd4bf', Commodities: '#eab308', 'Real Estate': '#f97316', Other: '#94a3b8' }
+const CAP_C = { Giant: '#6366f1', Large: '#3b82f6', Mid: '#f59e0b', Small: '#ef4444', Micro: '#ec4899' }
+const GEO_C = { India: '#f97316', Global: '#06b6d4' }
+// the parts above zero, in the usual order (any other name after them)
+function parts(o, order) {
+  const at = (k) => { const i = order ? order.indexOf(k) : -1; return i < 0 ? 99 : i }
+  return Object.entries(o || {}).map(([k, v]) => [k, Number(v) || 0]).filter(([, v]) => v > 0).sort((x, y) => at(x[0]) - at(y[0]))
+}
+const Chip = ({ k, v, colors }) => (
+  <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs tabular-nums" style={{ background: `${colors[k] || '#94a3b8'}18` }}>
+    <span className="h-2 w-2 rounded-full" style={{ background: colors[k] || '#94a3b8' }} />
+    <span style={{ color: colors[k] || '#94a3b8' }}>{k}</span>
+    <span className="text-[var(--text-secondary)]">{v}%</span>
+  </span>
+)
+const Part = ({ title, children }) => (
+  <div className="rounded-lg px-2.5 py-2" style={{ background: 'rgba(128,128,128,0.04)', border: '1px solid rgba(128,128,128,0.08)' }}>
+    <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]">{title}</span>
+    {children}
+  </div>
+)
+
+/** Laptop: a card per fund (the same card in the Fund breakdown tab and in a portfolio's Fund Breakdown tab): its name
+ *  and the Morningstar link, then its asset allocation and market cap (geography under the name); Add when missing. */
+function FundBreakdownCard({ f, a, onEdit }) {
+  const name = splitFundName(f.fundName)
+  const head = (
+    <div className="min-w-0">
+      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">{name.main}</p>
+      {name.plan && <p className="text-xs text-[var(--text-dim)]">{name.plan}</p>}
+    </div>
+  )
+  const link = (
+    <a href={morningstar(f.fundName)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-violet)] hover:underline">
+      Find on Morningstar <ExternalLink size={11} />
+    </a>
+  )
+  if (!f.done) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-amber-500/30 bg-[var(--bg-card)] px-3.5 py-3">
+        <div className="min-w-0 flex-1">
+          {head}
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs"><span className="font-semibold text-amber-400">Missing</span><span className="text-[var(--text-dim)]">·</span>{link}</p>
+        </div>
+        <button type="button" onClick={() => onEdit(f)} className={`${PRIMARY} shrink-0 justify-center min-w-[72px]`}>Add <ChevronRight size={13} /></button>
+      </div>
+    )
+  }
+  const asset = parts(a?.assetAllocation, Object.keys(ASSET_C))
+  const cap = parts(a?.equityAllocation, Object.keys(CAP_C))
+  const geo = parts(a?.geoAllocation, Object.keys(GEO_C))
+  return (
+    <div className="grid grid-cols-3 gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2.5">
+      <div className="flex h-full min-w-0 flex-col">
+        <div className="flex items-start justify-between gap-1">
+          {head}
+          {/* a quiet Edit button (Add, for a missing fund, is the strong one) */}
+          <button type="button" onClick={() => onEdit(f)} title="Edit this fund's breakdown"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-violet-500/40 hover:bg-violet-500/10 hover:text-violet-300">
+            <Pencil size={12} className="text-violet-400/80" /> Edit
+          </button>
+        </div>
+        <div className="mt-1">{link}</div>
+        {geo.length > 0 && (
+          <div className="mt-auto pt-1.5">
+            <Part title="Geography"><div className="flex flex-wrap gap-1">{geo.map(([k, v]) => <Chip key={k} k={k} v={v} colors={GEO_C} />)}</div></Part>
+          </div>
+        )}
+      </div>
+      <Part title="Asset Allocation"><div className="flex flex-col gap-0.5">{asset.map(([k, v]) => <Chip key={k} k={k} v={v} colors={ASSET_C} />)}</div></Part>
+      {cap.length > 0 && <Part title="Market Cap"><div className="flex flex-col gap-0.5">{cap.map(([k, v]) => <Chip key={k} k={k} v={v} colors={CAP_C} />)}</div></Part>}
     </div>
   )
 }

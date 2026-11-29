@@ -200,6 +200,59 @@ function GoalChips({ pid, big, goalLinks, navigate, mt }) {
   )
 }
 
+/** The summary numbers for a set of portfolios (with their holdings). */
+function statsOf(source, relevantHoldings) {
+  // closed portfolios (everything sold) add their realized profit, not their "money in": for them that is buys minus
+  // sells (often below zero), which would shrink the base of every %. Their % base is what they bought.
+  const onlyClosed = source.length > 0 && source.every((p) => p.closed)
+  const invested = onlyClosed ? source.reduce((s, p) => s + p.grossBuys, 0) : source.reduce((s, p) => s + (p.closed ? 0 : p.totalInvestment), 0)
+  const pctBase = onlyClosed ? invested : invested + source.reduce((s, p) => s + (p.closed ? p.grossBuys : 0), 0)
+  const current = source.reduce((s, p) => s + p.currentValue, 0)
+  const unrealizedPL = source.reduce((s, p) => s + p.unrealizedPL, 0)
+  const realizedPL = source.reduce((s, p) => s + p.realizedPL, 0)
+  const totalPL = unrealizedPL + realizedPL
+  const totalPLPct = pctBase > 0 ? (totalPL / pctBase) * 100 : 0
+  const unrealizedPLPct = pctBase > 0 ? (unrealizedPL / pctBase) * 100 : 0
+  const realizedPLPct = pctBase > 0 ? (realizedPL / pctBase) * 100 : 0
+  // Monthly SIP total from holdings
+  const monthlySIP = relevantHoldings.reduce((s, h) => s + (h.ongoingSIP || 0), 0)
+  const funds = new Set(relevantHoldings.filter((h) => !(source.find((p) => p.portfolioId === h.portfolioId)?.soldCodes || new Set()).has(String(h.fundCode || ''))).map((h) => h.fundCode)).size
+  const sipFunds = relevantHoldings.filter((h) => (h.ongoingSIP || 0) > 0).length
+  // what the funds held today cost (includes profit booked earlier and put back in, e.g. via switches)
+  const holdingsCost = relevantHoldings.filter((h) => (h.units || 0) > 0).reduce((s, h) => s + (Number(h.investment) || 0), 0)
+  const unrealizedOnCostPct = holdingsCost > 0 ? (unrealizedPL / holdingsCost) * 100 : unrealizedPLPct
+  return { invested, current, unrealizedPL, unrealizedPLPct: unrealizedOnCostPct, realizedPL, realizedPLPct, totalPL, totalPLPct, funds, monthlySIP, sipFunds, holdingsCost }
+}
+
+// the bar at the top of a portfolio or a fund: stays at the top while the page scrolls, so Back is always at hand
+const PATH_BAR = 'sticky top-0 z-20 -mx-4 px-4 py-2 bg-[var(--bg-base)] border-b border-[var(--border-light)]'
+
+/** Laptop: a Back button, then the path to this page (Portfolios › a portfolio) as links, each with its value today
+ *  (invested and returns on hover), then where you are (or, with trail, a › before the portfolio menu). */
+function PathLinks({ onBack, items, current, trail }) {
+  const sep = <ChevronRight size={15} className="shrink-0 text-[var(--text-dim)]" />
+  return (
+    <div className="hidden lg:flex items-center gap-1 min-w-0 text-[13.5px]">
+      <button type="button" onClick={onBack} title="Go back"
+        className="mr-2 inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-2.5 py-1.5 text-[13px] font-semibold text-[var(--text-primary)] transition-colors hover:border-violet-500/40 hover:bg-violet-500/10">
+        <ArrowLeft size={15} /> Back
+      </button>
+      {items.filter(Boolean).map((c, i) => (
+        <span key={c.label} className="flex items-center gap-1 min-w-0">
+          {i > 0 && sep}
+          <button type="button" onClick={c.onClick} title={c.tip}
+            className="flex items-baseline gap-1.5 min-w-0 rounded-md px-1.5 py-1 font-semibold text-[var(--accent-violet)] transition-colors hover:bg-violet-500/10 hover:underline underline-offset-4">
+            <span className="truncate">{c.label}</span>
+            {c.value && <span className="text-xs font-medium tabular-nums text-[var(--text-dim)]">{c.value}</span>}
+          </button>
+        </span>
+      ))}
+      {(current || trail) && sep}
+      {current && <span className="truncate px-1.5 font-semibold text-[var(--text-primary)]">{current}</span>}
+    </div>
+  )
+}
+
 /** Phones: Groww-style holdings header. Current value big, invested and total returns under it, XIRR and SIP in
  *  one line; realized / unrealized / CAGR / holdings cost on "More". */
 function MobileSummary({ stats, returns, navigate }) {
@@ -367,30 +420,13 @@ export default function MutualFundsPage() {
   // Stats for selected view
   const stats = useMemo(() => {
     const source = selectedPortfolioId === 'all' ? portfolioData : portfolioData.filter((p) => p.portfolioId === selectedPortfolioId)
-    // closed portfolios (everything sold) add their realized profit, not their "money in": for them that is buys minus
-    // sells (often below zero), which would shrink the base of every %. Their % base is what they bought.
-    const onlyClosed = source.length > 0 && source.every((p) => p.closed)
-    const invested = onlyClosed ? source.reduce((s, p) => s + p.grossBuys, 0) : source.reduce((s, p) => s + (p.closed ? 0 : p.totalInvestment), 0)
-    const pctBase = onlyClosed ? invested : invested + source.reduce((s, p) => s + (p.closed ? p.grossBuys : 0), 0)
-    const current = source.reduce((s, p) => s + p.currentValue, 0)
-    const unrealizedPL = source.reduce((s, p) => s + p.unrealizedPL, 0)
-    const realizedPL = source.reduce((s, p) => s + p.realizedPL, 0)
-    const totalPL = unrealizedPL + realizedPL
-    const totalPLPct = pctBase > 0 ? (totalPL / pctBase) * 100 : 0
-    const unrealizedPLPct = pctBase > 0 ? (unrealizedPL / pctBase) * 100 : 0
-    const realizedPLPct = pctBase > 0 ? (realizedPL / pctBase) * 100 : 0
-    // Monthly SIP total from holdings
     const relevantHoldings = !mfHoldings ? [] : selectedPortfolioId === 'all'
       ? mfHoldings.filter((h) => source.some((p) => p.portfolioId === h.portfolioId))
       : mfHoldings.filter((h) => h.portfolioId === selectedPortfolioId)
-    const monthlySIP = relevantHoldings.reduce((s, h) => s + (h.ongoingSIP || 0), 0)
-    const funds = new Set(relevantHoldings.filter((h) => !(source.find((p) => p.portfolioId === h.portfolioId)?.soldCodes || new Set()).has(String(h.fundCode || ''))).map((h) => h.fundCode)).size
-    const sipFunds = relevantHoldings.filter((h) => (h.ongoingSIP || 0) > 0).length
-    // what the funds held today cost (includes profit booked earlier and put back in, e.g. via switches)
-    const holdingsCost = relevantHoldings.filter((h) => (h.units || 0) > 0).reduce((s, h) => s + (Number(h.investment) || 0), 0)
-    const unrealizedOnCostPct = holdingsCost > 0 ? (unrealizedPL / holdingsCost) * 100 : unrealizedPLPct
-    return { invested, current, unrealizedPL, unrealizedPLPct: unrealizedOnCostPct, realizedPL, realizedPLPct, totalPL, totalPLPct, funds, monthlySIP, sipFunds, holdingsCost }
+    return statsOf(source, relevantHoldings)
   }, [portfolioData, selectedPortfolioId, mfHoldings])
+  // all portfolios (the first step of the path at the top of a portfolio or a fund)
+  const allStats = useMemo(() => statsOf(portfolioData, !mfHoldings ? [] : mfHoldings.filter((h) => portfolioData.some((p) => p.portfolioId === h.portfolioId))), [portfolioData, mfHoldings])
 
   // Holdings & transactions for selected view
   const holdings = useMemo(() => {
@@ -444,6 +480,32 @@ export default function MutualFundsPage() {
   }, [holdings])
 
   const fundDetailHolding = fkey ? (enrichedHoldings.find((h) => h._key === fkey || h.holdingId === fkey) || null) : null
+
+  // One fund open: its own numbers for the summary (money put in this fund, value today, profit booked and not booked,
+  // XIRR / CAGR from its transactions) and its folio
+  const fundView = useMemo(() => {
+    const h = fundDetailHolding
+    if (!h) return null
+    const code = String(h.schemeCode || h.fundCode)
+    const ftx = (mfTransactions || []).filter((t) => t.portfolioId === h.portfolioId && String(t.fundCode) === code)
+    let pos = null
+    try { pos = buildFundsModel({ portfolios: (mfPortfolios || []).filter((p) => p.portfolioId === h.portfolioId), holdings: [h], transactions: ftx, withBreakdown: false }).funds?.[0]?.positions?.[0] || null } catch { pos = null }
+    const holdingsCost = Number(h.investment) || 0
+    const current = Number(h.currentValue) || 0
+    const unrealizedPL = Number.isFinite(Number(h.pl)) ? Number(h.pl) : current - holdingsCost
+    // profit booked on this fund's sales and switches out; the money still in it is what its units cost, less that profit
+    const realizedPL = ftx.reduce((s, t) => s + (t.type === 'BUY' ? 0 : Number(t.gainLoss) || 0), 0)
+    const invested = holdingsCost - realizedPL
+    const totalPL = unrealizedPL + realizedPL
+    const grossBuys = ftx.reduce((s, t) => s + (t.type === 'BUY' ? Number(t.totalAmount) || 0 : 0), 0)
+    const base = invested > 0 ? invested : grossBuys
+    const pct = (v, b) => (b > 0 ? (v / b) * 100 : null)
+    return {
+      pos, folio: folioOf(ftx),
+      stats: { invested, current, holdingsCost, unrealizedPL, unrealizedPLPct: pct(unrealizedPL, holdingsCost), realizedPL, realizedPLPct: pct(realizedPL, base), totalPL, totalPLPct: pct(totalPL, base) },
+      returns: pos ? { xirr: pos.xirr, cagr: pos.cagr, returnsReason: pos.returnsReason } : null,
+    }
+  }, [fundDetailHolding, mfTransactions, mfPortfolios])
 
   // Group holdings by portfolio (for "All" view)
   const holdingsByPortfolio = useMemo(() => {
@@ -711,7 +773,19 @@ export default function MutualFundsPage() {
   const allHeld = useMemo(() => (mfHoldings || []).filter((h) => portfolios.some((p) => p.portfolioId === h.portfolioId)), [mfHoldings, portfolios])
   const fundBreakdown = useFundBreakdown(allHeld)
   const pfMissing = useMemo(() => (selectedPortfolioId === 'all' ? fundBreakdown.missing : fundBreakdown.missing.filter((f) => uniqueFunds.some((u) => String(u.fundCode) === f.fundCode))), [fundBreakdown, uniqueFunds, selectedPortfolioId])
-  const importDue = useImportDue(mfTransactions)
+  // this portfolio's funds with their breakdown state (its Fund Breakdown tab shows the same cards as the Fund breakdown tab)
+  const pfFunds = useMemo(() => fundBreakdown.funds.filter((f) => uniqueFunds.some((u) => String(u.fundCode) === f.fundCode)), [fundBreakdown, uniqueFunds])
+  // go to all portfolios or to one (closes an open fund)
+  const openPortfolio = (id) => {
+    const q = new URLSearchParams(sp); q.delete('f')
+    if (!id || id === 'all') q.delete('p'); else q.set('p', id)
+    setSp(q); setSubTab('holdings'); if (!id || id === 'all') setAllView('portfolios')
+  }
+  const crumbAll = {
+    label: 'Portfolios', value: formatINR(allStats.current), onClick: () => openPortfolio('all'),
+    tip: `All portfolios · Invested ${formatINR(allStats.invested)} · Returns ${allStats.totalPL >= 0 ? '+' : ''}${formatINR(allStats.totalPL)} (${allStats.totalPLPct >= 0 ? '+' : ''}${allStats.totalPLPct.toFixed(1)}%)`,
+  }
+  const importDue = useImportDue(mfTransactions, allHeld)
   const breakdownTodo = useBreakdownTodo(fundBreakdown.missing)
   // Fund breakdown: a tab of its own on a laptop (?tab=breakdown), a full-screen list on a phone
   const isBreakdownTab = sp.get('tab') === 'breakdown'
@@ -1061,18 +1135,11 @@ export default function MutualFundsPage() {
           {!fundDetailHolding && <MFTabs active="portfolios" missing={fundBreakdown.missing.length} onPortfolios={() => { setSelectedPortfolioId('all'); setSubTab('holdings') }} onNew={() => setModal('addPortfolio')} />}
 
           {!fundDetailHolding && selectedPortfolioId !== 'all' && (<>
-          {/* ── Back to All + Portfolio Name (phones use the app bar's back arrow) ── */}
-          <div className="hidden lg:flex items-center gap-2">
-            <button
-              onClick={() => { setSelectedPortfolioId('all'); setSubTab('holdings') }}
-              className="flex items-center gap-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-            >
-              <ArrowLeft size={14} /> All Portfolios
-            </button>
-          </div>
-
-          {/* ── Top Bar: Portfolio Selector + Actions ── */}
-          <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* ── Top Bar: the path back (← Portfolios ›, laptop only: phones use the app bar's back arrow), the
+                portfolio menu, and the portfolio's actions ── */}
+          <div className={`flex items-center justify-between gap-3 flex-wrap ${PATH_BAR}`}>
+            <div className="flex items-center gap-1 min-w-0 w-full sm:w-auto">
+            <PathLinks onBack={() => openPortfolio('all')} items={[crumbAll]} trail />
             <div className="relative w-full sm:w-auto">
               <button
                 onClick={() => setDropdownOpen(!dropdownOpen)}
@@ -1132,6 +1199,7 @@ export default function MutualFundsPage() {
                 </>
               )}
             </div>
+            </div>
 
             <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap sm:overflow-x-auto no-scrollbar">
               {selectedPortfolio && (
@@ -1173,30 +1241,66 @@ export default function MutualFundsPage() {
           {/* ── Phones: one summary card (current value, invested, returns), the rest on tap ── */}
           {!fundDetailHolding && <MobileSummary stats={stats} returns={returns} navigate={navigate} />}
 
-          {/* ── Phones: one summary card (current value, invested, returns), the rest on tap ── */}
-          <MobileSummary stats={stats} returns={returns} navigate={navigate} />
+          {/* ── One fund: the path back (← Portfolios › its portfolio, laptop only), then its name, owner and portfolio ── */}
+          {fundDetailHolding && (() => {
+            const h = fundDetailHolding
+            const pData = portfolioData.find((p) => p.portfolioId === h.portfolioId)
+            const pStats = pData ? statsOf([pData], (mfHoldings || []).filter((x) => x.portfolioId === pData.portfolioId)) : null
+            return (
+              <>
+                <div className={`hidden lg:flex items-center ${PATH_BAR}`}>
+                  <PathLinks onBack={() => setFundDetailHolding(null)} current={splitFundName(h.fundName).main} items={[crumbAll, pData && {
+                    label: dn(pData.portfolioName), value: formatINR(pData.currentValue), onClick: () => openPortfolio(pData.portfolioId),
+                    tip: `${dn(pData.portfolioName)} · Invested ${formatINR(pStats.invested)} · Returns ${pStats.totalPL >= 0 ? '+' : ''}${formatINR(pStats.totalPL)} (${pStats.totalPLPct >= 0 ? '+' : ''}${pStats.totalPLPct.toFixed(1)}%)`,
+                  }]} />
+                </div>
+                <div className="flex flex-wrap items-start gap-2.5">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-base lg:text-lg font-bold text-[var(--text-primary)] leading-tight">{splitFundName(h.fundName).main}</p>
+                    {splitFundName(h.fundName).plan && <p className="text-xs text-[var(--text-dim)] mt-0.5">{splitFundName(h.fundName).plan}</p>}
+                  </div>
+                  {pData && (
+                    <div className="sm:text-right shrink-0 mt-0.5 max-sm:w-full max-sm:flex max-sm:items-center max-sm:gap-2">
+                      <p className="text-xs font-semibold text-[var(--text-secondary)]">{mv(pData.ownerName, 'name')}</p>
+                      <p className="text-xs text-violet-400 bg-violet-500/10 px-2 py-0.5 rounded mt-0.5 inline-block">{dn(pData.portfolioName)} · {pData.platform}</p>
+                    </div>
+                  )}
+                </div>
+              </>
+            )
+          })()}
 
-          {/* ── Summary: a box per number. Top row the story (invested → value today → total returns → XIRR); each box
-                below explains the one above it (holdings cost, unrealised, realised, CAGR) ── */}
-          <SummaryCards items={[
-            { icon: PiggyBank, color: '#38bdf8', label: 'Invested', sub: 'Money put in, minus withdrawals', value: formatINR(stats.invested),
-              tip: 'Every purchase and SIP, minus what you took out to your bank.' },
-            { icon: Wallet, color: '#a78bfa', label: 'Current value', sub: 'What your funds are worth today', value: formatINR(stats.current), highlight: true },
-            { icon: stats.totalPL >= 0 ? TrendingUp : TrendingDown, color: stats.totalPL >= 0 ? '#34d399' : '#fb7185', label: 'Total returns', sub: 'Current value minus invested',
-              value: `${stats.totalPL >= 0 ? '+' : ''}${formatINR(stats.totalPL)}`, tone: toneOf(stats.totalPL), pct: stats.totalPLPct },
-            { icon: Gauge, color: '#60a5fa', label: 'XIRR', value: ratePct(returns?.xirr), tone: toneOf(returns?.xirr),
-              tip: returns?.xirr == null ? returnsWhy(returns) : 'Yearly return, counting the date and amount of every purchase and sale',
-              sub: returns?.xirr == null ? <button onClick={() => navigate('/import')} className="underline font-semibold text-violet-400 hover:text-violet-300">Import statement to see it</button> : 'Your return per year' },
-            { icon: ReceiptIndianRupee, color: '#94a3b8', label: 'Holdings cost', sub: 'Cost of the funds you hold', value: formatINR(stats.holdingsCost),
-              tip: 'What the funds you hold today cost. It is higher than Invested when profit you booked (switches, STPs, sells) was put back in: that is not new money.' },
-            { icon: Sprout, color: '#2dd4bf', label: 'Unrealised returns', sub: 'On funds you still hold', value: `${stats.unrealizedPL >= 0 ? '+' : ''}${formatINR(stats.unrealizedPL)}`,
-              tone: toneOf(stats.unrealizedPL), pct: stats.unrealizedPLPct },
-            { icon: HandCoins, color: '#fbbf24', label: 'Realised returns', sub: 'Booked when sold or switched', value: `${stats.realizedPL >= 0 ? '+' : ''}${formatINR(stats.realizedPL)}`,
-              tone: toneOf(stats.realizedPL), pct: stats.realizedPLPct },
-            { icon: Percent, color: '#818cf8', label: 'CAGR', value: ratePct(returns?.cagr), tone: toneOf(returns?.cagr),
-              tip: returns?.cagr == null ? returnsWhy(returns) : 'Average yearly growth of the money invested',
-              sub: returns?.cagr == null ? <button onClick={() => navigate('/import')} className="underline font-semibold text-violet-400 hover:text-violet-300">Import statement to see it</button> : 'Average growth per year' },
-          ]} />
+          {/* ── Summary: a box per number, for what this page shows (all portfolios, one portfolio or one fund). Top row
+                the story (invested → value today → total returns → XIRR); each box below explains the one above it
+                (holdings cost, unrealised, realised, CAGR) ── */}
+          {(() => {
+            const fund = !!fundView
+            const s = fund ? fundView.stats : stats
+            const r = fund ? fundView.returns : returns
+            const signed = (v) => `${v >= 0 ? '+' : ''}${formatINR(v)}`
+            const importBtn = <button onClick={() => navigate('/import')} className="underline font-semibold text-violet-400 hover:text-violet-300">Import statement to see it</button>
+            return (
+              <SummaryCards items={[
+                { icon: PiggyBank, color: '#38bdf8', label: 'Invested', sub: fund ? 'Money put in this fund, minus taken out' : 'Money put in, minus withdrawals', value: formatINR(s.invested),
+                  tip: fund ? 'Every purchase, SIP and switch into this fund, minus what was sold or switched out of it.' : 'Every purchase and SIP, minus what you took out to your bank.' },
+                { icon: Wallet, color: '#a78bfa', label: 'Current value', sub: fund ? 'What this fund is worth today' : 'What your funds are worth today', value: formatINR(s.current), highlight: true },
+                { icon: s.totalPL >= 0 ? TrendingUp : TrendingDown, color: s.totalPL >= 0 ? '#34d399' : '#fb7185', label: 'Total returns', sub: 'Current value minus invested',
+                  value: signed(s.totalPL), tone: toneOf(s.totalPL), pct: s.totalPLPct },
+                { icon: Gauge, color: '#60a5fa', label: 'XIRR', value: ratePct(r?.xirr), tone: toneOf(r?.xirr),
+                  tip: r?.xirr == null ? returnsWhy(r) : 'Yearly return, counting the date and amount of every purchase and sale',
+                  sub: r?.xirr == null ? importBtn : 'Your return per year' },
+                { icon: ReceiptIndianRupee, color: '#94a3b8', label: 'Holdings cost', sub: fund ? 'Cost of the units you hold' : 'Cost of the funds you hold', value: formatINR(s.holdingsCost),
+                  tip: fund ? 'What the units you hold today cost.' : 'What the funds you hold today cost. It is higher than Invested when profit you booked (switches, STPs, sells) was put back in: that is not new money.' },
+                { icon: Sprout, color: '#2dd4bf', label: 'Unrealised returns', sub: fund ? 'On units you still hold' : 'On funds you still hold', value: signed(s.unrealizedPL),
+                  tone: toneOf(s.unrealizedPL), pct: s.unrealizedPLPct },
+                { icon: HandCoins, color: '#fbbf24', label: 'Realised returns', sub: 'Booked when sold or switched', value: signed(s.realizedPL),
+                  tone: toneOf(s.realizedPL), pct: s.realizedPLPct },
+                { icon: Percent, color: '#818cf8', label: 'CAGR', value: ratePct(r?.cagr), tone: toneOf(r?.cagr),
+                  tip: r?.cagr == null ? returnsWhy(r) : 'Average yearly growth of the money invested',
+                  sub: r?.cagr == null ? importBtn : 'Average growth per year' },
+              ]} />
+            )
+          })()}
 
           {/* ═══ ALL PORTFOLIOS — Breakdown + Table + Chart ═══ */}
           {selectedPortfolioId === 'all' && (
@@ -1379,52 +1483,14 @@ export default function MutualFundsPage() {
           {fundDetailHolding ? (() => {
             const h = fundDetailHolding
             const ath = athColor(h.belowATHPct)
-            const unrealUp = h.pl >= 0
-            const pData = portfolioData.find((p) => p.portfolioId === h.portfolioId)
             const fundTxns = allFilteredTxns.filter(t => t.fundCode === h.schemeCode && t.portfolioId === h.portfolioId)
             return (
               <div className="space-y-3">
-                {/* Back + Fund Name + Portfolio badge */}
-                <div className="flex flex-wrap items-start gap-2.5">
-                  <button onClick={() => setFundDetailHolding(null)} className="max-lg:hidden p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors mt-0.5 shrink-0">
-                    <ArrowLeft size={16} />
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-base sm:text-sm font-bold text-[var(--text-primary)] leading-tight">{splitFundName(h.fundName).main}</p>
-                    {splitFundName(h.fundName).plan && <p className="text-xs text-[var(--text-dim)] mt-0.5">{splitFundName(h.fundName).plan}</p>}
-                  </div>
-                  {pData && (
-                    <div className="sm:text-right shrink-0 mt-0.5 max-sm:w-full max-sm:flex max-sm:items-center max-sm:gap-2">
-                      <p className="text-xs font-semibold text-[var(--text-secondary)]">{mv(pData.ownerName, 'name')}</p>
-                      <p className="text-xs text-violet-400 bg-violet-500/10 px-2 py-0.5 rounded mt-0.5 inline-block">{dn(pData.portfolioName)} · {pData.platform}</p>
-                    </div>
-                  )}
-                </div>
-
-                {/* Value + Returns — compact inline */}
-                <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-2.5 flex items-baseline justify-between">
-                  <p className="text-lg font-bold text-[var(--text-primary)] tabular-nums">{formatINR(h.currentValue)}</p>
-                  <p className={`text-xs font-semibold tabular-nums ${unrealUp ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>
-                    {unrealUp ? '+' : ''}{formatINR(h.pl)} ({unrealUp ? '+' : ''}{h.plPct.toFixed(1)}%)
-                  </p>
-                </div>
-
+                {/* the name, the path back and this fund's invested, value, returns, XIRR and CAGR are above, in the summary */}
                 {/* Detail grid — compact rows */}
                 <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] divide-y divide-[var(--border-light)]">
-                  <DetailRow label="Invested" value={formatINR(h.investment)} />
                   <DetailRow label="Units" value={h.units.toFixed(3)} />
-                  {(() => {
-                    // this holding's own XIRR / CAGR (from its transactions) and its folio from the statement
-                    const ftx = (mfTransactions || []).filter((t) => t.portfolioId === h.portfolioId && String(t.fundCode) === String(h.schemeCode || h.fundCode))
-                    let pos = null
-                    try { pos = buildFundsModel({ portfolios: (mfPortfolios || []).filter((p) => p.portfolioId === h.portfolioId), holdings: [h], transactions: ftx, withBreakdown: false }).funds?.[0]?.positions?.[0] || null } catch { pos = null }
-                    const r = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`
-                    const folio = folioOf(ftx)
-                    return <>
-                      <DetailRow label="XIRR / CAGR" value={`${pos?.xirr == null ? 'N/A' : r(pos.xirr)} / ${pos?.cagr == null ? 'N/A' : r(pos.cagr)}`} />
-                      {folio && <DetailRow label="Folio" value={mv(folio, 'account')} />}
-                    </>
-                  })()}
+                  {fundView?.folio && <DetailRow label="Folio" value={mv(fundView.folio, 'account')} />}
                   <DetailRow label="NAV (Current / Avg)" value={`₹${h.currentNav.toFixed(2)} / ₹${h.avgNav.toFixed(2)}${navDateBit(h) ? ` · ${navDateBit(h).text}` : ''}`} />
                   <DetailRow label="Allocation (Current / Target)" value={`${h.currentAllocationPct.toFixed(1)}% / ${h.targetAllocationPct.toFixed(1)}%`} />
                   {h.athNav > 0 && (
@@ -2370,22 +2436,8 @@ export default function MutualFundsPage() {
           {selectedPortfolioId !== 'all' && subTab === 'breakdown' && (
             <>
               {uniqueFunds.length > 0 ? (
-                <div>
-                  <p className="text-xs text-[var(--text-dim)] px-1 mb-2">Copy allocation data from <span className="font-semibold text-[var(--text-muted)]">morningstar.in</span> → Fund → Portfolio tab</p>
-                  <div className="space-y-2">
-                    {uniqueFunds.map(fund => {
-                      const existing = assetAllocations?.find(a => a.fundCode === fund.fundCode)
-                      return (
-                        <FundAllocationRow
-                          key={fund.fundCode}
-                          fund={fund}
-                          existing={existing}
-                          onConfigure={() => setModal({ classifyFund: { fund, existing } })}
-                        />
-                      )
-                    })}
-                  </div>
-                </div>
+                // the same cards, progress and Morningstar steps as the Fund breakdown tab, for this portfolio's funds
+                <FundBreakdownPanel funds={pfFunds} />
               ) : (
                 <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-10 flex flex-col items-center gap-3">
                   <PieChartIcon size={28} className="text-[var(--text-dim)]" />
@@ -2580,120 +2632,6 @@ function EditTxnForm({ txn, onSave, onCancel }) {
           {saving ? 'Saving...' : 'Update Transaction'}
         </button>
       </div>
-    </div>
-  )
-}
-
-/* ── Fund Allocation Row (display only — edit via modal) ── */
-const ALLOC_DISPLAY = [
-  { key: 'Equity', bg: 'bg-violet-500' },
-  { key: 'Debt', bg: 'bg-sky-500' },
-  { key: 'Cash', bg: 'bg-teal-400' },
-  { key: 'Commodities', bg: 'bg-yellow-500' },
-  { key: 'Real Estate', bg: 'bg-orange-500' },
-  { key: 'Other', bg: 'bg-slate-400' },
-]
-const CAP_ABBR = { Giant: 'G', Large: 'L', Mid: 'M', Small: 'S', Micro: 'Mi' }
-const GEO_ABBR = { India: 'India', Global: 'Global' }
-
-function AllocPills({ entries, colorMap }) {
-  return entries.map(([k, v]) => (
-    <span key={k} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] tabular-nums whitespace-nowrap" style={{ background: (colorMap[k] || '#94a3b8') + '18' }}>
-      <span className="w-1.5 h-1.5 rounded-full" style={{ background: colorMap[k] || '#94a3b8' }} />
-      <span style={{ color: colorMap[k] || '#94a3b8' }}>{k}</span>
-      <span className="text-[var(--text-secondary)]">{v}%</span>
-    </span>
-  ))
-}
-
-function FundAllocationRow({ fund, existing, onConfigure }) {
-  const hasData = existing?.assetAllocation && Object.keys(existing.assetAllocation).length > 0
-
-  const assetEntries = hasData ? [...ALLOC_DISPLAY.map(d => [d.key, existing.assetAllocation[d.key] || 0]).filter(([, v]) => v > 0),
-    ...Object.entries(existing.assetAllocation || {}).filter(([k, v]) => v > 0 && !ALLOC_DISPLAY.some(d => d.key === k))] : []
-  const capEntries = Object.entries(existing?.equityAllocation || {}).filter(([, v]) => v > 0)
-  const geoEntries = Object.entries(existing?.geoAllocation || {}).filter(([, v]) => v > 0)
-
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-3 py-2.5">
-      {hasData ? (
-        <div className="grid grid-cols-3 gap-3">
-          {/* Column 1: Fund name + Geography */}
-          <div className="flex flex-col justify-between h-full">
-            <div className="flex items-start justify-between">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[var(--text-primary)] truncate">{splitFundName(fund.fundName).main}</p>
-                {splitFundName(fund.fundName).plan && <p className="text-xs text-[var(--text-dim)]">{splitFundName(fund.fundName).plan}</p>}
-              </div>
-              <button onClick={onConfigure}
-                className="p-1.5 rounded-lg text-[var(--text-dim)] hover:text-violet-400 hover:bg-violet-500/10 transition-colors shrink-0 ml-1"
-                title="Classify fund">
-                <Settings2 size={15} />
-              </button>
-            </div>
-            {geoEntries.length > 0 && (
-              <div className="mt-auto pt-1.5">
-                <div className="rounded-lg px-2.5 py-2" style={{ background: 'rgba(128,128,128,0.04)', border: '1px solid rgba(128,128,128,0.08)' }}>
-                  <span className="text-[10px] font-semibold text-[var(--text-dim)] uppercase tracking-wider block mb-1">Geography</span>
-                  <div className="flex flex-wrap gap-1">
-                    {geoEntries.map(([k, v]) => (
-                      <span key={k} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs tabular-nums whitespace-nowrap"
-                            style={{ background: (GEO_CLS_COLOR[k] || '#94a3b8') + '18' }}>
-                        <span className="w-2 h-2 rounded-full" style={{ background: GEO_CLS_COLOR[k] || '#94a3b8' }} />
-                        <span style={{ color: GEO_CLS_COLOR[k] || '#94a3b8' }}>{k}</span>
-                        <span className="text-[var(--text-secondary)]">{v}%</span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-          {/* Column 2: Asset Allocation */}
-          <div className="rounded-lg px-2.5 py-2" style={{ background: 'rgba(128,128,128,0.04)', border: '1px solid rgba(128,128,128,0.08)' }}>
-            <span className="text-[10px] font-semibold text-[var(--text-dim)] uppercase tracking-wider block mb-1">Asset Allocation</span>
-            <div className="flex flex-col gap-0.5">
-              {assetEntries.map(([k, v]) => (
-                <span key={k} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs tabular-nums whitespace-nowrap w-fit"
-                      style={{ background: (ASSET_CLS_COLOR[k] || '#94a3b8') + '18' }}>
-                  <span className="w-2 h-2 rounded-full" style={{ background: ASSET_CLS_COLOR[k] || '#94a3b8' }} />
-                  <span style={{ color: ASSET_CLS_COLOR[k] || '#94a3b8' }}>{k}</span>
-                  <span className="text-[var(--text-secondary)]">{v}%</span>
-                </span>
-              ))}
-            </div>
-          </div>
-          {/* Column 3: Market Cap */}
-          {capEntries.length > 0 && (
-            <div className="rounded-lg px-2.5 py-2" style={{ background: 'rgba(128,128,128,0.04)', border: '1px solid rgba(128,128,128,0.08)' }}>
-              <span className="text-[10px] font-semibold text-[var(--text-dim)] uppercase tracking-wider block mb-1">Market Cap</span>
-              <div className="flex flex-col gap-0.5">
-                {capEntries.map(([k, v]) => (
-                  <span key={k} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs tabular-nums whitespace-nowrap w-fit"
-                        style={{ background: (CAP_CLS_COLOR[k] || '#94a3b8') + '18' }}>
-                    <span className="w-2 h-2 rounded-full" style={{ background: CAP_CLS_COLOR[k] || '#94a3b8' }} />
-                    <span style={{ color: CAP_CLS_COLOR[k] || '#94a3b8' }}>{k}</span>
-                    <span className="text-[var(--text-secondary)]">{v}%</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">{splitFundName(fund.fundName).main}</p>
-            {splitFundName(fund.fundName).plan && <p className="text-[10px] text-[var(--text-dim)]">{splitFundName(fund.fundName).plan}</p>}
-            <p className="text-[10px] text-[var(--text-dim)] italic mt-1">Not classified — click ⚙ to configure</p>
-          </div>
-          <button onClick={onConfigure}
-            className="p-1.5 rounded-lg text-[var(--text-dim)] hover:text-violet-400 hover:bg-violet-500/10 transition-colors shrink-0 ml-3"
-            title="Classify fund">
-            <Settings2 size={14} />
-          </button>
-        </div>
-      )}
     </div>
   )
 }
