@@ -7,9 +7,10 @@ import '../../phone/ionic-setup'
 import { IonList, IonItem, IonLabel, IonButton, IonActionSheet, IonListHeader, IonRippleEffect } from '@ionic/react'
 import { Plus, MoreVertical, ListChecks, Layers, Wallet, ShieldCheck, CheckCircle2, TrendingUp } from 'lucide-react'
 import { Screen, setPhoneBar } from '../../components/native'
-import { Step, GOALS_HOME_CSS, Buckets, AsideCtx } from './GoalsHome'
+import { Step, GOALS_HOME_CSS, Buckets, AsideCtx, STARTS } from './GoalsHome'
 import { L, icon, gapTxt, realSteps, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear } from './GoalsPlanPage'
 import { goalRoad } from '../../utils/goalPlan'
+import { goalStatus } from '../../utils/goalStatus'
 
 /** one short line about the next glide-path move of a goal (for the Plan by year row) */
 function goalRoadNext(p) {
@@ -30,8 +31,13 @@ const yearOf = (g) => new Date(g.targetDate).getFullYear()
 const left = (p) => (p.isRet && p.years <= 0 ? 'retired' : p.years <= 0 ? 'date reached' : p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} mo left` : `${Math.round(p.years * 2) / 2} yrs left`)
 const tone = (p) => { const g = gapTxt(p); return p.state === 'due' && !p.isRet ? ['Ready', '#60a5fa'] : /short/.test(g[0]) ? [g[0], '#f59e0b'] : ['On track', '#34d399'] } // same words as the goal page
 
-function KV({ k, v, cls = '' }) {
-  return <div className="flex items-baseline justify-between gap-3 py-[7px]"><span className="text-[15px] text-[var(--ion-text-color)]">{k}</span><span className={`text-[15px] font-semibold tabular-nums text-right ${cls || 'text-[var(--ion-text-color)]'}`}>{v}</span></div>
+function KV({ k, v, cls = '', note }) {
+  return (
+    <div className="py-[7px]">
+      <div className="flex items-baseline justify-between gap-3"><span className="text-[15px] text-[var(--ion-text-color)]">{k}</span><span className={`text-[15px] font-semibold tabular-nums text-right ${cls || 'text-[var(--ion-text-color)]'}`}>{v}</span></div>
+      {note && <div className="mt-0.5 text-right text-[12.5px] leading-snug text-[var(--ion-color-medium)]">{note}</div>}
+    </div>
+  )
 }
 const Dash = () => <div className="my-2 border-t border-dashed border-[var(--ion-color-step-250)]" />
 const Card = ({ children, className = '' }) => <div className={`rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] px-4 pt-4 pb-2 ${className}`}>{children}</div>
@@ -91,7 +97,12 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
   const live = shown
   const has = live.reduce((t, p) => t + p.has, 0), need = live.reduce((t, p) => t + (p.state === 'due' ? p.has : p.need), 0)
   const short = live.filter((p) => p.state === 'short').reduce((t, p) => t - p.gap, 0)
-  const extra = pool.extra || 0
+  const extra = pool.extra || 0, extraEq = extra > 0 ? Math.round(((pool.extraEq || 0) / extra) * 100) : 0
+  // the same extra lines as the laptop summary: goals on track, equity / debt against the plan
+  const shortN = live.filter((p) => goalStatus(p).tone === 'warn').length
+  const fam = plan?.family
+  const famMix = fam && fam.P > 0 ? { e: Math.round(fam.haveEq), d: 100 - Math.round(fam.haveEq), g: 0 } : null
+  const mixEq = famMix ? famMix.e + (famMix.g || 0) : 0, mixPlan = fam && fam.P > 0 ? Math.round(fam.needEq) : null
   const asideNow = Object.values(ctx.aside || {}).reduce((t, a) => t + (a.now || 0), 0)
   const steps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect')
   const ready = todo.steps.filter((x) => x.t === 'ready')
@@ -99,11 +110,29 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
   const sorted = [...live].sort((a, b) => yearOf(a.goal) - yearOf(b.goal))
   if (!live.length) {
     return (
-      <div className="flex flex-col items-center gap-3 px-6 pt-20 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-violet-500/15 text-3xl">🎯</span>
-        <p className="text-[17px] font-semibold">No goals yet</p>
-        <p className="text-[14px] text-[var(--ion-color-medium)]">Retirement, a child's education, a home. Add one and the app shows how much to invest.</p>
-        <IonButton onClick={onAdd} className="mt-2"><Plus size={18} className="mr-1.5" />Add a goal</IonButton>
+      <div className="px-4 pt-10 pb-6">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-violet-500/15 text-3xl">🎯</span>
+          <p className="text-[17px] font-semibold">Plan your first goal</p>
+          <p className="text-[14px] text-[var(--ion-color-medium)]">Tell the app what the money is for and when. It works out how much is needed today, takes it from your investments in priority order, and shows the steps for each month.</p>
+        </div>
+        {/* one tap to start the usual ones (the same four as the laptop) */}
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          {STARTS.map((s) => (
+            <button key={s.t} type="button" onClick={() => navigate(`/goals/classic?add=1&type=${encodeURIComponent(s.t)}`)}
+              className="ion-activatable relative overflow-hidden rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] p-3 text-left">
+              <span className="text-2xl">{s.i}</span>
+              <div className="mt-1 text-[15px] font-semibold text-[var(--ion-text-color)]">{s.t}</div>
+              <div className="mt-0.5 text-[12.5px] leading-snug text-[var(--ion-color-medium)]">{s.d}</div>
+              <div className="mt-1.5 text-[13px] font-semibold text-violet-400">Add ›</div>
+              <IonRippleEffect />
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 flex flex-col items-center gap-1 text-[13px] text-[var(--ion-color-medium)]">
+          <span>Something else (car, travel, wedding)?</span>
+          <IonButton fill="outline" onClick={onAdd}><Plus size={18} className="mr-1.5" />Add another goal</IonButton>
+        </div>
       </div>
     )
   }
@@ -127,9 +156,12 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
         <Dash />
         <KV k="Need today" v={L(need)} />
         <KV k="Gap" v={short > 1000 ? `${L(short)} short` : 'On track'} cls={short > 1000 ? 'text-amber-400' : 'text-emerald-400'} />
-        <KV k="SIPs running" v={`${L(todo.runningSip)}/mo`} />
+        <KV k="SIPs running" v={`${L(todo.runningSip)}/mo`} note={todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)}/mo into EPF / PPF / NPS` : null} />
+        <KV k="Goals" v={`${live.length - shortN} on track${shortN ? ` · ${shortN} short` : ''}`} cls={shortN ? 'text-amber-400' : ''} />
+        {famMix && <KV k={famMix.g > 0 ? 'Equity + gold / debt' : 'Equity / debt'} v={`${mixEq}% / ${famMix.d}%`} cls={fam?.status === 'steps' ? 'text-amber-400' : ''}
+          note={fam?.status === 'steps' ? 'over 10 points off: see Rebalance' : mixPlan != null ? `plan ${mixPlan}% / ${Math.max(0, 100 - mixPlan)}%${Math.abs(mixEq - mixPlan) <= 10 ? ' · on target' : ''}` : null} />}
         {asideNow > 1000 && <KV k="Set aside (date reached)" v={L(asideNow)} />}
-        {extra > 1000 && <KV k="Free money · liquid" v={L(extra)} cls="text-sky-400" />}
+        {extra > 1000 && <KV k="Free money · liquid" v={L(extra)} cls="text-sky-400" note={`${extraEq}% equity`} />}
         {ctx.netWorth > 0 && <><Dash /><KV k="Net worth" v={L(ctx.netWorth)} /><KV k="Not for goals" v={L(Math.max(0, ctx.netWorth - has - Math.max(0, extra)))} cls="text-[var(--ion-color-medium)]" /></>}
       </Card>
       <Rows rows={[

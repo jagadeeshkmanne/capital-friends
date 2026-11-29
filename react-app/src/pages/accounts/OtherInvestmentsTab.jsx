@@ -134,11 +134,34 @@ export default function OtherInvestmentsTab() {
 
   return (
     <div className="space-y-4">
-      {phone ? <SuspenseP fallback={null}><PhoneList summary={[{ label: 'Current value', value: formatINR(filtered.reduce((t, i) => t + (Number(i.currentValue) || 0), 0)) }, { label: 'Invested', value: formatINR(filtered.reduce((t, i) => t + (Number(i.investedAmount) || 0), 0)) }]} onAdd={() => setModal('add')} addLabel="Add investment"
-        empty={{ icon: Package, title: 'No other investments yet', text: 'FD, EPF, PPF, NPS, gold, property.' }}
+      {phone ? <SuspenseP fallback={null}><PhoneList
+        top={hasMetal && metalPrices?.gold24 > 0 ? (
+          // live gold / silver rates, as on the laptop page
+          <div className="mx-4 mt-3 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-[12.5px] leading-relaxed">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <span className="flex items-center gap-1.5 font-semibold text-amber-400"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> Live rates</span>
+              <span>Gold 24K <b className="tabular-nums">₹{Math.round(metalPrices.gold24).toLocaleString('en-IN')}</b>/g</span>
+              <span>22K <b className="tabular-nums">₹{Math.round(metalPrices.gold24 * 0.9166).toLocaleString('en-IN')}</b>/g</span>
+              {metalPrices.silver999 > 0 && <span>Silver <b className="tabular-nums">₹{Math.round(metalPrices.silver999).toLocaleString('en-IN')}</b>/g</span>}
+            </div>
+            <div className="mt-0.5 text-[var(--ion-color-medium)]">Gold & silver entered by weight are valued at today&apos;s rate{metalPrices.stale ? ' (last known rate)' : ''}</div>
+          </div>
+        ) : null}
+        summary={[
+          { label: 'Current value', value: formatINR(totalCurrent) },
+          { label: 'Invested', value: formatINR(totalInvested) },
+          { label: 'Returns', value: `${totalCurrent - totalInvested >= 0 ? '+' : ''}${formatINR(totalCurrent - totalInvested)}`, sub: totalInvested > 0 ? `${totalCurrent - totalInvested >= 0 ? '+' : ''}${(((totalCurrent - totalInvested) / totalInvested) * 100).toFixed(1)}%` : null, tone: totalCurrent - totalInvested >= 0 ? 'text-emerald-400' : 'text-rose-400' },
+          linkedLoanTotal > 0 && { label: 'Linked loans', value: formatINR(linkedLoanTotal), tone: 'text-rose-400' },
+          { label: 'Holdings', value: filtered.length },
+        ].filter(Boolean)}
+        onAdd={() => setModal('add')} addLabel="Add investment"
+        empty={{ icon: Package, title: `No other investments${member ? ` for ${member.memberName}` : ' yet'}`, text: 'FD, EPF, PPF, NPS, gold, property.' }}
         groups={Object.entries(filtered.reduce((g, i) => { (g[i.investmentCategory || 'Other'] = g[i.investmentCategory || 'Other'] || []).push(i); return g }, {})).map(([cat, list]) => ({ title: cat, items: list.map((i) => {
           const pl = (i.currentValue || 0) - (i.investedAmount || 0)
-          return { key: i.investmentId, title: mv(i.investmentName, 'name'), sub: `${i.investmentType} · ${mv(i.familyMemberName, 'name')}`, chip: (() => { const ls = String(i.linkedLiabilityId || '').split(',').map((x) => liabilityMap[x.trim()]).filter(Boolean); const out = ls.reduce((t, l) => t + (Number(l.outstandingBalance) || 0), 0); return out > 0 ? { text: `Loan ${formatINR(out)}`, color: '#fb7185' } : null })(), value: formatINR(i.currentValue), note: i.investedAmount > 0 ? `${pl >= 0 ? '+' : ''}${formatINR(pl)}` : null, noteTone: pl >= 0 ? 'text-emerald-400' : 'text-rose-400', lead: { text: i.investmentType },
+          const loans = String(i.linkedLiabilityId || '').split(',').map((x) => liabilityMap[x.trim()]).filter(Boolean)
+          return { key: i.investmentId, title: mv(i.investmentName, 'name'), sub: `${i.investmentType} · ${mv(i.familyMemberName, 'name')}`, sub2: `Invested ${formatINR(i.investedAmount)}`,
+            chips: loans.map((l) => ({ text: `${l.liabilityType} ${formatINR(l.outstandingBalance)}`, color: '#fb7185' })),
+            value: formatINR(i.currentValue), note: i.investedAmount > 0 ? `${pl >= 0 ? '+' : ''}${formatINR(pl)}` : null, noteTone: pl >= 0 ? 'text-emerald-400' : 'text-rose-400', lead: { text: i.investmentType },
             ...(canReceive(i) ? { menu: [{ text: 'Edit', handler: () => setModal({ edit: i }) }, { text: 'Mark as received', handler: () => setReceived(i) }] } : { onClick: () => setModal({ edit: i }) }) }
         }) }))} /></SuspenseP> : (<>
       {filtered.length === 0 ? (

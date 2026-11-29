@@ -9,13 +9,14 @@ import {
   IonTabBar, IonTabButton, IonLabel, IonBadge, IonModal, IonList, IonListHeader, IonItem, IonRadioGroup, IonRadio,
   IonToggle, IonAvatar, IonNote, IonRefresher, IonRefresherContent,
 } from '@ionic/react'
-import { LayoutDashboard, Wallet, BarChart3, Target, Menu, ChevronLeft, Bell, TrendingDown, Scale, Settings, LogOut, Eye, Moon, X, CircleAlert, Lightbulb, MessageSquareText, Smile } from 'lucide-react'
+import { LayoutDashboard, Wallet, BarChart3, Target, Menu, TrendingUp, Users, ChevronLeft, Bell, TrendingDown, Scale, Settings, LogOut, Eye, Moon, X, CircleAlert, Lightbulb, MessageSquareText, Smile } from 'lucide-react'
 import { openFeedback } from '../components/FeedbackForm'
 import './ionic-setup'
 import { usePhoneBar } from '../components/native'
 import { mobileTitle, isTabPath } from '../components/Header'
 import { useFamily } from '../context/FamilyContext'
 import { useAuth } from '../context/AuthContext'
+import { NAV_GROUPS } from '../components/SideNav'
 import { useMask } from '../context/MaskContext'
 import { useTheme } from '../context/ThemeContext'
 import { useData } from '../context/DataContext'
@@ -27,14 +28,25 @@ import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
 import GoalsReachBanner from '../components/GoalsReachBanner'
 
 
+// the bottom tabs are the web sidebar: Dashboard, its three groups (same names, pages and order), and More for the rest
+// (the web's profile menu). A group's pages are the top tabs (pills) under the title.
+const SHORT = { family: 'Family' }   // 'Family & accounts' does not fit a tab; the title above shows it in full
+const ALSO = { '/goals': ['/retirement-buckets'] }   // phone pages that belong to a web page
 const TABS = [
-  { key: '/dashboard', label: 'Home', icon: LayoutDashboard },
-  { key: '/investments/mutual-funds', label: 'Funds', icon: Wallet },
-  { key: '/investments/stocks', label: 'Stocks', icon: BarChart3 },
-  { key: '/goals', label: 'Goals', icon: Target },
-  { key: '/more', label: 'More', icon: Menu },
+  { key: 'home', label: 'Dashboard', icon: LayoutDashboard, root: '/dashboard' },
+  ...NAV_GROUPS.map((g) => ({ key: g.key, label: SHORT[g.key] || g.title, icon: g.icon, root: g.items[0][0], title: g.title,
+    items: g.items.map(([to, label, , , also = []]) => [to, label, [...also, ...(ALSO[to] || [])]]) })),
+  { key: 'more', label: 'More', icon: Menu, root: '/more' },
 ]
-const tabOf = (path) => (path.startsWith('/investments/funds') ? TABS[1] : path.startsWith('/retirement-buckets') ? TABS[3] : TABS.find((t) => path === t.key || path.startsWith(t.key + '/')) || (/^\/(family|insurance|investments\/other|liabilities|reminders|settings|import|health-check|about|admin|privacy|terms|accounts\/(investment|bank))/.test(path) ? TABS[4] : TABS[0])).key
+const under = (path, p) => path === p || path.startsWith(p + '/')
+const MORE = /^\/(more|settings|reports|about|admin|privacy|terms|donate)(\/|$)/
+const itemOf = (path) => {
+  for (const t of TABS) for (const it of t.items || []) if (under(path, it[0]) || it[2].some((a) => under(path, a))) return [t, it]
+  return null
+}
+const tabOf = (path) => itemOf(path)?.[0].key || (MORE.test(path) ? 'more' : 'home')
+const segOf = (path) => { const hit = itemOf(path); return hit ? { g: hit[0], cur: hit[1][0] } : null }
+const tabTop = (path) => segOf(path)?.cur || TABS.find((t) => t.key === tabOf(path)).root
 
 const LOGO = `${import.meta.env.BASE_URL}logo-new.png`
 // step-by-step screens keep the whole height: no bottom tab bar there
@@ -67,8 +79,28 @@ export default function PhoneLayout() {
   useEffect(() => { content.current?.scrollToTop?.(0) }, [pathname, search])
 
   const sub = bar?.onBack || !isTabPath(pathname)
-  const back = () => (bar?.onBack ? bar.onBack() : window.history.state?.idx > 0 ? navigate(-1) : navigate('/more'))
-  const title = bar?.title || mobileTitle(pathname)
+  const back = () => (bar?.onBack ? bar.onBack() : window.history.state?.idx > 0 ? navigate(-1) : navigate(tabTop(pathname)))
+  // top tabs (Invest, Family) show on their pages, not on a page opened from them
+  const seg = sub ? null : segOf(pathname)
+  const title = seg ? seg.g.title : bar?.title || mobileTitle(pathname)
+  // each tab remembers its top tab (e.g. Invest opens Stocks if you were there); tapping the open tab goes to its top
+  const lastSeg = useRef({})
+  useEffect(() => { const s = segOf(pathname); if (s && isTabPath(s.cur)) lastSeg.current[tabOf(pathname)] = s.cur }, [pathname])
+  const openTab = (t) => {
+    tabTap.current = true
+    if (t.key === tabOf(pathname)) {
+      const top = tabTop(pathname)
+      if (pathname + search !== top) navigate(top); else content.current?.scrollToTop?.(300)
+      return
+    }
+    navigate(lastSeg.current[t.key] || t.root)
+  }
+  const segRow = useRef(null)
+  // more top tabs than fit: the row scrolls sideways, with a soft fade on the right while there is more
+  const [segMore, setSegMore] = useState(false)
+  const segCheck = () => { const el = segRow.current; setSegMore(!!el && el.scrollWidth - el.clientWidth - el.scrollLeft > 4) }
+  useEffect(() => { segRow.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ inline: 'center', block: 'nearest' }); segCheck() }, [seg?.cur])
+  const segFade = segMore ? { maskImage: 'linear-gradient(90deg, #000 calc(100% - 40px), transparent)', WebkitMaskImage: 'linear-gradient(90deg, #000 calc(100% - 40px), transparent)' } : undefined
   // swipe from the left edge to go back, like a phone app
   const backRef = useRef(back); backRef.current = sub ? back : null
   useEffect(() => {
@@ -99,7 +131,7 @@ export default function PhoneLayout() {
             <IonButtons slot="start">
               {sub
                 ? <IonButton onClick={back} aria-label="Back" className="cf-icon-btn"><ChevronLeft size={26} /></IonButton>
-                : <img src={LOGO} alt="" className="h-7 w-auto ml-3 mr-1" />}
+                : pathname === '/dashboard' ? <img src={LOGO} alt="" className="h-7 w-auto ml-3 mr-1" /> : <span className="w-2" />}
             </IonButtons>
             <IonTitle className={sub ? 'cf-title cf-title-sub' : 'cf-title'}>
               <div className="truncate">{title}</div>
@@ -111,14 +143,22 @@ export default function PhoneLayout() {
                 {signals && rebalanceCount > 0 && <IonButton className="cf-icon-btn" onClick={() => setDialog('rebalance')} aria-label="Rebalance"><span className="relative text-violet-300"><Scale size={21} /><IonBadge color="primary" className="cf-badge">{rebalanceCount}</IonBadge></span></IonButton>}
                 <IonButton className="cf-icon-btn" onClick={() => navigate('/reminders')} aria-label="Notifications"><span className="relative"><Bell size={21} />{notif > 0 && <IonBadge color="danger" className="cf-badge">{notif}</IonBadge>}</span></IonButton>
               </>)}
-              {sub   // main tabs: icon + "Feedback" so people see where to report a problem; inner pages: the icon (room for the title)
-                ? <IonButton id="cf-feedback-btn" className="cf-icon-btn" onClick={() => openFeedback('rate')} aria-label="Feedback: report an issue, request a feature or rate the app"><span style={{ color: 'var(--fb-ink)' }}><MessageSquareText size={21} /></span></IonButton>
-                : <IonButton id="cf-feedback-btn" fill="clear" onClick={() => openFeedback('rate')} aria-label="Feedback: report an issue, request a feature or rate the app" style={{ '--padding-start': '2px', '--padding-end': '2px' }}>
-                    <span className="flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-violet-500/40 bg-violet-500/10 text-[13px] font-semibold normal-case tracking-normal" style={{ color: 'var(--fb-ink)' }}><MessageSquareText size={16} />Feedback</span>
-                  </IonButton>}
+              <IonButton id="cf-feedback-btn" className="cf-icon-btn" onClick={() => openFeedback('rate')} aria-label="Feedback: report an issue, request a feature or rate the app"><span style={{ color: 'var(--fb-ink)' }}><MessageSquareText size={21} /></span></IonButton>
               <IonButton className="cf-icon-btn" onClick={() => setMe(true)} aria-label="Account"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
             </IonButtons>
           </IonToolbar>
+          {seg && (
+            <div ref={segRow} role="tablist" onScroll={segCheck} style={segFade} className="cf-seg flex gap-2 overflow-x-auto no-scrollbar px-4 pt-1 pb-2.5 border-b border-[var(--border-light)]">
+              {seg.g.items.map(([to, label]) => {
+                const on = seg.cur === to
+                return (
+                  <button key={to} type="button" role="tab" aria-selected={on} onClick={() => { if (!on) { tabTap.current = true; navigate(to, { replace: isTabPath(to) }) } }}
+                    className={`shrink-0 h-8 px-3.5 rounded-full text-[13.5px] font-semibold border transition-colors ${on ? 'bg-violet-500/15 border-violet-500/40' : 'border-[var(--border)] text-[var(--text-muted)]'}`}
+                    style={on ? { color: 'var(--fb-ink)' } : undefined}>{label}</button>
+                )
+              })}
+            </div>
+          )}
         </IonHeader>
 
         <IonContent ref={content} className="cf-phone-content">
@@ -158,7 +198,7 @@ export default function PhoneLayout() {
           {bar?.footer && <div className="cf-footer-actions">{bar.footer}</div>}
           {showTabs && <IonTabBar selectedTab={active} className="cf-tabbar">
             {TABS.map(({ key, label, icon: I }) => (
-              <IonTabButton key={key} tab={key} selected={active === key} onClick={(e) => { e.preventDefault(); tabTap.current = true; navigate(key) }}>
+              <IonTabButton key={key} tab={key} selected={active === key} onClick={(e) => { e.preventDefault(); openTab(TABS.find((t) => t.key === key)) }}>
                 <span className={`cf-tab-pill ${active === key ? 'on' : ''}`}><I size={22} strokeWidth={active === key ? 2.3 : 1.8} /></span>
                 <IonLabel>{label}</IonLabel>
               </IonTabButton>

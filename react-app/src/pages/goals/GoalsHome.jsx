@@ -354,7 +354,7 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
   )
 }
 
-const STARTS = [
+export const STARTS = [
   { t: 'Retirement', i: '🌴', d: 'Money to live on when the salary stops' },
   { t: 'Emergency Fund', i: '🛟', d: '6 months of expenses, ready any day' },
   { t: 'Child Education', i: '🎓', d: "Your child's age sets the date" },

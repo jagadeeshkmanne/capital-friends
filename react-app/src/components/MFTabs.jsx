@@ -34,3 +34,41 @@ export default function MFTabs({ active, portfolios, funds, missing = 0, onPortf
     </div>
   )
 }
+
+// Phones: the same three tabs as the laptop row above (Portfolios | All Funds | Fund breakdown), as phone tabs. Used by
+// the Mutual Funds and All Funds pages, so both show the same row.
+export function MFPhoneTabs({ active, missing = 0 }) {
+  const navigate = useNavigate()
+  const go = (to) => navigate(to, { replace: true })   // views of one page: Back leaves Mutual Funds, not the tab
+  const tab = (key, label, to, badge) => (
+    <button key={key} type="button" role="tab" aria-selected={active === key} onClick={() => { if (active !== key) go(to) }}
+      className={`flex-auto flex items-center justify-center gap-1.5 px-2 py-2.5 -mb-px text-[14px] font-semibold whitespace-nowrap border-b-2 transition-colors ${active === key ? 'border-[var(--accent-violet)] text-[var(--text-primary)]' : 'border-transparent text-[var(--text-muted)]'}`}>
+      {label}
+      {badge > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500/20 text-amber-400 text-[11px] font-bold grid place-items-center tabular-nums">{badge}</span>}
+    </button>
+  )
+  return (
+    <div role="tablist" className="flex -mx-4 -mt-2 mb-2 px-2 border-b border-[var(--border-light)]">
+      {tab('portfolios', 'Portfolios', '/investments/mutual-funds')}
+      {tab('funds', 'All Funds', '/investments/funds')}
+      {tab('breakdown', 'Fund breakdown', '/investments/mutual-funds?tab=breakdown', missing)}
+    </div>
+  )
+}
+
+// Phones: the small views under the summary, like the laptop's "Portfolios (3) | Portfolio breakdown | Investment journey".
+export function MFViewPills({ value, onChange, options }) {
+  return (
+    <div className="-mx-4 px-4 mt-3 mb-1 overflow-x-auto no-scrollbar">
+      <div className="inline-flex gap-1 p-1 rounded-xl bg-[var(--bg-inset)] border border-[var(--border)]">
+        {options.map(([k, l, badge]) => (
+          <button key={k} type="button" onClick={() => onChange(k)}
+            className={`shrink-0 flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[12.5px] font-semibold whitespace-nowrap transition-colors ${value === k ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-muted)]'}`}>
+            {l}
+            {badge > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-amber-500/20 text-amber-400 text-[10.5px] font-bold grid place-items-center tabular-nums">{badge}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

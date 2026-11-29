@@ -426,9 +426,9 @@ function FundBreakdownCard({ f, a, onEdit }) {
 }
 
 /** Laptop: the Fund breakdown tab of Mutual Funds (every fund, Add / Edit). */
-export function FundBreakdownPanel({ funds }) {
+export function FundBreakdownPanel({ funds, wide = true }) {   // wide: laptop cards; phones pass false
   const ed = useBreakdownEditor()
-  return (<><FundBreakdownList funds={funds} onEdit={ed.setEdit} wide />{ed.form}</>)
+  return (<><FundBreakdownList funds={funds} onEdit={ed.setEdit} wide={wide} />{ed.form}</>)
 }
 
 /** Phone (and a quick look from elsewhere): the same list as a sheet / dialog. */

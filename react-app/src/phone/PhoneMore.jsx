@@ -3,29 +3,18 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { IonList, IonItem, IonLabel, IonListHeader, IonNote, IonBadge } from '@ionic/react'
 import './ionic-setup'
-import { Users, CreditCard, Briefcase, Shield, BarChart3, Package, Landmark, Bell, Zap, FileUp, Settings, Info, Heart, Youtube, Instagram, Lock, FileText, PieChart, CircleAlert, Lightbulb, Scale, FlaskConical, Compass, Smile, MessageSquareText } from 'lucide-react'
+import { BarChart3, FileUp, Settings, Info, Heart, Youtube, Instagram, Lock, FileText, PieChart, CircleAlert, Lightbulb, Scale, FlaskConical, Compass, Smile, MessageSquareText } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import DonateDialog from '../components/DonateDialog'
 import { openFeedback } from '../components/FeedbackForm'
 import { YOUTUBE_URL, INSTAGRAM_URL } from '../components/FollowCard'
 
+// The web sidebar groups (Family & accounts, Investments, Planning) have their own bottom tabs; the rest of the app is here
 const GROUPS = [
-  ['Family and accounts', [
-    ['Family Members', 'People and their details', Users, '/family', '#a78bfa'],
-    ['Bank Accounts', 'Savings and current accounts', Landmark, '/accounts/bank', '#38bdf8'],
-    ['Investment Accounts', 'Demat, broker, distributor', Briefcase, '/accounts/investment', '#60a5fa'],
-    ['Insurance', 'Term and health policies', Shield, '/insurance', '#22d3ee'],
-  ]],
-  ['Investments', [
-    ['Stocks', 'Import from Excel', BarChart3, '/investments/stocks', '#818cf8'],
-    ['Other Investments', 'FD, EPF, PPF, gold, property', Package, '/investments/other', '#2dd4bf'],
-    ['Liabilities', 'Loans and outstanding', CreditCard, '/liabilities', '#fb7185'],
-    ['All Funds', 'Every fund across the family', PieChart, '/investments/funds', '#34d399'],
-  ]],
-  ['Planning', [
-    ['Reminders', 'SIP dates, premiums, renewals', Bell, '/reminders', '#fbbf24'],
-    ['Health Check', 'Insurance, emergency fund, Will', Zap, '/health-check', '#34d399'],
+  ['Reports & tools', [
+    ['Reports', 'Family reports to view or email', BarChart3, '/reports', '#60a5fa'],
     ['Import Statement', 'All your funds from a CAMS PDF', FileUp, '/import', '#a78bfa', 'NEW'],
+    ['All Funds', 'Every fund across the family', PieChart, '/investments/funds', '#34d399'],
   ]],
   ['App', [
     ['Settings', 'Daily email, alerts and reminders', Settings, '/settings', '#94a3b8'],
@@ -34,7 +23,6 @@ const GROUPS = [
     ['Terms', null, FileText, '/terms', '#94a3b8'],
   ]],
 ]
-
 const Icon = ({ I, c }) => <span slot="start" className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: `${c}22`, color: c }}><I size={19} /></span>
 
 // Admin (only the admin email) or Research (emails the admin shared the fund rule and stock rule with); same links

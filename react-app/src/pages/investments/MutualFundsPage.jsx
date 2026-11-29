@@ -28,7 +28,7 @@ import { folioOf } from '../../utils/folio'
 import JourneyChartLW from '../../components/JourneyChart'
 import ImportNudge from '../../components/ImportNudge'
 import MFTabs from '../../components/MFTabs'
-import { useFundBreakdown, useImportDue, useBreakdownTodo, MFTodoCards, FundBreakdownDialog, FundBreakdownPanel } from '../../components/MFTodo'
+import { useFundBreakdown, useImportDue, useBreakdownTodo, MFTodoCards, FundBreakdownPanel } from '../../components/MFTodo'
 import { useIsPhone } from '../../components/native'
 import SummaryCards, { toneOf } from '../../components/SummaryCards'
 import { PATH_BAR, PathLinks } from '../../components/PathBar'
@@ -289,7 +289,6 @@ export default function MutualFundsPage() {
   const chipProps = { goalLinks, navigate, mt }
 
   const [modal, setModal] = useState(null)
-  const [bdOpen, setBdOpen] = useState(false)   // the list of funds and their breakdown
   // the open portfolio / fund live in the URL (?p=…&f=…), so the phone's Back button and the app bar's back arrow work
   const [sp, setSp] = useSearchParams()
   const selectedPortfolioId = sp.get('p') || 'all'
@@ -759,15 +758,15 @@ export default function MutualFundsPage() {
   }
   const importDue = useImportDue(mfTransactions, allHeld)
   const breakdownTodo = useBreakdownTodo(fundBreakdown.missing, fundBreakdown.stale)
-  // Fund breakdown: a tab of its own on a laptop (?tab=breakdown), a full-screen list on a phone
+  // Fund breakdown: a tab of its own (?tab=breakdown), on a laptop and on a phone
   const isBreakdownTab = sp.get('tab') === 'breakdown'
-  const openBreakdown = () => { if (isPhone) setBdOpen(true); else setSp({ tab: 'breakdown' }) }
+  const openBreakdown = () => setSp({ tab: 'breakdown' })
   // links from other places: ?breakdown=1 opens the breakdown list, ?new=1 the New portfolio form
   useEffect(() => {
-    const b = sp.get('breakdown') === '1' || (isPhone && isBreakdownTab), n = sp.get('new') === '1'
+    const b = sp.get('breakdown') === '1', n = sp.get('new') === '1'
     if (!b && !n) return
     const q = new URLSearchParams(sp); q.delete('breakdown'); q.delete('new')
-    if (b) { if (isPhone) { setBdOpen(true); q.delete('tab') } else q.set('tab', 'breakdown') }
+    if (b) q.set('tab', 'breakdown')
     if (n) setModal('addPortfolio')
     setSp(q, { replace: true })
   }, [sp, isPhone]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1045,7 +1044,6 @@ export default function MutualFundsPage() {
           />
         )}
       </Modal>
-      <FundBreakdownDialog open={bdOpen} onClose={() => setBdOpen(false)} funds={fundBreakdown.funds} />
 
   </>)
 
@@ -1056,13 +1054,14 @@ export default function MutualFundsPage() {
         <Suspense fallback={null}><MutualFundsPhone
           portfolioData={portfolioData} portfolioIndicators={portfolioIndicators} currentIndicators={currentIndicators}
           stats={stats} returns={returns} insights={insights} breakdown={breakdown}
+          bdFunds={fundBreakdown.funds} bdMissing={fundBreakdown.missing.length} pfFunds={pfFunds} pfMissing={pfMissing.length}
           enrichedHoldings={enrichedHoldings} allFilteredTxns={allFilteredTxns}
           selectedPortfolioId={selectedPortfolioId} setSelectedPortfolioId={setSelectedPortfolioId}
           setModal={setModal} goalLinks={goalLinks} navigate={navigate} mv={mv} mt={mt} dn={dn}
           journeyOf={(t, cv) => ({ data: buildJourney(t, cv), vt: toValueTxns(t) })}
           onToggleLump={handleToggleLumpsumRestricted} onToggleSip={handleToggleSipRestricted} onDeleteFund={handleDeleteFund} onDeleteTxn={handleDeleteTransaction}
           todo={{ importDue: { ...importDue, due: importDue.due && returns?.returnsReason !== 'funds-unreliable' && returns?.returnsReason !== 'no-history' },
-            breakdown: breakdownTodo, missingCount: fundBreakdown.missing.length, staleCount: fundBreakdown.stale.length, onBreakdown: () => setBdOpen(true) }}
+            breakdown: breakdownTodo, missingCount: fundBreakdown.missing.length, staleCount: fundBreakdown.stale.length, onBreakdown: openBreakdown }}
         /></Suspense>
         {modals}
         {(() => {

@@ -96,13 +96,17 @@ export default function RemindersPage() {
 
   const remGroups = [['Overdue', (d) => d < 0], ['Next 7 days', (d) => d >= 0 && d <= 7], ['Later', (d) => d > 7]].map(([title, f]) => ({ title, items: sorted.filter((r) => f(daysUntil(r.dueDate))).map((r) => {
           const due = getDueBadge(r.dueDate)
-          return { key: r.reminderId, title: r.title, sub: `${r.reminderType} · ${r.familyMemberName} · ${r.frequency}`, chip: { text: due.label, color: daysUntil(r.dueDate) < 0 ? '#fb7185' : daysUntil(r.dueDate) <= 7 ? '#fbbf24' : '#94a3b8' }, lead: { icon: Bell, color: '#fbbf24' }, onClick: () => setModal({ edit: r }) }
+          const prio = { High: '#fb7185', Medium: '#fbbf24', Low: '#60a5fa' }[r.priority]
+          return { key: r.reminderId, title: r.title, sub: `${r.reminderType} · ${r.familyMemberName} · ${r.frequency}`, sub2: [r.dueDate ? `Due ${r.dueDate}` : null, r.description].filter(Boolean).join(' · ') || null,
+            chip: { text: due.label, color: daysUntil(r.dueDate) < 0 ? '#fb7185' : daysUntil(r.dueDate) <= 7 ? '#fbbf24' : '#94a3b8' },
+            chips: [r.status && { text: r.status, color: r.status === 'Pending' ? '#fbbf24' : '#34d399' }, prio && { text: `${r.priority} priority`, color: prio }].filter(Boolean),
+            lead: { icon: Bell, color: '#fbbf24' }, onClick: () => setModal({ edit: r }) }
         }) }))
   return (
     <div className="space-y-4">
-      {phone ? <SuspenseP fallback={null}><PhoneList summary={[{ label: 'Overdue', value: overdue, tone: overdue ? 'text-rose-400' : '' }, { label: 'This week', value: dueSoon, tone: dueSoon ? 'text-amber-400' : '' }, { label: 'This month', value: upcoming }]} onAdd={() => setModal('add')} addLabel="Add reminder"
+      {phone ? <SuspenseP fallback={null}><PhoneList summary={[{ label: 'Overdue', value: overdue, tone: overdue ? 'text-rose-400' : '' }, { label: 'Due this week', value: dueSoon, tone: dueSoon ? 'text-amber-400' : '' }, { label: 'Next 30 days', value: upcoming }]} onAdd={() => setModal('add')} addLabel="Add reminder"
         empty={{ icon: Bell, title: 'No reminders', text: 'SIP dates, premiums, renewals. You get an email before they are due.' }}
-        tabs={[{ key: 'due', label: 'Due', badge: overdue + dueSoon, none: '✓ Nothing due this week', groups: null }, { key: 'later', label: 'Upcoming', none: 'Nothing later' }, { key: 'all', label: 'All' }].map((t) => ({ ...t, groups: remGroups.filter((g) => (t.key === 'due' ? g.title !== 'Later' : t.key === 'later' ? g.title === 'Later' : true)) }))}
+        tabs={[{ key: 'due', label: 'Due', badge: overdue + dueSoon, none: '✓ Nothing due this week', groups: null }, { key: 'later', label: 'Upcoming', none: 'Nothing later' }, { key: 'all', label: `All (${filtered.length})` }].map((t) => ({ ...t, groups: remGroups.filter((g) => (t.key === 'due' ? g.title !== 'Later' : t.key === 'later' ? g.title === 'Later' : true)) }))}
         groups={remGroups} /></SuspenseP> : (<>
       {filtered.length === 0 ? (
         <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-12 flex flex-col items-center gap-3">

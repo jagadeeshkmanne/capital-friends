@@ -635,7 +635,8 @@ export default function Dashboard() {
     <>
       <Suspense fallback={null}>
         <DashboardPhone data={data} actionItems={actionItems} upcomingReminders={upcomingReminders} goalCards={goalCards} goalTodos={goalTodos}
-          navigate={navigate} mt={mt} onRebalance={() => setShowRebalanceDialog(true)} onBuyOpp={() => setShowBuyOpp(true)} />
+          navigate={navigate} mt={mt} onRebalance={() => setShowRebalanceDialog(true)} onBuyOpp={() => setShowBuyOpp(true)}
+          emptyApp={selectedMember === 'all' && data.totalAssets === 0 && !(mfPortfolios || []).length} />
       </Suspense>
       <Modal open={showRebalanceDialog} onClose={() => setShowRebalanceDialog(false)} title="Rebalance" wide>{showRebalanceDialog && <MFRebalanceDialog />}</Modal>
       <Modal open={showBuyOpp} onClose={() => setShowBuyOpp(false)} title="Funds below their high" wide>{showBuyOpp && <MFBuyOpportunities />}</Modal>

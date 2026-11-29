@@ -76,7 +76,7 @@ export default function InvestmentAccountsPage() {
     <div className="space-y-4">
       {phone ? <SuspenseP fallback={null}><PhoneList onAdd={() => setModal('add')} addLabel="Add account"
         empty={{ icon: Briefcase, title: 'No investment accounts yet', text: 'Zerodha, Groww, Kuvera or your distributor.' }}
-        groups={[{ title: `${filtered.length} account${filtered.length === 1 ? '' : 's'}`, items: filtered.map((a) => ({ key: a.accountId, title: mv(a.accountName, 'name'), sub: `${a.platformBroker}${!member ? ` · ${mv(a.memberName, 'name')}` : ''}`, note: a.accountType, lead: { icon: Briefcase, color: '#60a5fa' }, onClick: () => setModal({ edit: a }) })) }]} /></SuspenseP> : (<>
+        groups={[{ title: `${filtered.length} account${filtered.length === 1 ? '' : 's'}`, items: filtered.map((a) => ({ key: a.accountId, title: mv(a.accountName, 'name'), sub: `${a.platformBroker}${!member ? ` · ${mv(a.memberName, 'name')}` : ''}`, sub2: [a.accountClientId ? `Client ID ${mv(a.accountClientId, 'clientId')}` : null, a.bankAccountName ? `Bank ${mv(a.bankAccountName, 'name')}` : null].filter(Boolean).join(' · ') || null, note: a.accountType, lead: { icon: Briefcase, color: '#60a5fa' }, onClick: () => setModal({ edit: a }) })) }]} /></SuspenseP> : (<>
       {filtered.length === 0 ? (
         <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-12 flex flex-col items-center gap-3">
           <Briefcase size={32} className="text-[var(--text-dim)]" />

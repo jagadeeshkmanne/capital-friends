@@ -81,7 +81,15 @@ export default function Family() {
     <div className="space-y-4">
       {phone ? <SuspenseP fallback={null}><PhoneList onAdd={() => setModal('add')} addLabel="Add member"
         empty={{ icon: Users, title: 'No family members yet', text: 'Add yourself first, then the family.' }}
-        groups={[{ title: `${activeMembers.length} ${activeMembers.length === 1 ? 'person' : 'people'}`, items: activeMembers.map((m) => ({ key: m.memberId, title: mv(m.memberName, 'name'), sub: [m.relationship, mv(m.email, 'email')].filter(Boolean).join(' · '), lead: { text: m.memberName }, onClick: () => setModal({ edit: m }) })) }]} /></SuspenseP> : (<>
+        groups={[{ title: `${activeMembers.length} ${activeMembers.length === 1 ? 'person' : 'people'}`, items: activeMembers.map((m) => {
+          const dfE = Object.entries(m.dynamicFields || {})
+          return {
+            key: m.memberId, title: mv(m.memberName, 'name'), sub: [m.relationship, mv(m.email, 'email')].filter(Boolean).join(' · '),
+            sub2: [m.mobile ? mv(m.mobile, 'mobile') : null, m.pan ? `PAN ${mv(m.pan, 'pan')}` : null, m.aadhar ? `Aadhaar ${mv(m.aadhar, 'aadhaar')}` : null].filter(Boolean).join(' · ') || null,
+            chips: [...dfE.slice(0, 3).map(([k, v]) => ({ text: `${k}: ${v}`, color: '#94a3b8' })), ...(dfE.length > 3 ? [{ text: `+${dfE.length - 3} more`, color: '#94a3b8' }] : [])],
+            lead: { text: m.memberName }, onClick: () => setModal({ edit: m }),
+          }
+        }) }]} /></SuspenseP> : (<>
       {/* Header with Add */}
       <div className="flex items-center justify-end px-1">
         <button onClick={() => setModal('add')} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors">

@@ -1,11 +1,7 @@
 import PhoneSummary from '../../components/PhoneSummary'
 import { useMemo, useState, useEffect, useRef, Fragment } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  Layers, Search, ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown,
-  Eye, EyeOff, Wallet, Check, Info, X, SlidersHorizontal, Presentation, Minimize2, Users, TrendingUp, TrendingDown, Gauge,
-  PiggyBank, ReceiptIndianRupee, Sprout, HandCoins, Percent,
-} from 'lucide-react'
+import { Layers, Search, ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown, Eye, EyeOff, Wallet, Check, Info, X, SlidersHorizontal, Presentation, Minimize2, Users, TrendingUp, TrendingDown, Gauge, PiggyBank, ReceiptIndianRupee, Sprout, HandCoins, Percent, History } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useFamily } from '../../context/FamilyContext'
 import { useMaskText } from '../../hooks/useMaskText'
@@ -15,9 +11,10 @@ import { CATEGORY_COLORS } from '../../utils/fundCategory'
 import { buildFundsModel, resolvePortfolioOwners } from '../../utils/fundsDashboard'
 import SummaryCards, { toneOf } from '../../components/SummaryCards'
 import { useSideNavOverride } from '../../components/SideNav'
-import MFTabs from '../../components/MFTabs'
-import { useFundBreakdown, FundBreakdownDialog } from '../../components/MFTodo'
-import { useIsPhone } from '../../components/native'
+import MFTabs, { MFPhoneTabs } from '../../components/MFTabs'
+import { useFundBreakdown } from '../../components/MFTodo'
+import { useIsPhone, setPhoneBar, ActionSheet } from '../../components/native'
+import { Plus as PlusIcon, FileUp as FileUpIcon } from 'lucide-react'
 
 const HIDE_KEY = 'cf_funds_hide_amounts'
 const PRESENT_KEY = 'cf_funds_present'
@@ -82,11 +79,20 @@ const COLUMNS = [
   { key: 'weight', label: 'Weight', align: 'right' },
   { key: 'belowATHPct', label: 'High', sub: 'Below it', align: 'right' },
 ]
+const SORT_LABELS = { fundName: 'Fund name', invested: 'Amount invested', pl: 'Gain', xirr: 'Returns (XIRR)', weight: 'Weight', belowATHPct: 'Below its high' }
 
 export default function FundsDashboardPage() {
   const navigate = useNavigate()
   const { selectedMember, familyMembers } = useFamily()
   const { mfPortfolios, mfHoldings, mfTransactions, activeMembers, activeInvestmentAccounts } = useData()
+  // phones: the header "+" (New portfolio, Import statement), like the Mutual Funds screen; on a laptop MFTabs has these buttons
+  const phone = useIsPhone()
+  const [addMenu, setAddMenu] = useState(false)
+  useEffect(() => {
+    if (!phone) return
+    setPhoneBar({ right: <button type="button" aria-label="Add" onClick={() => setAddMenu(true)} className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ion-text-color)] active:bg-[var(--bg-hover)]"><PlusIcon size={24} /></button> })
+    return () => setPhoneBar(null)
+  }, [phone])
 
   // Multi-select filters. An empty set means "all".
   const [memberSel, setMemberSel] = useState(() => new Set(selectedMember && selectedMember !== 'all' ? [selectedMember] : []))
@@ -155,10 +161,8 @@ export default function FundsDashboardPage() {
     return (mfHoldings || []).filter((h) => ids.has(h.portfolioId))
   }, [scopedPortfolios, mfHoldings])
   const fundBreakdown = useFundBreakdown(scopedHoldings)
-  const [bdOpen, setBdOpen] = useState(false)
-  const isPhone = useIsPhone()
-  // laptop: the Fund breakdown tab of Mutual Funds; phone: the same list full screen, right here
-  const openBreakdown = () => { if (isPhone) setBdOpen(true); else navigate('/investments/mutual-funds?tab=breakdown') }
+  // the Fund breakdown tab of Mutual Funds
+  const openBreakdown = () => navigate('/investments/mutual-funds?tab=breakdown')   // its own tab, on a laptop and on a phone
   const noSplit = (f) => !fundBreakdown.done.has(String(f.schemeCode))
 
   const rows = useMemo(() => {
@@ -223,6 +227,8 @@ export default function FundsDashboardPage() {
     portfolioSel,
     onTogglePortfolio: togglePortfolio,
     onAllPortfolios: () => setPortfolioSel(new Set()),
+    sort,
+    onSort: toggleSort,
     showOwner: memberSel.size !== 1,
     hideAmounts,
     onToggleHide: () => setHideAmounts((v) => !v),
@@ -240,6 +246,9 @@ export default function FundsDashboardPage() {
         {!present && <MFTabs active="funds" missing={fundBreakdown.missing.length} onNew={() => navigate('/investments/mutual-funds?new=1')} />}
         {!present && <FilterBar {...filterProps} />}
 
+        {/* ── Phones: the same tabs as Mutual Funds (Portfolios | All Funds | Fund breakdown) ── */}
+        {!present && <div className="lg:hidden"><MFPhoneTabs active="funds" missing={fundBreakdown.missing.length} /></div>}
+
         {/* ── Title row (phones; on a laptop only in present mode) ── */}
         <div className={`${present ? 'flex' : 'flex lg:hidden'} items-center justify-between gap-3`}>
           <div className="flex items-center gap-2.5 min-w-0">
@@ -252,6 +261,11 @@ export default function FundsDashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {/* phones: every transaction of every fund (the web shows them inside each portfolio and fund) */}
+            {!present && <button onClick={() => navigate('/investments/mutual-funds?v=history', { state: { cfFrom: '' } })}
+              className="lg:hidden flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded-lg text-[var(--text-muted)] border-[var(--border)]">
+              <History size={13} /> Transactions
+            </button>}
             <button onClick={() => setFiltersOpen((o) => !o)}
               className={`${present ? '' : 'lg:hidden'} flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors ${activeFilterCount > 0 || filtersOpen ? 'text-[var(--accent-violet)] bg-violet-500/10 border-violet-500/30' : 'text-[var(--text-muted)] bg-[var(--bg-card)] border-[var(--border)]'}`}>
               <SlidersHorizontal size={13} /> Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
@@ -440,7 +454,10 @@ export default function FundsDashboardPage() {
           <span>Total invested is buys minus sells; switches move money between funds and are never counted as investment. Total gain is current value minus total invested, so it includes gains realised through switches. XIRR is the money-weighted annual return from every recorded purchase and redemption. CAGR uses the amount-weighted average purchase date as its start, so later top-ups shorten the holding period rather than being ignored. Both are N/A for holdings added as an opening balance less than a year ago; edit that transaction and set the real first purchase date. Below ATH compares each fund's NAV to its own all-time high.</span>
         </p>}
       </div>
-      <FundBreakdownDialog open={bdOpen} onClose={() => setBdOpen(false)} funds={fundBreakdown.funds} />
+      {phone && <ActionSheet open={addMenu} onClose={() => setAddMenu(false)} title="Add" items={[
+        { label: 'Import CAMS statement', icon: FileUpIcon, onClick: () => navigate('/import') },
+        { label: 'New portfolio', icon: PlusIcon, onClick: () => navigate('/investments/mutual-funds?new=1') },
+      ]} />}
     </div>
   )
 }
@@ -512,7 +529,7 @@ function BarSwitch({ on, onClick, icon, label, title }) {
 }
 
 // ── Filter panel (phones, and a laptop in present mode) ──
-function FilterPanel({ members, memberSel, onToggleMember, onAllMembers, portfolios, portfolioSel, onTogglePortfolio, onAllPortfolios, showOwner, hideAmounts, onToggleHide, present, onTogglePresent, onClear, activeCount }) {
+function FilterPanel({ sort, onSort, members, memberSel, onToggleMember, onAllMembers, portfolios, portfolioSel, onTogglePortfolio, onAllPortfolios, showOwner, hideAmounts, onToggleHide, present, onTogglePresent, onClear, activeCount }) {
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-light)]">
@@ -535,6 +552,16 @@ function FilterPanel({ members, memberSel, onToggleMember, onAllMembers, portfol
         ))}
         {portfolios.length === 0 && <p className="text-xs text-[var(--text-dim)] px-1 py-1">No portfolios for the selected members</p>}
       </Section>
+
+      {/* a phone has no table headers to tap, so the sort order is chosen here (same columns as the laptop table) */}
+      {onSort && (
+        <Section title="Sort by">
+          {COLUMNS.map((c) => (
+            <CheckRow key={c.key} active={sort?.key === c.key} onClick={() => onSort(c.key)}
+              label={SORT_LABELS[c.key] || c.label} hint={sort?.key === c.key ? (sort.dir === 'desc' ? 'High to low' : 'Low to high') : undefined} />
+          ))}
+        </Section>
+      )}
 
       <Section title="View" last>
         <Toggle on={hideAmounts} onClick={onToggleHide} icon={hideAmounts ? <EyeOff size={14} className="text-amber-400" /> : <Eye size={14} className="text-[var(--text-dim)]" />} label="Hide amounts" />

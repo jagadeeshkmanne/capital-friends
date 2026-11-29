@@ -77,10 +77,10 @@ export default function InsurancePage() {
 
   return (
     <div className="space-y-4">
-      {phone ? <SuspenseP fallback={null}><PhoneList summary={[{ label: 'Life cover', value: formatINR(lifeCover) }, { label: 'Health cover', value: formatINR(healthCover) }, { label: 'Premium / yr', value: formatINR(totalPremium) }]}
+      {phone ? <SuspenseP fallback={null}><PhoneList summary={[{ label: 'Total cover', value: formatINR(totalCover) }, { label: 'Annual premium', value: formatINR(totalPremium) }, { label: 'Life cover', value: formatINR(lifeCover) }, { label: 'Health cover', value: formatINR(healthCover) }]}
         tabs={[{ key: 'list', label: `Policies (${filtered.length})` }, { key: 'cover', label: 'Coverage', badge: (lifeCover > 0 ? 0 : 1) + (healthCover >= 5000000 ? 0 : 1), content: <PhoneCoverage life={lifeCover} health={healthCover} premium={totalPremium} /> }]} onAdd={() => setModal('add')} addLabel="Add policy"
         empty={{ icon: Shield, title: 'No insurance policies yet', text: 'Add term life and health cover so the family knows what to claim.' }}
-        groups={[{ items: filtered.map((p) => ({ key: p.policyId, title: p.policyName, sub: `${p.company}${!member ? ` · ${mv(p.insuredMember, 'name')}` : ''}`, value: formatINR(p.sumAssured), note: p.policyType, lead: /health/i.test(p.policyType || '') ? { icon: HeartPulse, color: '#22d3ee' } : { icon: Shield, color: '#a78bfa' }, onClick: () => setModal({ edit: p }) })) }]} /></SuspenseP> : (<>
+        groups={[{ items: filtered.map((p) => ({ key: p.policyId, title: p.policyName, sub: `${p.company}${!member ? ` · ${mv(p.insuredMember, 'name')}` : ''}`, sub2: p.policyNumber ? mv(p.policyNumber, 'policy') : null, value: formatINR(p.sumAssured), note: p.policyType, lead: /health/i.test(p.policyType || '') ? { icon: HeartPulse, color: '#22d3ee' } : { icon: Shield, color: '#a78bfa' }, onClick: () => setModal({ edit: p }) })) }]} /></SuspenseP> : (<>
       {filtered.length === 0 ? (
         <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-12 flex flex-col items-center gap-3">
           <Shield size={32} className="text-[var(--text-dim)]" />

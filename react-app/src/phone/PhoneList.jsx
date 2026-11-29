@@ -1,6 +1,6 @@
 // A list page on phones (bank accounts, family, insurance, loans, reminders, ...), Ionic, native look.
-//   summary: [{ label, value, tone? }]   small stat tiles at the top
-//   groups:  [{ title?, items: [{ key, title, sub, value, note, noteTone, lead: { icon, color } | { text, color }, badge, onClick }] }]
+//   summary: [{ label, value, sub?, tone? }]   small stat tiles at the top (sub = a small line under the number)
+//   groups:  [{ title?, items: [{ key, title, sub, sub2, value, note, noteTone, lead: { icon, color } | { text, color }, badge, chip, chips: [{ text, color }], onClick | menu }] }]
 //   onAdd / addLabel: floating + button (Android FAB)
 import '../phone/ionic-setup'
 import { useState } from 'react'
@@ -42,18 +42,23 @@ export default function PhoneList({ summary: summary0 = [], groups: groups0 = []
       )}
       {top}
       {tab?.content ? <div className="px-4">{tab.content}</div> : <>
-      {summary.length > 0 && count > 0 && (
-        // one summary card, equal columns (like Groww's holdings card): label on top, number below, lined up
-        <div className="mx-4 mt-3 grid rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] py-3.5"
-          style={{ gridTemplateColumns: `repeat(${Math.min(summary.length, 3)}, minmax(0, 1fr))` }}>
-          {summary.map((s, i) => (
-            <div key={s.label} className={`min-w-0 px-4 ${i % 3 ? 'border-l border-[var(--ion-border-color)]' : ''}`}>
-              <div className="truncate text-[12.5px] text-[var(--ion-color-medium)]">{s.label}</div>
-              <div className={`mt-1 truncate text-[18px] font-bold leading-tight tabular-nums ${s.tone || 'text-[var(--ion-text-color)]'}`}>{s.value}</div>
-            </div>
-          ))}
-        </div>
-      )}
+      {summary.length > 0 && count > 0 && (() => {
+        // one summary card, equal columns (like Groww's holdings card): label on top, number below, lined up.
+        // 1-3 tiles in one row, more in two columns; a tile may carry a small line under the number (sub)
+        const cols = summary.length <= 3 ? summary.length : 2
+        return (
+          <div className="mx-4 mt-3 grid rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] py-1.5"
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            {summary.map((s, i) => (
+              <div key={s.label} className={`min-w-0 px-4 py-2 ${i % cols ? 'border-l border-[var(--ion-border-color)]' : ''} ${i >= cols ? 'border-t border-[var(--ion-border-color)]' : ''}`}>
+                <div className="truncate text-[12.5px] text-[var(--ion-color-medium)]">{s.label}</div>
+                <div className={`mt-1 truncate text-[18px] font-bold leading-tight tabular-nums ${s.tone || 'text-[var(--ion-text-color)]'}`}>{s.value}</div>
+                {s.sub != null && <div className={`truncate text-[12.5px] font-semibold tabular-nums ${s.tone || 'text-[var(--ion-color-medium)]'}`}>{s.sub}</div>}
+              </div>
+            ))}
+          </div>
+        )
+      })()}
       {tabs && count === 0 && all > 0 && <p className="px-8 py-12 text-center text-[14px] text-[var(--ion-color-medium)]">{tab?.none || 'Nothing here'}</p>}
       {all === 0 && empty && (
         <div className="flex flex-col items-center gap-3 px-8 pt-20 text-center">
@@ -73,8 +78,9 @@ export default function PhoneList({ summary: summary0 = [], groups: groups0 = []
                 <IonLabel className="!my-3 min-w-0">
                   <h3 className="!text-[16px] !font-semibold !leading-snug !whitespace-normal">{it.title}</h3>
                   {it.sub && <p className="!mt-0.5 !text-[13.5px] !leading-snug !whitespace-normal">{it.sub}</p>}
-                  {(it.badge || it.chip) && <p className="!mt-1.5 flex flex-wrap gap-1.5">
-                    {[it.chip, it.badge].filter(Boolean).map((b, i) => <span key={i} className="inline-block rounded-md px-2 py-0.5 text-[12px] font-semibold" style={{ background: `${b.color || '#8b5cf6'}22`, color: b.color || '#a78bfa' }}>{b.text}</span>)}
+                  {it.sub2 && <p className="!mt-0.5 !text-[13.5px] !leading-snug !whitespace-normal">{it.sub2}</p>}
+                  {(it.badge || it.chip || it.chips?.length > 0) && <p className="!mt-1.5 flex flex-wrap gap-1.5">
+                    {[it.chip, it.badge, ...(it.chips || [])].filter(Boolean).map((b, i) => <span key={i} className="inline-block rounded-md px-2 py-0.5 text-[12px] font-semibold" style={{ background: `${b.color || '#8b5cf6'}22`, color: b.color || '#a78bfa' }}>{b.text}</span>)}
                   </p>}
                 </IonLabel>
                 {(it.value != null || it.note != null) && (

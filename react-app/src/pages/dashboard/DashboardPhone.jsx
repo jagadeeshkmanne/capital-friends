@@ -1,10 +1,10 @@
 // Home on phones (Ionic, Groww-style): net worth, quick actions, action items, where the money is, goals,
 // signals, top gainers and losers, reminders. Same numbers as the desktop Dashboard (it passes everything in).
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
 import '../../phone/ionic-setup'
 import { IonCard, IonCardContent, IonList, IonItem, IonLabel, IonListHeader, IonNote, IonButton, IonRippleEffect } from '@ionic/react'
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts'
-import { FileUp, Wallet, Target, HeartPulse, AlertTriangle, AlertCircle, Info, TrendingDown, Scale, Bell, TrendingUp, ChevronRight, Trophy } from 'lucide-react'
+import { FileUp, Wallet, Target, HeartPulse, AlertTriangle, AlertCircle, Info, TrendingDown, Scale, Bell, TrendingUp, ChevronRight, ChevronDown, Trophy } from 'lucide-react'
 import { formatINR } from '../../data/familyData'
 
 const TONE = { critical: ['#fb7185', AlertCircle], warning: ['#f59e0b', AlertTriangle], info: ['#60a5fa', Info] }
@@ -29,8 +29,9 @@ function FundGroup({ label, funds, mt }) {
   )
 }
 
-export default function DashboardPhone({ data, actionItems, upcomingReminders, goalCards, goalTodos, navigate, mt, onRebalance, onBuyOpp }) {
+export default function DashboardPhone({ data, actionItems, upcomingReminders, goalCards, goalTodos, navigate, mt, onRebalance, onBuyOpp, emptyApp }) {
   const [all, setAll] = useState(false)
+  const [openRb, setOpenRb] = useState({})   // which portfolios are open in Rebalance needed
   const items = all ? actionItems : actionItems.slice(0, 4)
   // net worth split: the 3 biggest classes, everything else (gold, commodities, cash, other...) as one "Others" so the card stays clean
   const split = (() => {
@@ -52,9 +53,19 @@ export default function DashboardPhone({ data, actionItems, upcomingReminders, g
         <IonCardContent>
           <div className="text-[13px] text-[var(--ion-color-medium)]">Net worth</div>
           <div className="text-[32px] leading-tight font-bold tracking-tight text-[var(--ion-text-color)] tabular-nums">{formatINR(data.netWorth)}</div>
-          <div className="mt-1 flex gap-4 text-[13px] tabular-nums">
+          {/* the same figures as the laptop's summary card: returns, total assets, liabilities (loans), invested, monthly EMI */}
+          {data.totalInvested > 0 && (
+            <div className={`mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold tabular-nums ${data.totalPL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {data.totalPL >= 0 ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
+              <span>{data.totalPL >= 0 ? '+' : '−'}{formatINR(Math.abs(data.totalPL))} ({data.plPct >= 0 ? '+' : ''}{(data.plPct || 0).toFixed(1)}%)</span>
+              <span className="font-normal text-[var(--ion-color-medium)]">returns</span>
+            </div>
+          )}
+          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
             <span className="text-[var(--ion-color-medium)]">Assets <b className="text-[var(--ion-text-color)]">{formatINR(data.totalAssets)}</b></span>
-            {data.totalLiabilities > 0 && <span className="text-[var(--ion-color-medium)]">Loans <b className="text-rose-400">{formatINR(data.totalLiabilities)}</b></span>}
+            {data.totalLiabilities > 0 && <span className="text-[var(--ion-color-medium)]">Loans <b className="text-rose-400">{formatINR(data.totalLiabilities)}</b>{data.activeLiabilities?.length ? ` (${data.activeLiabilities.length})` : ''}</span>}
+            {data.totalInvested > 0 && <span className="text-[var(--ion-color-medium)]">Invested <b className="text-[var(--ion-text-color)]">{formatINR(data.totalInvested)}</b></span>}
+            {data.totalEMI > 0 && <span className="text-[var(--ion-color-medium)]">EMI <b className="text-rose-400">{formatINR(data.totalEMI)}</b>/mo</span>}
           </div>
           {split.length > 0 && (
             <>
@@ -83,6 +94,20 @@ export default function DashboardPhone({ data, actionItems, upcomingReminders, g
           </button>
         ))}
       </div>
+
+      {/* a new app: the fastest start is one CAMS statement (as on the laptop) */}
+      {emptyApp && (
+        <IonCard className="cf-card" style={{ borderColor: 'rgba(16,185,129,0.35)' }}>
+          <IonCardContent>
+            <div className="text-[16px] font-bold text-[var(--ion-text-color)]">Fastest way to start: import your CAMS statement</div>
+            <p className="mt-1 text-[13.5px] leading-snug text-[var(--ion-color-medium)]">One PDF brings in every mutual fund and transaction. The app adds the people on the statement to Family and creates their accounts and portfolios by itself. Nothing to set up first.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <IonButton color="success" onClick={() => navigate('/import')}>Import statement</IonButton>
+              <IonButton fill="outline" color="medium" onClick={() => navigate('/family')}>Add family by hand</IonButton>
+            </div>
+          </IonCardContent>
+        </IonCard>
+      )}
 
       {/* signals */}
       {(data.buyOpportunities.length > 0 || data.rebalanceItems.length > 0) && (
@@ -226,6 +251,45 @@ export default function DashboardPhone({ data, actionItems, upcomingReminders, g
                 <IonLabel><h3 className="!text-[15px] !font-semibold !whitespace-normal">{f.fundName}</h3><p>At or close to its all-time high NAV</p></IonLabel>
                 <IonNote slot="end" className="!text-[12.5px] !font-semibold !text-amber-400">{f.isAtATH ? 'At its high' : `${f.belowATHPct.toFixed(1)}% below`}</IonNote>
               </IonItem>
+            ))}
+          </IonList>
+        </>
+      )}
+
+      {/* rebalance needed: each portfolio, and the funds that drifted from their target (the laptop's Rebalance Needed list) */}
+      {data.rebalancePortfolios?.length > 0 && (
+        <>
+          <IonListHeader className="!pl-5">
+            <IonLabel className="cf-group">Rebalance needed · {data.rebalancePortfolios.reduce((t, p) => t + p.items.length, 0)}</IonLabel>
+            <IonButton size="small" fill="clear" onClick={onRebalance}>Rebalance <ChevronRight size={16} /></IonButton>
+          </IonListHeader>
+          <IonList inset lines="inset" className="cf-inset !mt-0">
+            {data.rebalancePortfolios.map((p, i) => (
+              <Fragment key={p.label || i}>
+                <IonItem button detail={false} onClick={() => setOpenRb((o) => ({ ...o, [i]: !o[i] }))} aria-expanded={!!openRb[i]}>
+                  <span slot="start" className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300"><Scale size={18} /></span>
+                  <IonLabel><h3 className="!text-[15px] !font-semibold !whitespace-normal">{mt(String(p.portfolioName || '').replace(/^PFL-/, ''))}</h3><p>{p.items.length} {p.items.length === 1 ? 'fund' : 'funds'}</p></IonLabel>
+                  <ChevronDown slot="end" size={18} className={`text-[var(--ion-color-medium)] transition-transform ${openRb[i] ? 'rotate-180' : ''}`} />
+                </IonItem>
+                {openRb[i] && p.items.map((it, j) => {
+                  const over = it.drift > 0, mx = Math.max(it.currentPct, it.targetPct, 1)
+                  return (
+                    <IonItem key={j} lines="none">
+                      <IonLabel className="!my-1.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className="!text-[14px] !font-medium !whitespace-normal">{it.fundName}</h3>
+                          <span className="shrink-0 text-[12.5px] tabular-nums text-[var(--ion-color-medium)]">{it.currentPct}% → {it.targetPct}%</span>
+                        </div>
+                        <div className="relative mt-1.5 h-4 overflow-hidden rounded bg-[var(--ion-color-step-100)]">
+                          <div className="absolute inset-y-0 left-0 rounded" style={{ width: `${(it.currentPct / mx) * 100}%`, background: over ? 'rgba(251,146,60,0.35)' : 'rgba(96,165,250,0.35)' }} />
+                          <div className="absolute inset-y-0 w-0.5 bg-violet-400/80" style={{ left: `${(it.targetPct / mx) * 100}%` }} />
+                          <div className="absolute inset-0 flex items-center justify-center text-[10.5px] font-medium text-[var(--ion-text-color)]">{over ? `${Math.abs(it.drift)}% over` : `${Math.abs(it.drift)}% under`}</div>
+                        </div>
+                      </IonLabel>
+                    </IonItem>
+                  )
+                })}
+              </Fragment>
             ))}
           </IonList>
         </>

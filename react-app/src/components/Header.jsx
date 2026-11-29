@@ -141,9 +141,10 @@ function inferMFCategory(name) {
 const DIALOG_TITLES = { buyopp: 'Funds below their high', rebalance: 'Rebalance Alerts' }
 
 // Phone app bar: the page's title, and a back arrow on pages that aren't one of the bottom tabs
-const TAB_PATHS = ['/dashboard', '/investments/mutual-funds', '/investments/stocks', '/goals', '/more']
+// phone: the pages a bottom tab or a top tab opens (no Back button there)
+const TAB_PATHS = ['/dashboard', '/family', '/accounts/bank', '/accounts/investment', '/insurance', '/liabilities', '/investments/mutual-funds', '/investments/funds', '/investments/stocks', '/investments/other', '/goals', '/reminders', '/more']
 const TITLES = [
-  ['/dashboard', 'Home'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
+  ['/dashboard', 'Dashboard'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
   ['/accounts/bank', 'Bank Accounts'], ['/accounts/investment', 'Investment Accounts'], ['/goals', 'Goals'], ['/more', 'More'], ['/family', 'Family'],
   ['/insurance', 'Insurance'], ['/liabilities', 'Liabilities'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/accounts', 'Bank Accounts'],
   ['/health-check', 'Health Check'], ['/about', 'About'],

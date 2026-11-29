@@ -35,6 +35,7 @@ const GROUPS = [
   { key: 'plan', title: 'Planning', icon: CalendarCheck, items: [
     ['/goals', 'Goals', Target, '#f472b6'], ['/reminders', 'Reminders', Bell, '#fbbf24'], ['/health-check', 'Health Check', HeartPulse, '#34d399']] },
 ]
+export { GROUPS as NAV_GROUPS }   // the phone tab bar is built from these, so both stay the same
 export const ADMIN_PAGES = [['/admin/paper', 'Stock rule', LineChart, '#a3e635'], ['/admin/fund-rule', 'Fund rule', FlaskConical, '#38bdf8'], ['/admin/found-us', 'Found us', Compass, '#34d399'], ['/admin/feedback', 'Feedback page', Inbox, '#a78bfa']]
 export const RESEARCH_PAGES = ADMIN_PAGES.slice(0, 2)   // research viewers: the two rule pages only
 const COLLAPSE_ORDER = ['admin', 'family', 'plan', 'invest']   // short screen: fold these first

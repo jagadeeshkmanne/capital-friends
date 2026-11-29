@@ -32,7 +32,8 @@ import { folioOf, maskFolio } from '../../utils/folio'
 import JourneyChartLW from '../../components/JourneyChart'
 import { Screen, FadeIn, setPhoneBar } from '../../components/native'
 import { Lead, FundLead, PortfolioLead } from '../../phone/LeadIcon'
-import { MFTodoRows } from '../../components/MFTodo'
+import { MFTodoRows, FundBreakdownPanel } from '../../components/MFTodo'
+import { MFPhoneTabs, MFViewPills } from '../../components/MFTabs'
 
 const pctTxt = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v || 0).toFixed(2)}%`
 const upCls = (v) => (v >= 0 ? 'text-emerald-400' : 'text-rose-400')
@@ -65,6 +66,7 @@ export default function MutualFundsPhone(props) {
   }
   if (fkey && fund && view !== 'growth') return <FundScreen key={fkey} {...props} h={fund} portfolio={portfolio} back={back} openGrowth={() => open({ p: fund.portfolioId, f: fkey, v: 'growth' })} />
   if (pid && portfolio && ready && !fkey && !view) return <PortfolioScreen key={pid} {...props} p={portfolio} back={back} open={open} />
+  if (view === 'history' && ready && !pid && !fkey) return <HistoryScreen back={back} txns={props.allFilteredTxns} setModal={props.setModal} onDeleteTxn={props.onDeleteTxn} />
   if (pid || fkey || view) return null
   return <RootScreen {...props} open={open} />
 }
@@ -84,7 +86,8 @@ function SplitCard({ breakdown, onOpen }) {
   )
 }
 
-function SplitSheet({ open, onClose, breakdown }) {
+/** Asset class, market cap and geography of the funds shown: the sheet on the growth screen and the Portfolio breakdown view. */
+function SplitLists({ breakdown }) {
   const part = (title, list) => list?.length ? (
     <>
       <IonListHeader><IonLabel className="cf-group">{title}</IonLabel></IonListHeader>
@@ -100,14 +103,19 @@ function SplitSheet({ open, onClose, breakdown }) {
       </IonList>
     </>
   ) : null
+  return (<>
+    {part('Asset class', breakdown?.assetList)}
+    {part('Market cap (equity)', breakdown?.capList)}
+    {part('Geography (equity)', breakdown?.geoList)}
+    {!breakdown?.hasDetailedAlloc && <p className="px-5 pt-3 text-[13px] text-[var(--ion-color-medium)]">Estimated from fund categories. Add each fund's split in Fund breakdown for exact numbers.</p>}
+  </>)
+}
+function SplitSheet({ open, onClose, breakdown }) {
   return (
     <IonModal isOpen={open} onDidDismiss={onClose} breakpoints={[0, 0.7, 1]} initialBreakpoint={0.7} handle className="cf-sheet">
       <IonContent>
         <div className="flex items-center justify-between px-4 pt-3"><h2 className="text-[20px] font-bold">Asset split</h2><IonButton fill="clear" color="medium" onClick={onClose}><X size={22} /></IonButton></div>
-        {part('Asset class', breakdown?.assetList)}
-        {part('Market cap (equity)', breakdown?.capList)}
-        {part('Geography (equity)', breakdown?.geoList)}
-        {!breakdown?.hasDetailedAlloc && <p className="px-5 pt-3 text-[13px] text-[var(--ion-color-medium)]">Estimated from fund categories. Add each fund's split in Fund breakdown for exact numbers.</p>}
+        <SplitLists breakdown={breakdown} />
         <div className="h-10" />
       </IonContent>
     </IonModal>
@@ -321,8 +329,8 @@ function HoldingsCard({ count, stats, returns, onChart }) {
       <Dash />
       <KV k="Total returns" v={`${signed(stats.totalPL)} (${pctTxt(stats.totalPLPct)})`} cls={upCls(stats.totalPL)} />
       {/* same numbers as the web stat cards: unrealised (still held) + realised (booked) = total */}
-      <KV k="Unrealised P&L" sub="on holdings" v={`${signed(stats.unrealizedPL || 0)} (${pctTxt(stats.unrealizedPLPct || 0)})`} cls={upCls(stats.unrealizedPL || 0)} />
-      <KV k="Realised P&L" sub="booked" v={signed(stats.realizedPL || 0)} cls={upCls(stats.realizedPL || 0)} />
+      <KV k="Unrealised P&L" v={`${signed(stats.unrealizedPL || 0)} (${pctTxt(stats.unrealizedPLPct || 0)})`} cls={upCls(stats.unrealizedPL || 0)} />
+      <KV k="Realised P&L" v={signed(stats.realizedPL || 0)} cls={upCls(stats.realizedPL || 0)} />
       <Dash />
       <KV k="Your money in" v={formatINR(stats.invested)} />
       {stats.holdingsCost > 0 && Math.abs(stats.holdingsCost - stats.invested) >= 1 && <KV k="Holdings cost" v={formatINR(stats.holdingsCost)} cls="text-[var(--ion-color-medium)]" />}
@@ -333,8 +341,6 @@ function HoldingsCard({ count, stats, returns, onChart }) {
 }
 
 /** Below high / rebalance as tappable rows (not chips). */
-const importRow = (navigate) => [FileUp, 'Import CAMS statement', 'Every purchase, SIP and switch since day one: exact invested, XIRR', '#a78bfa', () => navigate('/import')]
-const nSignals = (ind) => (ind?.buyOpp > 0 ? 1 : 0) + (ind?.rebalance > 0 ? 1 : 0)
 function SignalRows({ ind, onBuy, onRebalance, extra = [], empty }) {
   const rows = [
     ind.buyOpp > 0 && [TrendingDown, `${ind.buyOpp} fund${ind.buyOpp === 1 ? '' : 's'} below high`, 'Funds well below their all-time high', '#34d399', onBuy],
@@ -354,11 +360,33 @@ function SignalRows({ ind, onBuy, onRebalance, extra = [], empty }) {
   )
 }
 
-// ── 1. all portfolios ──
-function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, stats, returns, enrichedHoldings, allFilteredTxns, setModal, open, dn, mv, onDeleteTxn, todo }) {
-  const navigate = useNavigate()
+/** The web's Portfolio breakdown view: the split of the funds shown. */
+const BreakdownView = ({ breakdown }) => (breakdown?.assetList?.length
+  ? <div className="-mx-4"><SplitLists breakdown={breakdown} /></div>
+  : <p className="py-10 text-center text-[14px] text-[var(--ion-color-medium)]">No split yet: add funds or import your statement.</p>)
+/** The web's Investment journey view: value and money put in over time. */
+const JourneyView = ({ insights }) => (
+  <div className="-mx-1 mt-2">{insights?.timeline?.length >= 2
+    ? <><JourneyChartLW data={insights.timeline} txns={insights.valueTxns} height={300} compact formatMoney={formatINR} /><p className="mx-1 mt-3 text-[12px] text-[var(--ion-color-medium)]">Drag a finger across the chart to see any day. Pinch to zoom.</p></>
+    : <p className="py-16 text-center text-[var(--ion-color-medium)]">Not enough history for a chart yet</p>}</div>)
+
+/** Every transaction of every fund (opened from All Funds › Transactions, like a fund's own history). */
+function HistoryScreen({ back, txns, setModal, onDeleteTxn }) {
   const [txn, setTxn] = useState(null)
-  const [tab, setTab] = useState('portfolios')
+  return (
+    <Screen k="history" title="Transactions" subtitle={`All mutual funds · ${txns.length}`} onBack={back}>
+      <div className="pb-6"><Activity txns={txns} onTxn={setTxn} limit={200} /></div>
+      <TxnSheet t={txn} onClose={() => setTxn(null)} setModal={setModal} onDeleteTxn={onDeleteTxn} />
+    </Screen>
+  )
+}
+
+// ── 1. all portfolios ──
+function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, stats, returns, enrichedHoldings, allFilteredTxns, setModal, open, dn, mv, onDeleteTxn, todo, breakdown, insights, bdFunds = [], bdMissing = 0 }) {
+  const navigate = useNavigate()
+  const [sp] = useSearchParams()
+  const tab = sp.get('tab') === 'breakdown' ? 'breakdown' : 'portfolios'   // same URLs as the web tabs
+  const [pview, setPview] = useState('portfolios')
   const [sheet, setSheet] = useState(null)
   const [add, setAdd] = useState(false)
   useEffect(() => {
@@ -369,21 +397,18 @@ function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, sta
   const funds = enrichedHoldings.filter((h) => h.units > 0).sort((a, b) => b.currentValue - a.currentValue)
   return (
     <div className="pb-6">
-      <TopTabs value={tab} onChange={setTab} options={[['portfolios', 'Portfolios'], ['holdings', 'Holdings'], ['actions', 'Actions', nSignals(currentIndicators)], ['activity', 'History']]} />
+      <MFPhoneTabs active={tab} missing={bdMissing} />
       <FadeIn k={tab}>
-        {tab === 'holdings' && (<>
-          <HoldingsCard count={funds.length} stats={stats} returns={returns} onChart={() => open({ v: 'growth' })} />
-          <div className="-mx-4"><div className="px-4"><Holdings funds={funds} sub={(h) => pname[h.portfolioId]} onOpen={(h) => open({ p: h.portfolioId, f: h._key })} /></div></div>
-        </>)}
-        {tab === 'actions' && (<>
-          <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal('rebalance')}
-            empty={<p className="pt-6 pb-2 text-center text-[14px] text-[var(--ion-color-medium)]">✓ Nothing to do: no fund far below its high, no split off its target.</p>} />
-          <IonListHeader className="!pl-1 mt-2"><IonLabel className="cf-group">Keep it exact</IonLabel></IonListHeader>
-          <SignalRows ind={{}} extra={[importRow(navigate), todo && [PieChart, 'Fund breakdown', todo.missingCount ? `${todo.missingCount} fund${todo.missingCount === 1 ? '' : 's'} without breakdown: add the split from Morningstar` : todo.staleCount ? `${todo.staleCount} breakdown${todo.staleCount === 1 ? '' : 's'} older than 1.5 months: check on Morningstar` : 'Every fund has its breakdown', '#8b5cf6', todo.onBreakdown]].filter(Boolean)} />
-        </>)}
+        {tab === 'breakdown' && <FundBreakdownPanel funds={bdFunds} wide={false} />}
         {tab === 'portfolios' && (<>
           {todo && <MFTodoRows {...todo} />}
+          {/* buy dips / rebalance: notification lines at the top, like the web (nothing when there is nothing to do) */}
+          <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal('rebalance')} />
           <HoldingsCard count={funds.length} stats={stats} returns={returns} onChart={() => open({ v: 'growth' })} />
+          <MFViewPills value={pview} onChange={setPview} options={[['portfolios', `Portfolios (${portfolioData.filter((p) => !p.closed).length})`], ['pbreakdown', 'Portfolio breakdown', bdMissing], ['journey', 'Investment journey']]} />
+          {pview === 'pbreakdown' && <BreakdownView breakdown={breakdown} />}
+          {pview === 'journey' && <JourneyView insights={insights} />}
+          {pview === 'portfolios' && (<>
           <IonList lines="full" className="cf-flat -mx-4 mt-2">
             {portfolioData.filter((p) => !p.closed).map((p) => {
               const ind = portfolioIndicators[p.portfolioId] || {}
@@ -426,8 +451,8 @@ function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, sta
               })}
             </IonList>
           </>)}
+          </>)}
         </>)}
-        {tab === 'activity' && <Activity txns={allFilteredTxns} onTxn={setTxn} />}
       </FadeIn>
 
       <IonActionSheet isOpen={add} onDidDismiss={() => setAdd(false)} header="Add" buttons={[
@@ -438,44 +463,55 @@ function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, sta
         { text: 'Cancel', role: 'cancel' },
       ]} />
       <FundSheet h={sheet} onClose={() => setSheet(null)} setModal={setModal} onDetails={() => open({ p: sheet.portfolioId, f: sheet._key })} />
-      <TxnSheet t={txn} onClose={() => setTxn(null)} setModal={setModal} onDeleteTxn={onDeleteTxn} />
     </div>
   )
 }
 
 // ── 2. one portfolio ──
-function PortfolioScreen({ p, back, open, stats, returns, enrichedHoldings, allFilteredTxns, currentIndicators, setModal, goalLinks, navigate, dn, mv, mt, onDeleteTxn }) {
+function PortfolioScreen({ p, back, open, stats, returns, enrichedHoldings, allFilteredTxns, currentIndicators, setModal, goalLinks, navigate, dn, mv, mt, onDeleteTxn, breakdown, insights, pfFunds = [], pfMissing = 0 }) {
   const [tab, setTab] = useState('holdings')
   const [txn, setTxn] = useState(null)
   const [menu, setMenu] = useState(false)
   const [sheet, setSheet] = useState(null)
+  const [txFund, setTxFund] = useState('all')   // Transactions tab: one fund or all (the laptop's fund filter)
+  const txNames = useMemo(() => [...new Set(allFilteredTxns.map((t) => t.fundName).filter(Boolean))], [allFilteredTxns])
+  const txShown = txFund === 'all' ? allFilteredTxns : allFilteredTxns.filter((t) => t.fundName === txFund)
   const right = useMemo(() => <IonButton className="cf-icon-btn" onClick={() => setMenu(true)} aria-label="More"><MoreVertical size={22} /></IonButton>, [])
   const funds = enrichedHoldings.filter((h) => h.units > 0).sort((a, b) => b.currentValue - a.currentValue)
   const goals = goalLinks[p.portfolioId] || []
   return (
     <Screen k={p.portfolioId} title={dn(p.portfolioName)} subtitle={`${mv(p.ownerName, 'name')} · ${p.platform}`} onBack={back} right={right}>
       <div className="pb-6">
-        <TopTabs value={tab} onChange={setTab} options={[['holdings', 'Holdings'], ['actions', 'Actions', nSignals(currentIndicators)], ['goals', `Goals${goals.length ? ` (${goals.length})` : ''}`], ['activity', 'History']]} />
+        <TopTabs value={tab} onChange={setTab} options={[['holdings', `Holdings (${funds.length})`], ['transactions', `Transactions (${allFilteredTxns.length})`], ['breakdown', `Fund Breakdown (${pfFunds.length})`], ['pbreakdown', 'Portfolio breakdown', pfMissing], ['journey', 'Investment journey']]} />
         <FadeIn k={tab}>
-          {tab === 'actions' && (<>
-            <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal({ rebalance: p.portfolioId })}
-              empty={<p className="pt-6 pb-2 text-center text-[14px] text-[var(--ion-color-medium)]">✓ Nothing to do in this portfolio.</p>} />
-            <IonListHeader className="!pl-1 mt-2"><IonLabel className="cf-group">Keep it exact</IonLabel></IonListHeader>
-            <SignalRows ind={{}} extra={[importRow(navigate)]} />
-          </>)}
-          {tab === 'goals' && (goals.length
-            ? <SignalRows ind={{}} extra={goals.map((g) => [Target, mt(g.goal.goalName), `${g.pct}% of this portfolio is for this goal`, '#38bdf8', () => navigate(`/goals/plan/${encodeURIComponent(g.goal.goalId)}`)])} />
-            : <p className="py-10 text-center text-[14px] text-[var(--ion-color-medium)]">No goal uses this portfolio yet. Goals take money from it by themselves (Goals → Money for goals).</p>)}
+          {tab === 'breakdown' && <FundBreakdownPanel funds={pfFunds} wide={false} />}
+          {tab === 'pbreakdown' && <BreakdownView breakdown={breakdown} />}
+          {tab === 'journey' && <JourneyView insights={insights} />}
           {tab === 'holdings' && (<>
+            <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal({ rebalance: p.portfolioId })}
+              extra={goals.map((g) => [Target, mt(g.goal.goalName), `${g.pct}% of this portfolio is for this goal`, '#38bdf8', () => navigate(`/goals/plan/${encodeURIComponent(g.goal.goalId)}`)])} />
             <HoldingsCard count={funds.length} stats={stats} returns={returns} onChart={() => open({ p: p.portfolioId, v: 'growth' })} />
             {funds.length
               ? <Holdings funds={funds} sub={targetSub} onOpen={(h) => open({ p: h.portfolioId, f: h._key })} />
               : <p className="py-10 text-center text-[14px] text-[var(--ion-color-medium)]">No funds yet</p>}
           </>)}
-          {tab === 'activity' && <Activity txns={allFilteredTxns} onTxn={setTxn} />}
+          {tab === 'transactions' && <>
+            {txNames.length > 1 && (
+              <div className="flex items-center gap-3 px-4 pt-3">
+                <select aria-label="Filter by fund" value={txFund} onChange={(e) => setTxFund(e.target.value)}
+                  className="min-w-0 flex-1 truncate rounded-xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] px-3 py-2.5 text-[14px] text-[var(--ion-text-color)]">
+                  <option value="all">All funds ({allFilteredTxns.length})</option>
+                  {txNames.map((n) => <option key={n} value={n}>{n} ({allFilteredTxns.filter((t) => t.fundName === n).length})</option>)}
+                </select>
+                {txFund !== 'all' && <button type="button" onClick={() => setTxFund('all')} className="shrink-0 text-[13px] font-semibold text-violet-400">Clear</button>}
+              </div>
+            )}
+            <Activity txns={txShown} onTxn={setTxn} />
+          </>}
         </FadeIn>
       </div>
       <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} header={dn(p.portfolioName)} buttons={[
+        { text: 'Import CAMS statement', handler: () => navigate('/import') },
         { text: 'Record an investment', handler: () => setModal({ invest: p.portfolioId }) },
         { text: 'Record a redemption', handler: () => setModal({ redeem: p.portfolioId }) },
         { text: 'Record a switch', handler: () => setModal({ switchFunds: p.portfolioId }) },
