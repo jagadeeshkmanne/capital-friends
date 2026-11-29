@@ -3,6 +3,7 @@ import { lazy as lazyP, Suspense as SuspenseP } from 'react'
 import { useIsPhone } from '../components/native'
 const PhoneList = lazyP(() => import('../phone/PhoneList'))
 import { Plus, Pencil, Bell, BellOff } from 'lucide-react'
+import { SummaryLine } from '../components/PageSummary'
 import { useFamily } from '../context/FamilyContext'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
@@ -113,13 +114,13 @@ export default function RemindersPage() {
         </div>
       ) : (
         <>
-          {/* Stat Cards */}
-          <div className="cf-stats grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard label="Active" value={filtered.length} />
-            {overdue > 0 && <StatCard label="Overdue" value={overdue} color="rose" />}
-            {dueSoon > 0 && <StatCard label="Due This Week" value={dueSoon} color="amber" />}
-            <StatCard label="Next 30 Days" value={upcoming} />
-          </div>
+          {/* one slim line of counts */}
+          <SummaryLine items={[
+            { icon: Bell, color: '#a78bfa', label: 'active', value: filtered.length },
+            overdue > 0 && { label: 'overdue', value: overdue, tone: 'down' },
+            dueSoon > 0 && { label: 'due this week', value: dueSoon, tone: 'warn' },
+            { label: 'in the next 30 days', value: upcoming },
+          ]} />
 
           {/* Header with Add */}
           <div className="flex items-center justify-end px-1">
@@ -228,12 +229,3 @@ export default function RemindersPage() {
   )
 }
 
-function StatCard({ label, value, color }) {
-  const textColor = color === 'rose' ? 'text-[var(--accent-rose)]' : color === 'amber' ? 'text-[var(--accent-amber)]' : 'text-[var(--text-primary)]'
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3">
-      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">{label}</p>
-      <p className={`text-sm font-bold tabular-nums ${textColor}`}>{value}</p>
-    </div>
-  )
-}

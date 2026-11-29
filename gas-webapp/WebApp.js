@@ -797,13 +797,26 @@ function getAllMFHoldings() {
 
 /**
  * Get all asset allocation data from AssetAllocations sheet
- * Returns array of { fundCode, fundName, assetAllocation, equityAllocation }
+ * Returns array of { fundCode, fundName, assetAllocation, equityAllocation, geoAllocation, updatedAt }
+ * updatedAt (column F, written on every save) lets the app ask to check a breakdown after 1.5 months. A row saved
+ * before that column existed gets today's date once, so its 1.5 months start now.
  */
 function getAllAssetAllocationsData() {
   var sheet = getSheet(CONFIG.assetAllocationsSheet);
   if (!sheet || sheet.getLastRow() < 3) return [];
-  var cols = Math.max(sheet.getLastColumn(), 5);
+  var cols = Math.max(sheet.getLastColumn(), 6);
   var data = sheet.getRange(3, 1, sheet.getLastRow() - 2, cols).getValues();
+  var now = new Date(), filled = false;
+  var updated = data.map(function (r) {
+    if (r[0] && !(r[5] instanceof Date)) { filled = true; return [now]; }
+    return [r[5]];
+  });
+  if (filled) {
+    try {
+      sheet.getRange(3, 6, updated.length, 1).setValues(updated);
+      if (!sheet.getRange(2, 6).getValue()) sheet.getRange(2, 6).setValue('Updated');
+    } catch (e) { }
+  }
   var allocations = [];
   for (var i = 0; i < data.length; i++) {
     if (!data[i][0]) continue;
@@ -811,12 +824,14 @@ function getAllAssetAllocationsData() {
     try { if (data[i][2]) assetAlloc = JSON.parse(data[i][2]); } catch (e) { }
     try { if (data[i][3]) equityAlloc = JSON.parse(data[i][3]); } catch (e) { }
     try { if (data[i][4]) geoAlloc = JSON.parse(data[i][4]); } catch (e) { }
+    var up = updated[i][0];
     allocations.push({
       fundCode: data[i][0].toString(),
       fundName: data[i][1] || '',
       assetAllocation: assetAlloc,
       equityAllocation: equityAlloc,
-      geoAllocation: geoAlloc
+      geoAllocation: geoAlloc,
+      updatedAt: up instanceof Date ? up.toISOString() : null
     });
   }
   return allocations;

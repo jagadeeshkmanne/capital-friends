@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react'
 import { lazy as lazyP, Suspense as SuspenseP } from 'react'
 import { useIsPhone } from '../../components/native'
 const PhoneList = lazyP(() => import('../../phone/PhoneList'))
-import { Plus, Pencil, Package, ArrowDownToLine } from 'lucide-react'
+import { Plus, Pencil, Package, ArrowDownToLine, Wallet, TrendingUp, TrendingDown, PiggyBank, CreditCard } from 'lucide-react'
+import PageSummary, { toneOf } from '../../components/PageSummary'
 import ReceivedForm from '../../components/forms/ReceivedForm'
 import { otherKind } from '../../utils/goalPool'
 import { formatINR } from '../../data/familyData'
@@ -160,15 +161,17 @@ export default function OtherInvestmentsTab() {
             </div>
           )}
 
-          {/* Stat Cards */}
-          <div className="cf-stats grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard label="Invested" value={formatINR(totalInvested)} />
-            <StatCard label="Current Value" value={formatINR(totalCurrent)} bold />
-            {linkedLoanTotal > 0 && (
-              <StatCard label="Linked Loans" value={formatINR(linkedLoanTotal)} color="rose" />
-            )}
-            <StatCard label="Holdings" value={filtered.length} />
-          </div>
+          {/* the shared summary card: value today big, returns (value minus invested) beside it */}
+          <PageSummary
+            hero={{ icon: Wallet, color: '#a78bfa', label: 'Current value', sub: 'What these investments are worth today', value: formatINR(totalCurrent) }}
+            side={{ icon: totalCurrent >= totalInvested ? TrendingUp : TrendingDown, color: totalCurrent >= totalInvested ? '#34d399' : '#fb7185', label: 'Returns',
+              sub: 'Current value minus invested', value: `${totalCurrent - totalInvested >= 0 ? '+' : ''}${formatINR(totalCurrent - totalInvested)}`,
+              tone: toneOf(totalCurrent - totalInvested), pct: totalInvested > 0 ? ((totalCurrent - totalInvested) / totalInvested) * 100 : null }}
+            items={[
+              { icon: PiggyBank, color: '#38bdf8', label: 'Invested', value: formatINR(totalInvested) },
+              linkedLoanTotal > 0 && { icon: CreditCard, color: '#fb7185', label: 'Linked loans', sub: 'Loans taken against these investments', value: formatINR(linkedLoanTotal), tone: 'down' },
+              { icon: Package, color: '#94a3b8', label: 'Holdings', value: filtered.length },
+            ]} />
 
           {/* Header with Add */}
           <div className="flex items-center justify-end px-1">
@@ -322,20 +325,3 @@ export default function OtherInvestmentsTab() {
   )
 }
 
-function StatCard({ label, value, sub, positive, bold, color }) {
-  const textColor = color === 'rose' ? 'text-[var(--accent-rose)]' :
-    positive === undefined ? 'text-[var(--text-primary)]' : positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3">
-      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">{label}</p>
-      <p className={`text-sm tabular-nums ${bold ? 'font-bold' : 'font-semibold'} ${textColor}`}>
-        {value}
-      </p>
-      {sub && (
-        <p className={`text-xs font-semibold tabular-nums mt-0.5 ${positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>
-          {sub}
-        </p>
-      )}
-    </div>
-  )
-}

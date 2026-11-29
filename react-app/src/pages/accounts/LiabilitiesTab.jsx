@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react'
 import { lazy as lazyP, Suspense as SuspenseP } from 'react'
 import { useIsPhone } from '../../components/native'
 const PhoneList = lazyP(() => import('../../phone/PhoneList'))
-import { Plus, Pencil, CreditCard } from 'lucide-react'
+import { Plus, Pencil, CreditCard, CalendarClock, Landmark, Percent } from 'lucide-react'
+import PageSummary from '../../components/PageSummary'
 import { formatINR } from '../../data/familyData'
 import { useFamily } from '../../context/FamilyContext'
 import { useData } from '../../context/DataContext'
@@ -110,12 +111,14 @@ export default function LiabilitiesTab() {
       ) : (
         <>
           {/* Stat Cards */}
-          <div className="cf-stats grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard label="Liabilities" value={`${activeCount} active`} />
-            <StatCard label="Outstanding" value={formatINR(totalOutstanding)} color="rose" bold />
-            <StatCard label="Monthly EMI" value={formatINR(totalEMI)} color="rose" />
-            <StatCard label="Avg. Interest" value={filtered.length > 0 ? `${(filtered.reduce((s, l) => s + (l.interestRate || 0), 0) / filtered.length).toFixed(1)}%` : '—'} />
-          </div>
+          {/* the shared summary card: what you still owe big, the monthly EMI beside it */}
+          <PageSummary
+            hero={{ icon: CreditCard, color: '#fb7185', label: 'Outstanding', sub: 'What you still owe on all loans', value: formatINR(totalOutstanding), tone: 'down' }}
+            side={{ icon: CalendarClock, color: '#fb7185', label: 'Monthly EMI', sub: 'Paid every month for all loans', value: formatINR(totalEMI), tone: 'down' }}
+            items={[
+              { icon: Landmark, color: '#94a3b8', label: 'Active loans', value: activeCount },
+              { icon: Percent, color: '#fbbf24', label: 'Avg. interest', value: filtered.length > 0 ? `${(filtered.reduce((s, l) => s + (l.interestRate || 0), 0) / filtered.length).toFixed(1)}%` : '—' },
+            ]} />
 
           {/* Header with Add */}
           <div className="flex items-center justify-end px-1">
@@ -233,12 +236,3 @@ export default function LiabilitiesTab() {
   )
 }
 
-function StatCard({ label, value, color, bold }) {
-  const colorClass = color === 'rose' ? 'text-[var(--accent-rose)]' : 'text-[var(--text-primary)]'
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3">
-      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">{label}</p>
-      <p className={`text-sm tabular-nums ${bold ? 'font-bold' : 'font-semibold'} ${colorClass}`}>{value}</p>
-    </div>
-  )
-}

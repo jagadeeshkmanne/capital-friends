@@ -3,7 +3,8 @@ import { useIsPhone } from '../../components/native'
 import MFBuyOpportunities from '../../components/forms/MFBuyOpportunities'
 const DashboardPhone = lazy(() => import('./DashboardPhone'))
 import { useNavigate, Link } from 'react-router-dom'
-import { Trophy, Star, TrendingUp, TrendingDown, ChevronDown, ChevronRight } from 'lucide-react'
+import { Trophy, Star, TrendingUp, TrendingDown, ChevronDown, ChevronRight, Wallet, PiggyBank, Layers, CreditCard, CalendarClock, XCircle, AlertTriangle } from 'lucide-react'
+import PageSummary, { toneOf } from '../../components/PageSummary'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { useData } from '../../context/DataContext'
 import PageLoading from '../../components/PageLoading'
@@ -92,7 +93,7 @@ function SectionHeader({ label, color, badge, linkText, onClick }) {
          style={{ background: 'rgba(128,128,128,0.04)', borderBottom: '1px solid rgba(128,128,128,0.08)' }}>
       <div className="flex items-center gap-2">
         <span className="w-[3px] h-3.5 rounded-sm opacity-60" style={{ background: color || 'currentColor' }} />
-        <span className="text-sm font-bold uppercase tracking-wider" style={{ color: color || 'var(--text-muted)' }}>{label}</span>
+        <span className="text-[15px] font-semibold" style={{ color: color || 'var(--text-secondary)' }}>{label}</span>
         {badge != null && (
           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold"
                 style={{ background: color ? `${color}15` : 'rgba(128,128,128,0.1)', color: color || 'var(--text-muted)' }}>
@@ -666,45 +667,20 @@ export default function Dashboard() {
         `}</style>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-        {/* ═══ NET WORTH ═══ */}
-        <div className="md:col-span-2 rounded-2xl lg:rounded-xl border border-[var(--border)] p-5 lg:p-7"
-             style={{ background: 'linear-gradient(135deg, var(--bg-card) 0%, var(--bg-card) 100%)' }}>
-          <div className="text-xs font-medium text-[var(--text-dim)] lg:hidden">Net worth</div>
-          <div className="hidden lg:flex -mx-7 -mt-7 px-7 py-3.5 mb-4 items-center justify-between rounded-t-xl"
-               style={{ background: 'rgba(128,128,128,0.04)', borderBottom: '1px solid rgba(128,128,128,0.08)' }}>
-            <div className="flex items-center gap-2">
-              <span className="w-[3px] h-3.5 rounded-sm opacity-60" style={{ background: 'var(--text-muted)' }} />
-              <span className="text-sm font-bold uppercase tracking-wider text-[var(--text-muted)]">Net Worth</span>
-            </div>
-          </div>
-
-
-          <div className="flex items-center justify-between flex-wrap gap-4">
+        {/* ═══ NET WORTH: the shared summary card (net worth big, returns beside it, the asset classes as a bar) ═══ */}
+        <PageSummary className="md:col-span-2"
+          hero={{ icon: Wallet, color: '#a78bfa', label: 'Net worth', sub: 'What you own minus what you owe', value: formatINR(data.netWorth) }}
+          side={data.totalInvested > 0 ? { icon: data.totalPL >= 0 ? TrendingUp : TrendingDown, color: data.totalPL >= 0 ? '#34d399' : '#fb7185', label: 'Returns',
+            sub: 'Investments today minus the money put in', value: `${data.totalPL >= 0 ? '+' : ''}${formatINR(data.totalPL)}`, tone: toneOf(data.totalPL), pct: data.plPct } : null}
+          items={[
+            { icon: Layers, color: '#38bdf8', label: 'Total assets', sub: 'Everything you own', value: formatINR(data.totalAssets) },
+            data.totalLiabilities > 0 && { icon: CreditCard, color: '#fb7185', label: 'Liabilities', sub: 'What you still owe', value: formatINR(data.totalLiabilities), tone: 'down',
+              note: `${data.activeLiabilities.length} ${data.activeLiabilities.length === 1 ? 'loan' : 'loans'}` },
+            data.totalInvested > 0 && { icon: PiggyBank, color: '#2dd4bf', label: 'Invested', sub: 'Money put in your investments', value: formatINR(data.totalInvested) },
+            data.totalEMI > 0 && { icon: CalendarClock, color: '#fbbf24', label: 'Monthly EMI', sub: 'Paid every month for all loans', value: formatINR(data.totalEMI), tone: 'down' },
+          ]}
+          extra={data.assetClassList.length > 0 && (
             <div>
-              <div className="text-[34px] font-bold text-[var(--text-primary)] tabular-nums leading-tight">
-                {formatINR(data.netWorth)}
-              </div>
-              {/* phones: assets and loans on one line under the number */}
-              <div className="lg:hidden mt-1 flex items-center gap-3 text-[13px] tabular-nums">
-                <span className="text-[var(--text-dim)]">Assets <b className="text-[var(--text-secondary)] font-semibold">{formatINR(data.totalAssets)}</b></span>
-                {data.totalLiabilities > 0 && <span className="text-[var(--text-dim)]">Loans <b className="text-red-400 font-semibold">{formatINR(data.totalLiabilities)}</b></span>}
-              </div>
-            </div>
-            <div className="hidden lg:block text-right">
-              <div className="text-xs text-[var(--text-dim)]">Total Assets</div>
-              <div className="text-lg font-semibold text-[var(--text-secondary)] tabular-nums">{formatINR(data.totalAssets)}</div>
-              {data.totalLiabilities > 0 && (
-                <>
-                  <div className="text-xs text-[var(--text-dim)] mt-2">Liabilities</div>
-                  <div className="text-lg font-semibold text-red-400 tabular-nums">{formatINR(data.totalLiabilities)}</div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Asset class composition bar */}
-          {data.assetClassList.length > 0 && (
-            <div className="mt-4">
               <div className="flex h-2.5 rounded-[5px] overflow-hidden gap-0.5">
                 {data.assetClassList.map((ac) => (
                   <div key={ac.name} style={{ width: `${ac.pct}%`, background: ac.fill }} title={`${ac.name} ${ac.pct < 1 ? ac.pct.toFixed(1) : ac.pct.toFixed(0)}%`} />
@@ -719,8 +695,7 @@ export default function Dashboard() {
                 ))}
               </div>
             </div>
-          )}
-        </div>
+          )} />
 
         {/* ═══ ASSET ALLOCATION ═══ */}
         {data.allocByType.length > 0 && (
@@ -751,35 +726,9 @@ export default function Dashboard() {
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                    <div className="text-xs text-[var(--text-dim)] uppercase tracking-wider">Net Worth</div>
+                    <div className="text-xs text-[var(--text-dim)]">Net worth</div>
                     <div className="text-2xl font-bold text-[var(--text-primary)] tabular-nums">{formatINR(data.netWorth)}</div>
                   </div>
-                </div>
-                {/* Summary cards below donut */}
-                <div className="w-full max-w-[280px] mt-4 grid grid-cols-2 gap-2">
-                  <div className="rounded-lg px-3 py-2.5 text-center" style={{ backgroundColor: 'rgba(139,92,246,0.08)' }}>
-                    <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider">Assets</p>
-                    <p className="text-sm font-bold text-[var(--text-primary)] tabular-nums mt-0.5">{formatINR(data.totalAssets)}</p>
-                  </div>
-                  {data.totalLiabilities > 0 ? (
-                    <div className="rounded-lg px-3 py-2.5 text-center" style={{ backgroundColor: 'rgba(244,63,94,0.08)' }}>
-                      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider">Liabilities</p>
-                      <p className="text-sm font-bold text-rose-400 tabular-nums mt-0.5">{formatINR(data.totalLiabilities)}</p>
-                      <p className="text-xs text-[var(--text-dim)] mt-0.5">
-                        {data.activeLiabilities.length} {data.activeLiabilities.length === 1 ? 'Loan' : 'Loans'}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="rounded-lg px-3 py-2.5 text-center" style={{ backgroundColor: 'rgba(16,185,129,0.08)' }}>
-                      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider">Money In</p>
-                      <p className="text-sm font-bold text-[var(--text-primary)] tabular-nums mt-0.5">{formatINR(data.totalInvested)}</p>
-                      {data.totalInvested > 0 && (
-                        <p className="text-xs tabular-nums mt-0.5" style={{ color: data.totalPL >= 0 ? '#34d399' : '#f87171' }}>
-                          {data.plPct >= 0 ? '+' : ''}{data.plPct.toFixed(1)}% returns
-                        </p>
-                      )}
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -860,43 +809,24 @@ export default function Dashboard() {
                 <button type="button" onClick={() => setAllActions((v) => !v)} className="w-full py-3 text-sm font-semibold text-[var(--text-secondary)]">{allActions ? 'Show less' : `Show all ${actionItems.length}`}</button>
               )}
             </div>
-            <div className="hidden md:grid grid-cols-1 md:grid-cols-2 gap-3">
+            {/* laptop: a quiet line per item (red: missing protection, amber: worth a look), its link on the right */}
+            <div className="hidden md:flex flex-col gap-1.5">
               {actionItems.map((item, idx) => {
                 const isCritical = item.type === 'critical'
-                const isLastOdd = actionItems.length % 2 === 1 && idx === actionItems.length - 1
+                const I = isCritical ? XCircle : AlertTriangle
                 return (
-                  <div key={idx}
-                       className={`rounded-[10px] p-3.5 ${isLastOdd ? 'md:col-span-2' : ''}`}
-                       style={{
-                         background: isCritical ? 'rgba(244,63,94,0.07)' : 'rgba(251,191,36,0.05)',
-                         border: `1px solid ${isCritical ? 'rgba(244,63,94,0.18)' : 'rgba(251,191,36,0.12)'}`,
-                       }}>
-                    <div className="flex items-start gap-2">
-                      <div className="w-[26px] h-[26px] rounded-[7px] flex items-center justify-center text-[13px] shrink-0"
-                           style={{
-                             background: isCritical ? 'rgba(244,63,94,0.12)' : 'rgba(251,191,36,0.1)',
-                             color: isCritical ? '#fb7185' : '#fbbf24',
-                           }}>
-                        {isCritical ? '\u2717' : '\u26A0'}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold" style={{ color: isCritical ? '#fb7185' : '#fbbf24' }}>
-                          {item.title}
-                        </div>
-                        {item.description && (
-                          <div className="text-[13px] text-[var(--text-muted)] mt-0.5 leading-relaxed">
-                            {item.description}
-                          </div>
-                        )}
-                        {item.action && item.navigateTo && (
-                          <button onClick={() => navigate(item.navigateTo)}
-                                  className="text-xs font-medium mt-1.5 cursor-pointer"
-                                  style={{ color: isCritical ? '#fb7185' : '#fbbf24' }}>
-                            {item.action} ›
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                  <div key={idx} className={`flex items-center gap-3 rounded-lg border px-3.5 py-2 ${isCritical ? 'border-rose-500/20 bg-rose-500/[0.06]' : 'border-amber-500/20 bg-amber-500/[0.05]'}`}>
+                    <I size={15} className={`shrink-0 ${isCritical ? 'text-rose-400' : 'text-amber-400'}`} />
+                    <p className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-muted)]" title={[item.title, item.description].filter(Boolean).join('. ')}>
+                      <span className="font-semibold text-[var(--text-primary)]">{item.title}</span>
+                      {item.description && <><span className="text-[var(--text-dim)]"> · </span>{item.description}</>}
+                    </p>
+                    {item.action && item.navigateTo && (
+                      <button type="button" onClick={() => navigate(item.navigateTo)}
+                        className={`inline-flex shrink-0 items-center gap-0.5 text-[12.5px] font-semibold hover:underline underline-offset-4 ${isCritical ? 'text-rose-400' : 'text-amber-400'}`}>
+                        {item.action} <ChevronRight size={13} />
+                      </button>
+                    )}
                   </div>
                 )
               })}

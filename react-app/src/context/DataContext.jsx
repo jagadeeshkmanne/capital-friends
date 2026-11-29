@@ -804,7 +804,7 @@ export function DataProvider({ children }) {
       if (data.geoIndia) geoAlloc.India = data.geoIndia
       if (data.geoGlobal) geoAlloc.Global = data.geoGlobal
       if (data.customGeo) Object.entries(data.customGeo).forEach(([k, v]) => { if (v > 0) geoAlloc[k] = v })
-      const entry = { fundCode: data.fundCode, fundName: data.fundName, assetAllocation: assetAlloc, equityAllocation: equityAlloc, geoAllocation: geoAlloc }
+      const entry = { fundCode: data.fundCode, fundName: data.fundName, assetAllocation: assetAlloc, equityAllocation: equityAlloc, geoAllocation: geoAlloc, updatedAt: new Date().toISOString() }
       if (idx >= 0) { const next = [...list]; next[idx] = entry; return next }
       return [...list, entry]
     })

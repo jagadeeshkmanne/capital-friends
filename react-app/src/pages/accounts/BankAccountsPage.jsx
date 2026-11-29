@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react'
 import { lazy as lazyP, Suspense as SuspenseP } from 'react'
 import { useIsPhone } from '../../components/native'
 const PhoneList = lazyP(() => import('../../phone/PhoneList'))
-import { Plus, Pencil, Landmark } from 'lucide-react'
+import { Plus, Pencil, Landmark, Building2 } from 'lucide-react'
+import { SummaryLine } from '../../components/PageSummary'
 import { useFamily } from '../../context/FamilyContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
@@ -92,14 +93,12 @@ export default function BankAccountsPage() {
         </div>
       ) : (
         <>
-          {/* Stat Cards */}
-          <div className="cf-stats grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard label="Total Accounts" value={filtered.length} />
-            <StatCard label="Banks" value={uniqueBanks} />
-            {Object.entries(typeCounts).map(([type, count]) => (
-              <StatCard key={type} label={type} value={count} />
-            ))}
-          </div>
+          {/* one slim line of counts */}
+          <SummaryLine items={[
+            { icon: Landmark, color: '#38bdf8', label: filtered.length === 1 ? 'account' : 'accounts', value: filtered.length },
+            { icon: Building2, color: '#a78bfa', label: uniqueBanks === 1 ? 'bank' : 'banks', value: uniqueBanks },
+            ...Object.entries(typeCounts).map(([type, count]) => ({ label: type.toLowerCase(), value: count })),
+          ]} />
 
           {/* Header with Add */}
           <div className="flex items-center justify-end px-1">
@@ -184,11 +183,3 @@ export default function BankAccountsPage() {
   )
 }
 
-function StatCard({ label, value }) {
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3">
-      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">{label}</p>
-      <p className="text-sm font-bold text-[var(--text-primary)] tabular-nums">{value}</p>
-    </div>
-  )
-}

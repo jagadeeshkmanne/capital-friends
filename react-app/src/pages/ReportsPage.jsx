@@ -1,6 +1,7 @@
 import PhoneSummary from '../components/PhoneSummary'
 import { useState, useMemo } from 'react'
 import { FileText, Filter } from 'lucide-react'
+import { SummaryLine } from '../components/PageSummary'
 import { formatINR, splitFundName } from '../data/familyData'
 import { useFamily } from '../context/FamilyContext'
 import { useData } from '../context/DataContext'
@@ -61,12 +62,13 @@ export default function ReportsPage() {
         { k: 'Total sold', v: formatINR(totalSell) },
         { k: 'Realised P&L', v: `${totalGL >= 0 ? '+' : '−'}${formatINR(Math.abs(totalGL))}`, cls: totalGL >= 0 ? 'text-emerald-400' : 'text-rose-400' },
       ]} />
-      <div className="max-lg:hidden grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard label="Transactions" value={txns.length} />
-        <StatCard label="Total Bought" value={formatINR(totalBuy)} />
-        <StatCard label="Total Sold" value={formatINR(totalSell)} />
-        <StatCard label="Realized P&L" value={`${totalGL >= 0 ? '+' : ''}${formatINR(Math.abs(totalGL))}`} positive={totalGL >= 0} bold />
-      </div>
+      {/* laptop: one slim line (phones: the card above) */}
+      <SummaryLine className="max-lg:hidden" items={[
+        { icon: FileText, color: '#38bdf8', label: txns.length === 1 ? 'transaction' : 'transactions', value: txns.length },
+        { label: 'bought', value: formatINR(totalBuy) },
+        { label: 'sold', value: formatINR(totalSell) },
+        { label: 'realised P&L', value: `${totalGL >= 0 ? '+' : '−'}${formatINR(Math.abs(totalGL))}`, tone: totalGL >= 0 ? 'up' : 'down' },
+      ]} />
 
       {/* Tabs + Filter */}
       <div className="flex items-center justify-between px-1">
@@ -213,15 +215,3 @@ export default function ReportsPage() {
   )
 }
 
-function StatCard({ label, value, positive, bold }) {
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3">
-      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">{label}</p>
-      <p className={`text-sm tabular-nums ${bold ? 'font-bold' : 'font-semibold'} ${
-        positive === undefined ? 'text-[var(--text-primary)]' : positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'
-      }`}>
-        {value}
-      </p>
-    </div>
-  )
-}

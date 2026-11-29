@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react'
 import { lazy as lazyP, Suspense as SuspenseP } from 'react'
 import { useIsPhone } from '../../components/native'
 const PhoneList = lazyP(() => import('../../phone/PhoneList'))
-import { Plus, Pencil, Shield, HeartPulse } from 'lucide-react'
+import { Plus, Pencil, Shield, HeartPulse, ShieldCheck, ReceiptIndianRupee, FileText } from 'lucide-react'
+import PageSummary from '../../components/PageSummary'
 import { formatINR } from '../../data/familyData'
 import { useFamily } from '../../context/FamilyContext'
 import { useData } from '../../context/DataContext'
@@ -91,17 +92,19 @@ export default function InsurancePage() {
       ) : (
         <>
           {/* Stat Cards */}
-          <div className="cf-stats grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <StatCard label="Policies" value={filtered.length} />
-            <StatCard label="Total Cover" value={formatINR(totalCover)} bold />
-            <StatCard label="Life Cover" value={formatINR(lifeCover)} />
-            <StatCard label="Health Cover" value={formatINR(healthCover)} />
-            <StatCard label="Annual Premium" value={formatINR(totalPremium)} />
-          </div>
+          {/* the shared summary card: total cover big, the yearly premium beside it */}
+          <PageSummary
+            hero={{ icon: ShieldCheck, color: '#38bdf8', label: 'Total cover', sub: 'Sum assured of all your policies', value: formatINR(totalCover) }}
+            side={{ icon: ReceiptIndianRupee, color: '#fbbf24', label: 'Annual premium', sub: 'What you pay a year for all policies', value: formatINR(totalPremium) }}
+            items={[
+              { icon: Shield, color: '#a78bfa', label: 'Life cover', value: formatINR(lifeCover) },
+              { icon: HeartPulse, color: '#34d399', label: 'Health cover', value: formatINR(healthCover) },
+              { icon: FileText, color: '#94a3b8', label: 'Policies', value: filtered.length },
+            ]} />
 
           {/* Coverage Adequacy */}
           <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] p-4">
-            <p className="text-sm font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-3">Coverage Adequacy</p>
+            <p className="text-[15px] font-semibold text-[var(--text-secondary)] mb-3">Coverage adequacy</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <AdequacyItem
                 label="Life Insurance"
@@ -218,15 +221,6 @@ function AdequacyItem({ label, current, recommended, tip }) {
       </div>
       <p className="text-xs text-[var(--text-dim)]">Recommended: {recommended}</p>
       <p className="text-xs text-[var(--text-dim)] mt-0.5 italic">{tip}</p>
-    </div>
-  )
-}
-
-function StatCard({ label, value, bold }) {
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3">
-      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">{label}</p>
-      <p className={`text-sm tabular-nums ${bold ? 'font-bold' : 'font-semibold'} text-[var(--text-primary)]`}>{value}</p>
     </div>
   )
 }

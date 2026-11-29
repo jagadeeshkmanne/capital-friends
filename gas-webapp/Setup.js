@@ -983,10 +983,11 @@ function setupAssetAllocationsSheet() {
     'Fund Name',
     'Asset Allocation JSON',
     'Equity Allocation JSON',
-    'Geography Allocation JSON'
+    'Geography Allocation JSON',
+    'Updated'
   ]);
 
-  formatHeaderRow(sheet, sheet.getRange('A2:E2'), 40);
+  formatHeaderRow(sheet, sheet.getRange('A2:F2'), 40);
 
   // Set column widths
   sheet.setColumnWidth(1, 120);  // Fund Code
@@ -994,6 +995,7 @@ function setupAssetAllocationsSheet() {
   sheet.setColumnWidth(3, 400);  // Asset Allocation JSON
   sheet.setColumnWidth(4, 400);  // Equity Allocation JSON
   sheet.setColumnWidth(5, 300);  // Geography Allocation JSON
+  sheet.setColumnWidth(6, 140);  // Updated (the app asks to check a breakdown after 1.5 months)
 
   // Apply standard formatting
   applyStandardFormatting(sheet);

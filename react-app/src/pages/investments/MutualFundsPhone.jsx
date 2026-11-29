@@ -379,7 +379,7 @@ function RootScreen({ portfolioData, portfolioIndicators, currentIndicators, sta
           <SignalRows ind={currentIndicators} onBuy={() => setModal('buyOpp')} onRebalance={() => setModal('rebalance')}
             empty={<p className="pt-6 pb-2 text-center text-[14px] text-[var(--ion-color-medium)]">✓ Nothing to do: no fund far below its high, no split off its target.</p>} />
           <IonListHeader className="!pl-1 mt-2"><IonLabel className="cf-group">Keep it exact</IonLabel></IonListHeader>
-          <SignalRows ind={{}} extra={[importRow(navigate), todo && [PieChart, 'Fund breakdown', todo.missingCount ? `${todo.missingCount} fund${todo.missingCount === 1 ? '' : 's'} without breakdown: add the split from Morningstar` : 'Every fund has its breakdown', '#8b5cf6', todo.onBreakdown]].filter(Boolean)} />
+          <SignalRows ind={{}} extra={[importRow(navigate), todo && [PieChart, 'Fund breakdown', todo.missingCount ? `${todo.missingCount} fund${todo.missingCount === 1 ? '' : 's'} without breakdown: add the split from Morningstar` : todo.staleCount ? `${todo.staleCount} breakdown${todo.staleCount === 1 ? '' : 's'} older than 1.5 months: check on Morningstar` : 'Every fund has its breakdown', '#8b5cf6', todo.onBreakdown]].filter(Boolean)} />
         </>)}
         {tab === 'portfolios' && (<>
           {todo && <MFTodoRows {...todo} />}

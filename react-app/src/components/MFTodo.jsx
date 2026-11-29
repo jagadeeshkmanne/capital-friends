@@ -13,13 +13,14 @@ import { importStatus } from '../services/api'
 //     allotted 1-3 working days after the SIP date; a week covers weekends and holidays), until that instalment is in
 //     the app. Without SIPs: 30 days after the last import (new switches, sales)
 //  2. funds whose breakdown (equity / debt / gold split, market cap, India / global) is not added yet, so the
-//     asset allocation is only a guess from the fund's name. The list (FundBreakdownDialog) shows every fund with
+//     asset allocation is only a guess from the fund's name, or was last updated 1.5 months ago or more (funds change
+//     what they hold every month). The list (FundBreakdownDialog) shows every fund with
 //     its state, the Morningstar steps and Add / Edit.
 // "Later" hides a reminder for a week on this device. The list also opens from the "No breakdown" tags on All Funds
 // and the net worth box (/investments/mutual-funds?breakdown=1).
 
 const DAY = 86400000
-const DUE_DAYS = 30, LATER_DAYS = 7, READY_DAYS = 7
+const DUE_DAYS = 30, LATER_DAYS = 7, READY_DAYS = 7, STALE_DAYS = 45
 const LAST_KEY = 'cf_last_import'   // { at: date of the last import, checked: when the server was last asked }
 const SNOOZE = { import: 'cf_import_due_snooze', breakdown: 'cf_breakdown_snooze' }
 
@@ -34,19 +35,25 @@ export function markImported() { write(LAST_KEY, JSON.stringify({ at: new Date()
 
 const hasSplit = (a) => !!a?.assetAllocation && Object.values(a.assetAllocation).some((v) => Number(v) > 0)
 
-/** Every fund held (units > 0) in these holdings, with whether its breakdown has been added. */
+/** Every fund held (units > 0) in these holdings, with whether its breakdown has been added, when it was last
+ *  updated, and whether that was 1.5 months ago or more (stale: worth checking again). */
 export function useFundBreakdown(holdings) {
   const { assetAllocations } = useData()
   return useMemo(() => {
-    const done = new Set((assetAllocations || []).filter(hasSplit).map((a) => String(a.fundCode)))
+    const byCode = new Map((assetAllocations || []).filter(hasSplit).map((a) => [String(a.fundCode), a]))
+    const done = new Set(byCode.keys())
+    const now = Date.now()
     const map = new Map()
     ;(holdings || []).forEach((h) => {
       const code = String(h.fundCode || h.schemeCode || '')
       if (!code || !(Number(h.units) > 0) || map.has(code)) return
-      map.set(code, { fundCode: code, fundName: h.fundName || '', done: done.has(code) })
+      const a = byCode.get(code)
+      const up = a?.updatedAt ? new Date(a.updatedAt) : null
+      const updatedAt = up && !Number.isNaN(up.getTime()) ? up : null
+      map.set(code, { fundCode: code, fundName: h.fundName || '', done: !!a, updatedAt, stale: !!(a && updatedAt && now - updatedAt.getTime() >= STALE_DAYS * DAY) })
     })
     const funds = [...map.values()].sort((a, b) => a.fundName.localeCompare(b.fundName))
-    return { funds, missing: funds.filter((f) => !f.done), done }
+    return { funds, missing: funds.filter((f) => !f.done), stale: funds.filter((f) => f.stale), done }
   }, [holdings, assetAllocations])
 }
 
@@ -79,23 +86,33 @@ function toDate(v) {
 // the same day next month (the 31st becomes the month's last day)
 const nextMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate()))
 
-const STOPPED_DAYS = 45   // a SIP with no purchase in the 45 days before the data's date has stopped (its SIP amount may be stale)
+const STOPPED_DAYS = 45   // no SIP instalment in the 45 days before the data's date: that SIP has stopped
 
 /** SIP instalments that should be in the statement by now but are not in the app. `asOf` is the date the data is
- *  complete to (the last import; if unknown, the newest transaction). For each fund with an ongoing SIP that is still
- *  running (a purchase in the 45 days before asOf), the first instalment after asOf (same day of the month as its last
- *  purchase), once a week has passed since that date. Returns the running SIPs' count and the missing ones, oldest first. */
+ *  complete to (the last import; if unknown, the newest transaction). A fund's SIP instalments are its purchases typed
+ *  SIP (the import marks them from the statement); a fund with an ongoing SIP amount but no SIP-typed purchase uses its
+ *  purchases. A SIP is running if its last instalment is within 45 days before asOf (the type alone cannot tell a
+ *  stopped SIP). For each running SIP: the first instalment after asOf (same day of the month), once a week has passed
+ *  since that date. Returns the running SIPs' count and the missing instalments, oldest first. */
 export function sipsDue(transactions, holdings, asOf, now = Date.now()) {
-  const buys = (transactions || []).filter((t) => t.type === 'BUY' && !/^(SWITCH|DIVIDEND)$/i.test(String(t.transactionType || '')))
+  const isBuy = (t) => t.type === 'BUY' && !/^(SWITCH|DIVIDEND)$/i.test(String(t.transactionType || ''))
+  const isSip = (t) => t.type === 'BUY' && /SIP/i.test(String(t.transactionType || ''))
   const newest = (list) => list.map((t) => toDate(t.date)).filter(Boolean).sort((x, y) => y - x)[0] || null
   const upTo = asOf || newest(transactions || [])
   const out = []
   let running = 0
   if (!upTo) return { running, due: out }
+  const seen = new Set()
   ;(holdings || []).forEach((h) => {
-    if (!(Number(h.ongoingSIP) > 0) || !(Number(h.units) > 0)) return
+    if (!(Number(h.units) > 0)) return
     const code = String(h.fundCode || h.schemeCode || '')
-    const last = newest(buys.filter((t) => t.portfolioId === h.portfolioId && String(t.fundCode || '') === code))
+    const key = `${h.portfolioId}::${code}`
+    if (seen.has(key)) return
+    seen.add(key)
+    const mine = (transactions || []).filter((t) => t.portfolioId === h.portfolioId && String(t.fundCode || '') === code)
+    const sips = mine.filter(isSip)
+    const list = sips.length ? sips : Number(h.ongoingSIP) > 0 ? mine.filter(isBuy) : []
+    const last = newest(list)
     if (!last || upTo - last > STOPPED_DAYS * DAY) return
     running += 1
     let next = nextMonth(last)
@@ -131,10 +148,26 @@ function importText(d) {
   return [d.last ? `${lastBit}, ${ago(d.days)}` : '', 'new SIPs, switches and sales'].filter(Boolean).join(' · ')
 }
 
-/** Reminder 2: some funds have no breakdown yet. */
-export function useBreakdownTodo(missing) {
+/** Reminder 2: some funds have no breakdown yet, or theirs is 1.5 months old or more. */
+export function useBreakdownTodo(missing, stale = []) {
   const [later, setLater] = useState(() => snoozed('breakdown'))
-  return { show: missing.length > 0 && !later, later: () => { snooze('breakdown'); setLater(true) } }
+  return { show: (missing.length > 0 || stale.length > 0) && !later, later: () => { snooze('breakdown'); setLater(true) } }
+}
+
+// what the breakdown reminder says (missing ones first; old ones to check)
+function breakdownText(missingCount, staleCount) {
+  if (missingCount) {
+    return {
+      title: `${plural(missingCount, 'fund')} ${missingCount === 1 ? 'has' : 'have'} no breakdown${staleCount ? `, ${staleCount} to update` : ''}`,
+      text: `The equity, debt and gold split is only a guess for ${missingCount === 1 ? 'this fund' : 'these funds'}. Copy it from Morningstar: about a minute per fund.${staleCount ? ' Funds change what they hold, so check the older ones too.' : ''}`,
+      action: 'Add breakdown',
+    }
+  }
+  return {
+    title: `${plural(staleCount, 'fund breakdown')} older than 1.5 months`,
+    text: 'Funds change what they hold every month. Check the numbers on Morningstar: about a minute per fund.',
+    action: 'Update breakdown',
+  }
 }
 
 export const dayText = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
@@ -147,7 +180,7 @@ const QUIET = `${BTN} text-[var(--text-dim)] hover:text-[var(--text-primary)] ho
 
 /** Laptop: the reminders as quiet notification lines (a soft tint, what to do and why on one line, a text link to do
  *  it, × for later). Nothing when none is due. */
-export function MFTodoCards({ importDue, breakdown, missingCount, onBreakdown }) {
+export function MFTodoCards({ importDue, breakdown, missingCount, staleCount = 0, onBreakdown }) {
   const navigate = useNavigate()
   if (!importDue.due && !breakdown.show) return null
   const line = (key, tone, I, title, text, action, onAction, onLater, more = '') => (
@@ -171,15 +204,16 @@ export function MFTodoCards({ importDue, breakdown, missingCount, onBreakdown })
     <div className="flex flex-col gap-1.5">
       {importDue.due && line('imp', AMBER, FileUp, 'Import your latest statement', importText(importDue),
         'Import statement', () => navigate('/import'), importDue.later, '. Nothing already in the app is added twice.')}
-      {breakdown.show && line('bd', SKY, PieChart, `${plural(missingCount, 'fund')} ${missingCount === 1 ? 'has' : 'have'} no breakdown`,
-        `The equity, debt and gold split is only a guess for ${missingCount === 1 ? 'this fund' : 'these funds'}. Copy it from Morningstar: about a minute per fund.`,
-        'Add breakdown', onBreakdown, breakdown.later)}
+      {breakdown.show && (() => {
+        const b = breakdownText(missingCount, staleCount)
+        return line('bd', SKY, PieChart, b.title, b.text, b.action, onBreakdown, breakdown.later)
+      })()}
     </div>
   )
 }
 
 /** Phone: the same two reminders as compact rows (tap: do it, ×: later). */
-export function MFTodoRows({ importDue, breakdown, missingCount, onBreakdown }) {
+export function MFTodoRows({ importDue, breakdown, missingCount, staleCount = 0, onBreakdown }) {
   const navigate = useNavigate()
   if (!importDue.due && !breakdown.show) return null
   const row = (key, color, I, title, sub, onTap, onLater) => (
@@ -193,7 +227,8 @@ export function MFTodoRows({ importDue, breakdown, missingCount, onBreakdown }) 
   return (
     <div className="flex flex-col gap-2 mt-2">
       {importDue.due && row('imp', '#f59e0b', FileUp, 'Import your latest statement', importDue.sips?.length ? `${importDue.sips.length === 1 ? 'Your SIP of' : `SIPs of ${importDue.sips.length} funds since`} ${dayText(importDue.sips[0].date)} not in the app yet` : `${importDue.last ? `Last import ${dayText(importDue.last)} · ` : ''}new SIPs and switches`, () => navigate('/import'), importDue.later)}
-      {breakdown.show && row('bd', '#8b5cf6', PieChart, `${plural(missingCount, 'fund')} without breakdown`, 'Add the split from Morningstar', onBreakdown, breakdown.later)}
+      {breakdown.show && row('bd', '#8b5cf6', PieChart, missingCount ? `${plural(missingCount, 'fund')} without breakdown` : `${plural(staleCount, 'breakdown')} to update`,
+        missingCount ? `Add the split from Morningstar${staleCount ? ` · ${staleCount} to update` : ''}` : 'Older than 1.5 months: check on Morningstar', onBreakdown, breakdown.later)}
     </div>
   )
 }
@@ -242,8 +277,10 @@ function splitText(a) {
 /** The funds with their breakdown state (missing first): progress, the Morningstar steps, Add or Edit on each. */
 function FundBreakdownList({ funds, onEdit, wide }) {
   const { assetAllocations } = useData()
-  const list = useMemo(() => [...(funds || [])].sort((a, b) => (a.done === b.done ? a.fundName.localeCompare(b.fundName) : a.done ? 1 : -1)), [funds])
+  const rank = (f) => (!f.done ? 0 : f.stale ? 1 : 2)
+  const list = useMemo(() => [...(funds || [])].sort((a, b) => rank(a) - rank(b) || a.fundName.localeCompare(b.fundName)), [funds])
   const left = list.filter((f) => !f.done).length
+  const staleN = list.filter((f) => f.stale).length
   const doneN = list.length - left
   const step = (n, t, s) => (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] px-3 py-2.5">
@@ -257,13 +294,14 @@ function FundBreakdownList({ funds, onEdit, wide }) {
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-sm font-semibold text-[var(--text-primary)]">{doneN} of {list.length} funds have their breakdown</p>
-            {left > 0 && <p className="text-xs font-semibold text-amber-400">{left} to add</p>}
+            {(left > 0 || staleN > 0) && <p className="text-xs font-semibold text-amber-400">{[left > 0 && `${left} to add`, staleN > 0 && `${staleN} to update`].filter(Boolean).join(' · ')}</p>}
           </div>
           <div className="h-1.5 rounded-full bg-[var(--bg-inset)] overflow-hidden"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${(doneN / list.length) * 100}%` }} /></div>
           <p className="text-sm text-[var(--text-muted)] leading-relaxed">
             {left
               ? 'Without it, the app guesses a fund\'s equity, debt and gold split from its name, so your asset allocation can be off.'
-              : 'Every fund has its breakdown. The numbers change slowly; update them every few months.'}
+              : staleN > 0 ? 'Funds change what they hold every month: check the breakdowns older than 1.5 months on Morningstar.'
+              : 'Every fund has its breakdown. Funds change what they hold, so the app asks you to check each one after 1.5 months.'}
           </p>
         </div>
       )}
@@ -360,7 +398,7 @@ function FundBreakdownCard({ f, a, onEdit }) {
   const cap = parts(a?.equityAllocation, Object.keys(CAP_C))
   const geo = parts(a?.geoAllocation, Object.keys(GEO_C))
   return (
-    <div className="grid grid-cols-3 gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2.5">
+    <div className={`grid grid-cols-3 gap-3 rounded-xl border bg-[var(--bg-card)] px-3 py-2.5 ${f.stale ? 'border-amber-500/25' : 'border-[var(--border)]'}`}>
       <div className="flex h-full min-w-0 flex-col">
         <div className="flex items-start justify-between gap-1">
           {head}
@@ -370,7 +408,11 @@ function FundBreakdownCard({ f, a, onEdit }) {
             <Pencil size={12} className="text-violet-400/80" /> Edit
           </button>
         </div>
-        <div className="mt-1">{link}</div>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+          {link}
+          {f.updatedAt && <><span className="text-[var(--text-dim)]">·</span>
+            <span className={f.stale ? 'font-semibold text-amber-400' : 'text-[var(--text-dim)]'}>{f.stale ? 'To update · ' : ''}Updated {dayText(f.updatedAt)}</span></>}
+        </p>
         {geo.length > 0 && (
           <div className="mt-auto pt-1.5">
             <Part title="Geography"><div className="flex flex-wrap gap-1">{geo.map(([k, v]) => <Chip key={k} k={k} v={v} colors={GEO_C} />)}</div></Part>

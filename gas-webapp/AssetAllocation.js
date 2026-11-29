@@ -217,6 +217,7 @@ function processAssetAllocation(allocation) {
     const equityAllocationString = JSON.stringify(equityAllocationJSON);
     const geoAllocationString = JSON.stringify(geoAllocationJSON);
 
+    if (!sheet.getRange(2, 6).getValue()) sheet.getRange(2, 6).setValue('Updated');
     const data = sheet.getDataRange().getValues();
     let foundRow = -1;
 
@@ -235,6 +236,7 @@ function processAssetAllocation(allocation) {
       sheet.getRange(foundRow, 3).setValue(assetAllocationString);
       sheet.getRange(foundRow, 4).setValue(equityAllocationString);
       sheet.getRange(foundRow, 5).setValue(geoAllocationString);
+      sheet.getRange(foundRow, 6).setValue(new Date());   // Updated: the app asks to check a breakdown after 1.5 months
 
       log(`Updated asset allocation for ${allocation.fundName} (${allocation.fundCode})`);
 
@@ -249,7 +251,8 @@ function processAssetAllocation(allocation) {
         allocation.fundName,
         assetAllocationString,
         equityAllocationString,
-        geoAllocationString
+        geoAllocationString,
+        new Date()   // Updated
       ]);
 
       // Apply formatting to the new row

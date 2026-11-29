@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Target, Link2, ArrowDownCircle, Trophy, ShieldAlert, Trash2, AlertTriangle, Wallet, TrendingUp } from 'lucide-react'
+import { Plus, Pencil, Target, Link2, ArrowDownCircle, Trophy, ShieldAlert, Trash2, AlertTriangle, Wallet, TrendingUp, Flag, Gauge, Repeat, Banknote, PieChart } from 'lucide-react'
+import PageSummary from '../../components/PageSummary'
+import { PATH_BAR, PathLinks } from '../../components/PathBar'
 import { formatINR, splitFundName } from '../../data/familyData'
 import { getRecommendedAllocation, getGoalAllocation, followsBucketPlan } from '../../data/glidePath'
 import { withGoalExtras } from '../../utils/goalExtras'
@@ -329,36 +331,54 @@ export default function GoalsPage() {
   return (
     <div className="space-y-4">
       
-      {/* Portfolio Utilization Banner */}
-      {totalNetWorth > 0 && (
-        <div className="bg-gradient-to-br from-violet-500/10 to-indigo-500/5 rounded-2xl border border-violet-500/20 p-5 flex flex-col gap-3 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-violet-500/10 blur-3xl rounded-full -translate-y-1/2 translate-x-1/3 pointer-events-none"></div>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 relative z-10">
-            <div>
-              <p className="text-xs uppercase tracking-widest text-[var(--text-dim)] font-semibold mb-1">Total Net Worth</p>
-              <p className="text-2xl font-bold text-[var(--text-primary)] tabular-nums">{formatINR(totalNetWorth)}</p>
+      {/* ── The path back (← Back · Goals › Classic view), staying at the top while the page scrolls; Add Goal on the right ── */}
+      <div className={`flex items-center justify-between gap-3 ${PATH_BAR}`}>
+        <PathLinks onBack={() => navigate('/goals')} current="Classic view" items={[{ label: 'Goals', onClick: () => navigate('/goals') }]} />
+        <button onClick={() => setModal('add')} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors">
+          <Plus size={14} /> Add Goal
+        </button>
+      </div>
+
+      {/* ── Summary (the shared card): money saved for goals big, the gap beside it; the bar shows how much of the
+            net worth is set aside for goals. No goals yet: net worth, set aside and not set aside ── */}
+      {totalNetWorth > 0 && (() => {
+        const bar = (
+          <div>
+            <div className="h-2 w-full bg-[var(--bg-lighter)] rounded-full overflow-hidden flex">
+              <div className="h-full bg-gradient-to-r from-violet-500 to-indigo-400 transition-all duration-1000 ease-out" style={{ width: `${allocatedPct}%` }} />
             </div>
-            <div className="flex items-center gap-6 text-sm">
-              <div>
-                <p className="text-[var(--text-dim)] mb-0.5"><span className="inline-block w-2 h-2 rounded-full bg-violet-400 mr-1.5"></span>Allocated to Goals</p>
-                <p className="font-semibold text-violet-400 tabular-nums">{formatINR(totalCurrent)} <span className="text-xs font-medium opacity-80">({allocatedPct.toFixed(0)}%)</span></p>
-              </div>
-              <div>
-                <p className="text-[var(--text-dim)] mb-0.5"><span className="inline-block w-2 h-2 rounded-full bg-[var(--border-light)] mr-1.5"></span>Unallocated Surplus</p>
-                <p className="font-semibold text-[var(--text-primary)] tabular-nums">{formatINR(totalUnallocated)} <span className="text-xs font-medium opacity-80">({unallocatedPct.toFixed(0)}%)</span></p>
-              </div>
-            </div>
+            <p className="mt-1.5 flex flex-wrap gap-x-4 text-xs text-[var(--text-secondary)]">
+              <span><span className="inline-block w-2 h-2 rounded-full bg-violet-400 mr-1.5" />Set aside for goals {allocatedPct.toFixed(0)}%</span>
+              <span><span className="inline-block w-2 h-2 rounded-full bg-[var(--border-light)] mr-1.5" />Not set aside {unallocatedPct.toFixed(0)}%</span>
+            </p>
           </div>
-          
-          {/* Progress Bar */}
-          <div className="h-2 w-full bg-[var(--bg-lighter)] rounded-full overflow-hidden mt-1 flex relative z-10">
-            <div 
-              className="h-full bg-gradient-to-r from-violet-500 to-indigo-400 transition-all duration-1000 ease-out"
-              style={{ width: `${allocatedPct}%` }}
-            />
-          </div>
-        </div>
-      )}
+        )
+        const netWorthItems = [
+          { icon: Wallet, color: '#a78bfa', label: 'Net worth', value: formatINR(totalNetWorth) },
+          { icon: PieChart, color: '#94a3b8', label: 'Not set aside', sub: 'Net worth not linked to any goal', value: formatINR(totalUnallocated), note: `${unallocatedPct.toFixed(0)}% of net worth` },
+        ]
+        if (filtered.length === 0) {
+          return <PageSummary extra={bar} items={netWorthItems.slice(1)}
+            hero={{ icon: Wallet, color: '#a78bfa', label: 'Net worth', value: formatINR(totalNetWorth) }}
+            side={{ icon: Target, color: '#a78bfa', label: 'Set aside for goals', value: formatINR(totalCurrent), pct: null }} />
+        }
+        const gap = Math.max(totalTarget - totalCurrent, 0)
+        const misaligned = allActiveGoals.filter(g => allocationHealth[g.goalId]?.needsAttention).length
+        return (
+          <PageSummary extra={bar}
+            hero={{ icon: Target, color: '#a78bfa', label: 'Saved for goals', sub: 'What your goals have today', value: formatINR(totalCurrent) }}
+            side={{ icon: Flag, color: gap > 0 ? '#fbbf24' : '#34d399', label: 'Gap', sub: 'Target minus what the goals have today', value: formatINR(gap), tone: gap > 0 ? 'warn' : 'up' }}
+            items={[
+              { icon: Flag, color: '#38bdf8', label: 'Target', value: formatINR(totalTarget) },
+              { icon: Gauge, color: '#34d399', label: 'Progress', value: `${overallProgress.toFixed(1)}%`, tone: overallProgress >= 50 ? 'up' : undefined,
+                note: `${allActiveGoals.length} goal${allActiveGoals.length !== 1 ? 's' : ''}${achieved > 0 ? ` · ${achieved} done` : ''}${misaligned > 0 ? ` · ${misaligned} misaligned` : ''}${selectedMember !== 'all' ? ' · all members' : ''}` },
+              { icon: Repeat, color: '#a78bfa', label: 'SIP / month', sub: 'One way to reach the targets', value: formatINR(liveTotalSIP ?? totalSIP), note: 'for active goals' },
+              { icon: Banknote, color: '#fbbf24', label: 'or lumpsum today', sub: 'The other way: one payment now', value: formatINR(liveTotalLumpsum ?? totalLumpsum),
+                note: overdueTotal > 0 ? `+ ${formatINR(overdueTotal)} needed now · overdue` : 'for active goals' },
+              ...netWorthItems,
+            ]} />
+        )
+      })()}
 
       {filtered.length === 0 ? (
         <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-12 flex flex-col items-center gap-3">
@@ -370,47 +390,6 @@ export default function GoalsPage() {
         </div>
       ) : (
         <>
-          {/* Stat Cards — 4 columns, 2 rows */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <StatCard label="Target" value={formatINR(totalTarget)} bold />
-            <StatCard label="Current Value" value={formatINR(totalCurrent)} bold />
-            <StatCard
-              label="Gap"
-              value={formatINR(Math.max(totalTarget - totalCurrent, 0))}
-              positive={totalTarget <= totalCurrent}
-              bold
-            />
-            <StatCard
-              label="Progress"
-              value={`${overallProgress.toFixed(1)}%`}
-              sub={`${allActiveGoals.length} goal${allActiveGoals.length !== 1 ? 's' : ''}${achieved > 0 ? ` · ${achieved} done` : ''}${
-                (() => { const mc = allActiveGoals.filter(g => allocationHealth[g.goalId]?.needsAttention).length; return mc > 0 ? ` · ${mc} misaligned` : '' })()
-              }${selectedMember !== 'all' ? ' · all members' : ''}`}
-              positive={overallProgress >= 50}
-              bold
-            />
-            {/* SIP vs Lumpsum — two alternative paths, not both required */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3 col-span-2 sm:col-span-1 lg:col-span-2">
-              <div className="flex items-start gap-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">SIP / Month</p>
-                  <p className="text-sm font-bold tabular-nums text-violet-400">{formatINR(liveTotalSIP ?? totalSIP)}</p>
-                  <p className="text-xs text-[var(--text-dim)] mt-0.5">for active goals</p>
-                </div>
-                <span className="text-xs font-bold text-[var(--text-dim)] mt-3 shrink-0">OR</span>
-                <div className="flex-1 min-w-0 text-right">
-                  <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">Lumpsum Today</p>
-                  <p className="text-sm font-bold tabular-nums text-amber-400">{formatINR(liveTotalLumpsum ?? totalLumpsum)}</p>
-                  <p className="text-xs text-[var(--text-dim)] mt-0.5">for active goals</p>
-                </div>
-              </div>
-              {overdueTotal > 0 && (
-                <p className="text-xs text-rose-400 font-semibold mt-1.5">+ {formatINR(overdueTotal)} needed now · overdue</p>
-              )}
-            </div>
-          </div>
-
-
           {/* Celebration banner */}
           {showCelebration && (
             <div className="relative bg-gradient-to-r from-emerald-500/10 via-yellow-500/10 to-emerald-500/10 rounded-xl border border-emerald-500/30 px-4 py-3 flex items-center gap-3 animate-fade-in overflow-hidden">
@@ -479,14 +458,6 @@ export default function GoalsPage() {
               ))}
             </div>
           )}
-
-          {/* Add Goal button (+ way back to the main goals page) */}
-          <div className="flex items-center justify-between gap-2 px-1">
-            <button onClick={() => navigate('/goals')} className="text-xs font-semibold text-violet-400 hover:text-violet-300">← Goals road</button>
-            <button onClick={() => setModal('add')} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors">
-              <Plus size={14} /> Add Goal
-            </button>
-          </div>
 
           {/* Goal Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

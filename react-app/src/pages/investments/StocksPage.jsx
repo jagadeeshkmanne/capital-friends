@@ -7,8 +7,10 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus, Pencil, TrendingUp, TrendingDown, BarChart3, List, Layers, ChevronDown, MoreVertical, Trash2,
-  RefreshCw, X, Check, Loader2, Upload, FileSpreadsheet
+  RefreshCw, X, Check, Loader2, Upload, FileSpreadsheet, Wallet, PiggyBank, Sprout, HandCoins
 } from 'lucide-react'
+import PageSummary, { toneOf } from '../../components/PageSummary'
+import { PATH_BAR, PathLinks } from '../../components/PathBar'
 import { formatINR } from '../../data/familyData'
 import { useFamily } from '../../context/FamilyContext'
 import { useData } from '../../context/DataContext'
@@ -330,8 +332,16 @@ export default function StocksPage() {
         </div>
       ) : (
         <>
-          {/* ── Top Bar: Portfolio Selector + Actions ── */}
-          <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* ── Top Bar: Portfolio Selector + Actions. One portfolio open: the path back (← Back · Stocks ›) before the
+                menu, in a bar that stays at the top while the page scrolls (as in Mutual Funds) ── */}
+          <div className={`flex items-center justify-between gap-3 flex-wrap ${selectedPortfolio ? PATH_BAR : ''}`}>
+            <div className="flex items-center gap-1 min-w-0">
+            {selectedPortfolio && (
+              <PathLinks onBack={() => { setSelectedPortfolioId('all'); setSubTab('holdings') }} trail items={[{
+                label: 'Stocks', value: formatINR(portfolioData.reduce((t, p) => t + (p.current || 0), 0)),
+                onClick: () => { setSelectedPortfolioId('all'); setSubTab('holdings') },
+              }]} />
+            )}
             {/* Portfolio dropdown */}
             <div className="relative">
               <button
@@ -383,6 +393,7 @@ export default function StocksPage() {
                 </>
               )}
             </div>
+            </div>
 
             {/* Action buttons */}
             <div className="flex items-center gap-2">
@@ -419,28 +430,17 @@ export default function StocksPage() {
             { k: 'Unrealised P&L', v: `${stats.unrealizedPL >= 0 ? '+' : ''}${formatINR(stats.unrealizedPL)} (${stats.unrealizedPLPct >= 0 ? '+' : ''}${stats.unrealizedPLPct.toFixed(1)}%)`, cls: stats.unrealizedPL >= 0 ? 'text-emerald-400' : 'text-rose-400' },
             { k: 'Realised P&L', v: `${stats.realizedPL >= 0 ? '+' : ''}${formatINR(stats.realizedPL)}`, cls: stats.realizedPL >= 0 ? 'text-emerald-400' : 'text-rose-400' },
           ]} />
-          <div className="cf-stats max-lg:hidden grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <StatCard label="Invested" value={formatINR(stats.invested)} />
-            <StatCard label="Current Value" value={formatINR(stats.current)} bold />
-            <StatCard
-              label="Unrealized P&L"
-              value={`${stats.unrealizedPL >= 0 ? '+' : ''}${formatINR(stats.unrealizedPL)}`}
-              sub={`${stats.unrealizedPLPct >= 0 ? '+' : ''}${stats.unrealizedPLPct.toFixed(1)}%`}
-              positive={stats.unrealizedPL >= 0}
-            />
-            <StatCard
-              label="Realized P&L"
-              value={`${stats.realizedPL >= 0 ? '+' : ''}${formatINR(stats.realizedPL)}`}
-              positive={stats.realizedPL >= 0}
-            />
-            <StatCard
-              label="Total P&L"
-              value={`${stats.totalPL >= 0 ? '+' : ''}${formatINR(stats.totalPL)}`}
-              sub={`${stats.totalPLPct >= 0 ? '+' : ''}${stats.totalPLPct.toFixed(1)}%`}
-              positive={stats.totalPL >= 0}
-              bold
-            />
-          </div>
+          {/* ── Laptop summary (the shared card, as in Mutual Funds): value today big, total returns beside it ── */}
+          <PageSummary className="max-lg:hidden"
+            hero={{ icon: Wallet, color: '#a78bfa', label: 'Current value', sub: 'What your stocks are worth today', value: formatINR(stats.current) }}
+            side={{ icon: stats.totalPL >= 0 ? TrendingUp : TrendingDown, color: stats.totalPL >= 0 ? '#34d399' : '#fb7185', label: 'Total returns',
+              sub: 'Unrealised plus realised', value: `${stats.totalPL >= 0 ? '+' : ''}${formatINR(stats.totalPL)}`, tone: toneOf(stats.totalPL), pct: stats.totalPLPct }}
+            items={[
+              { icon: PiggyBank, color: '#38bdf8', label: 'Invested', sub: 'What the stocks you hold cost', value: formatINR(stats.invested) },
+              { icon: Sprout, color: '#2dd4bf', label: 'Unrealised returns', sub: 'On stocks you still hold', value: `${stats.unrealizedPL >= 0 ? '+' : ''}${formatINR(stats.unrealizedPL)}`,
+                tone: toneOf(stats.unrealizedPL), pct: stats.unrealizedPLPct },
+              { icon: HandCoins, color: '#fbbf24', label: 'Realised returns', sub: 'Booked when sold', value: `${stats.realizedPL >= 0 ? '+' : ''}${formatINR(stats.realizedPL)}`, tone: toneOf(stats.realizedPL) },
+            ]} />
 
           {/* ── Sub-tabs + Buy/Sell ── */}
           <div className="flex items-center justify-between flex-wrap gap-2">
@@ -746,25 +746,6 @@ export default function StocksPage() {
   )
 }
 
-
-/* ── Stat card (same markup as the Mutual Funds page) ── */
-function StatCard({ label, value, sub, positive, bold, title }) {
-  return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] px-4 py-3" title={title}>
-      <p className="text-xs text-[var(--text-dim)] uppercase tracking-wider mb-1">{label}</p>
-      <p className={`text-sm tabular-nums ${bold ? 'font-bold' : 'font-semibold'} ${
-        positive === undefined ? 'text-[var(--text-primary)]' : positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'
-      }`}>
-        {value}
-      </p>
-      {sub && (
-        <p className={`text-xs font-semibold tabular-nums mt-0.5 ${positive === undefined ? 'text-[var(--text-dim)]' : positive ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>
-          {sub}
-        </p>
-      )}
-    </div>
-  )
-}
 
 /* ── Transaction row menu (Edit / Delete) ── */
 function StockTxnActionMenu({ txn, isOpen, onToggle, onEdit, onDelete }) {
