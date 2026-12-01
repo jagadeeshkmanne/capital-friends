@@ -2,9 +2,10 @@
  * FUND HOLDINGS - monthly job: what every fund holds (stocks, bonds, cash...), its asset split, large / mid / small split
  * and India / abroad split, read from each fund house's SEBI monthly portfolio file.
  *
- * Separate from the daily NAV job and safe to add: this file only adds functions, and it writes only its own tabs
- * (added at the end of this spreadsheet). It reads MF_Data to match each scheme to the AMFI fund codes of its plans,
- * and never changes MF_Data or any other existing tab.
+ * Separate from the daily NAV job and safe to add: this file only adds functions. It reads MF_Data (one read) to match each
+ * scheme to the AMFI fund codes of its plans, and never writes to the master DB sheet: the master DB sheet is large (adding a tab
+ * to it timed out), so these tabs live in their own Google Sheet, "Capital Friends - Fund Holdings", which setup creates in the
+ * master DB's Drive folder (its id is in Script Properties as FH_BOOK_ID):
  *
  *   MF_Holdings_Sources  one row per fund house: Enabled, URL format, scheme codes, disclosure page, last month, status
  *   MF_Breakdown         one row per scheme (latest month): asset split, large / mid / small, India / abroad, fund codes
@@ -20,14 +21,15 @@
  * The disclosure page is only a backup: it finds a new scheme's code, and this month's links when the format stops working.
  * .xlsx is read directly; .xls goes through a temporary Google Sheet (as TrendlyneData.js does); a .zip of files works too.
  *
- * One-time: run fundHoldingsSetup() from the Apps Script editor (adds the tabs, the fund houses from MF_Data and a daily
- * trigger, then fetches the latest month). fundHoldingsRunNow() fetches again whenever you want.
+ * One-time: run fundHoldingsSetup() from the Apps Script editor (creates the holdings sheet with its tabs, adds the fund houses
+ * from MF_Data and a daily trigger, then fetches the latest month; the log shows the sheet's link). fundHoldingsRunNow() fetches again.
  * The daily trigger fetches last month's files for every enabled fund house that doesn't have them yet (SEBI's deadline
  * is the 10th) and emails the script owner only when something needs a look.
  */
 var FH_CFG = {
   tabs: { src: 'MF_Holdings_Sources', breakdown: 'MF_Breakdown', holdings: 'MF_Holdings', mcap: 'MF_MarketCap', log: 'MF_Holdings_Log' },
-  mfSheet: 'MF_Data',          // read only: A = Fund Code, B = Fund Name, F = Fund House
+  bookName: 'Capital Friends - Fund Holdings',   // the Google Sheet that holds the tabs above
+  mfSheet: 'MF_Data',          // in the master DB, read only: A = Fund Code, B = Fund Name, F = Fund House
   hour: 13,                    // daily trigger hour (IST)
   budgetMs: 4 * 60 * 1000,     // no new fund house after 4 minutes (Apps Script stops a run at 6); a follow-up run continues
   keepMonths: 2,               // months of holdings kept per scheme (latest + previous, for "what changed")
@@ -122,12 +124,13 @@ var FH_ASSET_KEY = { 'Equity': 'eqIn', 'Foreign Equity': 'eqAb', 'Debt': 'debt',
 
 /** One-time: adds the tabs and the fund houses, sets the daily trigger, then fetches the latest month. Safe to run again. */
 function fundHoldingsSetup() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var tabs = fhTabs_(ss);
-  var added = fhSyncFundHouses_(tabs.src, fhReadMfData_(ss));
+  var master = SpreadsheetApp.getActiveSpreadsheet();
+  var book = fhBook_(master);
+  var tabs = fhTabs_(book);
+  var added = fhSyncFundHouses_(tabs.src, fhReadMfData_(master));
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'fundHoldingsDailyCheck') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('fundHoldingsDailyCheck').timeBased().atHour(FH_CFG.hour).everyDays(1).create();
-  Logger.log('Fund holdings: tabs ready, ' + added.length + ' fund houses added, daily trigger at ' + FH_CFG.hour + ':00 IST. Fetching now...');
+  Logger.log('Fund holdings: sheet ready - ' + book.getUrl() + ' - ' + added.length + ' fund houses added, daily trigger at ' + FH_CFG.hour + ':00 IST. Fetching now...');
   fhRun_({ manual: true });
 }
 
@@ -147,13 +150,14 @@ function fhRun_(opt) {
   var t0 = Date.now(), busy = Number(props.getProperty('FH_RUNNING') || 0);
   if (busy && t0 - busy < 7 * 60 * 1000) { Logger.log('Fund holdings: another run is still going - skipped'); return; }
   props.setProperty('FH_RUNNING', String(t0));
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();   // the master DB: only MF_Data is read
   var R = { t0: t0, log: [], problems: [], manual: !!opt.manual, ok: 0 };
   var target = fhPrevMonth_(fhMonthOf_(new Date()));
-  var tabs = null, srcs = [], done = { schemes: [], src: [] }, stopped = false;
+  var book = null, tabs = null, srcs = [], done = { schemes: [], src: [] }, stopped = false;
   try {
     fhDeleteTriggers_('fundHoldingsContinue');
-    tabs = fhTabs_(ss);
+    book = fhBook_(ss);
+    tabs = fhTabs_(book);
     var mf = fhReadMfData_(ss);
     var added = fhSyncFundHouses_(tabs.src, mf);
     if (added.length && !added.first) R.problems.push('New fund house in MF_Data, no holdings rule yet: ' + added.join(', ') + ' (MF_Holdings_Sources tab)');
@@ -183,9 +187,9 @@ function fhRun_(opt) {
     catch (e3) { R.problems.push('Could not schedule the follow-up run: ' + e3.message); }
   }
   try { fhMissingCheck_(srcs, target, R); } catch (e4) { Logger.log('missing check: ' + e4.message); }
-  try { fhWriteLog_(ss, R.log); } catch (e5) { Logger.log('Fund holdings log not written: ' + e5.message); }
+  try { if (book) fhWriteLog_(book, R.log); } catch (e5) { Logger.log('Fund holdings log not written: ' + e5.message); }
   props.deleteProperty('FH_RUNNING');
-  fhMail_(R, target, ss);
+  fhMail_(R, target, book || ss);
   Logger.log('Fund holdings: ' + R.ok + ' schemes saved' + (stopped ? ', more in the follow-up run' : '') +
     (R.problems.length ? '. To look at:\n- ' + R.problems.join('\n- ') : '. No problems.'));
 }
@@ -385,13 +389,31 @@ function fhWriteLog_(ss, lines) {
 
 /* =============================== tabs, fund houses, sources =============================== */
 
-/** The five tabs, created at the end of the spreadsheet when missing (existing tabs keep their places). */
-function fhTabs_(ss) {
-  var t = FH_CFG.tabs, out = {};
+/** The holdings sheet: opened by its id (Script Properties FH_BOOK_ID), or created in the master DB's folder the first time. */
+function fhBook_(master) {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('FH_BOOK_ID');
+  if (id) {
+    try { return fhRetry_(function () { return SpreadsheetApp.openById(id); }); }
+    catch (e) { throw new Error('Could not open the holdings sheet (' + id + '): ' + e.message + '. If it was deleted, remove FH_BOOK_ID in Project Settings > Script Properties and run fundHoldingsSetup again.'); }
+  }
+  var book = SpreadsheetApp.create(FH_CFG.bookName);
+  props.setProperty('FH_BOOK_ID', book.getId());
+  try {
+    var parents = DriveApp.getFileById(master.getId()).getParents();
+    if (parents.hasNext()) DriveApp.getFileById(book.getId()).moveTo(parents.next());
+  } catch (e2) { Logger.log('Holdings sheet left in My Drive: ' + e2.message); }
+  return book;
+}
+
+/** The five tabs of the holdings sheet, created when missing; a tab without its header row gets it. */
+function fhTabs_(book) {
+  var t = FH_CFG.tabs, out = {}, all = book.getSheets();
+  var blank = all.length === 1 && !book.getSheetByName(t.src) && all[0].getLastRow() === 0 ? all[0] : null;   // a new file's empty Sheet1
   [['src', t.src, [6]], ['breakdown', t.breakdown, [4, 5]], ['holdings', t.holdings, [2, 4]], ['mcap', t.mcap, [1]], ['log', t.log, [2]]].forEach(function (x) {
-    var sh = ss.getSheetByName(x[1]);
-    if (!sh) {
-      sh = ss.insertSheet(x[1], ss.getNumSheets());
+    var sh = book.getSheetByName(x[1]);
+    if (!sh && blank && x[0] === 'src') sh = blank.setName(x[1]);
+    if (!sh) sh = book.insertSheet(x[1], book.getNumSheets());
+    if (sh.getLastRow() === 0) {
       var head = FH_HEAD[x[0]];
       sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
       sh.setFrozenRows(1);
@@ -462,9 +484,11 @@ function fhFindCode_(list, code) {
 /** MF_Data -> { byHouse: {house lower: [{code, norm}]}, houses: {name: 1} }. SIFs (codes from 900000000) are left out. */
 function fhReadMfData_(ss) {
   var out = { byHouse: {}, houses: {} };
-  var sh = ss.getSheetByName(FH_CFG.mfSheet);
-  if (!sh || sh.getLastRow() < 2) return out;
-  sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(function (r) {
+  var rows = fhRetry_(function () {
+    var sh = ss.getSheetByName(FH_CFG.mfSheet), n = sh ? sh.getLastRow() : 0;
+    return n < 2 ? [] : sh.getRange(2, 1, n - 1, 6).getValues();
+  });
+  rows.forEach(function (r) {
     var code = Number(r[0]), name = String(r[1] || ''), house = String(r[5] || '').trim();
     if (!code || code >= 900000000 || !name || !house) return;
     var k = house.toLowerCase();
@@ -1048,6 +1072,16 @@ function fhXml_(s) {
 }
 function fhDecode_(u) { try { return decodeURI(u); } catch (e) { return u; } }
 function fhCleanCode_(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+/** Runs fn, trying again twice (after 5 s, then 10 s) when Google says the spreadsheet service timed out or is busy. */
+function fhRetry_(fn) {
+  for (var i = 0; ; i++) {
+    try { return fn(); } catch (e) {
+      if (i >= 2 || !/timed out|service error|try again|internal error|unavailable/i.test(e && e.message || '')) throw e;
+      Utilities.sleep(5000 * (i + 1));
+    }
+  }
+}
+
 function fhDeleteTriggers_(handler) {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === handler) ScriptApp.deleteTrigger(t); });
 }
