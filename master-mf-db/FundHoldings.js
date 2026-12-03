@@ -341,7 +341,7 @@ function fhRelink_(tabs, mf, srcs) {
   rows.forEach(function (r) {
     r[4] = fhMonthStr_(r[4]);
     var house = String(r[2]), code = String(r[0]).slice(house.length + 1), pin = fhFindCode_(pins[house.toLowerCase()] || [], code);
-    var names = [pin && pin.name, fhPinName_(house, code), r[1]], codes = [];
+    var names = [pin && pin.name, fhPinName_(house, code, r[1]), r[1]], codes = [];
     for (var i = 0; i < names.length && !codes.length; i++) if (names[i]) codes = fhMatch_(mf, house, names[i]);
     var now = codes.join(', '), was = String(r[3] || '');
     if (now !== was) { changed++; if (!was) placed++; }
@@ -577,13 +577,18 @@ var FH_NONE = { ids: {}, src: {}, nums: {}, codes: {}, lost: 0 };
 function fhTime_(v) { return Object.prototype.toString.call(v) === '[object Date]' ? v.getTime() : 0; }
 
 /** Schemes whose fund house names them differently from AMFI, by fund house and scheme code (the part of the Scheme ID after
- *  the "|"): the name here is the one MF_Data has. A name put in the fund house's Codes cell ("<code>=<name>") comes first, so
- *  one can be added or corrected in the sheet without a deploy. Checked against MF_Data on 3 Dec 2026: every one finds its fund. */
+ *  the "|") - or, where the code changes every month (WhiteOak's ends in a stamp), by the name the file gives: the name here is
+ *  the one MF_Data has. A name put in the fund house's Codes cell ("<code>=<name>") comes first, so one can be added or
+ *  corrected in the sheet without a deploy. Checked against MF_Data on 3 Dec 2026: every one finds its fund. */
 var FH_PINS = {
+  'Axis': { 'AXISBLI': 'Axis BSE India Sectors Leaders Index Fund', 'AXISIFD': 'Axis Strategic Bond Fund', 'AXISTAA': 'Axis Treasury Advantage Fund' },
   'Aditya Birla': { 'ABSLUS03': 'Aditya Birla Sun Life US Treasury 1-3 Year Bond ETFs Fund Of Funds', 'ABSLUS10': 'Aditya Birla Sun Life US Treasury 3-10 Year Bond ETFs Fund Of Funds' },
   'Baroda BNP': { 'T0ME43': 'Baroda BNP Paribas Income Plus Arbitrage Active FOF', 'T0ME48': 'Baroda BNP Paribas Best-in-Class Strategy Fund' },
   'Canara Robeco': { 'BF': 'Canara Robeco Banking and Financials Services Fund' },
   // the debt categories were renamed in 2026 (Low Duration -> Ultra Short to Short Term, ... Duration -> ... Term); MF_Data has the old names
+  'Edelweiss': { 'EDFF32': 'BHARAT Bond ETF FOF - April 2032', 'EDFF33': 'BHARAT Bond ETF FOF - April 2033',
+    'EDCF28': 'Edelweiss CRISIL IBX AAA Financial Services - Jan 2028 Index Fund', 'EEIAFF': 'Edelweiss Income Plus Arbitrage Active Fund of Funds',
+    'EENLMG': 'Edelweiss Nifty LargeMidcap 250 Plus 8-13 yr G-Sec 70-30 Index Fund' },
   'Franklin': { 'FICBF': 'Franklin India Corporate Debt Fund', 'FIFIRF': 'Franklin India Floating Rate Fund', 'FIGF': 'Franklin India Government Securities Fund',
     'FIIF-NSE': 'Franklin India Index Fund- NSE Nifty 50 Index Fund', 'FILTF': 'Franklin India Long Duration Fund', 'FIMLTF': 'Franklin India Medium to Long Duration Fund',
     'FIUSST': 'Franklin India Low Duration Fund', 'FIUSTF': 'Franklin India Ultra Short Duration Fund' },
@@ -591,29 +596,38 @@ var FH_PINS = {
   'Kotak': { 'KGI': 'Kotak Gilt Fund -Investment' },
   'LIC': { 'LEULIS': 'LIC MF ULIS' },
   'Motilal Oswal': { 'YO27': 'Motilal Oswal Asset Allocation FOF- C', 'YO44': 'Motilal Oswal Developed Market Ex US ETFs Fund of Funds' },
+  'PGIM': { 'PGIM India Global Select Real Estate Sec. FOF': 'PGIM India Global Select Real Estate Securities Fund of Fund' },
   'SBI': { 'CRIIBXSDLIndexJune34': 'SBI Crisil - IBX SDL Index - June 2034 Index Fund', 'SEHF': 'SBI Aggresive Hybrid Fund',   // "Aggresive" is how MF_Data spells it
     // each plan's sheet is titled only "SBI Fixed Maturity Plan": the series is in the sheet's name
     'SFMP- Series 1': 'SBI Fixed Maturity Plan (FMP) - Series 1', 'SFMP- Series 6': 'SBI Fixed Maturity Plan (FMP) - Series 6', 'SFMP- Series 34': 'SBI Fixed Maturity Plan (FMP) - Series 34',
     'SFMP- Series 53': 'SBI Fixed Maturity Plan (FMP) - Series 53', 'SFMP- Series 54': 'SBI Fixed Maturity Plan (FMP) - Series 54', 'SFMP- Series 55': 'SBI Fixed Maturity Plan (FMP) - Series 55',
     'SFMP- Series 57': 'SBI Fixed Maturity Plan (FMP) - Series 57', 'SFMP- Series 58': 'SBI Fixed Maturity Plan (FMP) - Series 58', 'SFMP- Series 60': 'SBI Fixed Maturity Plan (FMP) - Series 60',
     'SFMP- Series 61': 'SBI Fixed Maturity Plan (FMP) - Series 61' },
+  'Tata': { 'TFF': 'Tata Treasury Advantage Fund', 'TGSFR': 'Tata Gilt Securities Fund', 'TNSIFDEC27': 'Tata Nifty SDL Plus AAA PSU Bond Dec 6040 Index Fund' },
+  'WhiteOak': { 'WhiteOak Diversified Equity Small Cap Active FOF': 'WhiteOak Capital Diversified Equity Small Cap Active FOF',
+    'WhiteOak Capital Pharma and Healthcare Fund': 'WhiteOak Capital Pharma and Heathcare Fund' },   // "Heathcare" is how MF_Data spells it
   'Zerodha': { 'ZEN50- Monthly Portfolio': 'Zerodha CASE Nifty 50 ETF' }
 };
 
-/** The name pinned in FH_PINS for a fund house's scheme code, or ''. */
-function fhPinName_(house, code) {
-  var want = String(code || '').toLowerCase(), out = '';
-  Object.keys(FH_PINS).forEach(function (k) {
-    if (out || !fhHasWords_(house, k)) return;
-    Object.keys(FH_PINS[k]).forEach(function (c) { if (c.toLowerCase() === want) out = FH_PINS[k][c]; });
+/** The name pinned in FH_PINS for a fund house's scheme: by its code, else by the name its file gives. '' when there is none. */
+function fhPinName_(house, code, name) {
+  var out = '';
+  [code, name].forEach(function (key) {
+    var want = String(key || '').toLowerCase();
+    if (!want || out) return;
+    Object.keys(FH_PINS).forEach(function (k) {
+      if (out || !fhHasWords_(house, k)) return;
+      Object.keys(FH_PINS[k]).forEach(function (c) { if (c.toLowerCase() === want) out = FH_PINS[k][c]; });
+    });
   });
   return out;
 }
 
 /** Fund houses to read once more from scratch: a change in how scheme names or ids are read only reaches a fund house when
  *  its files are read again. The runs after a deploy do it, a fund house at a time, and forget it once done. To do it again
- *  for another list, change the id. */
-var FH_REREAD = { id: '2026-12-groww-arbitrage', houses: ['Groww'] };   // before: '2026-12-names' (DSP, Groww, HSBC, LIC, Motilal Oswal, Nippon India, Quantum, UTI, Zerodha)
+ *  for another list, change the id. A fund house that was read from a file dropped in the inbox is read from that file again:
+ *  it is looked for in the inbox's "used <month>" folder too, so nothing has to be uploaded twice. */
+var FH_REREAD = { id: '2026-12-tata-sheets', houses: ['Tata'] };   // before: '2026-12-groww-arbitrage' (Groww), '2026-12-names' (DSP, Groww, HSBC, LIC, Motilal Oswal, Nippon India, Quantum, UTI, Zerodha)
 
 /** Marks those fund houses (once per id, kept in the Script Property FH_REREAD) and treats a marked one as never read:
  *  both months are tried and nothing saved before the mark counts as already there. */
@@ -626,7 +640,7 @@ function fhAgain_(props, srcs, R) {
       if (s.lastMonth && FH_REREAD.houses.some(function (h) { return fhHasWords_(s.name, h); })) st.left.push(s.name);
     });
     props.setProperty('FH_REREAD', JSON.stringify(st));
-    if (st.left.length) fhLog_(R, R.target, '', '', 'INFO', '', '', 'To be read again from scratch (scheme names are now taken from each sheet): ' + st.left.join(', '));
+    if (st.left.length) fhLog_(R, R.target, '', '', 'INFO', '', '', 'To be read again from scratch (a fix in how their files are read): ' + st.left.join(', '));
   }
   R.again = {};
   R.againState = st;
@@ -853,7 +867,7 @@ function fhFileBlob_(blob, kind, name, s, key, R, k, http) {
       found.forEach(function (x) {   // without a code, a scheme is its sheet's name, or the file's name when the file has one scheme
         var code = k.code || (found.length === 1 ? fhFileCode_(bk.file || name, fhParseKey_(key)) : fhCleanCode_(x[0].name));
         var pin = k.name ? null : fhFindCode_(s.codes || [], code);   // "YO27=<the name AMFI uses>" in the Codes cell
-        schemes.push({ code: code, codeName: k.name || (pin && pin.name) || '', pinName: fhPinName_(s.name, code), fileName: x[1].name, linkTitle: k.title || '', rows: x[1].rows,
+        schemes.push({ code: code, codeName: k.name || (pin && pin.name) || '', pinName: fhPinName_(s.name, code, x[1].name), fileName: x[1].name, linkTitle: k.title || '', rows: x[1].rows,
           url: bk.file && bk.file !== name ? name + '#' + bk.file : name });   // a workbook inside a zip: "<zip>#<its name>"
         R.rows = (R.rows || 0) + x[1].rows.length;
       });
@@ -1235,11 +1249,16 @@ function fhPasted_(s, m, out, R) {
 function fhInbox_(s, m, out, R) {
   var key = fhKey_(m), hk = fhHouseKey_(s.name);
   if (!hk) return out;
-  var files = fhInboxList_(R).filter(function (f) {
+  var fits = function (f) {
     if (/\.(csv|txt)$/i.test(f.name)) return false;   // a links file, read by fhLinkFile_ and left where it is
     if (fhHouseKey_(f.name).indexOf(hk) < 0) return false;
     return fhMonthHit_(f.name, m) || !/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.,'-]*\d{2,4}|\d{4}[\s_.-]\d{1,2}/i.test(f.name);
-  });
+  };
+  var files = fhInboxList_(R).filter(fits);
+  // A fund house being read again from scratch (FH_REREAD): the file it was read from the first time is in "used <month>" by now.
+  if (R.again && R.again[s.name.toLowerCase()]) {
+    files = files.concat(fhUsedList_(R, key).filter(function (f) { return fits(f) && !files.some(function (x) { return x.name === f.name; }); }));
+  }
   if (!files.length) return out;
   var errors = 0, had = 0, before = out.schemes.length;
   files.forEach(function (f) {
@@ -1257,7 +1276,7 @@ function fhInbox_(s, m, out, R) {
       (got.had ? ', ' + got.had + ' saved before' : '') + (got.cut ? ' - out of time, the next run reads the rest of this file' : ''));
     // A zip of many workbooks read only in part stays in the folder: the next run skips the workbooks already saved.
     if (got.cut) { out.cut = true; return; }
-    try { if (R.inboxFolder) f.file.moveTo(fhInboxUsed_(R.inboxFolder, key)); } catch (e2) { Logger.log('Inbox move: ' + e2.message); }
+    try { if (R.inboxFolder && !f.used) f.file.moveTo(fhInboxUsed_(R.inboxFolder, key)); } catch (e2) { Logger.log('Inbox move: ' + e2.message); }
   });
   out.had = (out.had || 0) + had;
   if (out.schemes.length === before && !had) return out;
@@ -1272,6 +1291,20 @@ function fhInbox_(s, m, out, R) {
 function fhInboxUsed_(folder, key) {
   var name = 'used ' + key, it = folder.getFoldersByName(name);
   return it.hasNext() ? it.next() : folder.createFolder(name);
+}
+
+/** The files already read for a month, in the inbox's "used <month>" folder: [{file, name, used}]. Listed once a run. */
+function fhUsedList_(R, key) {
+  R.usedFiles = R.usedFiles || {};
+  if (R.usedFiles[key]) return R.usedFiles[key];
+  var out = R.usedFiles[key] = [];
+  try {
+    var folder = R.inboxFolder || (R.book ? fhInboxFolder_(R.book) : null), it = folder ? folder.getFoldersByName('used ' + key) : null;
+    if (folder) R.inboxFolder = folder;
+    var files = it && it.hasNext() ? it.next().getFiles() : null;
+    while (files && files.hasNext() && out.length < 50) { var f = files.next(); out.push({ file: f, name: f.getName(), used: true }); }
+  } catch (e) { Logger.log('Used folder: ' + e.message); }
+  return out;
 }
 
 /** The five tabs of the holdings sheet, created when missing; a tab without its header row gets it. */
@@ -1761,13 +1794,16 @@ function fhColIdx_(ref) {
 /* =============================== the holdings table =============================== */
 
 /** One sheet holding several schemes one under another (UTI): each scheme's rows, cut a few rows above its table header.
- *  A second header only starts a new scheme when a scheme name sits above it (not a derivatives table's heading). */
+ *  A second header only starts a new scheme when a scheme name sits above it (not a derivatives table's heading) - and a row
+ *  of the table itself is not a name: Tata repeats the header for the debt part, right under a holding called "TATA SILVER
+ *  EXCHANGE TRADED FUND" or a section called "C) MUTUAL FUND UNITS". */
 function fhBlocks_(rows) {
   var cuts = [0], last = -1;
   for (var r = 0; r < rows.length; r++) {
     if (!fhHeader_([rows[r]])) continue;
     if (last >= 0) {
-      var top = Math.max(last + 1, r - 8), above = rows.slice(top, r), near = rows.slice(Math.max(top, r - 2), r);
+      var top = Math.max(last + 1, r - 8), near = rows.slice(Math.max(top, r - 2), r);
+      var above = rows.slice(top, r).filter(function (row) { return !fhTableRow_(row); });
       if (fhTitle_(above, above.length, true) && !/derivativ|futures?|hedg|swap/i.test(near.map(function (x) { return (x || []).join(' '); }).join(' '))) cuts.push(top);
     }
     last = r;
@@ -1778,6 +1814,20 @@ function fhBlocks_(rows) {
 
 /** Rows of one sheet -> { name: scheme name from the top rows, rows: [{name, isin, ind, qty, w, head}] } or null.
  *  A "Derivatives" table below the Grand Total (as PPFAS gives its futures) is read too: its short futures are the hedge. */
+/** A row that belongs to a holdings table: a holding or a total (it has an ISIN, or two figures), or a lettered or numbered
+ *  section heading ("C) MUTUAL FUND UNITS", "(I) GOVERNMENT SECURITIES"). */
+function fhTableRow_(row) {
+  var nums = 0, isin = false, first = '';
+  (row || []).forEach(function (v) {
+    if (typeof v === 'number') { nums++; return; }
+    var t = typeof v === 'string' ? v.trim() : '';
+    if (!t) return;
+    if (!first) first = t;
+    if (/^IN[A-Z0-9]{10}$/.test(t)) isin = true;
+  });
+  return isin || nums >= 2 || /^\(?[a-z0-9]{1,4}\)\s/i.test(first);
+}
+
 function fhParseSheet_(rows) {
   var H = fhHeader_(rows);
   if (!H) return null;
@@ -1971,7 +2021,9 @@ function fhTitle_(rows, h, loose) {
         head = piece && !named && /[a-z]{3}/i.test(t) && !/^\(|[:@|]/.test(t) && t.length < 120 ? (head ? head + ' ' : '') + t : '';
         continue;
       }
-      if (t === t.toUpperCase()) t = t.toLowerCase().replace(/\b[a-z]/g, function (x) { return x.toUpperCase(); }).replace(/\b(Elss|Etf|Etfs|Fof|Psu|Bse|Nse|Us|Esg|Mnc|Nasdaq|Sbi|Hdfc|Icici|Uti|Dsp|Lic|Ppfas|Pgim|Mf|Fmp|Sdl|Ii|Iii|Iv|It|Pse|Msci|Crisil|Ibx|Aaa)\b/g, function (x) { return x.toUpperCase(); });
+      t = t.replace(/[\s^#*~$@]+$/, '');   // footnote marks after the name: "Union Overnight Fund^^"
+      if (!loose && !fhNorm_(t)) { head = ''; continue; }   // only plan and option words ("Direct Plan - IDCW" over a table of NAVs): not a scheme
+      if (t === t.toUpperCase()) t = t.toLowerCase().replace(/(^|[^a-z0-9_'\u2019])([a-z])/g, function (x, a, b) { return a + b.toUpperCase(); }).replace(/\b(Elss|Etf|Etfs|Fof|Psu|Bse|Nse|Us|Esg|Mnc|Nasdaq|Sbi|Hdfc|Icici|Uti|Dsp|Lic|Ppfas|Pgim|Mf|Fmp|Sdl|Ii|Iii|Iv|It|Pse|Msci|Crisil|Ibx|Aaa)\b/g, function (x) { return x.toUpperCase(); });
       return t;
       }
     }
@@ -2036,7 +2088,8 @@ function fhAsset_(h) {
   if (/^IN[E9]/.test(i) && ty === '01') return 'Equity';                       // Indian shares (IN9 = partly paid)
   if (/^INE/.test(i) && (ty === '25' || ty === '23')) return 'REIT/InvIT';
   if (/^INE/.test(i) && (ty === '14' || ty === '16')) return 'Money Market';   // commercial paper, certificate of deposit
-  if (/\breits?\b|\binvits?\b|real\s*estate\s*investment|infrastructure\s*investment\s*trust/.test(all)) return 'REIT/InvIT';
+  if (/\breits?\b|\binvits?\b|real\s*estate\s*investment|infrastructure\s*investment\s*trust/.test(all))
+    return /^INE/.test(i) && (ty === '07' || ty === '08') ? 'Debt' : 'REIT/InvIT';   // its bonds ("7.54% Mindspace Business Parks REIT", INE0CCU07132) are debt, its units are not
   if (/^INF/.test(i) || /mutual\s*fund|units\s*of|exchange\s*traded|\betfs?\b|fund\s*of\s*funds?|\bfofs?\b|overseas\s*fund|ucits/.test(hd) ||
       (foreign && /\betfs?\b|ucits|\bfund\b/.test(n))) {
     if (/\bgold\b/.test(n)) return 'Gold';
@@ -2155,17 +2208,27 @@ function fhBreakdown_(hs, mcap) {
 
 /** A scheme name without plan / option words, spaces or punctuation: "Parag Parikh Flexi Cap Fund - Direct Plan - Growth" -> "paragparikhflexicap" */
 function fhNorm_(s) {
-  return String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/\([^)]*\)/g, ' ')
+  return String(s || '').toLowerCase().replace(/\bs\s*(?:&|and)\s*p\s+(?=bse\b)/g, '')   // "S&P BSE Sensex" has been "BSE Sensex" since 2024
+    .replace(/&/g, ' and ')
+    // a side pocket is its own scheme, also when AMFI writes it in brackets: "UTI - Credit Risk Fund (Segregated - 06032020)"
+    .replace(/\(([^)]*segregated[^)]*)\)/g, ' $1 ').replace(/\([^)]*\)/g, ' ')
     .replace(/income\s+distribution\s+cum\s+capital\s+withdrawal/g, ' ').replace(/non[\s-]*cumulative/g, ' ')
+    // one scheme sold in several ways is one scheme: "50% IDCW Donation Option" (HDFC's charity fund), "Lock in" / "No Lock in" (Axis Children's Fund)
+    .replace(/\b\d+\s*%\s*idcw\s+donation\b/g, ' ').replace(/\b(?:compulsory\s+|no\s+)?lock[\s-]*in\b/g, ' ')
+    // The debt categories were renamed in 2026, and a fund house's file and AMFI do not switch on the same day. Old and new come
+    // out the same: "Short Duration" = "Short Term", "Low Duration" = "Ultra Short to Short Term", "Dynamic Bond" = "Dynamic Term",
+    // "Floater" = "Floating Rate" = "Floating Interest Rates".
+    .replace(/\bduration\b/g, 'term').replace(/\bultra\s+short\s+to\s+short\s+term\b/g, 'low term').replace(/\bdynamic\s+bond\b/g, 'dynamic term')
+    .replace(/\bfloating\s+(?:interest\s+rates?|interest|rates?)\b/g, 'floater')
     // "X Gold ETF" and "X Gold ETF Fund of Fund" are two schemes: "fund of fund(s)" is kept, as "fof", however it is written
     .replace(/\bfunds?\s+of\s+funds?\b/g, ' fof ').replace(/\bfofs\b/g, 'fof').replace(/\bexchange\s+traded\s+funds?\b/g, ' etf ')
     .replace(/\bfixed\s+maturity\s+plans?\b/g, ' fmp ')
-    // short forms fund houses use in their own files: "250Mom Qlty 100 Indx" (Groww), "Qlty 50" (DSP)
-    .replace(/(\d)(?=[a-z])/g, '$1 ').replace(/([a-z])(?=\d)/g, '$1 ').replace(/\bqlty\b/g, 'quality').replace(/\bmom\b/g, 'momentum').replace(/\b(indx|idx)\b/g, 'index').replace(/\balloc\b/g, 'allocation').replace(/\badvt\b/g, 'advantage')
+    // short forms fund houses use in their own files: "250Mom Qlty 100 Indx" (Groww), "Qlty 50" (DSP), "Edel Nifty Alpha..." (Edelweiss)
+    .replace(/(\d)(?=[a-z])/g, '$1 ').replace(/([a-z])(?=\d)/g, '$1 ').replace(/\bqlty\b/g, 'quality').replace(/\bmom\b/g, 'momentum').replace(/\b(indx|idx)\b/g, 'index').replace(/\balloc\b/g, 'allocation').replace(/\badvt\b/g, 'advantage').replace(/\bedel\b/g, 'edelweiss')
     // a maturity month is written every way: "November 2026", "NOV 2026", "Sept 2027", "SEP27"
     .replace(/\b(jan)uary\b|\b(feb)ruary\b|\b(mar)ch\b|\b(apr)il\b|\b(jun)e\b|\b(jul)y\b|\b(aug)ust\b|\b(sep)t(?:ember)?\b|\b(oct)ober\b|\b(nov)ember\b|\b(dec)ember\b/g, function (a) { return a.slice(0, 3); })
     .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[\s-]*(\d\d)\b(?!\d)/g, '$1 20$2')
-    .replace(/\b(direct|regular|plan|option|options|growth|idcw|dividend|div|payout|pay\s*out|reinvestment|re-investment|reinvest|transfer|sweep|bonus|daily|weekly|fortnightly|monthly|quarterly|half\s*yearly|yearly|annual|cumulative|institutional|retail|super|the|funds?|scheme|mutual|of|and)\b/g, ' ')
+    .replace(/\b(direct|regular|plan|option|options|growth|idcw|dividend|div|payout|pay\s*out|reinvestment|re-investment|reinvest|transfer|sweep|bonus|daily|weekly|fortnightly|monthly|quarterly|half\s*yearly|yearly|annual|periodic|cumulative|institutional|retail|super|the|funds?|scheme|mutual|of|and)\b/g, ' ')
     .replace(/[^a-z0-9]+/g, '');
 }
 
