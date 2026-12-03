@@ -563,7 +563,10 @@ function fhMonthHit_(t, m) {
     new RegExp(mon + '[a-z]*\\.?[\\s_.,\'-]*(' + y4 + '|' + y2 + ')(?!\\d)', 'i'),
     new RegExp('(^|\\D)' + y4 + '[\\s_.-]*' + mon + '[a-z]*', 'i'),
     new RegExp('(^|\\D)' + dd + '(st|th)?[\\s_.-]?(' + mm + '|' + m.m + ')[\\s_.-]?(' + y4 + '|' + y2 + ')(?!\\d)'),
-    new RegExp('(^|\\D)' + y4 + '[\\s_.-]?' + mm + '[\\s_.-]?' + dd + '(?!\\d)')
+    new RegExp('(^|\\D)' + y4 + '[\\s_.-]?' + mm + '[\\s_.-]?' + dd + '(?!\\d)'),
+    // the month end written between the month and the year: "Oct 31, 2026" (JM). Only the month's last day, so a
+    // fortnightly file of the same month ("October 15, 2026") still does not count as the monthly one.
+    new RegExp(mon + '[a-z]*\\.?[\\s_.,\'-]*' + dd + '(st|nd|rd|th)?[\\s_.,\'-]*(' + y4 + '|' + y2 + ')(?!\\d)', 'i')
   ];
   return res.some(function (re) { return re.test(t); });
 }
@@ -791,15 +794,36 @@ function fhLinkFile_(R, house) {
       var text = '';
       try { text = f.file.getBlob().getDataAsString(); } catch (e) { return; }
       text.split(/[\r\n]+/).forEach(function (line) {
-        (line.match(/https?:\/\/[^\s"'<>,;]+/gi) || []).forEach(function (u) {
-          var before = line.slice(0, line.indexOf(u)).replace(/[",;\s]+$/, '').replace(/^[",;\s]+/, '');
-          R.links.push({ key: fhHouseKey_(before) || fhHouseKey_(fhDecode_(u)), url: u });
+        var name = '';
+        fhCsvCells_(line).forEach(function (c) {
+          var at = c.search(/https?:\/\//i);
+          if (at < 0) { if (c) name = c; return; }   // the cell before the link holds the fund house
+          var before = c.slice(0, at).replace(/["\s,;|-]+$/, '');
+          (c.slice(at).match(/https?:\/\/[^\s"'<>;]+/gi) || []).forEach(function (u) {
+            u = u.replace(/[.,;]+$/, '');
+            R.links.push({ key: fhHouseKey_(before || name) || fhHouseKey_(fhDecode_(u)), url: u });
+          });
         });
       });
     });
   }
   var hk = fhHouseKey_(house);
   return hk ? R.links.filter(function (L) { return L.key.indexOf(hk) >= 0; }).map(function (L) { return L.url; }) : [];
+}
+
+/** One line of a links file into cells, split on comma / semicolon / tab. A quoted cell keeps its own commas, which some
+ *  fund houses put in the file name ("Monthly Portfolio - JM Small Cap Fund - Oct 31, 2026.xlsx"). */
+function fhCsvCells_(line) {
+  var out = [], cur = '', q = false, s = String(line || '');
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charAt(i);
+    if (q) { if (c !== '"') cur += c; else if (s.charAt(i + 1) === '"') { cur += '"'; i++; } else q = false; }
+    else if (c === '"') q = true;
+    else if (c === ',' || c === ';' || c === '\t') { out.push(cur.trim()); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur.trim());
+  return out.filter(function (x) { return x; });
 }
 
 /** Links pasted into a fund house's Notes cell or listed in a links file in the inbox, used only when the month's own fetch did not come back OK.
