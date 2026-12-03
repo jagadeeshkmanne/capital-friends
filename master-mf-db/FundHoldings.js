@@ -320,6 +320,33 @@ function fundHoldingsRunNow() { fhRun_({ manual: true }); }
  *  spend its few minutes fetching the others again, and no file that is already saved is fetched twice. Use it to catch up. */
 function fundHoldingsRunPending() { fhRun_({ manual: true, pending: true }); }
 
+/** Matches every saved scheme to its AMFI funds again, from the names already saved. No file is fetched, so it takes seconds.
+ *  Run it after a change in how names are matched, or after pinning a name in a Codes cell: "<scheme code>=<the name AMFI
+ *  uses>", where the scheme code is the part of the Scheme ID after the "|" (for example YO27=Motilal Oswal Asset Allocation FOF- C). */
+function fundHoldingsRelink() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), book = fhBook_(ss), tabs = fhTabs_(book);
+  var mf = fhReadMfData_(ss), pins = {};
+  fhReadSources_(tabs.src).forEach(function (s) { pins[s.name.toLowerCase()] = s.codes; });
+  var head = FH_HEAD.breakdown.length, last = tabs.breakdown.getLastRow();
+  var rows = last > 1 ? fhReadRows_(tabs.breakdown, head, last).filter(function (r) { return r[0]; }) : [];
+  if (!rows.length) { Logger.log('Fund holdings relink: nothing is saved yet'); return; }
+  var changed = 0, placed = 0;
+  rows.forEach(function (r) {
+    r[4] = fhMonthStr_(r[4]);
+    var house = String(r[2]), pin = fhFindCode_(pins[house.toLowerCase()] || [], String(r[0]).slice(house.length + 1));
+    var codes = pin && pin.name ? fhMatch_(mf, house, pin.name) : [];
+    if (!codes.length) codes = fhMatch_(mf, house, r[1]);
+    var now = codes.join(', '), was = String(r[3] || '');
+    if (now !== was) { changed++; if (!was) placed++; }
+    r[3] = now;
+  });
+  var kept = fhOnePerFund_(rows), none = kept.filter(function (r) { return !r[3]; });
+  if (changed || kept.length !== rows.length) fhWriteRows_(tabs.breakdown, kept, head, last);
+  Logger.log('Fund holdings relink: ' + kept.length + ' schemes, ' + (kept.length - none.length) + ' matched to a fund (' + changed + ' changed, ' + placed +
+    ' of them newly matched), ' + (rows.length - kept.length) + ' duplicate row(s) removed, ' + none.length + ' still without a fund' +
+    (none.length ? ':\n- ' + none.slice(0, 60).map(function (r) { return r[0] + ' = ' + r[1]; }).join('\n- ') : '.'));
+}
+
 /** Is it complete? Writes one row per fund house to the MF_Holdings_Check tab: how many schemes AMFI lists for it, how many
  *  of them have holdings, and what is off. Fetches nothing and changes nothing else, so it can be run at any time. */
 function fundHoldingsCheck() {
@@ -541,7 +568,7 @@ function fhTime_(v) { return Object.prototype.toString.call(v) === '[object Date
 /** Fund houses to read once more from scratch: a change in how scheme names or ids are read only reaches a fund house when
  *  its files are read again. The runs after a deploy do it, a fund house at a time, and forget it once done. To do it again
  *  for another list, change the id. */
-var FH_REREAD = { id: '2026-12-names', houses: ['DSP', 'Groww', 'HSBC', 'LIC', 'Motilal Oswal', 'Nippon India', 'Quantum', 'UTI', 'Zerodha'] };
+var FH_REREAD = { id: '2026-12-groww-arbitrage', houses: ['Groww'] };   // before: '2026-12-names' (DSP, Groww, HSBC, LIC, Motilal Oswal, Nippon India, Quantum, UTI, Zerodha)
 
 /** Marks those fund houses (once per id, kept in the Script Property FH_REREAD) and treats a marked one as never read:
  *  both months are tried and nothing saved before the mark counts as already there. */
@@ -780,7 +807,8 @@ function fhFileBlob_(blob, kind, name, s, key, R, k, http) {
       });
       found.forEach(function (x) {   // without a code, a scheme is its sheet's name, or the file's name when the file has one scheme
         var code = k.code || (found.length === 1 ? fhFileCode_(bk.file || name, fhParseKey_(key)) : fhCleanCode_(x[0].name));
-        schemes.push({ code: code, codeName: k.name || '', fileName: x[1].name, linkTitle: k.title || '', rows: x[1].rows,
+        var pin = k.name ? null : fhFindCode_(s.codes || [], code);   // "YO27=<the name AMFI uses>" in the Codes cell
+        schemes.push({ code: code, codeName: k.name || (pin && pin.name) || '', fileName: x[1].name, linkTitle: k.title || '', rows: x[1].rows,
           url: bk.file && bk.file !== name ? name + '#' + bk.file : name });   // a workbook inside a zip: "<zip>#<its name>"
         R.rows = (R.rows || 0) + x[1].rows.length;
       });
@@ -803,9 +831,11 @@ function fhFileBlob_(blob, kind, name, s, key, R, k, http) {
 function fhFinishScheme_(s, sc, month, mf, mcap, R) {
   var hs = sc.rows;
   hs.forEach(function (h) { h.asset = fhAsset_(h); });
-  var sum = 0;
-  hs.forEach(function (h) { if (h.asset !== 'Derivative') sum += Math.abs(h.w); });
-  if (sum > 0 && sum < 2.5) hs.forEach(function (h) { h.w = h.w * 100; });   // weights given as fractions (0.0812 = 8.12%)
+  var sum = 0, dsum = 0;
+  hs.forEach(function (h) { if (h.asset !== 'Derivative') sum += Math.abs(h.w); else dsum += Math.abs(h.w); });
+  // Weights given as fractions (0.0812 = 8.12%). The futures are scaled with them unless they are in percent already, as in
+  // Groww's arbitrage fund (stocks 0.0742, their futures -7.4525).
+  if (sum > 0 && sum < 2.5) hs.forEach(function (h) { if (h.asset !== 'Derivative' || dsum < 2.5) h.w = h.w * 100; });
   fhHedge_(hs);
   sc.b = fhBreakdown_(hs, mcap);
   // The scheme's name: the one in the Codes cell, else the sheet's own, else the download link's, else the code.
@@ -836,7 +866,7 @@ function fhPlace_(s, res, mf, R) {
       if (!codes.length || (taken[k] && taken[k] !== sc.id)) continue;
       sc.fundCodes = codes; sc.name = sc.alt[i]; taken[k] = sc.id;
     }
-    if (!sc.fundCodes.length) fhLog_(R, res.month, s.name, sc.code || sc.name, 'NO_MATCH', '', sc.url, 'No MF_Data fund matches "' + sc.name + '" - saved without fund codes; put the AMFI name after = in the Codes cell');
+    if (!sc.fundCodes.length) fhLog_(R, res.month, s.name, sc.code || sc.name, 'NO_MATCH', '', sc.url, 'No MF_Data fund matches "' + sc.name + '" - saved without fund codes; to place it, put "' + (sc.code || 'code') + '=<the name AMFI uses>" in the Codes cell and run fundHoldingsRelink');
     fhLog_(R, res.month, s.name, sc.code || sc.name, 'OK', 200, sc.url, sc.name + ': ' + sc.rows.length + ' rows, equity ' + sc.b.eqIn + '% India + ' + sc.b.eqAb + '% abroad, total ' + sc.b.total + '%');
   });
 }
@@ -971,23 +1001,31 @@ function fhSaveBreakdown_(sheet, schemes, again) {
     rows.forEach(function (r) { var a = again[String(r[2]).toLowerCase()]; if (a && fhTime_(r[25]) >= a) fresh[file(r)] = 1; });
     rows = rows.filter(function (r) { var a = again[String(r[2]).toLowerCase()]; return !a || fhTime_(r[25]) >= a || !fresh[file(r)]; });
   }
+  var kept = fhOnePerFund_(rows), ids = {};
+  kept.forEach(function (r) { ids[r[0]] = 1; });
+  if (schemes.length || kept.length !== n0) fhWriteRows_(sheet, kept, head, last);
+  return ids;
+}
+
+/** MF_Breakdown rows sorted by id, one row per fund: of two rows of one fund house with the same fund codes, the newer month
+ *  stays (a file name that changed), and of the same month the first, when their splits are the same but for rounding (the
+ *  scheme was published in two files). */
+function fhOnePerFund_(rows) {
   rows.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
   var same = {}, drop = {};
+  var alike = function (a, b) { for (var c = 5; c < 24; c++) if (Math.abs((Number(a[c]) || 0) - (Number(b[c]) || 0)) > 0.05) return false; return true; };
   rows.forEach(function (r, i) {
     if (!r[3]) return;
-    var k = String(r[2]).toLowerCase() + '\u0001' + r[3], list = same[k] = same[k] || [], nums = r.slice(5, 24).join('|');
+    var k = String(r[2]).toLowerCase() + '\u0001' + r[3], list = same[k] = same[k] || [];
     for (var j = 0; j < list.length; j++) {
       var o = rows[list[j]];
       if (drop[list[j]]) continue;
-      if (o[4] > r[4] || (o[4] === r[4] && o.slice(5, 24).join('|') === nums)) { drop[i] = 1; return; }
+      if (o[4] > r[4] || (o[4] === r[4] && alike(o, r))) { drop[i] = 1; return; }
       if (o[4] < r[4]) drop[list[j]] = 1;
     }
     list.push(i);
   });
-  var kept = rows.filter(function (r, i) { return !drop[i]; }), ids = {};
-  kept.forEach(function (r) { ids[r[0]] = 1; });
-  if (schemes.length || kept.length !== n0) fhWriteRows_(sheet, kept, head, last);
-  return ids;
+  return rows.filter(function (r, i) { return !drop[i]; });
 }
 
 /** Rewrites rows 2.. of a tab, in chunks so a big tab doesn't time out. */
@@ -1220,7 +1258,7 @@ function fhSyncFundHouses_(sheet, mf) {
     if (seed) sheet.getRange(i + 2, 2, 1, 4).setValues([[true, seed.format, seed.codes || '', page]]);
     else if (!fmt && page) sheet.getRange(i + 2, 2, 1, 4).setValues([[true, 'auto', '', page]]);
     else return;
-    sheet.getRange(i + 2, 7).setValue(seed ? 'Ready' : 'Auto: will look for files on the page');
+    sheet.getRange(i + 2, 7, 1, 2).setValues([[seed ? 'Ready' : 'Auto: will look for files on the page', '']]);   // no "checked" time: the next run tries it
   });
   var add = [], names = [];
   Object.keys(mf.houses).sort().forEach(function (house) {
@@ -2065,7 +2103,11 @@ function fhBreakdown_(hs, mcap) {
 function fhNorm_(s) {
   return String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/\([^)]*\)/g, ' ')
     .replace(/income\s+distribution\s+cum\s+capital\s+withdrawal/g, ' ').replace(/non[\s-]*cumulative/g, ' ')
-    .replace(/\b(direct|regular|plan|option|options|growth|idcw|dividend|div|payout|pay\s*out|reinvestment|re-investment|reinvest|transfer|sweep|bonus|daily|weekly|fortnightly|monthly|quarterly|half\s*yearly|yearly|annual|cumulative|institutional|retail|super|the|fund|scheme|mutual|of|and)\b/g, ' ')
+    // "X Gold ETF" and "X Gold ETF Fund of Fund" are two schemes: "fund of fund(s)" is kept, as "fof", however it is written
+    .replace(/\bfunds?\s+of\s+funds?\b/g, ' fof ').replace(/\bfofs\b/g, 'fof').replace(/\bexchange\s+traded\s+funds?\b/g, ' etf ')
+    // short forms fund houses use in their own files: "250Mom Qlty 100 Indx" (Groww), "Qlty 50" (DSP)
+    .replace(/(\d)(?=[a-z])/g, '$1 ').replace(/([a-z])(?=\d)/g, '$1 ').replace(/\bqlty\b/g, 'quality').replace(/\bmom\b/g, 'momentum').replace(/\b(indx|idx)\b/g, 'index').replace(/\balloc\b/g, 'allocation')
+    .replace(/\b(direct|regular|plan|option|options|growth|idcw|dividend|div|payout|pay\s*out|reinvestment|re-investment|reinvest|transfer|sweep|bonus|daily|weekly|fortnightly|monthly|quarterly|half\s*yearly|yearly|annual|cumulative|institutional|retail|super|the|funds?|scheme|mutual|of|and)\b/g, ' ')
     .replace(/[^a-z0-9]+/g, '');
 }
 
@@ -2076,9 +2118,11 @@ function fhMatch_(mf, house, name) {
   var exact = list.filter(function (x) { return x.norm === key; });
   if (exact.length) return exact.map(function (x) { return x.code; });
   if (/segregated/i.test(name)) return [];   // a segregated portfolio is its own scheme: never the main scheme's codes
-  var groups = {};
+  // A name that only begins like a fund's (or the other way round) counts when one fund fits - and never across kinds: an ETF
+  // is not its fund of funds, an index fund is not the ETF.
+  var kind = function (n) { return (n.indexOf('fof') >= 0 ? 'f' : '') + (n.indexOf('etf') >= 0 ? 'e' : ''); }, kk = kind(key), groups = {};
   list.forEach(function (x) {
-    if (x.norm && (x.norm.indexOf(key) === 0 || key.indexOf(x.norm) === 0)) (groups[x.norm] = groups[x.norm] || []).push(x.code);
+    if (x.norm && kind(x.norm) === kk && (x.norm.indexOf(key) === 0 || key.indexOf(x.norm) === 0)) (groups[x.norm] = groups[x.norm] || []).push(x.code);
   });
   var ks = Object.keys(groups);
   return ks.length === 1 ? groups[ks[0]] : [];
