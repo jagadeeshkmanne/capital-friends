@@ -47,7 +47,8 @@
  * is the 10th) and emails the script owner only when something needs a look.
  */
 var FH_CFG = {
-  tabs: { src: 'MF_Holdings_Sources', breakdown: 'MF_Breakdown', holdings: 'MF_Holdings', mcap: 'MF_MarketCap', log: 'MF_Holdings_Log' },
+  tabs: { src: 'MF_Holdings_Sources', breakdown: 'MF_Breakdown', holdings: 'MF_Holdings', mcap: 'MF_MarketCap', log: 'MF_Holdings_Log',
+    check: 'MF_Holdings_Check' },
   bookName: 'Capital Friends - Fund Holdings',   // the Google Sheet that holds the tabs above
   inboxName: 'Fund Holdings Inbox',   // a Drive folder beside it: a file dropped here is read when a fund house's own site fails
   mfSheet: 'MF_Data',          // in the master DB, read only: A = Fund Code, B = Fund Name, F = Fund House
@@ -69,7 +70,9 @@ var FH_HEAD = {
     'Large Cap %', 'Mid Cap %', 'Small Cap %', 'Cap Unknown %', 'India %', 'Abroad %', 'Stocks', 'Total %', 'Source', 'Updated'],
   holdings: ['Scheme ID', 'Month', 'Holding', 'ISIN', 'Industry / Rating', 'Asset', 'Weight %', 'Market Cap', 'Hedged %'],
   mcap: ['ISIN', 'Company', 'Market Cap', 'Rank', 'List'],
-  log: ['Time', 'Month', 'Fund House', 'Scheme', 'Status', 'HTTP', 'URL', 'Detail']
+  log: ['Time', 'Month', 'Fund House', 'Scheme', 'Status', 'HTTP', 'URL', 'Detail'],
+  check: ['Fund House', 'Rule', 'AMFI Schemes', 'Saved', 'Missing', 'Coverage %', 'Totals Off', 'No AMFI Codes',
+    'Older Month', 'What to look at', 'Missing Schemes']
 };
 
 // Rules that work today (each one tested on a real file). A fund house in MF_Data whose name contains the key gets the rule,
@@ -296,6 +299,81 @@ function fundHoldingsSetup() {
 
 /** Fetches the latest month for every enabled fund house again (no email; see the Log tab and the execution log). */
 function fundHoldingsRunNow() { fhRun_({ manual: true }); }
+
+/** Is it complete? Writes one row per fund house to the MF_Holdings_Check tab: how many schemes AMFI lists for it, how many
+ *  of them have holdings, and what is off. Fetches nothing and changes nothing else, so it can be run at any time. */
+function fundHoldingsCheck() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), book = fhBook_(ss), tabs = fhTabs_(book);
+  var mf = fhReadMfData_(ss), srcs = fhReadSources_(tabs.src);
+  var key = fhKey_(fhPrevMonth_(fhMonthOf_(new Date())));
+  var live = Date.now() - 45 * 24 * 3600 * 1000;   // AMFI still publishes a NAV for it, so the scheme has not matured
+
+  var last = tabs.breakdown.getLastRow(), got = {};   // what MF_Breakdown holds, by fund house
+  (last > 1 ? fhReadRows_(tabs.breakdown, FH_HEAD.breakdown.length, last) : []).forEach(function (r) {
+    if (!r[0]) return;
+    var k = String(r[2] || '').toLowerCase(), G = got[k] = got[k] || { n: 0, old: 0, nc: 0, codes: {}, bad: [] };
+    G.n++;
+    if (fhMonthStr_(r[4]) < key) G.old++;
+    var codes = String(r[3] || '').split(/\s*,\s*/).filter(Boolean);
+    if (!codes.length) G.nc++;
+    codes.forEach(function (c) { G.codes[c] = 1; });
+    var t = Number(r[23]) || 0;
+    if (t < 99.5 || t > 100.5) G.bad.push(String(r[1]).slice(0, 40) + ' ' + fhRound_(t, 1) + '%');
+  });
+
+  var rows = [], T = { sch: 0, saved: 0, miss: 0, cov: 0, all: 0, bad: 0, nc: 0 };
+  srcs.forEach(function (s) {
+    var G = got[s.name.toLowerCase()] || { n: 0, old: 0, nc: 0, codes: {}, bad: [] }, schemes = {};
+    (mf.byHouse[s.name.toLowerCase()] || []).forEach(function (x) {
+      var d = Object.prototype.toString.call(x.nav) === '[object Date]' ? x.nav.getTime() : 0;
+      if (d && d < live) return;
+      (schemes[x.norm] = schemes[x.norm] || { name: x.name, codes: [] }).codes.push(x.code);
+    });
+    var names = Object.keys(schemes), miss = [], cov = 0, all = 0;
+    names.forEach(function (nm) {
+      var c = schemes[nm].codes, hit = c.filter(function (x) { return G.codes[x]; }).length;
+      all += c.length; cov += hit;
+      if (!hit) miss.push(schemes[nm].name);
+    });
+    rows.push([s.name, !s.enabled ? 'off' : s.format ? (s.lastMonth || '-') : 'no rule', names.length, G.n, miss.length,
+      all ? fhRound_(cov * 100 / all, 1) : '', G.bad.length, G.nc, G.old,
+      fhCheckNote_(s, G, miss.length), miss.slice(0, 40).join('; ')]);
+    T.sch += names.length; T.saved += G.n; T.miss += miss.length; T.cov += cov; T.all += all; T.bad += G.bad.length; T.nc += G.nc;
+  });
+  rows.sort(function (a, b) {   // worst first, so what needs doing is at the top
+    var x = a[5] === '' ? -1 : a[5], y = b[5] === '' ? -1 : b[5];
+    return x - y || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  });
+  var done = T.sch ? fhRound_((T.sch - T.miss) * 100 / T.sch, 1) : 0;
+  rows.unshift(['ALL FUND HOUSES', fhLabel_(fhParseKey_(key)), T.sch, T.saved, T.miss,
+    T.all ? fhRound_(T.cov * 100 / T.all, 1) : '', T.bad, T.nc, '',
+    done + '% of the schemes AMFI lists have holdings', '']);
+
+  var sh = book.getSheetByName(FH_CFG.tabs.check);
+  if (!sh) sh = book.insertSheet(FH_CFG.tabs.check, book.getNumSheets());
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, FH_HEAD.check.length).setValues([FH_HEAD.check]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange(1, 2, sh.getMaxRows(), 1).setNumberFormat('@');
+  }
+  fhWriteRows_(sh, rows, FH_HEAD.check.length, sh.getLastRow());
+  Logger.log('Fund holdings check (' + fhLabel_(fhParseKey_(key)) + '): ' + done + '% of ' + T.sch + ' schemes have holdings - ' +
+    T.miss + ' missing, ' + T.bad + ' not adding to 100%, ' + T.nc + ' without AMFI codes. Row per fund house: the ' +
+    FH_CFG.tabs.check + ' tab - ' + book.getUrl());
+}
+
+/** One line saying what that fund house needs. */
+function fhCheckNote_(s, G, miss) {
+  if (!s.enabled) return 'Switched off in the Enabled cell';
+  if (!s.format) return 'No rule yet - this fund house has no URL format';
+  if (!G.n) return 'Nothing saved yet' + (s.lastMonth ? '' : ' - not reached yet, or no file found');
+  var w = [];
+  if (miss) w.push(miss + ' scheme' + (miss > 1 ? 's' : '') + ' with no holdings');
+  if (G.nc) w.push(G.nc + ' saved without AMFI codes (put the AMFI name after = in the Codes cell)');
+  if (G.bad.length) w.push(G.bad.length + ' not adding to 100%: ' + G.bad.slice(0, 3).join(', '));
+  if (G.old) w.push(G.old + ' still on an older month');
+  return w.length ? w.join('; ') : 'Complete';
+}
 
 /** Daily trigger. */
 function fundHoldingsDailyCheck() { fhRun_({ manual: false }); }
@@ -887,7 +965,7 @@ function fhReadMfData_(ss) {
     var code = Number(r[0]), name = String(r[1] || ''), house = String(r[5] || '').trim();
     if (!code || code >= 900000000 || !name || !house) return;
     var k = house.toLowerCase();
-    (out.byHouse[k] = out.byHouse[k] || []).push({ code: String(code), norm: fhNorm_(name) });
+    (out.byHouse[k] = out.byHouse[k] || []).push({ code: String(code), norm: fhNorm_(name), name: name, nav: r[4] });
     out.houses[house] = 1;
   });
   return out;
