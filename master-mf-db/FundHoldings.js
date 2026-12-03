@@ -1241,7 +1241,7 @@ function fhInbox_(s, m, out, R) {
     return fhMonthHit_(f.name, m) || !/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.,'-]*\d{2,4}|\d{4}[\s_.-]\d{1,2}/i.test(f.name);
   });
   if (!files.length) return out;
-  var errors = 0;
+  var errors = 0, had = 0, before = out.schemes.length;
   files.forEach(function (f) {
     if (out.cut) return;
     if (fhOver_(R)) { out.cut = true; return; }
@@ -1252,14 +1252,19 @@ function fhInbox_(s, m, out, R) {
     if (got.other) return;   // a file that names no month and is for another one: left where it is for that month
     if (!got.ok) { errors++; return; }
     out.schemes = out.schemes.concat(got.schemes);
-    fhLog_(R, key, s.name, '', 'INFO', '', f.name, 'Read from the ' + FH_CFG.inboxName + ' folder: ' + got.schemes.length + ' scheme(s)');
+    had += got.had || 0;
+    fhLog_(R, key, s.name, '', 'INFO', '', f.name, 'Read from the ' + FH_CFG.inboxName + ' folder: ' + got.schemes.length + ' scheme(s)' +
+      (got.had ? ', ' + got.had + ' saved before' : '') + (got.cut ? ' - out of time, the next run reads the rest of this file' : ''));
+    // A zip of many workbooks read only in part stays in the folder: the next run skips the workbooks already saved.
+    if (got.cut) { out.cut = true; return; }
     try { if (R.inboxFolder) f.file.moveTo(fhInboxUsed_(R.inboxFolder, key)); } catch (e2) { Logger.log('Inbox move: ' + e2.message); }
   });
-  if (!out.schemes.length) return out;
+  out.had = (out.had || 0) + had;
+  if (out.schemes.length === before && !had) return out;
   out.month = key;
   out.inbox = true;
-  out.status = out.cut ? 'PARTIAL' : errors ? 'PARTIAL' : 'OK';
-  out.detail = out.schemes.length + ' schemes (from the ' + FH_CFG.inboxName + ' folder)' + (errors ? ', ' + errors + ' file(s) could not be read' : '');
+  out.status = out.cut || errors ? 'PARTIAL' : 'OK';
+  out.detail = (out.schemes.length + out.had) + ' schemes (from the ' + FH_CFG.inboxName + ' folder)' + (errors ? ', ' + errors + ' file(s) could not be read' : '');
   return out;
 }
 
@@ -1818,6 +1823,10 @@ function fhParseSheet_(rows) {
     if (!name && !isin) continue;
     var prev = out[out.length - 1], qty = H.qty >= 0 ? fhNum_(row[H.qty]) : null;
     if (prev && prev.r === r - 1 && prev.name === name && prev.isin === isin && prev.w === w && prev.qty === qty && w && (isin || qty !== null)) { prev.r = r; continue; }   // the same line twice (quant); two repo deals of the same size are not (HSBC)
+    // A total written under the last item's own name: "Margin placed with CCIL" 0.05, "Net Receivables / (Payables)" 68.49, then
+    // "Net Receivables / (Payables)" 68.55 (Mahindra Manulife). Counting it would count the cash twice.
+    var prev2 = out[out.length - 2];
+    if (prev && prev2 && !isin && !prev.isin && prev.r === r - 1 && prev.name === name && prev2.w && Math.abs(w - (prev.w + prev2.w)) <= Math.abs(w) * 0.002 + 1e-6) continue;
     var dex = H.dex >= 0 ? fhNum_(row[H.dex]) : null, unh = H.unh >= 0 ? fhNum_(row[H.unh]) : null;
     out.push({ name: name, isin: isin, ind: H.ind >= 0 ? fhStr_(row[H.ind]) : '', qty: qty, w: w,
       dex: dex, unh: unh, mj: major, mn: minor, sec: sec, tiny: tiny, r: r });
@@ -1945,7 +1954,7 @@ function fhTitle_(rows, h, loose) {
       // A footnote, a sentence or the fund house's address is not a name. UTI stacks all its schemes in one sheet, each table
       // right after the last one's notes ("(e) Total investments in foreign securities..."); Motilal Oswal heads every sheet
       // with "(Investment Manager for Motilal Oswal Mutual Fund)".
-      if (!loose && (/^\(\s*[a-z0-9]{1,3}\s*\)|^[*#~^$@●•]|^(this|these|notes?|as\s+per|disclaimer|registered\s+office|toll\s*free|cin|(call|put)\s+options?\s+written)\b|^\d{1,2}[.)]\s|\binvestment\s+manager\b|\bpercentage\s+of\b/i.test(t) || /^\([^()]*\)$/.test(t))) { head = ''; continue; }
+      if (!loose && (/^\(\s*[a-z0-9]{1,3}\s*\)|^[*#~^$@●•]|^(this|these|notes?|as\s+per|disclaimer|registered\s+office|toll\s*free|cin|(call|put)\s+options?\s+written)\b|^\d{1,2}[.)]\s|\binvestment\s+manager\b|\bregistration\s+no\b|\bpercentage\s+of\b/i.test(t) || /^\([^()]*\)$/.test(t))) { head = ''; continue; }
       var p = t.match(/portfolio\s+(?:statement\s+)?(?:of|for)\s+(.+?)\s+(?:as\s+(?:on|at)|for\s+(?:the\s+(?:month|period)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b))/i);
       if (p) t = p[1];
       else if (/as\s+(on|at)\b|^(monthly\s+)?portfolio|asset\s+management|\btrustee|^name\s+of\s+the\s+mutual\s+fund|^(sub\s*)?total\b|^scheme\s*code/i.test(t)) { head = ''; continue; }
@@ -1962,7 +1971,7 @@ function fhTitle_(rows, h, loose) {
         head = piece && !named && /[a-z]{3}/i.test(t) && !/^\(|[:@|]/.test(t) && t.length < 120 ? (head ? head + ' ' : '') + t : '';
         continue;
       }
-      if (t === t.toUpperCase()) t = t.toLowerCase().replace(/\b[a-z]/g, function (x) { return x.toUpperCase(); }).replace(/\b(Elss|Etf|Etfs|Fof|Psu|Bse|Nse|Us|Esg|Mnc|Nasdaq|Sbi|Hdfc|Icici|Uti|Dsp|Lic|Ppfas|Mf|Fmp|Sdl|Ii|Iii|Iv|It|Pse|Msci|Crisil|Ibx|Aaa)\b/g, function (x) { return x.toUpperCase(); });
+      if (t === t.toUpperCase()) t = t.toLowerCase().replace(/\b[a-z]/g, function (x) { return x.toUpperCase(); }).replace(/\b(Elss|Etf|Etfs|Fof|Psu|Bse|Nse|Us|Esg|Mnc|Nasdaq|Sbi|Hdfc|Icici|Uti|Dsp|Lic|Ppfas|Pgim|Mf|Fmp|Sdl|Ii|Iii|Iv|It|Pse|Msci|Crisil|Ibx|Aaa)\b/g, function (x) { return x.toUpperCase(); });
       return t;
       }
     }
