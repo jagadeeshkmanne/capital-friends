@@ -80,6 +80,8 @@ var FH_HEAD = {
 // Rules that work today (each one tested on a real file). A fund house in MF_Data whose name contains the key gets the rule,
 // Enabled, when its Sources row has no URL format yet or "auto"; any other format is never changed (your edits win).
 // page = where links are looked for (see the top of this file); without it the AMFI-listed page is used.
+// replaces = a rule of ours that has since stopped working: a row still holding it is replaced, so a fix reaches a
+//   sheet that was already set up. A format you edited yourself never matches one of these, so your edits still win.
 var FH_SEED = [
   { key: 'PPFAS',
     format: 'https://amc.ppfas.com/downloads/portfolio-disclosure/{YYYY}/{CODE}_PPFAS_Monthly_Portfolio_Report_{Month}_{DD}_{YYYY}.xlsx',
@@ -104,6 +106,7 @@ var FH_SEED = [
       'Banking_Fin_Serv_Fund=Taurus Banking & Financial Services Fund; Nifty50_Index_Fund=Taurus Nifty 50 Index Fund' },
   { key: 'Aditya Birla',   // one zip a month holding one .xls, a sheet per scheme; the file list is JSON behind the portfolio page
     format: 'https://mutualfund.adityabirlacapital.com/-/media/bsl/files/resources/monthly-portfolio/{YYYY}/{*}{DD}{MM}{YYYY}{*}.zip',
+    replaces: /abcscprod\.azureedge\.net/,   // Microsoft decommissioned that CDN; their own list still names it
     page: 'https://mutualfund.adityabirlacapital.com/postlogin/CustomApi/Resources/FactsheetAccordionById?id=3ccab227-9de5-4494-b78d-2b4f7c0c054a' +
       '&ctype=%2Fsitecore%2Fcontent%2FRoot%2FBSL%2FLibrary%2FLists%2FFAQ%2FCustomer%20Types%2FIndividual&month=%20&year=0' +
       ' HOST:https://mutualfund.adityabirlacapital.com' },   // the list still names abcscprod.azureedge.net, which no longer resolves
@@ -918,8 +921,9 @@ function fhSyncFundHouses_(sheet, mf) {
     if (!r[0]) return;
     have[String(r[0]).trim().toLowerCase()] = 1;
     var fmt = String(r[2] || '').trim(), auto = /^auto$/i.test(fmt);
-    if (fmt && !auto) return;   // a rule of its own (tested, or edited by you): never changed
-    var seed = fhSeedFor_(String(r[0])), page = (seed && seed.page) || String(r[4] || '') || fhAmfiPage_(String(r[0]));
+    var seed = fhSeedFor_(String(r[0]));
+    if (fmt && !auto && !fhStale_(seed, fmt)) return;   // a rule of its own (tested, or edited by you): never changed
+    var page = (seed && seed.page) || (fhStale_(seed, fmt) ? '' : String(r[4] || '')) || fhAmfiPage_(String(r[0]));
     if (seed) sheet.getRange(i + 2, 2, 1, 4).setValues([[true, seed.format, seed.codes || '', page]]);
     else if (!fmt && page) sheet.getRange(i + 2, 2, 1, 4).setValues([[true, 'auto', '', page]]);
     else return;
@@ -939,6 +943,11 @@ function fhSyncFundHouses_(sheet, mf) {
   }
   names.first = last < 2;
   return names;
+}
+
+/** True when the row still holds a rule of ours that we have since replaced, so the new one may overwrite it. */
+function fhStale_(seed, fmt) {
+  return !!(seed && seed.replaces && fmt && seed.replaces.test(fmt));
 }
 
 function fhSeedFor_(house) {
