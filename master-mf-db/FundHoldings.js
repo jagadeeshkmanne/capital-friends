@@ -53,11 +53,13 @@ var FH_CFG = {
   inboxName: 'Fund Holdings Inbox',   // a Drive folder beside it: a file dropped here is read when a fund house's own site fails
   mfSheet: 'MF_Data',          // in the master DB, read only: A = Fund Code, B = Fund Name, F = Fund House
   hour: 13,                    // daily trigger hour (IST)
-  budgetMs: 4 * 60 * 1000,     // no new fund house after 4 minutes (Apps Script stops a run at 6); a follow-up run continues
+  budgetMs: 3 * 60 * 1000,     // no new fund house after 3 minutes, so the slowest one (ICICI, Bandhan) still finishes
+                               // inside the 6 minutes Apps Script allows: a run killed at 6 saves nothing it fetched
   keepMonths: 2,               // months of holdings kept per scheme (latest + previous, for "what changed")
   logKeep: 3000,               // log lines kept
   missingMailDay: 15,          // from this day, an enabled fund house still without last month's files is emailed (once a month)
-  dailyMs: 15 * 60 * 1000,     // at most this much run time a day for automatic runs, so the NAV and other jobs keep their quota
+  dailyMs: 45 * 60 * 1000,     // at most this much run time a day for automatic runs, spread over as many runs as that takes.
+                               // The account has 90 minutes a day and the other daily jobs measure about 6 (ATH is the biggest at 4).
   autoMaxFiles: 60,            // "auto": at most this many files from one page
   mcapPage: 'https://www.amfiindia.com/otherdata/categorisation-of-stocks',
   mcapFallback: 'https://portal.amfiindia.com/spages/AverageMarketCapitalization30Jun2026.xlsx'
