@@ -325,26 +325,31 @@ function fundHoldingsRunPending() { fhRun_({ manual: true, pending: true }); }
  *  uses>", where the scheme code is the part of the Scheme ID after the "|" (for example YO27=Motilal Oswal Asset Allocation FOF- C). */
 function fundHoldingsRelink() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), book = fhBook_(ss), tabs = fhTabs_(book);
-  var mf = fhReadMfData_(ss), pins = {};
-  fhReadSources_(tabs.src).forEach(function (s) { pins[s.name.toLowerCase()] = s.codes; });
-  var head = FH_HEAD.breakdown.length, last = tabs.breakdown.getLastRow();
-  var rows = last > 1 ? fhReadRows_(tabs.breakdown, head, last).filter(function (r) { return r[0]; }) : [];
-  if (!rows.length) { Logger.log('Fund holdings relink: nothing is saved yet'); return; }
-  var changed = 0, placed = 0;
+  var x = fhRelink_(tabs, fhReadMfData_(ss), fhReadSources_(tabs.src));
+  if (!x.total) { Logger.log('Fund holdings relink: nothing is saved yet'); return; }
+  Logger.log('Fund holdings relink: ' + x.total + ' schemes, ' + (x.total - x.none.length) + ' matched to a fund (' + x.changed + ' changed, ' + x.placed +
+    ' of them newly matched), ' + x.removed + ' duplicate row(s) removed, ' + x.none.length + ' still without a fund' +
+    (x.none.length ? ':\n- ' + x.none.slice(0, 60).map(function (r) { return r[0] + ' = ' + r[1]; }).join('\n- ') : '.'));
+}
+
+/** The matching itself: for every saved scheme, the name in the Codes cell, then the one in FH_PINS, then the name it was saved
+ *  under - the first that finds a fund. Every run ends with it, so a name pinned in the sheet takes effect by the next day. */
+function fhRelink_(tabs, mf, srcs) {
+  var pins = {}, head = FH_HEAD.breakdown.length, last = tabs.breakdown.getLastRow();
+  srcs.forEach(function (s) { pins[s.name.toLowerCase()] = s.codes; });
+  var rows = last > 1 ? fhReadRows_(tabs.breakdown, head, last).filter(function (r) { return r[0]; }) : [], changed = 0, placed = 0;
   rows.forEach(function (r) {
     r[4] = fhMonthStr_(r[4]);
-    var house = String(r[2]), pin = fhFindCode_(pins[house.toLowerCase()] || [], String(r[0]).slice(house.length + 1));
-    var codes = pin && pin.name ? fhMatch_(mf, house, pin.name) : [];
-    if (!codes.length) codes = fhMatch_(mf, house, r[1]);
+    var house = String(r[2]), code = String(r[0]).slice(house.length + 1), pin = fhFindCode_(pins[house.toLowerCase()] || [], code);
+    var names = [pin && pin.name, fhPinName_(house, code), r[1]], codes = [];
+    for (var i = 0; i < names.length && !codes.length; i++) if (names[i]) codes = fhMatch_(mf, house, names[i]);
     var now = codes.join(', '), was = String(r[3] || '');
     if (now !== was) { changed++; if (!was) placed++; }
     r[3] = now;
   });
-  var kept = fhOnePerFund_(rows), none = kept.filter(function (r) { return !r[3]; });
+  var kept = fhOnePerFund_(rows);
   if (changed || kept.length !== rows.length) fhWriteRows_(tabs.breakdown, kept, head, last);
-  Logger.log('Fund holdings relink: ' + kept.length + ' schemes, ' + (kept.length - none.length) + ' matched to a fund (' + changed + ' changed, ' + placed +
-    ' of them newly matched), ' + (rows.length - kept.length) + ' duplicate row(s) removed, ' + none.length + ' still without a fund' +
-    (none.length ? ':\n- ' + none.slice(0, 60).map(function (r) { return r[0] + ' = ' + r[1]; }).join('\n- ') : '.'));
+  return { total: kept.length, changed: changed, placed: placed, removed: rows.length - kept.length, none: kept.filter(function (r) { return !r[3]; }) };
 }
 
 /** Is it complete? Writes one row per fund house to the MF_Holdings_Check tab: how many schemes AMFI lists for it, how many
@@ -526,6 +531,12 @@ function fhRun_(opt) {
       fhLog_(R, R.target, '', '', 'INFO', '', '', 'Out of time - continuing in a minute');
     } else if (stopped) fhLog_(R, R.target, '', '', 'INFO', '', '', 'Today\'s run time is used up - the rest continues tomorrow');
   } catch (e3) { R.problems.push('Could not schedule the follow-up run: ' + e3.message); }
+  try {   // matched again at the end of every run: a name pinned in a Codes cell, or a fund AMFI has since listed, takes effect by itself
+    if (tabs && mf && Date.now() - t0 < 5 * 60 * 1000) {
+      var rl = fhRelink_(tabs, mf, srcs);
+      if (rl.changed || rl.removed) fhLog_(R, R.target, '', '', 'INFO', '', '', 'Matched again: ' + rl.changed + ' scheme(s) changed their funds (' + rl.placed + ' newly matched), ' + rl.removed + ' duplicate row(s) removed');
+    }
+  } catch (e6) { Logger.log('Fund holdings: matching again failed: ' + e6.message); }
   try { fhMissingCheck_(srcs, target, R); } catch (e4) { Logger.log('missing check: ' + e4.message); }
   try { if (book) fhWriteLog_(book, R.log); } catch (e5) { Logger.log('Fund holdings log not written: ' + e5.message); }
   props.deleteProperty('FH_RUNNING');
@@ -564,6 +575,40 @@ function fhState_(tabs, R) {
 
 var FH_NONE = { ids: {}, src: {}, nums: {}, codes: {}, lost: 0 };
 function fhTime_(v) { return Object.prototype.toString.call(v) === '[object Date]' ? v.getTime() : 0; }
+
+/** Schemes whose fund house names them differently from AMFI, by fund house and scheme code (the part of the Scheme ID after
+ *  the "|"): the name here is the one MF_Data has. A name put in the fund house's Codes cell ("<code>=<name>") comes first, so
+ *  one can be added or corrected in the sheet without a deploy. Checked against MF_Data on 3 Dec 2026: every one finds its fund. */
+var FH_PINS = {
+  'Aditya Birla': { 'ABSLUS03': 'Aditya Birla Sun Life US Treasury 1-3 Year Bond ETFs Fund Of Funds', 'ABSLUS10': 'Aditya Birla Sun Life US Treasury 3-10 Year Bond ETFs Fund Of Funds' },
+  'Baroda BNP': { 'T0ME43': 'Baroda BNP Paribas Income Plus Arbitrage Active FOF', 'T0ME48': 'Baroda BNP Paribas Best-in-Class Strategy Fund' },
+  'Canara Robeco': { 'BF': 'Canara Robeco Banking and Financials Services Fund' },
+  // the debt categories were renamed in 2026 (Low Duration -> Ultra Short to Short Term, ... Duration -> ... Term); MF_Data has the old names
+  'Franklin': { 'FICBF': 'Franklin India Corporate Debt Fund', 'FIFIRF': 'Franklin India Floating Rate Fund', 'FIGF': 'Franklin India Government Securities Fund',
+    'FIIF-NSE': 'Franklin India Index Fund- NSE Nifty 50 Index Fund', 'FILTF': 'Franklin India Long Duration Fund', 'FIMLTF': 'Franklin India Medium to Long Duration Fund',
+    'FIUSST': 'Franklin India Low Duration Fund', 'FIUSTF': 'Franklin India Ultra Short Duration Fund' },
+  'Groww': { 'EV': 'Groww Nifty EV & New Age Automotive ETF FOF' },
+  'Kotak': { 'KGI': 'Kotak Gilt Fund -Investment' },
+  'LIC': { 'LEULIS': 'LIC MF ULIS' },
+  'Motilal Oswal': { 'YO27': 'Motilal Oswal Asset Allocation FOF- C', 'YO44': 'Motilal Oswal Developed Market Ex US ETFs Fund of Funds' },
+  'SBI': { 'CRIIBXSDLIndexJune34': 'SBI Crisil - IBX SDL Index - June 2034 Index Fund', 'SEHF': 'SBI Aggresive Hybrid Fund',   // "Aggresive" is how MF_Data spells it
+    // each plan's sheet is titled only "SBI Fixed Maturity Plan": the series is in the sheet's name
+    'SFMP- Series 1': 'SBI Fixed Maturity Plan (FMP) - Series 1', 'SFMP- Series 6': 'SBI Fixed Maturity Plan (FMP) - Series 6', 'SFMP- Series 34': 'SBI Fixed Maturity Plan (FMP) - Series 34',
+    'SFMP- Series 53': 'SBI Fixed Maturity Plan (FMP) - Series 53', 'SFMP- Series 54': 'SBI Fixed Maturity Plan (FMP) - Series 54', 'SFMP- Series 55': 'SBI Fixed Maturity Plan (FMP) - Series 55',
+    'SFMP- Series 57': 'SBI Fixed Maturity Plan (FMP) - Series 57', 'SFMP- Series 58': 'SBI Fixed Maturity Plan (FMP) - Series 58', 'SFMP- Series 60': 'SBI Fixed Maturity Plan (FMP) - Series 60',
+    'SFMP- Series 61': 'SBI Fixed Maturity Plan (FMP) - Series 61' },
+  'Zerodha': { 'ZEN50- Monthly Portfolio': 'Zerodha CASE Nifty 50 ETF' }
+};
+
+/** The name pinned in FH_PINS for a fund house's scheme code, or ''. */
+function fhPinName_(house, code) {
+  var want = String(code || '').toLowerCase(), out = '';
+  Object.keys(FH_PINS).forEach(function (k) {
+    if (out || !fhHasWords_(house, k)) return;
+    Object.keys(FH_PINS[k]).forEach(function (c) { if (c.toLowerCase() === want) out = FH_PINS[k][c]; });
+  });
+  return out;
+}
 
 /** Fund houses to read once more from scratch: a change in how scheme names or ids are read only reaches a fund house when
  *  its files are read again. The runs after a deploy do it, a fund house at a time, and forget it once done. To do it again
@@ -808,7 +853,7 @@ function fhFileBlob_(blob, kind, name, s, key, R, k, http) {
       found.forEach(function (x) {   // without a code, a scheme is its sheet's name, or the file's name when the file has one scheme
         var code = k.code || (found.length === 1 ? fhFileCode_(bk.file || name, fhParseKey_(key)) : fhCleanCode_(x[0].name));
         var pin = k.name ? null : fhFindCode_(s.codes || [], code);   // "YO27=<the name AMFI uses>" in the Codes cell
-        schemes.push({ code: code, codeName: k.name || (pin && pin.name) || '', fileName: x[1].name, linkTitle: k.title || '', rows: x[1].rows,
+        schemes.push({ code: code, codeName: k.name || (pin && pin.name) || '', pinName: fhPinName_(s.name, code), fileName: x[1].name, linkTitle: k.title || '', rows: x[1].rows,
           url: bk.file && bk.file !== name ? name + '#' + bk.file : name });   // a workbook inside a zip: "<zip>#<its name>"
         R.rows = (R.rows || 0) + x[1].rows.length;
       });
@@ -838,8 +883,8 @@ function fhFinishScheme_(s, sc, month, mf, mcap, R) {
   if (sum > 0 && sum < 2.5) hs.forEach(function (h) { if (h.asset !== 'Derivative' || dsum < 2.5) h.w = h.w * 100; });
   fhHedge_(hs);
   sc.b = fhBreakdown_(hs, mcap);
-  // The scheme's name: the one in the Codes cell, else the sheet's own, else the download link's, else the code.
-  var names = [sc.codeName, sc.fileName, sc.linkTitle].filter(function (n, i, a) { return n && a.indexOf(n) === i; });
+  // The scheme's name: the one in the Codes cell, else the one pinned in FH_PINS, else the sheet's own, else the download link's, else the code.
+  var names = [sc.codeName, sc.pinName, sc.fileName, sc.linkTitle].filter(function (n, i, a) { return n && a.indexOf(n) === i; });
   sc.name = names[0] || sc.code;
   sc.alt = /segregated/i.test(names.join(' ')) ? [] : names.slice(1);   // its other names, tried by fhPlace_ when this one matches no fund
   sc.house = s.name;
@@ -2105,8 +2150,12 @@ function fhNorm_(s) {
     .replace(/income\s+distribution\s+cum\s+capital\s+withdrawal/g, ' ').replace(/non[\s-]*cumulative/g, ' ')
     // "X Gold ETF" and "X Gold ETF Fund of Fund" are two schemes: "fund of fund(s)" is kept, as "fof", however it is written
     .replace(/\bfunds?\s+of\s+funds?\b/g, ' fof ').replace(/\bfofs\b/g, 'fof').replace(/\bexchange\s+traded\s+funds?\b/g, ' etf ')
+    .replace(/\bfixed\s+maturity\s+plans?\b/g, ' fmp ')
     // short forms fund houses use in their own files: "250Mom Qlty 100 Indx" (Groww), "Qlty 50" (DSP)
-    .replace(/(\d)(?=[a-z])/g, '$1 ').replace(/([a-z])(?=\d)/g, '$1 ').replace(/\bqlty\b/g, 'quality').replace(/\bmom\b/g, 'momentum').replace(/\b(indx|idx)\b/g, 'index').replace(/\balloc\b/g, 'allocation')
+    .replace(/(\d)(?=[a-z])/g, '$1 ').replace(/([a-z])(?=\d)/g, '$1 ').replace(/\bqlty\b/g, 'quality').replace(/\bmom\b/g, 'momentum').replace(/\b(indx|idx)\b/g, 'index').replace(/\balloc\b/g, 'allocation').replace(/\badvt\b/g, 'advantage')
+    // a maturity month is written every way: "November 2026", "NOV 2026", "Sept 2027", "SEP27"
+    .replace(/\b(jan)uary\b|\b(feb)ruary\b|\b(mar)ch\b|\b(apr)il\b|\b(jun)e\b|\b(jul)y\b|\b(aug)ust\b|\b(sep)t(?:ember)?\b|\b(oct)ober\b|\b(nov)ember\b|\b(dec)ember\b/g, function (a) { return a.slice(0, 3); })
+    .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[\s-]*(\d\d)\b(?!\d)/g, '$1 20$2')
     .replace(/\b(direct|regular|plan|option|options|growth|idcw|dividend|div|payout|pay\s*out|reinvestment|re-investment|reinvest|transfer|sweep|bonus|daily|weekly|fortnightly|monthly|quarterly|half\s*yearly|yearly|annual|cumulative|institutional|retail|super|the|funds?|scheme|mutual|of|and)\b/g, ' ')
     .replace(/[^a-z0-9]+/g, '');
 }
