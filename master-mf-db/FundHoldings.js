@@ -10,7 +10,8 @@
  *   MF_Holdings_Sources  one row per fund house: Enabled, URL format, scheme codes, disclosure page, last month, status
  *   MF_Breakdown         one row per scheme (latest month): asset split, large / mid / small, India / abroad, fund codes
  *   MF_Holdings          every holding of every scheme (latest 2 months): name, ISIN, industry / rating, asset, weight, market cap,
- *                        and how much of a stock is hedged by short futures (an arbitrage position, not real equity)
+ *                        and how much of a stock is hedged by short futures (an arbitrage position, not real equity). In the order
+ *                        saved, not sorted: a scheme's rows for a month sit together, its newest month lowest
  *   MF_MarketCap         AMFI's large / mid / small list by ISIN, refreshed when AMFI posts a new half-year list
  *   MF_Holdings_Log      one line per file or problem
  *
@@ -41,6 +42,11 @@
  * when that fund house's own fetch did not come back OK, so it can never override a fund house whose site works. The file's name
  * must contain the fund house's name (and may name the month); once read it moves to a "used <month>" subfolder.
  *
+ * A run has six minutes (Apps Script stops it there). It starts no new fund house after three, stops reading a fund house
+ * at its next file after three and a half, saves what it has and books a follow-up run a minute later, which carries on
+ * where this one stopped without fetching again what is saved. New rows are added at the bottom of MF_Holdings and the rows
+ * they replace are deleted afterwards, so a run stopped in the middle of saving loses nothing that was saved before.
+ *
  * One-time: run fundHoldingsSetup() from the Apps Script editor (creates the holdings sheet with its tabs, adds the fund houses
  * from MF_Data and a daily trigger, then fetches the latest month; the log shows the sheet's link). fundHoldingsRunNow() fetches again.
  * The daily trigger fetches last month's files for every enabled fund house that doesn't have them yet (SEBI's deadline
@@ -53,8 +59,12 @@ var FH_CFG = {
   inboxName: 'Fund Holdings Inbox',   // a Drive folder beside it: a file dropped here is read when a fund house's own site fails
   mfSheet: 'MF_Data',          // in the master DB, read only: A = Fund Code, B = Fund Name, F = Fund House
   hour: 13,                    // daily trigger hour (IST)
-  budgetMs: 3 * 60 * 1000,     // no new fund house after 3 minutes, so the slowest one (ICICI, Bandhan) still finishes
-                               // inside the 6 minutes Apps Script allows: a run killed at 6 saves nothing it fetched
+  budgetMs: 3 * 60 * 1000,     // a run starts no new fund house after 3 minutes
+  cutMs: 3.5 * 60 * 1000,      // and a fund house still being read after 3.5 minutes stops at its next file: what it has is
+                               // saved and the next run reads the rest. Apps Script stops a run at 6 minutes and a run stopped
+                               // that way saves nothing, so the rest of the time is kept for saving.
+  rowsPerRun: 15000,           // a run also stops fetching once this many holdings rows wait to be saved (saving takes about
+                               // 30 seconds for every 20,000 rows)
   keepMonths: 2,               // months of holdings kept per scheme (latest + previous, for "what changed")
   logKeep: 3000,               // log lines kept
   missingMailDay: 15,          // from this day, an enabled fund house still without last month's files is emailed (once a month)
@@ -70,7 +80,7 @@ var FH_HEAD = {
   breakdown: ['Scheme ID', 'Scheme', 'Fund House', 'Fund Codes', 'Month', 'Equity India %', 'Equity Abroad %', 'Arbitrage %',
     'Debt %', 'Money Market %', 'Cash %', 'REIT/InvIT %', 'Gold %', 'Silver %', 'Fund Units %', 'Other %',
     'Large Cap %', 'Mid Cap %', 'Small Cap %', 'Cap Unknown %', 'India %', 'Abroad %', 'Stocks', 'Total %', 'Source', 'Updated'],
-  holdings: ['Scheme ID', 'Month', 'Holding', 'ISIN', 'Industry / Rating', 'Asset', 'Weight %', 'Market Cap', 'Hedged %'],
+  holdings: ['Scheme ID', 'Month', 'Holding', 'ISIN', 'Industry / Rating', 'Asset', 'Weight %', 'Market Cap', 'Hedged %', 'Saved'],
   mcap: ['ISIN', 'Company', 'Market Cap', 'Rank', 'List'],
   log: ['Time', 'Month', 'Fund House', 'Scheme', 'Status', 'HTTP', 'URL', 'Detail'],
   check: ['Fund House', 'Rule', 'AMFI Schemes', 'Saved', 'Missing', 'Coverage %', 'Totals Off', 'No AMFI Codes',
@@ -282,6 +292,7 @@ var FH_AMFI_PAGES = [
 ];
 
 var FH_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+var FH_PAGES = {};   // pages read in this run
 var FH_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 var FH_ASSET_KEY = { 'Equity': 'eqIn', 'Foreign Equity': 'eqAb', 'Debt': 'debt', 'Money Market': 'mm', 'Cash': 'cash',
   'REIT/InvIT': 'reit', 'Gold': 'gold', 'Silver': 'silver', 'Fund Units': 'units', 'Other': 'other' };
@@ -305,8 +316,8 @@ function fundHoldingsSetup() {
 /** Fetches the latest month for every enabled fund house again (no email; see the Log tab and the execution log). */
 function fundHoldingsRunNow() { fhRun_({ manual: true }); }
 
-/** Finishes a month off: the same as above but it leaves alone the fund houses that already have the month, so a run
- *  does not spend its few minutes fetching those again. Use it after a run stopped partway. */
+/** Finishes a month off: only the fund houses that have neither last month nor the month before yet, so a run does not
+ *  spend its few minutes fetching the others again, and no file that is already saved is fetched twice. Use it to catch up. */
 function fundHoldingsRunPending() { fhRun_({ manual: true, pending: true }); }
 
 /** Is it complete? Writes one row per fund house to the MF_Holdings_Check tab: how many schemes AMFI lists for it, how many
@@ -398,14 +409,29 @@ function fhRun_(opt) {
   if (busy && t0 - busy < 7 * 60 * 1000) { Logger.log('Fund holdings: another run is still going - skipped'); return; }
   var day = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd'), used = String(props.getProperty('FH_DAY_MS') || '').split('|');
   var usedMs = used[0] === day ? Number(used[1]) || 0 : 0;
-  if (!opt.manual && usedMs >= FH_CFG.dailyMs) { Logger.log('Fund holdings: today\'s run time is used up - continuing tomorrow'); return; }
+  if (!opt.manual && usedMs >= FH_CFG.dailyMs) {
+    fhDeleteTriggers_('fundHoldingsContinue');
+    Logger.log('Fund holdings: today\'s run time is used up - continuing tomorrow');
+    return;
+  }
   props.setProperty('FH_RUNNING', String(t0));
-  var ss = SpreadsheetApp.getActiveSpreadsheet();   // the master DB: only MF_Data is read
-  var R = { t0: t0, log: [], problems: [], manual: !!opt.manual, ok: 0 };
-  var target = fhPrevMonth_(fhMonthOf_(new Date()));
-  var book = null, tabs = null, srcs = [], done = { schemes: [], src: [] }, stopped = false;
+  // Apps Script stops any run at six minutes, and a run stopped that way saves nothing and books nothing. So until this run
+  // ends it counts as a full six minutes of the day's allowance, and its follow-up is booked now rather than at the end.
+  props.setProperty('FH_DAY_MS', day + '|' + (usedMs + 6 * 60 * 1000));
+  var died = props.getProperty('FH_AT') || '';   // the fund house the last run was reading when it was stopped
+  if (died) props.deleteProperty('FH_AT');
+  var stuck = props.getProperty('FH_STUCK') || '';   // the fund house the last run ran out of time in without reading anything new
   try {
     fhDeleteTriggers_('fundHoldingsContinue');
+    ScriptApp.newTrigger('fundHoldingsContinue').timeBased().after(8 * 60 * 1000).create();
+  } catch (e0) { Logger.log('Fund holdings: the safety follow-up was not booked: ' + e0.message); }
+  FH_PAGES = {};
+  var ss = SpreadsheetApp.getActiveSpreadsheet();   // the master DB: only MF_Data is read
+  var R = { t0: t0, log: [], problems: [], manual: !!opt.manual, resume: !opt.manual || !!opt.pending, ok: 0, rows: 0, have: {} };
+  var target = fhPrevMonth_(fhMonthOf_(new Date())), prevKey = fhKey_(fhPrevMonth_(target));
+  R.target = fhKey_(target);
+  var book = null, tabs = null, srcs = [], done = { schemes: [], src: [] }, stopped = false;
+  try {
     book = fhBook_(ss);
     R.book = book;
     tabs = fhTabs_(book);
@@ -415,31 +441,64 @@ function fhRun_(opt) {
     fhMcapCheck_(tabs.mcap, R, target);
     var mcap = fhMcapMap_(tabs.mcap);
     srcs = fhReadSources_(tabs.src);
+    fhAgain_(props, srcs, R);
+    fhState_(tabs, R);
+    if (opt.pending) {   // "pending" is a pass of its own: what this run does not get to, the follow-up runs do, though it was checked earlier today
+      srcs.forEach(function (s) {
+        if (!s.enabled || !s.format || s.lastMonth >= prevKey || !s.checked) return;
+        tabs.src.getRange(s.row, 8).setValue('');
+        s.checked = 0;
+      });
+    }
+    srcs.forEach(function (s) {   // a save that was stopped partway can leave a scheme listed without its holdings rows: read that fund house again
+      var lost = s.lastMonth ? fhHave_(R, s.name, s.lastMonth).lost : 0;
+      if (!lost) return;
+      fhLog_(R, s.lastMonth, s.name, '', 'INFO', '', '', lost + ' scheme(s) have no holdings rows left (a save that was stopped partway) - reading the fund house again');
+      s.lastMonth = ''; s.checked = 0;
+    });
     for (var i = 0; i < srcs.length; i++) {
       var s = srcs[i];
       if (!s.enabled || !s.format) continue;
-      if ((!R.manual || opt.pending) && s.lastMonth >= fhKey_(target)) continue;
+      if (!R.manual && s.lastMonth >= R.target) continue;
+      if (opt.pending && s.lastMonth >= prevKey) continue;   // "pending": only the fund houses that have neither month yet
       if (!R.manual && s.checked && t0 - s.checked < 20 * 3600 * 1000) continue;   // checked today already (a follow-up run)
-      if (Date.now() - t0 > FH_CFG.budgetMs) { stopped = true; break; }
+      if (s.name === died) {   // the run before this one was stopped by the 6 minute limit while reading it: not again today
+        fhLog_(R, R.target, s.name, '', 'ERROR', '', '', 'The last run was stopped by the 6 minute limit while reading this fund house - left for tomorrow');
+        done.src.push({ row: s.row, src: s, last: null, status: 'ERROR: the last run ran out of time here - tried again tomorrow', codes: null });
+        continue;
+      }
+      if (Date.now() - t0 > FH_CFG.budgetMs || fhOver_(R)) { stopped = true; break; }
+      props.setProperty('FH_AT', s.name);
       var res = fhFundHouse_(s, target, mf, mcap, R);
+      // Out of time partway through a fund house is normal: the next run goes on. Out of time before reading anything new,
+      // twice in a row, is not: it is left for tomorrow so the runs do not go round in circles on it.
+      var idle = res.cut && !res.schemes.some(function (sc) { return !sc.bad; });
+      if (idle && stuck === s.name) { res.cut = false; res.stuck = true; idle = false; }
+      var mark = idle ? s.name : stuck === s.name ? '' : stuck;
+      if (mark !== stuck) { stuck = mark; if (mark) props.setProperty('FH_STUCK', mark); else props.deleteProperty('FH_STUCK'); }
       fhCollect_(s, res, done, R);
+      if (res.cut || res.stuck) { stopped = true; break; }
     }
   } catch (e) {
     R.problems.push('The run stopped: ' + (e && e.message || e));
-    fhLog_(R, fhKey_(target), '', '', 'ERROR', '', '', String(e && e.stack || e).slice(0, 500));
+    fhLog_(R, R.target, '', '', 'ERROR', '', '', String(e && e.stack || e).slice(0, 500));
   }
+  props.deleteProperty('FH_AT');
   try {
     if (tabs) fhFlush_(tabs, done, R);
   } catch (e2) {
-    R.problems.push('Saving failed, nothing was changed for this run: ' + (e2 && e2.message || e2));
-    fhLog_(R, fhKey_(target), '', '', 'ERROR', '', '', 'save: ' + String(e2 && e2.stack || e2).slice(0, 500));
+    R.problems.push('Saving stopped partway: ' + (e2 && e2.message || e2) + ' - the next run reads again whatever did not get saved');
+    fhLog_(R, R.target, '', '', 'ERROR', '', '', 'save: ' + String(e2 && e2.stack || e2).slice(0, 500));
   }
   usedMs += Date.now() - t0;
   props.setProperty('FH_DAY_MS', day + '|' + usedMs);
-  if (stopped && usedMs < FH_CFG.dailyMs) {
-    try { ScriptApp.newTrigger('fundHoldingsContinue').timeBased().after(60 * 1000).create(); fhLog_(R, fhKey_(target), '', '', 'INFO', '', '', 'Out of time - continuing in a minute'); }
-    catch (e3) { R.problems.push('Could not schedule the follow-up run: ' + e3.message); }
-  } else if (stopped) fhLog_(R, fhKey_(target), '', '', 'INFO', '', '', 'Today\'s run time is used up - the rest continues tomorrow');
+  try {
+    fhDeleteTriggers_('fundHoldingsContinue');   // the safety follow-up is not needed: this run got to its end
+    if (stopped && usedMs < FH_CFG.dailyMs) {
+      ScriptApp.newTrigger('fundHoldingsContinue').timeBased().after(60 * 1000).create();
+      fhLog_(R, R.target, '', '', 'INFO', '', '', 'Out of time - continuing in a minute');
+    } else if (stopped) fhLog_(R, R.target, '', '', 'INFO', '', '', 'Today\'s run time is used up - the rest continues tomorrow');
+  } catch (e3) { R.problems.push('Could not schedule the follow-up run: ' + e3.message); }
   try { fhMissingCheck_(srcs, target, R); } catch (e4) { Logger.log('missing check: ' + e4.message); }
   try { if (book) fhWriteLog_(book, R.log); } catch (e5) { Logger.log('Fund holdings log not written: ' + e5.message); }
   props.deleteProperty('FH_RUNNING');
@@ -448,59 +507,166 @@ function fhRun_(opt) {
     (R.problems.length ? '. To look at:\n- ' + R.problems.join('\n- ') : '. No problems.'));
 }
 
+/** True once a run should stop fetching: late in its six minutes, or with enough rows waiting to be saved. */
+function fhOver_(R, extra) {
+  return Date.now() - R.t0 > FH_CFG.cutMs || (R.rows || 0) + (extra || 0) > FH_CFG.rowsPerRun;
+}
+
+/** What is already saved, read once at the start of a run: per fund house and month, the schemes MF_Breakdown lists whose
+ *  holdings rows are still in MF_Holdings, and the files they came from - so a run that carries on after another does not
+ *  fetch those files again. A scheme listed without its holdings rows (a save that was stopped partway) is counted as lost. */
+function fhState_(tabs, R) {
+  var last = tabs.holdings.getLastRow(), held = {};
+  (last > 1 ? fhReadRows_(tabs.holdings, 2, last) : []).forEach(function (r) { if (r[0]) held[r[0] + '\u0001' + fhMonthStr_(r[1])] = 1; });
+  var bl = tabs.breakdown.getLastRow(), have = {};
+  (bl > 1 ? fhReadRows_(tabs.breakdown, FH_HEAD.breakdown.length, bl) : []).forEach(function (r) {
+    if (!r[0]) return;
+    var id = String(r[0]), month = fhMonthStr_(r[4]), hk = String(r[2]).toLowerCase() + '\u0001' + month;
+    var since = R.again && R.again[String(r[2]).toLowerCase()];
+    if (since && fhTime_(r[25]) < since) return;   // saved before this fund house was marked to be read again: as if not there
+    var H = have[hk] = have[hk] || { ids: {}, src: {}, nums: {}, codes: {}, lost: 0 };
+    if (!held[id + '\u0001' + month]) { H.lost++; return; }
+    H.ids[id] = 1;
+    if (r[24]) H.src[fhSrcKey_(r[24])] = 1;
+    var n = r[3] ? String(r[3]) + '\u0001' + r.slice(5, 24).join('|') : '';
+    if (n && !H.nums[n]) H.nums[n] = id;
+    if (r[3] && !H.codes[String(r[3])]) H.codes[String(r[3])] = id;
+  });
+  R.have = have;
+}
+
+var FH_NONE = { ids: {}, src: {}, nums: {}, codes: {}, lost: 0 };
+function fhTime_(v) { return Object.prototype.toString.call(v) === '[object Date]' ? v.getTime() : 0; }
+
+/** Fund houses to read once more from scratch: a change in how scheme names or ids are read only reaches a fund house when
+ *  its files are read again. The runs after a deploy do it, a fund house at a time, and forget it once done. To do it again
+ *  for another list, change the id. */
+var FH_REREAD = { id: '2026-12-names', houses: ['DSP', 'Groww', 'HSBC', 'LIC', 'Motilal Oswal', 'Nippon India', 'Quantum', 'UTI', 'Zerodha'] };
+
+/** Marks those fund houses (once per id, kept in the Script Property FH_REREAD) and treats a marked one as never read:
+ *  both months are tried and nothing saved before the mark counts as already there. */
+function fhAgain_(props, srcs, R) {
+  var st = null;
+  try { st = JSON.parse(props.getProperty('FH_REREAD') || 'null'); } catch (e) { st = null; }
+  if (!st || st.id !== FH_REREAD.id) {
+    st = { id: FH_REREAD.id, since: R.t0, left: [] };
+    srcs.forEach(function (s) {
+      if (s.lastMonth && FH_REREAD.houses.some(function (h) { return fhHasWords_(s.name, h); })) st.left.push(s.name);
+    });
+    props.setProperty('FH_REREAD', JSON.stringify(st));
+    if (st.left.length) fhLog_(R, R.target, '', '', 'INFO', '', '', 'To be read again from scratch (scheme names are now taken from each sheet): ' + st.left.join(', '));
+  }
+  R.again = {};
+  R.againState = st;
+  (st.left || []).forEach(function (n) { R.again[String(n).toLowerCase()] = st.since; });
+  srcs.forEach(function (s) {
+    var since = R.again[s.name.toLowerCase()];
+    if (!since) return;
+    s.lastMonth = '';                         // like a fund house never read: last month, then the month before
+    if (s.checked < since) s.checked = 0;     // not tried since it was marked
+  });
+}
+function fhHave_(R, house, month) { return (R.have && R.have[String(house).toLowerCase() + '\u0001' + month]) || FH_NONE; }
+
+/** A saved file's address in a form that still matches next time: no "?..." after a file name, no extension (a .xls can come
+ *  back as .xlsx), lower case. A workbook inside a zip is "<zip>#<its name inside>". */
+function fhSrcKey_(u) {
+  var p = String(u || '').split('#'), path = p[0].replace(/\?.*$/, '');
+  var base = fhDecode_(/\.(xlsx|xls|zip)$/i.test(path) ? path : p[0]).replace(/\.(xlsx|xls|zip)$/i, '');   // NJ keeps the file name in the query
+  return (base + (p.length > 1 ? '#' + p.slice(1).join('#') : '')).toLowerCase();
+}
+
+/** A scheme's split as one string: two rows of one fund house with the same fund codes and the same split are one scheme
+ *  read from two files. */
+function fhNums_(b) {
+  return [b.eqIn, b.eqAb, b.arb, b.debt, b.mm, b.cash, b.reit, b.gold, b.silver, b.units, b.other, b.large, b.mid, b.small,
+    b.capNA, b.india, b.abroad, b.stocks, b.total].join('|');
+}
+
 /** One fund house: last month, or the month before when last month isn't out yet and we don't have that one either. */
 function fhFundHouse_(s, target, mf, mcap, R) {
   var months = [target], prev = fhPrevMonth_(target);
   if (R.manual || !s.lastMonth || s.lastMonth < fhKey_(prev)) months.push(prev);
-  var res = null;
+  var res = null, failed = null;
   for (var i = 0; i < months.length; i++) {
     res = fhTryMonth_(s, months[i], R);
-    if (res.status !== 'OK') res = fhPasted_(s, months[i], res, R);  // the site didn't give everything: links pasted in the Notes cell
-    if (res.status !== 'OK') res = fhInbox_(s, months[i], res, R);   // then a file you dropped in the inbox folder
-    if (res.status !== 'NOT_PUBLISHED') break;
+    if (res.status !== 'OK' && !res.cut) res = fhPasted_(s, months[i], res, R);  // the site didn't give everything: links pasted in the Notes cell
+    if (res.status !== 'OK' && !res.cut) res = fhInbox_(s, months[i], res, R);   // then a file you dropped in the inbox folder
+    if (res.cut || res.schemes.length || res.had) break;
+    if (res.status !== 'NOT_PUBLISHED' && !failed) failed = res;   // the newest month went wrong: the month before is still tried
   }
+  if (failed && !res.cut && !res.schemes.length && !res.had) res = failed;   // nothing for either month: say what went wrong
   res.schemes.forEach(function (sc) { fhFinishScheme_(s, sc, res.month, mf, mcap, R); });
+  fhPlace_(s, res, mf, R);
+  // One row per scheme. A fund house can publish a scheme twice (Bajaj: a workbook of everything as well as a file per scheme):
+  // the same fund codes with the same split is the same scheme, and the first one read is kept.
+  var H = fhHave_(R, s.name, res.month), ids = {}, nums = {};
+  res.schemes = res.schemes.filter(function (sc) {
+    if (sc.bad) return true;
+    if (ids[sc.id]) return false;
+    var codes = sc.fundCodes.join(', '), n = codes ? codes + '\u0001' + fhNums_(sc.b) : '';
+    if (n && (nums[n] || (R.resume && H.nums[n] && H.nums[n] !== sc.id))) return false;
+    ids[sc.id] = 1;
+    if (n) nums[n] = 1;
+    return true;
+  });
   return res;
 }
 
 /** Download and read every scheme file of one fund house for one month. Status: OK, PARTIAL, NOT_PUBLISHED or ERROR. */
 function fhTryMonth_(s, m, R) {
-  var key = fhKey_(m), out = { status: 'ERROR', month: key, schemes: [], newCodes: [], detail: '' };
+  var key = fhKey_(m), out = { status: 'ERROR', month: key, schemes: [], newCodes: [], detail: '', had: 0 };
   if (/^auto$/i.test(s.format)) return fhTryAuto_(s, m, R);
   var hasCode = /\{CODE\}/.test(s.format), wild = /\{\*\}/.test(s.format);
   var list = hasCode ? s.codes.slice() : [{ code: '', name: '' }];
   if (wild && !s.page) { out.detail = 'The URL format has {*}: it needs a disclosure page to find the links'; fhLog_(R, key, s.name, '', 'ERROR', '', s.format, out.detail); return out; }
   if (!list.length && !wild) { out.detail = 'The URL format has {CODE} but the Codes cell is empty'; fhLog_(R, key, s.name, '', 'ERROR', '', s.format, out.detail); return out; }
-  var missing = [], errors = 0, probeMissed = wild, seen = {};
-  for (var i = 0; i < list.length && !wild; i++) {
+  var have = R.resume ? fhHave_(R, s.name, key).src : {};   // files an earlier run saved for this month are not fetched again
+  var take = function (got) { out.schemes = out.schemes.concat(got.schemes); out.had += got.had || 0; if (got.cut) out.cut = true; };
+  var missing = [], errors = 0, probeMissed = wild, seen = {}, tried = 0;
+  for (var i = 0; i < list.length && !wild && !out.cut; i++) {
     var k = list[i], url = fhFill_(s.format, m, k.code);
+    if (have[fhSrcKey_(url)]) { out.had++; seen[k.code] = 1; continue; }
+    if (fhOver_(R)) { out.cut = true; break; }   // out of time: what was read is saved, the next run reads the rest
     var got = fhFile_(url, k, s, key, R);
+    tried++;
     if (got.missing) {
-      if (i === 0) { probeMissed = true; break; }   // the first scheme isn't there: not published yet (or the format changed)
+      if (tried === 1 && !out.had) { probeMissed = true; break; }   // the first scheme isn't there: not published yet (or the format changed)
       missing.push(k); continue;
     }
     if (!got.ok) { errors++; continue; }
     seen[k.code] = 1;
-    out.schemes = out.schemes.concat(got.schemes);
+    take(got);
   }
   // The disclosure page: a new scheme's code, or this month's links when the URL format didn't work.
-  if (s.page && (hasCode || probeMissed)) {
-    var links = fhPageLinks_(s.page, s.format, m, R, s.name);
+  if (s.page && (hasCode || probeMissed) && !out.cut) {
+    var diag = R.target && key < R.target ? [] : null;   // the older month should be there by now: if not, say what the page holds
+    var links = fhPageLinks_(s.page, s.format, m, R, s.name, diag);
     if (probeMissed && !wild && links.length) fhLog_(R, key, s.name, '', 'CHECK', '', s.page, 'The URL format gave no file but the page has ' + links.length + ' links for the month - check the URL format');
+    if (!links.length && diag && diag.length && !out.had && !out.schemes.length) fhLog_(R, key, s.name, '', 'INFO', '', String(s.page).slice(0, 200), 'No ' + fhLabel_(m) + ' link on the page. What the page holds: ' + diag.join(' || '));
     links.forEach(function (L) {
-      if (seen[L.code || L.url]) return;
+      if (out.cut || seen[L.code || L.url]) return;
       var known = L.code ? fhFindCode_(list, L.code) : null;
       if (!probeMissed && known && missing.indexOf(known) < 0) return;   // already tried (saved, or failed for another reason)
-      var got2 = fhFile_(L.url, { code: L.code, name: known ? known.name : L.title }, s, key, R);
+      if (have[fhSrcKey_(L.url)]) {
+        out.had++; seen[L.code || L.url] = 1;
+        if (known && missing.indexOf(known) >= 0) missing.splice(missing.indexOf(known), 1);
+        return;
+      }
+      if (fhOver_(R)) { out.cut = true; return; }
+      // The link's own title names the scheme only when the link carries the scheme's code. Otherwise it is the title of a
+      // whole file ("Monthly portfolio"), and every scheme in the file would be given it: the sheet's own name comes first.
+      var got2 = fhFile_(L.url, { code: L.code, name: known ? known.name : L.code ? L.title : '', title: L.title }, s, key, R);
       if (!got2.ok) { if (!got2.missing) errors++; return; }
       seen[L.code || L.url] = 1;
-      out.schemes = out.schemes.concat(got2.schemes);
+      take(got2);
       if (known && missing.indexOf(known) >= 0) missing.splice(missing.indexOf(known), 1);
       else if (L.code && !known) { out.newCodes.push({ code: L.code, name: L.title }); fhLog_(R, key, s.name, L.code, 'NEW_CODE', '', L.url, 'New scheme added to the Codes cell: ' + (L.title || L.code)); }
     });
   }
   missing.forEach(function (k) { fhLog_(R, key, s.name, k.code, 'MISSING', '', fhFill_(s.format, m, k.code), 'No file for this scheme this month (closed or renamed?)'); });
-  if (!out.schemes.length) {
+  if (out.cut) { out.status = 'PARTIAL'; out.detail = (out.schemes.length + out.had) + ' file(s) so far'; return out; }
+  if (!out.schemes.length && !out.had) {
     out.status = probeMissed && !errors ? 'NOT_PUBLISHED' : 'ERROR';
     out.detail = probeMissed ? 'No ' + fhLabel_(m) + ' file yet' : 'No scheme could be read';
     return out;
@@ -512,7 +678,7 @@ function fhTryMonth_(s, m, R) {
 
 /** "auto": this month's portfolio-looking links on the disclosure page(s), each file read like any other. */
 function fhTryAuto_(s, m, R) {
-  var key = fhKey_(m), out = { status: 'NOT_PUBLISHED', month: key, schemes: [], newCodes: [], detail: '' }, errors = 0;
+  var key = fhKey_(m), out = { status: 'NOT_PUBLISHED', month: key, schemes: [], newCodes: [], detail: '', had: 0 }, errors = 0;
   if (!s.page) { out.status = 'ERROR'; out.detail = 'auto needs a disclosure page'; return out; }
   var diag = [], links = fhAutoLinks_(s.page, m, R, s.name, diag);
   if (!links.length) {
@@ -521,12 +687,17 @@ function fhTryAuto_(s, m, R) {
     return out;
   }
   fhLog_(R, key, s.name, '', 'INFO', '', s.page, 'auto: ' + links.length + ' file(s): ' + links.slice(0, 5).map(function (L) { return fhDecode_(L.url).replace(/^.*\//, ''); }).join(' | '));
+  var have = R.resume ? fhHave_(R, s.name, key).src : {};
   links.slice(0, FH_CFG.autoMaxFiles).forEach(function (L) {
-    if (Date.now() - R.t0 > FH_CFG.budgetMs + 60000) return;
-    var got = fhFile_(L.url, { code: '', name: '' }, s, key, R);
-    if (got.ok) out.schemes = out.schemes.concat(got.schemes); else if (!got.missing) errors++;
+    if (out.cut) return;
+    if (have[fhSrcKey_(L.url)]) { out.had++; return; }
+    if (fhOver_(R)) { out.cut = true; return; }
+    var got = fhFile_(L.url, { code: '', name: '', title: L.title }, s, key, R);
+    if (got.ok) { out.schemes = out.schemes.concat(got.schemes); out.had += got.had || 0; if (got.cut) out.cut = true; }
+    else if (!got.missing) errors++;
   });
-  if (!out.schemes.length) { out.status = 'ERROR'; out.detail = 'auto: ' + links.length + ' file(s) found, none could be read as a portfolio'; return out; }
+  if (out.cut) { out.status = 'PARTIAL'; out.detail = (out.schemes.length + out.had) + ' file(s) so far'; return out; }
+  if (!out.schemes.length && !out.had) { out.status = 'ERROR'; out.detail = 'auto: ' + links.length + ' file(s) found, none could be read as a portfolio'; return out; }
   out.status = errors ? 'PARTIAL' : 'OK';
   out.detail = out.schemes.length + ' schemes (auto)' + (errors ? ', ' + errors + ' file(s) could not be read' : '');
   return out;
@@ -592,24 +763,36 @@ function fhFile_(url, k, s, key, R) {
 function fhFileBlob_(blob, kind, name, s, key, R, k, http) {
   k = k || { code: '', name: '' };
   try {
-    var schemes = [];
-    fhBooks_(blob, kind, name, 0).forEach(function (bk) {
+    var schemes = [], other = '';
+    var have = R.resume ? fhHave_(R, s.name, key).src : null;
+    var read = fhBooks_(blob, kind, name, 0, R, have ? function (n) { return !!have[fhSrcKey_(name + '#' + n)]; } : null, function (bk) {
       var found = [];
       bk.sheets.forEach(function (sh) {
-        var blocks = fhBlocks_(sh.rows);
+        var blocks = fhBlocks_(sh.rows), named = 0;
         blocks.forEach(function (rows) {
           var p = fhParseSheet_(rows);   // a table of zeros (a segregated portfolio written down to nil) is skipped
-          if (p && p.rows.some(function (h) { return h.w; })) found.push([blocks.length > 1 ? { name: p.name || sh.name } : sh, p]);
+          if (!p || !p.rows.some(function (h) { return h.w; })) return;
+          if (k.asOn && p.asOn && p.asOn !== key) { other = p.asOn; return; }   // a link that names no month: the file says which month it is for
+          if (blocks.length > 1 && !p.name && named) return;   // a further table with no scheme named above it (a list of defaults, say) is not a scheme
+          if (p.name) named++;
+          found.push([blocks.length > 1 ? { name: p.name || sh.name } : sh, p]);
         });
       });
       found.forEach(function (x) {   // without a code, a scheme is its sheet's name, or the file's name when the file has one scheme
-        var code = k.code || (found.length === 1 ? fhFileCode_(bk.file || name) : fhCleanCode_(x[0].name));
-        schemes.push({ code: code, codeName: k.name || '', fileName: x[1].name, url: name, rows: x[1].rows });
+        var code = k.code || (found.length === 1 ? fhFileCode_(bk.file || name, fhParseKey_(key)) : fhCleanCode_(x[0].name));
+        schemes.push({ code: code, codeName: k.name || '', fileName: x[1].name, linkTitle: k.title || '', rows: x[1].rows,
+          url: bk.file && bk.file !== name ? name + '#' + bk.file : name });   // a workbook inside a zip: "<zip>#<its name>"
+        R.rows = (R.rows || 0) + x[1].rows.length;
       });
     });
     if (k.code && schemes.length > 1) schemes = schemes.slice(0, 1);
-    if (!schemes.length) { fhLog_(R, key, s.name, k.code, 'ERROR', http || '', name, 'No holdings table found (needs ISIN and "% to net assets" columns)'); return { ok: false }; }
-    return { ok: true, schemes: schemes };
+    if (!schemes.length) {
+      if (read.had || read.cut) return { ok: true, schemes: [], had: read.had, cut: read.cut };
+      if (other) return { ok: false, missing: true, other: other };
+      fhLog_(R, key, s.name, k.code, 'ERROR', http || '', name, 'No holdings table found (needs ISIN and "% to net assets" columns)');
+      return { ok: false };
+    }
+    return { ok: true, schemes: schemes, had: read.had, cut: read.cut };
   } catch (e) {
     fhLog_(R, key, s.name, k.code, 'ERROR', http || '', name, 'Could not read the file: ' + e.message);
     return { ok: false };
@@ -625,7 +808,10 @@ function fhFinishScheme_(s, sc, month, mf, mcap, R) {
   if (sum > 0 && sum < 2.5) hs.forEach(function (h) { h.w = h.w * 100; });   // weights given as fractions (0.0812 = 8.12%)
   fhHedge_(hs);
   sc.b = fhBreakdown_(hs, mcap);
-  sc.name = sc.codeName || sc.fileName || sc.code;
+  // The scheme's name: the one in the Codes cell, else the sheet's own, else the download link's, else the code.
+  var names = [sc.codeName, sc.fileName, sc.linkTitle].filter(function (n, i, a) { return n && a.indexOf(n) === i; });
+  sc.name = names[0] || sc.code;
+  sc.alt = /segregated/i.test(names.join(' ')) ? [] : names.slice(1);   // its other names, tried by fhPlace_ when this one matches no fund
   sc.house = s.name;
   sc.id = s.name + '|' + (sc.code || sc.name);
   sc.month = month;
@@ -633,10 +819,26 @@ function fhFinishScheme_(s, sc, month, mf, mcap, R) {
   if (sc.b.total < 90 || sc.b.total > 110) {
     sc.bad = 'Weights add up to ' + sc.b.total + '% - not saved (the file layout may be different)';
     fhLog_(R, month, s.name, sc.code || sc.name, 'ERROR', '', sc.url, sc.bad);
-    return;
   }
-  if (!sc.fundCodes.length) fhLog_(R, month, s.name, sc.code || sc.name, 'NO_MATCH', '', sc.url, 'No MF_Data fund matches "' + sc.name + '" - saved without fund codes; put the AMFI name after = in the Codes cell');
-  fhLog_(R, month, s.name, sc.code || sc.name, 'OK', 200, sc.url, sc.name + ': ' + hs.length + ' rows, equity ' + sc.b.eqIn + '% India + ' + sc.b.eqAb + '% abroad, total ' + sc.b.total + '%');
+}
+
+/** A scheme its first name did not place is tried under its other names - the sheet's own title, the download link's (a link
+ *  can be titled "... 31 (XLS, 327KB)" while the sheet says it properly, as with HSBC) - but only for a fund no other scheme
+ *  of the fund house has for the month: two schemes never get the same fund codes this way. */
+function fhPlace_(s, res, mf, R) {
+  var taken = {}, H = fhHave_(R, s.name, res.month);
+  if (R.resume) Object.keys(H.codes).forEach(function (k) { taken[k] = H.codes[k]; });
+  res.schemes.forEach(function (sc) { if (!sc.bad && sc.fundCodes.length) taken[sc.fundCodes.join(', ')] = sc.id; });
+  res.schemes.forEach(function (sc) {
+    if (sc.bad) return;
+    for (var i = 0; i < sc.alt.length && !sc.fundCodes.length; i++) {
+      var codes = fhMatch_(mf, s.name, sc.alt[i]), k = codes.join(', ');
+      if (!codes.length || (taken[k] && taken[k] !== sc.id)) continue;
+      sc.fundCodes = codes; sc.name = sc.alt[i]; taken[k] = sc.id;
+    }
+    if (!sc.fundCodes.length) fhLog_(R, res.month, s.name, sc.code || sc.name, 'NO_MATCH', '', sc.url, 'No MF_Data fund matches "' + sc.name + '" - saved without fund codes; put the AMFI name after = in the Codes cell');
+    fhLog_(R, res.month, s.name, sc.code || sc.name, 'OK', 200, sc.url, sc.name + ': ' + sc.rows.length + ' rows, equity ' + sc.b.eqIn + '% India + ' + sc.b.eqAb + '% abroad, total ' + sc.b.total + '%');
+  });
 }
 
 /** Holds a fund house's result until fhFlush_ writes everything (the Sources row is updated only after its data is saved). */
@@ -646,58 +848,115 @@ function fhCollect_(s, res, done, R) {
   good.forEach(function (sc) { done.schemes.push(sc); });
   var codes = null;
   if (res.newCodes.length) codes = s.codesRaw.replace(/[;\s]+$/, '') + (s.codesRaw.trim() ? '; ' : '') + res.newCodes.map(function (c) { return c.code + (c.name ? '=' + c.name : ''); }).join('; ');
+  var ids = {};   // with what an earlier run of the same month already saved
+  if (R.resume) Object.keys(fhHave_(R, s.name, res.month).ids).forEach(function (id) { ids[id] = 1; });
+  good.forEach(function (sc) { ids[sc.id] = 1; });
+  var total = Object.keys(ids).length, any = good.length || (res.had && total);
   var status;
-  if (good.length) status = 'OK ' + fhLabel_(fhParseKey_(res.month)) + ': ' + good.length + ' schemes' +
+  if (res.stuck) {
+    status = 'ERROR: two runs in a row ran out of time here before reading anything new - tried again tomorrow';
+    fhLog_(R, res.month, s.name, '', 'ERROR', '', '', 'Two runs in a row ran out of time in this fund house before reading anything new');
+  } else if (res.cut) status = 'Part done: ' + total + ' schemes so far - the next run reads the rest';
+  else if (any) status = 'OK ' + fhLabel_(fhParseKey_(res.month)) + ': ' + total + ' schemes' +
     (res.inbox ? ' (from the ' + FH_CFG.inboxName + ' folder)' : res.pasted ? ' (from the links in Notes)' : '') +
     (res.status === 'PARTIAL' || bad ? ' (' + res.detail + (bad ? ', ' + bad + ' not saved' : '') + ')' : '');
   else if (res.status === 'NOT_PUBLISHED') status = 'Waiting: ' + res.detail;
   else status = 'ERROR: ' + (res.detail || 'see the Log tab');
-  done.src.push({ row: s.row, src: s, last: good.length ? res.month : null, status: status, codes: codes });
+  done.src.push({ row: s.row, src: s, last: any && !res.cut && !res.stuck ? res.month : null, status: status, codes: codes, cut: !!res.cut });
 }
 
 /* =============================== saving =============================== */
 
 function fhFlush_(tabs, done, R) {
   if (done.schemes.length) {
-    fhSaveHoldings_(tabs.holdings, done.schemes);
-    fhSaveBreakdown_(tabs.breakdown, done.schemes);
+    fhSaveHoldings_(tabs.holdings, done.schemes, Math.round(R.t0 / 1000));   // added at the bottom first: nothing already saved is touched if the run is stopped here
     R.ok += done.schemes.length;
+  }
+  // A fund house marked to be read again that has now been read to the end: what was saved from the same files before the
+  // mark, and did not come out of them this time, was mis-read (a footnote as a scheme, several schemes under one name).
+  var again = {}, st = R.againState;
+  done.src.forEach(function (u) { var k = u.src.name.toLowerCase(); if (u.last && R.again && R.again[k]) again[k] = R.again[k]; });
+  var ids = fhSaveBreakdown_(tabs.breakdown, done.schemes, again);
+  if (st && Object.keys(again).length) {
+    st.left = (st.left || []).filter(function (n) { return !again[String(n).toLowerCase()]; });
+    PropertiesService.getScriptProperties().setProperty('FH_REREAD', JSON.stringify(st));
   }
   var now = new Date();
   done.src.forEach(function (u) {
     if (u.codes !== null) tabs.src.getRange(u.row, 4).setValue(u.codes);
     if (u.last) { tabs.src.getRange(u.row, 6).setValue(u.last); u.src.lastMonth = u.last; }
-    tabs.src.getRange(u.row, 7, 1, 2).setValues([[u.status, now]]);
+    // a fund house only part read gets no "checked" time, so the follow-up run goes straight back to it
+    tabs.src.getRange(u.row, 7, 1, 2).setValues([[u.status, u.cut ? '' : now]]);
   });
+  fhTidyHoldings_(tabs.holdings, ids, R);
 }
 
-function fhSaveHoldings_(sheet, schemes) {
-  var head = FH_HEAD.holdings.length, last = sheet.getLastRow();
-  var old = last > 1 ? fhReadRows_(sheet, head, last) : [];
-  var replace = {};
-  schemes.forEach(function (sc) { replace[sc.id + '\u0001' + sc.month] = 1; });
-  var rows = old.filter(function (r) { return r[0] && !replace[r[0] + '\u0001' + fhMonthStr_(r[1])]; })
-    .map(function (r) { r[1] = fhMonthStr_(r[1]); return r; });
+/** Adds the schemes' rows at the bottom of MF_Holdings. Nothing above them is rewritten: rewriting the whole tab took longer
+ *  than a run has once it passed 60,000 rows, and a run stopped in the middle of it lost every row after that point.
+ *  The rows these replace are removed afterwards, by fhTidyHoldings_. "Saved" is the run that wrote the row (its start, in
+ *  seconds): of two copies of a scheme's month, the one from the later run is the one to keep. */
+function fhSaveHoldings_(sheet, schemes, stamp) {
+  var head = FH_HEAD.holdings.length, rows = [], CH = 10000;
   schemes.forEach(function (sc) {
-    sc.rows.forEach(function (h) {
-      rows.push([sc.id, sc.month, h.name, h.isin, h.ind, h.asset, fhRound_(h.w, 4), h.cap || '', h.hedged ? fhRound_(h.hedged, 4) : '']);
+    sc.rows.slice().sort(function (a, b) { return (b.w || 0) - (a.w || 0); }).forEach(function (h) {
+      rows.push([sc.id, sc.month, h.name, h.isin, h.ind, h.asset, fhRound_(h.w, 4), h.cap || '', h.hedged ? fhRound_(h.hedged, 4) : '', stamp]);
     });
   });
-  var months = {};   // keep the latest keepMonths months of each scheme
-  rows.forEach(function (r) { var m = months[r[0]] = months[r[0]] || {}; m[r[1]] = 1; });
-  var keep = {};
+  if (!sheet.getRange(1, head).getValue()) sheet.getRange(1, head).setValue(FH_HEAD.holdings[head - 1]).setFontWeight('bold');   // a tab made before this column
+  var at = sheet.getLastRow() + 1;
+  for (var i = 0; i < rows.length; i += CH) {
+    (function (part, row) { fhRetry_(function () { sheet.getRange(row, 1, part.length, head).setValues(part); }); })(rows.slice(i, i + CH), at + i);
+  }
+}
+
+/** Removes from MF_Holdings the rows that are no longer wanted: an earlier copy of a scheme's month, months older than
+ *  keepMonths, rows of a scheme MF_Breakdown does not list, and blank rows. Whole runs of rows are deleted, from the bottom
+ *  up, a few at a time. What is left is found again by the next run, so this never has to finish in one go. */
+function fhTidyHoldings_(sheet, ids, R) {
+  var last = sheet.getLastRow(), head = FH_HEAD.holdings.length;
+  if (last < 2) return;
+  var keys = fhReadRows_(sheet, 2, last), stamps = fhReadRows_(sheet, 1, last, head);
+  var blocks = [], cur = null, best = {}, months = {};
+  keys.forEach(function (r, i) {
+    var id = String(r[0] || ''), month = fhMonthStr_(r[1]), k = id ? id + '\u0001' + month : '', st = Number(stamps[i][0]) || 0;
+    if (cur && cur.key === k && cur.st === st) { cur.n++; return; }
+    cur = { key: k, id: id, month: month, st: st, row: i + 2, n: 1 };
+    blocks.push(cur);
+    if (!k) return;
+    if (!best[k] || st >= best[k].st) best[k] = cur;   // the copy from the latest run; of two from the same run, the lower one
+    (months[id] = months[id] || {})[month] = 1;
+  });
+  var keep = {}, listed = ids && Object.keys(ids).length > 0;
   Object.keys(months).forEach(function (id) {
     Object.keys(months[id]).sort().reverse().slice(0, FH_CFG.keepMonths).forEach(function (mo) { keep[id + '\u0001' + mo] = 1; });
   });
-  rows = rows.filter(function (r) { return keep[r[0] + '\u0001' + r[1]]; });
-  rows.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] > b[1] ? -1 : a[1] < b[1] ? 1 : (b[6] || 0) - (a[6] || 0); });
-  fhWriteRows_(sheet, rows, head, last);
+  var ranges = [];
+  blocks.forEach(function (b) {
+    var wanted = b.key && keep[b.key] && (!listed || ids[b.id]);
+    if (wanted && best[b.key] === b) return;
+    var g = ranges[ranges.length - 1];
+    if (g && g.row + g.n === b.row) { g.n += b.n; g.copy = g.copy || !!wanted; } else ranges.push({ row: b.row, n: b.n, copy: !!wanted });
+  });
+  // At most 15 runs of rows a time, and none started late in the run: an earlier copy of rows that are wanted goes first, then
+  // the biggest. They are deleted from the bottom up, so the rows above keep their numbers.
+  ranges.sort(function (a, b) { return (b.copy ? 1 : 0) - (a.copy ? 1 : 0) || b.n - a.n; });
+  ranges = ranges.slice(0, 15).sort(function (a, b) { return b.row - a.row; });
+  for (var j = 0; j < ranges.length; j++) {
+    if (Date.now() - R.t0 > 4.8 * 60 * 1000) break;
+    (function (g) {
+      try { fhRetry_(function () { sheet.deleteRows(g.row, g.n); }); }
+      catch (e) { sheet.getRange(g.row, 1, g.n, head).clearContent(); }   // the only rows left cannot be deleted: empty them
+    })(ranges[j]);
+  }
 }
 
-function fhSaveBreakdown_(sheet, schemes) {
+/** One row per scheme (its latest month). Returns the scheme ids the tab now lists. Of two rows of one fund house with the
+ *  same fund codes, the newer month stays (a file name that changed), and of the same month the first, when their numbers
+ *  are the same (the scheme was published in two files). */
+function fhSaveBreakdown_(sheet, schemes, again) {
   var head = FH_HEAD.breakdown.length, last = sheet.getLastRow();
   var rows = last > 1 ? fhReadRows_(sheet, head, last).filter(function (r) { return r[0]; }) : [];
-  var at = {};
+  var at = {}, n0 = rows.length;
   rows.forEach(function (r, i) { r[4] = fhMonthStr_(r[4]); r[3] = String(r[3]); at[r[0]] = i; });
   var now = new Date();
   schemes.forEach(function (sc) {
@@ -707,8 +966,28 @@ function fhSaveBreakdown_(sheet, schemes) {
     if (at[sc.id] !== undefined && rows[at[sc.id]][4] > sc.month) return;   // never replace a newer month with an older one
     if (at[sc.id] !== undefined) rows[at[sc.id]] = row; else { at[sc.id] = rows.length; rows.push(row); }
   });
+  if (again && Object.keys(again).length) {   // fund houses read again to the end (fhFlush_)
+    var file = function (r) { return fhSrcKey_(r[24]).split('#')[0]; }, fresh = {};
+    rows.forEach(function (r) { var a = again[String(r[2]).toLowerCase()]; if (a && fhTime_(r[25]) >= a) fresh[file(r)] = 1; });
+    rows = rows.filter(function (r) { var a = again[String(r[2]).toLowerCase()]; return !a || fhTime_(r[25]) >= a || !fresh[file(r)]; });
+  }
   rows.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
-  fhWriteRows_(sheet, rows, head, last);
+  var same = {}, drop = {};
+  rows.forEach(function (r, i) {
+    if (!r[3]) return;
+    var k = String(r[2]).toLowerCase() + '\u0001' + r[3], list = same[k] = same[k] || [], nums = r.slice(5, 24).join('|');
+    for (var j = 0; j < list.length; j++) {
+      var o = rows[list[j]];
+      if (drop[list[j]]) continue;
+      if (o[4] > r[4] || (o[4] === r[4] && o.slice(5, 24).join('|') === nums)) { drop[i] = 1; return; }
+      if (o[4] < r[4]) drop[list[j]] = 1;
+    }
+    list.push(i);
+  });
+  var kept = rows.filter(function (r, i) { return !drop[i]; }), ids = {};
+  kept.forEach(function (r) { ids[r[0]] = 1; });
+  if (schemes.length || kept.length !== n0) fhWriteRows_(sheet, kept, head, last);
+  return ids;
 }
 
 /** Rewrites rows 2.. of a tab, in chunks so a big tab doesn't time out. */
@@ -722,11 +1001,11 @@ function fhWriteRows_(sheet, rows, width, last) {
 }
 
 /** Reads rows 2..last of a tab, in chunks. */
-function fhReadRows_(sheet, width, last) {
+function fhReadRows_(sheet, width, last, col) {
   var out = [], CH = 20000;
   for (var r = 2; r <= last; r += CH) {
     var n = Math.min(CH, last - r + 1);
-    out = out.concat(fhRetry_(function () { return sheet.getRange(r, 1, n, width).getValues(); }));
+    out = out.concat(fhRetry_(function () { return sheet.getRange(r, col || 1, n, width).getValues(); }));
   }
   return out;
 }
@@ -801,7 +1080,8 @@ function fhLinkFile_(R, house) {
     fhInboxList_(R).forEach(function (f) {
       if (!/\.(csv|txt)$/i.test(f.name)) return;
       var text = '';
-      try { text = f.file.getBlob().getDataAsString(); } catch (e) { return; }
+      try { text = f.file.getBlob().getDataAsString(); } catch (e) { fhLog_(R, R.target || '', '', '', 'INFO', '', f.name, 'Links file could not be read: ' + e.message); return; }
+      var n0 = R.links.length;
       text.split(/[\r\n]+/).forEach(function (line) {
         var name = '';
         fhCsvCells_(line).forEach(function (c) {
@@ -814,6 +1094,7 @@ function fhLinkFile_(R, house) {
           });
         });
       });
+      fhLog_(R, R.target || '', '', '', 'INFO', '', f.name, 'Links file read: ' + (R.links.length - n0) + ' link(s)');
     });
   }
   var hk = fhHouseKey_(house);
@@ -843,16 +1124,25 @@ function fhPasted_(s, m, out, R) {
   urls = urls.filter(function (u) { return /\.(xlsx|xls|zip)(\?|$)/i.test(u); })
     .filter(function (u) { return fhMonthHit_(fhDecode_(u), m) || !/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.,'-]*\d{2,4}|\d{4}[\s_.-]\d{1,2}/i.test(fhDecode_(u)); });
   if (!urls.length) return out;
-  var errors = 0, before = out.schemes.length;
+  var have = R.resume ? fhHave_(R, s.name, key).src : {};
+  var errors = 0, before = out.schemes.length, had = 0;
   urls.forEach(function (u) {
-    if (Date.now() - R.t0 > FH_CFG.budgetMs + 60000) return;
-    var got = fhFile_(u, { code: '', name: '' }, s, key, R);
+    if (out.cut) return;
+    if (have[fhSrcKey_(u)]) { had++; return; }
+    if (fhOver_(R)) { out.cut = true; return; }
+    // a link that names no month is read for the month the file itself states ("as on October 31, 2026"), when it states one
+    var got = fhFile_(u, { code: '', name: '', asOn: !fhMonthHit_(fhDecode_(u), m) }, s, key, R);
+    if (got.other) return;   // it is another month's file: not an error, and it is read when that month is tried
     if (!got.ok) { errors++; return; }
     out.schemes = out.schemes.concat(got.schemes);
+    had += got.had || 0;
+    if (got.cut) out.cut = true;
   });
+  out.had = (out.had || 0) + had;
   var got2 = out.schemes.length - before;
   if (got2) fhLog_(R, key, s.name, '', 'INFO', '', '', 'Read ' + got2 + ' scheme(s) from ' + urls.length + ' link(s) pasted in the Notes cell');
-  if (!out.schemes.length) { out.status = errors ? 'ERROR' : out.status; out.detail = errors ? 'None of the pasted links could be read' : out.detail; return out; }
+  if (out.cut) { out.status = 'PARTIAL'; out.pasted = true; out.detail = (out.schemes.length + out.had) + ' file(s) so far'; return out; }
+  if (!out.schemes.length && !out.had) { out.status = errors ? 'ERROR' : out.status; out.detail = errors ? 'None of the pasted links could be read' : out.detail; return out; }
   out.status = errors ? 'PARTIAL' : 'OK';
   out.pasted = true;
   out.detail = out.schemes.length + ' schemes from pasted links' + (errors ? ', ' + errors + ' link(s) could not be read' : '');
@@ -870,10 +1160,13 @@ function fhInbox_(s, m, out, R) {
   if (!files.length) return out;
   var errors = 0;
   files.forEach(function (f) {
+    if (out.cut) return;
+    if (fhOver_(R)) { out.cut = true; return; }
     var blob, kind;
     try { blob = f.file.getBlob(); kind = fhSniff_(blob.getBytes()); } catch (e) { kind = ''; }
     if (!kind) { errors++; fhLog_(R, key, s.name, '', 'ERROR', '', f.name, 'Inbox file is not a workbook or zip (a PDF cannot be read)'); return; }
-    var got = fhFileBlob_(blob, kind, f.name, s, key, R);
+    var got = fhFileBlob_(blob, kind, f.name, s, key, R, { code: '', name: '', asOn: !fhMonthHit_(f.name, m) });
+    if (got.other) return;   // a file that names no month and is for another one: left where it is for that month
     if (!got.ok) { errors++; return; }
     out.schemes = out.schemes.concat(got.schemes);
     fhLog_(R, key, s.name, '', 'INFO', '', f.name, 'Read from the ' + FH_CFG.inboxName + ' folder: ' + got.schemes.length + ' scheme(s)');
@@ -882,7 +1175,7 @@ function fhInbox_(s, m, out, R) {
   if (!out.schemes.length) return out;
   out.month = key;
   out.inbox = true;
-  out.status = errors ? 'PARTIAL' : 'OK';
+  out.status = out.cut ? 'PARTIAL' : errors ? 'PARTIAL' : 'OK';
   out.detail = out.schemes.length + ' schemes (from the ' + FH_CFG.inboxName + ' folder)' + (errors ? ', ' + errors + ' file(s) could not be read' : '');
   return out;
 }
@@ -1143,15 +1436,18 @@ function fhGetText_(url) { return fhGetPage_(url).text; }
 
 /** { code, text } of a page ("POST:<url>?<form>" posts the form); text is '' unless the code is 200. */
 function fhGetPage_(url) {
+  if (FH_PAGES[url]) return FH_PAGES[url];   // a page already read in this run (the month before is looked for on the same page)
   try {
-    var opt = { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': FH_UA } }, m = String(url).match(/^POST:(?:(.*)\?(.*)|(.*))$/);
+    var opt = { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': FH_UA } }, m = String(url).match(/^POST:(?:(.*)\?(.*)|(.*))$/), key = url;
     if (m) {
       url = m[1] || m[3]; opt.method = 'post'; opt.payload = m[2] || ''; opt.headers['X-Requested-With'] = 'XMLHttpRequest';
       if (/^\{/.test(opt.payload)) { opt.payload = decodeURIComponent(opt.payload); opt.contentType = 'application/json; charset=utf-8'; }   // POST:<url>?{json}
       else opt.contentType = 'application/x-www-form-urlencoded; charset=UTF-8';
     }
     var res = UrlFetchApp.fetch(fhSafeUrl_(url), opt), code = res.getResponseCode();
-    return { code: code, text: code === 200 ? res.getContentText() : '' };
+    var out = { code: code, text: code === 200 ? res.getContentText() : '' };
+    if (out.text) FH_PAGES[key] = out;
+    return out;
   } catch (e) { return { code: 'failed: ' + e.message, text: '' }; }
 }
 
@@ -1161,7 +1457,7 @@ function fhSafeUrl_(url) {
 }
 
 /** This month's file links on a fund house's page(s) that fit its URL format: [{url, code, title}]. */
-function fhPageLinks_(page, format, m, R, house) {
+function fhPageLinks_(page, format, m, R, house, diag) {
   var out = [], seen = {}, base = '', near = false, eom = false, host = '';
   String(page).split(/\s+/).filter(Boolean).filter(function (p) {
     if (/^HOST:/i.test(p)) { host = p.slice(5).replace(/\/+$/, ''); return false; }   // the list still names an old file server (Aditya Birla): serve from this one
@@ -1172,8 +1468,9 @@ function fhPageLinks_(page, format, m, R, house) {
     base = p.slice(5);   // "BASE:<prefix>": the page's own links are served under this prefix (Franklin: /download + the link)
     return false;
   }).forEach(function (p) {
-    var url = fhFill_(p, m, ''), html = fhGetText_(url);
-    if (!html) { fhLog_(R, fhKey_(m), house, '', 'INFO', '', url, 'Disclosure page could not be read'); return; }
+    var url = fhFill_(p, m, ''), pg = fhGetPage_(url), html = pg.text;
+    if (!html) { fhLog_(R, fhKey_(m), house, '', 'INFO', pg.code === 200 ? '' : String(pg.code).slice(0, 60), url, 'Disclosure page could not be read (' + (pg.code === 200 ? 'it came back empty' : 'HTTP ' + String(pg.code).slice(0, 80)) + ')'); if (diag) diag.push(url.slice(0, 110) + ' -> HTTP ' + pg.code); return; }
+    if (diag) diag.push(fhPageNotes_(url, html, String(html).replace(/\\u002F/gi, '/').replace(/\\\//g, '/')));
     fhLinksIn_(html, url.replace(/^POST:/, ''), format, m, base, near, eom).forEach(function (L) {
       if (host) L.url = L.url.replace(/^https?:\/\/[^\/]+/i, host);
       var b = L.url.replace(/[?#].*$/, ''), k = (/\.(xlsx|xls|zip)$/i.test(b) ? b : L.url).toLowerCase();   // NJ: the name is in the query, so it must stay in the key
@@ -1224,10 +1521,10 @@ function fhNearMonth_(a, m) {
 }
 
 /** A link's text as a scheme name: "IN – Canara Robeco Infrastructure Fund – October -2026" -> "Canara Robeco Infrastructure Fund" */
-function fhCleanTitle_(t) {
+function fhCleanTitle_(t, lead) {
   return String(t || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ')
     .replace(/[\s\u2013\u2014,:-]*\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s\u2013\u2014,'-]*\d{2,4}\b/gi, '')
-    .replace(/^[A-Z0-9]{1,8}\s*[\u2013\u2014-]\s+/, '').replace(/^(download|view)$/i, '').replace(/^[\s\u2013\u2014-]+|[\s\u2013\u2014-]+$/g, '').trim();
+    .replace(lead ? /^$/ : /^[A-Z0-9]{1,8}\s*[\u2013\u2014-]\s+/, '').replace(/^(download|view)$/i, '').replace(/^[\s\u2013\u2014-]+|[\s\u2013\u2014-]+$/g, '').trim();
 }
 
 /** The URL format as a regex for one month: {CODE} is captured, {*} is any text, {DD} any day, a month name may be short
@@ -1278,27 +1575,32 @@ function fhAbs_(href, base) {
 /* =============================== reading files =============================== */
 
 /** A downloaded file -> [{file, sheets: [{name, rows}]}]. A zip that isn't a workbook is read as a bundle of workbooks. */
-function fhBooks_(blob, kind, name, depth) {
-  if (kind === 'xls') return [{ file: name, sheets: fhReadXls_(blob) }];
+function fhBooks_(blob, kind, name, depth, R, skip, each) {
+  var out = [], give = function (b) { if (each) each(b); else out.push(b); };
+  out.had = 0; out.cut = false;
+  if (kind === 'xls') { give({ file: name, sheets: fhReadXls_(blob) }); return out; }
   var parts = Utilities.unzip(blob.setContentType('application/zip')), files = {};
   parts.forEach(function (p) { files[p.getName()] = p; });
   if (files['xl/workbook.xml']) {
     var read = function (n) { return files[n] ? files[n].getDataAsString('UTF-8') : null; };
-    return [{ file: name, sheets: fhXlsxSheets_(read, Object.keys(files)) }];
+    give({ file: name, sheets: fhXlsxSheets_(read, Object.keys(files)) });
+    return out;
   }
-  var out = [];
   if (depth > 0) return out;
-  parts.forEach(function (p) {
+  parts.forEach(function (p) {   // a zip of workbooks (ICICI: about 150), each handed over as it is read, so a run short of time can stop between two
     var n = p.getName();
-    if (!/\.xlsx?$/i.test(n) || /(^|\/)(__MACOSX|\.)/.test(n)) return;
+    if (out.cut || !/\.xlsx?$/i.test(n) || /(^|\/)(__MACOSX|\.)/.test(n)) return;
+    if (skip && skip(n)) { out.had++; return; }       // saved by an earlier run
+    if (R && fhOver_(R)) { out.cut = true; return; }   // the next run carries on from here
     var k = fhSniff_(p.getBytes());
-    if (k) out = out.concat(fhBooks_(p, k, n, 1));
+    if (k) fhBooks_(p, k, n, 1).forEach(give);
   });
   return out;
 }
 
 /** .xls: open as a temporary Google Sheet, read every tab, delete the copy. */
 function fhReadXls_(blob) {
+  try { blob.setContentType('application/vnd.ms-excel'); } catch (e0) { /* keep the type it came with */ }   // NJ's server sends a type Drive refuses
   var file = Drive.Files.insert({ title: '_fund_holdings_temp_' + Date.now(), mimeType: MimeType.GOOGLE_SHEETS }, blob, { convert: true });
   try {
     return SpreadsheetApp.openById(file.id).getSheets().map(function (sh) { return { name: sh.getName(), rows: sh.getDataRange().getValues() }; });
@@ -1378,7 +1680,7 @@ function fhBlocks_(rows) {
     if (!fhHeader_([rows[r]])) continue;
     if (last >= 0) {
       var top = Math.max(last + 1, r - 8), above = rows.slice(top, r), near = rows.slice(Math.max(top, r - 2), r);
-      if (fhTitle_(above, above.length) && !/derivativ|futures?|hedg|swap/i.test(near.map(function (x) { return (x || []).join(' '); }).join(' '))) cuts.push(top);
+      if (fhTitle_(above, above.length, true) && !/derivativ|futures?|hedg|swap/i.test(near.map(function (x) { return (x || []).join(' '); }).join(' '))) cuts.push(top);
     }
     last = r;
   }
@@ -1439,7 +1741,7 @@ function fhParseSheet_(rows) {
   }
   out = fhSubtotals_(out);
   out.forEach(function (h) { h.head = (h.mj + ' | ' + h.mn).toLowerCase(); delete h.mj; delete h.mn; delete h.sec; delete h.fx; delete h.tiny; delete h.r; });
-  return { name: fhTitle_(rows, H.r), rows: out };
+  return { name: fhTitle_(rows, H.r), rows: out, asOn: fhAsOn_(rows, H.r) };
 }
 
 /** An ISIN: 12 characters; one from outside India must also pass the check digit (so "GSECREPO1183", a repo's code, is not one). */
@@ -1542,7 +1844,7 @@ function fhIsMajor_(t) {
 }
 
 /** The scheme's name from the rows above the table ('' when there's none). */
-function fhTitle_(rows, h) {
+function fhTitle_(rows, h, loose) {
   var afterMF = false;   // "HSBC Mutual Fund" on the line above: the next line is the scheme, even without the word "Fund"
   for (var r = 0; r < Math.min(h, 15); r++) {
     var row = rows[r] || [];
@@ -1550,22 +1852,33 @@ function fhTitle_(rows, h) {
       var cell = typeof row[c] === 'string' ? row[c] : '';
       if (!cell.trim()) continue;
       // the fund house, the scheme and its description can share one cell, each on its own line (HSBC): try the lines first
-      var cands = /[\r\n]/.test(cell) ? cell.split(/[\r\n]+/).concat(cell) : [cell];
+      var lines = /[\r\n]/.test(cell) ? cell.split(/[\r\n]+/) : [], cands = lines.concat(cell), head = '';
       for (var q = 0; q < cands.length; q++) {
-      var t = cands[q].replace(/\s+/g, ' ').trim(), mfJust = afterMF;   // only the line right after the fund house's name counts
+      var t = cands[q].replace(/\s+/g, ' ').trim(), mfJust = afterMF, piece = q < lines.length;   // only the line right after the fund house's name counts
       afterMF = false;
-      if (!t || t.length > 300) continue;
+      if (!piece) head = '';
+      if (t.length > 300) t = t.replace(/\s*\([\s\S]*$/, '').trim();   // a name with a long description in brackets after it (Nippon's liquid ETF)
+      if (!t || t.length > 300) { head = ''; continue; }
+      // A footnote, a sentence or the fund house's address is not a name. UTI stacks all its schemes in one sheet, each table
+      // right after the last one's notes ("(e) Total investments in foreign securities..."); Motilal Oswal heads every sheet
+      // with "(Investment Manager for Motilal Oswal Mutual Fund)".
+      if (!loose && (/^\(\s*[a-z0-9]{1,3}\s*\)|^[*#~^$@●•]|^(this|these|notes?|as\s+per|disclaimer|registered\s+office|toll\s*free|cin|(call|put)\s+options?\s+written)\b|^\d{1,2}[.)]\s|\binvestment\s+manager\b|\bpercentage\s+of\b/i.test(t) || /^\([^()]*\)$/.test(t))) { head = ''; continue; }
       var p = t.match(/portfolio\s+(?:statement\s+)?(?:of|for)\s+(.+?)\s+(?:as\s+(?:on|at)|for\s+(?:the\s+(?:month|period)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b))/i);
       if (p) t = p[1];
-      else if (/as\s+(on|at)\b|^(monthly\s+)?portfolio|asset\s+management|\btrustee|^name\s+of\s+the\s+mutual\s+fund|^(sub\s*)?total\b|^scheme\s*code/i.test(t)) continue;
-      if (/^(back|go|return)\s+to\b|^click\b|^home$/i.test(t)) continue;   // a navigation label, not a scheme ("Back to Index" on Choice's sheets)
+      else if (/as\s+(on|at)\b|^(monthly\s+)?portfolio|asset\s+management|\btrustee|^name\s+of\s+the\s+mutual\s+fund|^(sub\s*)?total\b|^scheme\s*code/i.test(t)) { head = ''; continue; }
+      if (/^(back|go|return)\s+to\b|^click\b|^home$/i.test(t)) { head = ''; continue; }   // a navigation label, not a scheme ("Back to Index" on Choice's sheets)
       t = t.replace(/^(name\s*of\s*(the\s*)?scheme|scheme\s*name)\s*[:\-]?\s*|^scheme\s*[:\-]\s*/i, '').replace(/^[A-Z]{1,4}\d{1,3}\s*-\s*(?=[A-Za-z])/, '');   // "IB19-Groww ...": the fund house's own code
       var kw = /fund|scheme|etf|fof\b|plan\b|yoja?na|\bfmp\b|ind(ex|x)\b/i, cut = t.replace(/\s*\(.*$/, '').trim();
       t = (kw.test(cut) ? cut : t.replace(/\s*\(\s*an?\s+(open|close|interval)[\s\S]*$/i, ''))   // "(60:40)" belongs to the name, "(An open ended...)" does not
-        .replace(/\s*[-\u2013:,]\s*an?\s+open[\s-]*ended.*$/i, '').trim();
-      if (/mutual\s*fund$/i.test(t)) { afterMF = true; continue; }
+        .replace(/\s*[-–:,]\s*an?\s+open[\s-]*ended.*$/i, '').trim();
+      if (/mutual\s*fund$/i.test(t)) { afterMF = true; head = ''; continue; }
       var named = !!p || kw.test(t) || (mfJust && t.length > 5 && t.length < 80 && !/[:,\d]/.test(t));   // "Portfolio statement of X as on": X is the scheme, even without the word "Fund"
-      if (!named || !/\s/.test(t) || /^\(?an?\s+(open|close|interval)/i.test(t)) continue;
+      // A name wrapped over two lines of one cell ("Nippon India Nifty Auto" / "Index Fund"): the first part waits for the rest.
+      if (named && head) t = head + ' ' + t;
+      if (!named || !/\s/.test(t) || /^\(?an?\s+(open|close|interval)/i.test(t)) {
+        head = piece && !named && /[a-z]{3}/i.test(t) && !/^\(|[:@|]/.test(t) && t.length < 120 ? (head ? head + ' ' : '') + t : '';
+        continue;
+      }
       if (t === t.toUpperCase()) t = t.toLowerCase().replace(/\b[a-z]/g, function (x) { return x.toUpperCase(); }).replace(/\b(Elss|Etf|Etfs|Fof|Psu|Bse|Nse|Us|Esg|Mnc|Nasdaq|Sbi|Hdfc|Icici|Uti|Dsp|Lic|Ppfas|Mf|Fmp|Sdl|Ii|Iii|Iv|It|Pse|Msci|Crisil|Ibx|Aaa)\b/g, function (x) { return x.toUpperCase(); });
       return t;
       }
@@ -1573,6 +1886,47 @@ function fhTitle_(rows, h) {
   }
   return '';
 }
+
+/** The month a sheet says it is for, as "2026-08": "as on August 31, 2026", "for the period ended 31.08.2026", "for October
+ *  2026", or a date cell beside "as on :". "" when it does not say. Only a date that follows such words counts, because a
+ *  scheme's own name can hold a month too ("... SDL Plus Gilt November 2026 Index Fund"). */
+function fhAsOn_(rows, h) {
+  var MON = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
+  var hint = '(?:as\\s+(?:on|at|of)|end(?:ed|ing)(?:\\s+on)?|for(?:\\s+the)?(?:\\s+(?:month|period))?(?:\\s+of)?|dated)\\s*:?\\s*';
+  var pats = [
+    [new RegExp(hint + '\\d{1,2}(?:st|nd|rd|th)?[\\s\\/.,-]*(' + MON + ')[a-z]*\\.?[\\s\\/.,\'-]*(\\d{4}|\\d{2})(?!\\d)', 'i'), 2, 1],   // 31 Aug 2026
+    [new RegExp(hint + '(' + MON + ')[a-z]*\\.?[\\s\\/.,-]*\\d{1,2}(?:st|nd|rd|th)?[\\s,_]+(\\d{4})(?!\\d)', 'i'), 2, 1],                // August 31, 2026
+    [new RegExp(hint + '(' + MON + ')[a-z]*\\.?[\\s\\/.,\'-]*(\\d{4})(?!\\d)', 'i'), 2, 1],                                               // October 2026
+    [new RegExp(hint + '\\d{1,2}[\\/.-](\\d{1,2})[\\/.-](\\d{4})(?!\\d)', 'i'), 2, 1],                                                    // 31.08.2026
+    [new RegExp(hint + '(\\d{4})[\\/.-](\\d{1,2})[\\/.-]\\d{1,2}(?!\\d)', 'i'), 1, 2]                                                     // 2026-08-31
+  ];
+  var key = function (y, mo) {
+    y = Number(y); if (y < 100) y += 2000;
+    var m = /^\d+$/.test(mo) ? Number(mo) : MON.split('|').indexOf(String(mo).toLowerCase().slice(0, 3)) + 1;
+    return y >= 2015 && y <= 2099 && m >= 1 && m <= 12 ? y + '-' + ('0' + m).slice(-2) : '';
+  };
+  for (var r = 0; r < Math.min(h, 25); r++) {
+    var row = rows[r] || [], text = '', asks = false, day = null;
+    for (var c = 0; c < row.length; c++) {
+      var v = row[c];
+      if (typeof v === 'string') { text += ' ' + v; if (/(?:as\s+(?:on|at|of)|end(?:ed|ing))\s*:?\s*$/i.test(v.trim())) asks = true; }
+      else if (day === null && Object.prototype.toString.call(v) === '[object Date]') day = v;
+      else if (day === null && typeof v === 'number' && v > 42000 && v < 73000 && v === Math.floor(v)) day = v;
+    }
+    text = text.replace(/\s+/g, ' ');
+    for (var i = 0; i < pats.length; i++) {
+      var x = text.match(pats[i][0]), k = x ? key(x[pats[i][1]], x[pats[i][2]]) : '';
+      if (k) return k;
+    }
+    if (asks && day !== null) {   // "PORTFOLIO STATEMENT AS ON :" with the date in the next cell (SBI): a date, or Excel's day number
+      if (typeof day !== 'number') return fhMonthStr_(day);
+      var d = new Date(Date.UTC(1899, 11, 30) + day * 86400000);
+      return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2);
+    }
+  }
+  return '';
+}
+
 
 /** What a holding is: Equity, Foreign Equity, Debt, Money Market, Cash, REIT/InvIT, Gold, Silver, Fund Units, Derivative, Other. */
 function fhAsset_(h) {
@@ -1721,6 +2075,7 @@ function fhMatch_(mf, house, name) {
   if (!key) return [];
   var exact = list.filter(function (x) { return x.norm === key; });
   if (exact.length) return exact.map(function (x) { return x.code; });
+  if (/segregated/i.test(name)) return [];   // a segregated portfolio is its own scheme: never the main scheme's codes
   var groups = {};
   list.forEach(function (x) {
     if (x.norm && (x.norm.indexOf(key) === 0 || key.indexOf(x.norm) === 0)) (groups[x.norm] = groups[x.norm] || []).push(x.code);
@@ -1807,13 +2162,30 @@ function fhXml_(s) {
 }
 function fhDecode_(u) { try { return decodeURI(u); } catch (e) { return u; } }
 function fhCleanCode_(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
-/** A file's name without folders, extension, month or date: the same scheme keeps the same code every month. */
-function fhFileCode_(url) {
-  var base = fhDecode_(String(url).replace(/[?#].*$/, '')).replace(/^.*[\/]/, '').replace(/\.(xlsx|xls|zip)$/i, '');
-  base = fhCleanTitle_(base.replace(/_+/g, ' ').replace(/(^|[^a-z0-9])\d{1,2}(st|nd|rd|th)?[\s.-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s.,'-]*(\d{4}|\d{2})(?![a-z0-9])/gi, '$1'))
+/** A file's name without folders, extension, month or date: the same scheme keeps the same code every month. With the
+ *  month being read given, a month that is part of the scheme's own name stays ("Nifty SDL Sep 2027 Index Fund"): only the
+ *  month being read, and any date written with its day, is taken out - or three such funds would share one code. */
+function fhFileCode_(url, m) {
+  // A short code in front of the name ("IN - Canara Robeco Infrastructure Fund") is dropped, unless what is left names no
+  // scheme ("ZARBI - Monthly Portfolio", Zerodha): there the code is all that tells two files apart.
+  var plain = fhFileCodeOf_(url, m, false);
+  if (/[a-z]{3}/i.test(plain.replace(/\b(monthly|fortnightly|portfolios?|disclosures?|statement|report|holdings?|details?|schemes?|funds?|mutual|file|data|final|revised|sebi|format|month|end|all)\b/gi, ''))) return plain;
+  return fhFileCodeOf_(url, m, true);
+}
+function fhFileCodeOf_(url, m, lead) {
+  var base = fhDecode_(String(url).replace(/[?#].*$/, '')).replace(/^.*[\/]/, '').replace(/\.(xlsx|xls|zip)$/i, ''), kept = [];
+  if (m) base = base.replace(/(^|[^a-z0-9])((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.,'-]*(\d{4}))(?![a-z0-9])/gi, function (all, pre, date, mon, y, at, str) {
+    var mo = FH_MONTHS.map(function (x) { return x.slice(0, 3).toLowerCase(); }).indexOf(mon.toLowerCase()) + 1;
+    if ((Number(y) === m.y && mo === m.m) || /\d(st|nd|rd|th)?[\s_.-]*$/i.test(str.slice(0, at + pre.length)) || kept.length > 20) return all;
+    kept.push(date);
+    return pre + '\u0002' + String.fromCharCode(96 + kept.length) + '\u0003';
+  });
+  base = fhCleanTitle_(base.replace(/_+/g, ' ').replace(/(^|[^a-z0-9])\d{1,2}(st|nd|rd|th)?[\s.-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s.,'-]*(\d{4}|\d{2})(?![a-z0-9])/gi, '$1')
+      .replace(/(^|[^a-z0-9])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s.-]*\d{1,2}(st|nd|rd|th)?[\s,.-]+\d{4}(?!\d)/gi, '$1'), lead)   // "Oct 31, 2026" (JM)
     .replace(/(^|\D)\d{1,2}(st|nd|rd|th)?[\s.-]\d{1,2}[\s.-](\d{4}|\d{2})(?!\d)/g, '$1')
-    .replace(/(^|\D)\d{4}[\s.-]\d{1,2}[\s.-]\d{1,2}(?!\d)/g, '$1').replace(/(^|\D)\d{8}(?!\d)/g, '$1')
-    .replace(/(^|[^a-z0-9])\d{1,2}(st|nd|rd|th)(?![a-z0-9])/gi, '$1').replace(/[\s.-]*\bas[\s.-]*(on|at)\b[\s.-]*$/i, '');
+    .replace(/(^|\D)\d{4}[\s.-]\d{1,2}[\s.-]\d{1,2}(?!\d)/g, '$1').replace(/(^|\D)\d{8,}(?!\d)/g, '$1')   // 31102026, or an upload stamp (Navi: 20261109185554)
+    .replace(/(^|[^a-z0-9])\d{1,2}(st|nd|rd|th)(?![a-z0-9])/gi, '$1').replace(/[\s.-]*\bas[\s.-]*(on|at)\b[\s.-]*$/i, '')
+    .replace(/\u0002([a-z])\u0003/g, function (x, c) { return kept[c.charCodeAt(0) - 97].replace(/_+/g, ' '); });
   return base.replace(/^[\s.,–—-]+|[\s.,–—-]+$/g, '').replace(/\s+/g, ' ').slice(0, 80) || 'file';
 }
 /** Runs fn, trying again twice (after 5 s, then 10 s) when Google says the spreadsheet service timed out or is busy. */
