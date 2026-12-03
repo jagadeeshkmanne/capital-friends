@@ -93,9 +93,10 @@ var FH_SEED = [
       'Elss_Tax_Saver_Fund=Taurus ELSS Tax Saver Fund; Ethical_Fund=Taurus Ethical Fund; Infrastructure_Fund=Taurus Infrastructure Fund; ' +
       'Banking_Fin_Serv_Fund=Taurus Banking & Financial Services Fund; Nifty50_Index_Fund=Taurus Nifty 50 Index Fund' },
   { key: 'Aditya Birla',   // one zip a month holding one .xls, a sheet per scheme; the file list is JSON behind the portfolio page
-    format: 'https://abcscprod.azureedge.net/-/media/bsl/files/resources/monthly-portfolio/{YYYY}/{DD}{MM}{YYYY}_abslmf{*}monthlydisclosure.zip',
+    format: 'https://mutualfund.adityabirlacapital.com/-/media/bsl/files/resources/monthly-portfolio/{YYYY}/{*}{DD}{MM}{YYYY}{*}.zip',
     page: 'https://mutualfund.adityabirlacapital.com/postlogin/CustomApi/Resources/FactsheetAccordionById?id=3ccab227-9de5-4494-b78d-2b4f7c0c054a' +
-      '&ctype=%2Fsitecore%2Fcontent%2FRoot%2FBSL%2FLibrary%2FLists%2FFAQ%2FCustomer%20Types%2FIndividual&month=%20&year=0' },
+      '&ctype=%2Fsitecore%2Fcontent%2FRoot%2FBSL%2FLibrary%2FLists%2FFAQ%2FCustomer%20Types%2FIndividual&month=%20&year=0' +
+      ' HOST:https://mutualfund.adityabirlacapital.com' },   // the list still names abcscprod.azureedge.net, which no longer resolves
   { key: 'Baroda BNP',   // one workbook for all schemes (an .xlsx named .xls); its link ends in a document number
     format: 'https://www.barodabnpparibasmf.in/assets/download_documents/BOBBNPMF_Monthly_Portfolio_{DD}-{MM}-{YYYY}_{*}.xls',
     page: 'https://www.barodabnpparibasmf.in/downloads/monthly-portfolio-scheme' },
@@ -991,8 +992,9 @@ function fhSafeUrl_(url) {
 
 /** This month's file links on a fund house's page(s) that fit its URL format: [{url, code, title}]. */
 function fhPageLinks_(page, format, m, R, house) {
-  var out = [], seen = {}, base = '', near = false, eom = false;
+  var out = [], seen = {}, base = '', near = false, eom = false, host = '';
   String(page).split(/\s+/).filter(Boolean).filter(function (p) {
+    if (/^HOST:/i.test(p)) { host = p.slice(5).replace(/\/+$/, ''); return false; }   // the list still names an old file server (Aditya Birla): serve from this one
     var nm = p.match(/^NEAR(?::(\d{1,4}))?$/i);   // the month is beside the link, not in it (Invesco's "OctUrl"); NEAR:200 looks further back
     if (nm) { near = Number(nm[1] || 40); return false; }
     if (/^EOM:?$/i.test(p)) { eom = true; return false; }     // {DD} is the month's last day only, not any day (Bandhan: monthly 31, fortnightly 15)
@@ -1003,6 +1005,7 @@ function fhPageLinks_(page, format, m, R, house) {
     var url = fhFill_(p, m, ''), html = fhGetText_(url);
     if (!html) { fhLog_(R, fhKey_(m), house, '', 'INFO', '', url, 'Disclosure page could not be read'); return; }
     fhLinksIn_(html, url.replace(/^POST:/, ''), format, m, base, near, eom).forEach(function (L) {
+      if (host) L.url = L.url.replace(/^https?:\/\/[^\/]+/i, host);
       var b = L.url.replace(/[?#].*$/, ''), k = (/\.(xlsx|xls|zip)$/i.test(b) ? b : L.url).toLowerCase();   // NJ: the name is in the query, so it must stay in the key
       if (!seen[k]) { seen[k] = 1; out.push(L); }
     });
