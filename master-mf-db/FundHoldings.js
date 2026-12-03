@@ -16,10 +16,25 @@
  *
  * How a file is found: the URL format is filled in for the month and each scheme code, e.g.
  *   https://amc.ppfas.com/downloads/portfolio-disclosure/{YYYY}/{CODE}_PPFAS_Monthly_Portfolio_Report_{Month}_{DD}_{YYYY}.xlsx
- *   Placeholders: {YYYY} {YY} {MM} {M} {Month} {MONTH} {month} {Mon} {MON} {mon} {DD} {D} (last day of the month) {CODE}
+ *   Placeholders: {YYYY} {YY} {MM} {M} {Month} {MONTH} {month} {Mon} {MON} {mon} {DD} {D} (last day of the month)
+ *   {Dth} (31st, 30th...) {Mon4} (Jan, Feb... but June and July in full) {FY} (financial year: 2026-2027) {CODE} (a scheme's code)
+ *   {*} (any text: such a file can only be found through the page).
  *   Codes cell: "PPFCF=Parag Parikh Flexi Cap Fund; PPLF=Parag Parikh Liquid Fund" (the name after = is optional).
- * The disclosure page is only a backup: it finds a new scheme's code, and this month's links when the format stops working.
+ * The disclosure page (one or more addresses separated by spaces, which may use the same placeholders; "POST:<url>?<form>"
+ * sends the form as a POST, as some sites load their file list that way; "POST:<url>?{json}" sends JSON, spaces as %20;
+ * "BASE:<prefix>" among the addresses means the page's own links are served under that prefix, as Franklin's are; "NEAR" means the
+ * month is written beside the link rather than in it; "EOM" means {DD} is the month's last day only, which keeps a fortnightly
+ * file of the same month out, as Bandhan's dated the 15th) is where links are
+ * looked for: in its links and anywhere in its text (also JSON). It finds a new scheme's code, this month's links when the
+ * format stops working, and every link when the format has {*}.
+ * URL format "auto" (given to every fund house without a tested rule): the disclosure page's links that name the month and
+ * look like a monthly portfolio file (not fortnightly, risk, factsheet...) are read; the Log tab shows what was found.
  * .xlsx is read directly; .xls goes through a temporary Google Sheet (as TrendlyneData.js does); a .zip of files works too.
+ *
+ * A fund house the job cannot fetch (its site hides the file list behind an encrypted call, say) can be filled in by hand: drop its
+ * monthly workbook in the "Fund Holdings Inbox" folder, which setup creates beside the holdings sheet. A file there is read only
+ * when that fund house's own fetch did not come back OK, so it can never override a fund house whose site works. The file's name
+ * must contain the fund house's name (and may name the month); once read it moves to a "used <month>" subfolder.
  *
  * One-time: run fundHoldingsSetup() from the Apps Script editor (creates the holdings sheet with its tabs, adds the fund houses
  * from MF_Data and a daily trigger, then fetches the latest month; the log shows the sheet's link). fundHoldingsRunNow() fetches again.
@@ -29,12 +44,15 @@
 var FH_CFG = {
   tabs: { src: 'MF_Holdings_Sources', breakdown: 'MF_Breakdown', holdings: 'MF_Holdings', mcap: 'MF_MarketCap', log: 'MF_Holdings_Log' },
   bookName: 'Capital Friends - Fund Holdings',   // the Google Sheet that holds the tabs above
+  inboxName: 'Fund Holdings Inbox',   // a Drive folder beside it: a file dropped here is read when a fund house's own site fails
   mfSheet: 'MF_Data',          // in the master DB, read only: A = Fund Code, B = Fund Name, F = Fund House
   hour: 13,                    // daily trigger hour (IST)
   budgetMs: 4 * 60 * 1000,     // no new fund house after 4 minutes (Apps Script stops a run at 6); a follow-up run continues
   keepMonths: 2,               // months of holdings kept per scheme (latest + previous, for "what changed")
   logKeep: 3000,               // log lines kept
   missingMailDay: 15,          // from this day, an enabled fund house still without last month's files is emailed (once a month)
+  dailyMs: 15 * 60 * 1000,     // at most this much run time a day for automatic runs, so the NAV and other jobs keep their quota
+  autoMaxFiles: 60,            // "auto": at most this many files from one page
   mcapPage: 'https://www.amfiindia.com/otherdata/categorisation-of-stocks',
   mcapFallback: 'https://portal.amfiindia.com/spages/AverageMarketCapitalization30Jun2026.xlsx'
 };
@@ -49,13 +67,147 @@ var FH_HEAD = {
   log: ['Time', 'Month', 'Fund House', 'Scheme', 'Status', 'HTTP', 'URL', 'Detail']
 };
 
-// Rules that work today. A fund house in MF_Data whose name contains the key gets this rule, Enabled, at setup.
+// Rules that work today (each one tested on a real file). A fund house in MF_Data whose name contains the key gets the rule,
+// Enabled, when its Sources row has no URL format yet or "auto"; any other format is never changed (your edits win).
+// page = where links are looked for (see the top of this file); without it the AMFI-listed page is used.
 var FH_SEED = [
   { key: 'PPFAS',
     format: 'https://amc.ppfas.com/downloads/portfolio-disclosure/{YYYY}/{CODE}_PPFAS_Monthly_Portfolio_Report_{Month}_{DD}_{YYYY}.xlsx',
     codes: 'PPFCF=Parag Parikh Flexi Cap Fund; PPLCF=Parag Parikh Large Cap Fund; PPTSF=Parag Parikh ELSS Tax Saver Fund; ' +
       'PPCHF=Parag Parikh Conservative Hybrid Fund; PPDAAF=Parag Parikh Dynamic Asset Allocation Fund; ' +
-      'PPAF=Parag Parikh Arbitrage Fund; PPLF=Parag Parikh Liquid Fund' }
+      'PPAF=Parag Parikh Arbitrage Fund; PPLF=Parag Parikh Liquid Fund' },
+  { key: 'SBI',   // one workbook, a sheet per scheme
+    format: 'https://www.sbimf.com/docs/default-source/scheme-portfolios/all-schemes-monthly-portfolio---as-on-{Dth}-{month}-{YYYY}.xlsx' },
+  { key: 'Nippon',   // one .xls, a sheet per scheme
+    format: 'https://mf.nipponindiaim.com/InvestorServices/FactsheetsDocuments/NIMF-MONTHLY-PORTFOLIO-{DD}-{Mon}-{YY}.xls',
+    page: 'https://mf.nipponindiaim.com/investor-service/downloads/factsheet-portfolio-and-other-disclosures' },
+  { key: 'LIC',   // two workbooks a month (debt, equity), a sheet per scheme; the list comes from a POST, as on its page
+    format: 'https://www.licmf.com/assets/pdf/statuary_disclosure_new/{*}/LIC MF Monthly {*} Portfolio_{Mon}-{YY}.xlsx',
+    page: 'POST:https://www.licmf.com/downloads/consolidated-portfolio-files?id=639&month={M}&year={YYYY}' },
+  { key: 'Canara Robeco',   // a file per scheme, listed on 3 pages a month
+    format: 'https://www.canararobeco.com/wp-content/uploads/{*}/{CODE}-{*}-{Month}-{YYYY}.xlsx',
+    page: [1, 2, 3, 4].map(function (n) { return 'https://www.canararobeco.com/documents/statutory-disclosures/scheme-dashboard/scheme-monthly-portfolio/?filteryear={YYYY}&filtermonth={M}&pagination=' + n; }).join(' ') },
+  { key: 'Taurus',   // a file per scheme
+    format: 'https://taurusmutualfund.com/sites/default/files/downloads/Taurus_{CODE}_Monthly_Portfolio_Report_Performance_{Month}_{YYYY}.xlsx',
+    codes: 'Flexi_Cap_Fund=Taurus Flexi Cap Fund; Large_Cap_Fund=Taurus Large Cap Fund; Mid_Cap_Fund=Taurus Mid Cap Fund; ' +
+      'Elss_Tax_Saver_Fund=Taurus ELSS Tax Saver Fund; Ethical_Fund=Taurus Ethical Fund; Infrastructure_Fund=Taurus Infrastructure Fund; ' +
+      'Banking_Fin_Serv_Fund=Taurus Banking & Financial Services Fund; Nifty50_Index_Fund=Taurus Nifty 50 Index Fund' },
+  { key: 'Aditya Birla',   // one zip a month holding one .xls, a sheet per scheme; the file list is JSON behind the portfolio page
+    format: 'https://abcscprod.azureedge.net/-/media/bsl/files/resources/monthly-portfolio/{YYYY}/{DD}{MM}{YYYY}_abslmf{*}monthlydisclosure.zip',
+    page: 'https://mutualfund.adityabirlacapital.com/postlogin/CustomApi/Resources/FactsheetAccordionById?id=3ccab227-9de5-4494-b78d-2b4f7c0c054a' +
+      '&ctype=%2Fsitecore%2Fcontent%2FRoot%2FBSL%2FLibrary%2FLists%2FFAQ%2FCustomer%20Types%2FIndividual&month=%20&year=0' },
+  { key: 'Baroda BNP',   // one workbook for all schemes (an .xlsx named .xls); its link ends in a document number
+    format: 'https://www.barodabnpparibasmf.in/assets/download_documents/BOBBNPMF_Monthly_Portfolio_{DD}-{MM}-{YYYY}_{*}.xls',
+    page: 'https://www.barodabnpparibasmf.in/downloads/monthly-portfolio-scheme' },
+  { key: 'Shriram',   // one .xls for all schemes, in a folder per financial year
+    format: 'https://cdn.shriramamc.in/uploads/Statutory-disclosure/Monthly--Fortnightly--Weekly-Portfolio-of-Scheme(s)/Monthly-Portfolio-for-the-Financial-Year/{FY}/Monthly-Portfolio-Shriram-Mutual-Fund-{Month}-{YYYY}.xls' },
+  { key: 'Tata',   // one workbook for all schemes; the file name changes a little each month, so it is found on the page
+    format: 'https://www.tatamutualfund.com/system/files/{*}/Monthly Portfolio as {*}{Month} {YYYY}{*}.xlsx',
+    page: 'https://www.tatamutualfund.com/schemes-related/portfolio' },
+  { key: 'UTI',   // a zip a month; one sheet in it holds every scheme, one under another; the zip's link comes from a JSON list
+    format: 'https://d3ce1o48hc5oli.cloudfront.net/s3fs-public/{*}/uti_mf_scheme_portfolios_{DD}.{MM}.{YYYY}{*}.zip',
+    page: 'https://www.utimf.com/api/get-consolidate-portfolio-disclosure?year={YYYY}&month={Month}' },
+  { key: 'quant',   // a file per scheme, dated the last working day; the month's list is a JSON POST, as on its page
+    format: 'https://quantmutual.com/Admin/disclouser/quant_{*}_{DD}_{Mon}_{YYYY}.xlsx',
+    page: "POST:https://quantmutual.com/statutorydisclosures.aspx/displaydisclouser2?{id:'{M}',cat:'MONTHLY%20PORTFOLIO%20-%20FUND%20-%20WISE',tab:'{YYYY}'}" },
+  { key: 'Sundaram',   // two workbooks a month (equity, fixed income) with numbered names; found by their link text on the list
+    format: 'auto',
+    page: 'POST:https://www.sundarammutual.com/ajax/Modules_Disclosure_Monthly_Fortnightly_Adhoc_Portfolios,App_Web_yzmrzodh.ashx?_method=GetCategory&_session=no?Catid=Monthly' },
+  { key: 'DSP',   // a zip a month (debt and equity workbooks, a sheet per scheme) in a folder with a random name
+    format: 'https://www.dspim.com/media/pages/mandatory-disclosures/portfolio-disclosures/{*}/dsp-monthend-portfolio-as-on-{D}-{month}-{YYYY}.zip',
+    page: 'https://www.dspim.com/mandatory-disclosures/portfolio-disclosures' },
+  { key: 'ICICI',   // one zip a month, a workbook per scheme (about 150); each section's subtotal is on its heading row
+    format: 'https://www.icicipruamc.com/blob/downloads/Files/Monthly Portfolio Disclosures/{YYYY}/{Mon4}/Monthly-Portfolio-Disclosure-{Month}-{YYYY}.zip' },
+  { key: 'Franklin',   // one workbook, a sheet per scheme; each stock's short future is in its own "derivative exposure %" column
+    format: 'https://www.franklintempletonindia.com/download/en-in/monthly-portfolio-dsclr/{*}/{*}Monthly-Portfolio-ISIN-{DD}-{Mon}-{YYYY}.xlsx',
+    page: 'https://www.franklintempletonindia.com/api/literature/v1/responseLitJson?type=report BASE:https://www.franklintempletonindia.com/download' },
+  { key: 'Kotak',   // one workbook, a sheet per scheme (about 120); the folder changes every month, so the list comes from its API
+    format: 'https://vatseelabs-s3.kotakmf.com/FormsDownloads/Portfolios/{*}/ConsolidatedSEBIPortfolio{Month}{YYYY}.xlsx',
+    page: 'https://www.kotakmf.com/api/kotakapi/forms/user/getsubheaderList/417?option=51&pagination=1&pageSize=60&pageNumber=1 ' +
+      'BASE:https://vatseelabs-s3.kotakmf.com/FormsDownloads' },
+  { key: 'HDFC',   // a file per scheme (about 110) listed on one page; a hedged stock's own short future is in an "Unhedged % to NAV" column
+    format: 'https://files.hdfcfund.com/s3fs-public/{*}/Monthly {*} - {DD} {Month} {YYYY}.xlsx',
+    page: 'https://www.hdfcfund.com/statutory-disclosure/portfolio/monthly-portfolio' },
+  { key: 'HSBC',   // a file per scheme, all months on one page; the links carry no file extension (the file is read by its first bytes)
+    format: 'https://www.assetmanagement.hsbc.co.in/{*}/media/files/attachments/india/mutual-funds/portfolios/document-{DD}{MM}{YYYY}/{*}-{DD}-{Mon}-{YYYY}',
+    page: 'https://www.assetmanagement.hsbc.co.in/en/mutual-funds/investor-resources/information-library' },
+  { key: 'Quantum',   // one workbook a month, a sheet per scheme; the file name is a guid, so the page picks the month
+    format: 'https://www.quantumamc.com/FileCDN/FactSheet/{*}.xlsx',
+    page: 'https://www.quantumamc.com/portfolio/combined/-1/1/{YYYY}/{M}' },
+  { key: 'Invesco',   // a file per scheme; its API lists a year at a time, the month being the field name ("OctUrl")
+    format: 'https://www.invescomutualfund.com/docs/default-source/completes-monthly-holding/{*}.xlsx',
+    page: ['equity', 'fixed-income', 'fund-of-funds', 'exchange-traded-fund', 'hybrid', 'fixed-maturity-plans', 'index-funds'].map(function (c) {
+      return 'https://www.invescomutualfund.com/api/CompleteMonthlyHoldings?year={YYYY}&classification=' + c;
+    }).join(' ') + ' NEAR' },
+  { key: 'Mirae',   // a file per scheme (about 100); the list comes from a JSON POST, the month is in each file's name
+    format: 'https://www.miraeassetmf.co.in/docs/default-source/portfolios/{*}_{mon}{YYYY}.xlsx',
+    page: 'POST:https://www.miraeassetmf.co.in/AjaxService/GetDownloadsData?{"request":{"modulename":"portfolio_tab1","pgno":1,"pgsize":300}}' },
+  { key: 'Bank of India',   // one workbook a month, a sheet per scheme; the month is spelt in full some months and short in others
+    format: 'https://www.boimf.in/docs/default-source/investorcorner/monthly-portfolio/monthly-portfolio---{DD}-{mon}-{YYYY}.xlsx',
+    page: 'POST:https://www.boimf.in/AjaxService.asmx/GetDocuments?{"pagno":0,"category":null,"fromDate":null,"toDate":null,"LibraryName":"InvestorCorner","folderName":"MONTHLY%20PORTFOLIO","CategoryValue":"no"}' },
+  { key: 'PGIM',   // a file per scheme, one POST for every month at once; the file names have spaces in them
+    format: 'https://www.pgimindia.com/api/v1/brochure/about-us/image/{*} {Mon} {YYYY}.xlsx',
+    page: 'POST:https://www.pgimindia.com/api/v1/brochure/published/disclosure?{"headerId":2,"sectionId":"SECTION_747960037","source":"W","branchCode":null}' },
+  { key: 'Motilal Oswal',   // one workbook a month, a sheet per scheme; it is filed under the month after the one it covers
+    format: 'https://www.motilaloswalmf.com/content/dam/motilal-mf/downloads/mf/month-end-portfolio/{*}/Scheme Portfolio Details {Month} {YYYY}.xlsx',
+    page: 'https://www.motilaloswalmf.com/content/aem-cloud-dept-backend-motilal-oswal/api/search-documents.json?year=&category=month%20end%20portfolio&month=&type=mf' },
+  { key: '360 ONE',   // one workbook a month, a sheet per scheme; the file name ends in a hash, so the page finds it
+    format: 'https://x-docket.360.one/IN_MF_MONTHLY_PORTFOLIO_{Mon}{YYYY}{*}.xlsx',
+    page: 'https://www.360.one/asset/mutual-funds/downloads/' },
+  { key: 'Union',   // a file per scheme, every month on one page
+    format: 'https://www.unionmf.com/docs/default-source/{*}/{month}-{YYYY}/monthly-portfolio-report-{*}-{DD}-{MM}-{YYYY}.xlsx',
+    page: 'https://www.unionmf.com/about-us/downloads/monthly-portfolio' },
+  { key: 'Groww',   // one workbook a month, a sheet per scheme; the file name has spaces and sometimes a comma before the year
+    format: 'https://assets-netstorage.growwmf.in/compliance_docs/Statutory Disclosure/Portfolio/{*}/Monthly Portfolio- {Mon} {DD}{*}{YYYY}.xlsx',
+    page: 'https://growwmf.in/statutory-disclosure/portfolio' },
+  { key: 'WhiteOak',   // a file per scheme; its list is asked for the monthly ones only, so the fortnightly files are left out
+    format: 'https://content.whiteoakamc.com/{*}_{Mon}_{YYYY}_{*}.xlsx',
+    page: 'https://cms.whiteoakamc.com/api/scheme-portfolios?filters%5Bperiod%5D%5B%24eq%5D=Monthly&pagination%5BpageSize%5D=100&sort%5B0%5D=published_date:desc&populate=*' },
+  { key: 'Bajaj',   // a file per scheme; the list comes from the site's own media search, asked for this month's files
+    format: 'https://media.bajajamc.com/wp-content/uploads/{*}/{*}Monthly-Portfolio-as-on-{DD}-{Mon}-{YYYY}{*}.xlsx',
+    page: 'https://www.bajajamc.com/wp-json/wp/v2/media?search=monthly-portfolio-as-on-{DD}-{mon}-{YYYY}&per_page=100' },
+  { key: 'Choice',   // a file per scheme; the list gives a path with no site in front, which BASE puts back
+    format: 'https://doc.choicemf.com/portfolio-reports/{*}Monthly_Portfolio_Report_{Month}_{YYYY}{*}.xlsx',
+    page: 'POST:https://choicemf.com/api/monthly-portfolio-report/portfolio-website-list?{} BASE:https://doc.choicemf.com' },
+  { key: 'Angel One',   // a file per scheme; one or two of them run the month and year together ("October2026")
+    format: 'https://cms.angelonemf.com/amc-cms/wp-content/uploads/formidable/20/Monthly-Portfolio-{Month}{*}{YYYY}-{*}.xlsx',
+    page: 'https://www.angelonemf.com/downloads' },
+  { key: 'Wealth Company',   // a file per scheme; the file name holds no month at all, so it is read from the record beside it
+    format: 'https://www.wealthcompanyamc.in/uploads/Monthly_Portfolio_{*}.xlsx',
+    page: 'https://www.wealthcompanyamc.in/literature-forms/portfolio-documents/monthly/ NEAR:300' },
+  { key: 'Old Bridge',   // a file per scheme; September is written "Sept", which the short month name allows for
+    format: 'https://www.oldbridgemf.com/uploads/OBMF_{*}_Portfolio_{Mon}_{YY}_{*}.xlsx',
+    page: 'https://www.oldbridgemf.com/statutory-disclosures.html' },
+  { key: 'NJ',   // a file per scheme; the file name sits in the link's query string, not its path
+    format: 'https://downloads.njmutualfund.com/viewfile.php?file=NJ-MF-Monthly-Portfolio-{*}-{Month}-{YYYY}-{*}.xlsx',
+    page: 'https://downloads.njmutualfund.com/njmf_download.php?nme=127' },
+  { key: 'Trust',   // one workbook a month, a sheet per scheme; its name is an upload stamp, so the month is read from the record's title
+    format: 'https://trustmf.com/Content/{*}/Monthly Port_{*}.xlsx',
+    page: 'POST:https://www.trustmf.com/api/api/Trust/GetData?{"systemQueryFileName":"disclosuresweb.xml","tagName":"GetDisclosureByType",' +
+      '"searchField":"","searchValue":"","sortField":"uploaddate","sortDirection":"DESC","replaceField":"_slug_","replaceValue":"portfolio-monthly-disclosure"} NEAR:200' },
+  { key: 'Capitalmind',   // a file per scheme; some months carry the day as well ("August_31_2026"), so {*} stands in for it
+    format: 'https://capitalmindmf.com/uploads/{*}Monthly_Portfolio_Disclosure_{Month}_{*}{YYYY}_{*}.xlsx',
+    page: 'https://capitalmindmf.com/statutory-disclosures.html' },
+  { key: 'Zerodha',   // a file per scheme; the file names have spaces and the dash before them is not always spaced
+    format: 'https://assets.zerodhafundhouse.com/statutory-reports/portfolio-disclosures/{*}Monthly Portfolio {Month} {YYYY}.xlsx',
+    page: 'https://www.zerodhacasefunds.com/resources/disclosures/portfolio-disclosures' },
+  { key: 'Unifi',   // a file per scheme; "MP-" is the monthly file and "FN-" the fortnightly one
+    format: 'https://unifimf.com/wp-content/uploads/fund-sheets/MP-{*}-{DD}{MM}{YYYY}.xlsx',
+    page: 'https://unifimf.com/statutorydocuments/' },
+  { key: 'Samco',   // a file per scheme; the overnight fund is filed under a second name, so two formats are given
+    format: 'https://media.samcomf.com/scomamc/amc_documents/IN_MF_MONTHLY_PORTFOLIO_{Month}_{YYYY}_{*}.xlsx' +
+      ' | https://media.samcomf.com/scomamc/amc_documents/IN_MF_Portfolio_Monthly_Fortnightly_{*}_{DD}{MM}{YYYY}_{*}.xlsx',
+    page: 'https://www.samcomf.com/StatutoryDisclosure' },
+  { key: 'Helios',   // a file per scheme, every month on one page; "monthly" in the name keeps the fortnightly files out
+    format: 'https://www.heliosmf.in/wp-content/uploads/{*}/{*}monthly-portfolio-as-on-{Dth}-{month}-{YYYY}.xlsx',
+    page: 'https://www.heliosmf.in/portfolio-disclosure/' },
+  { key: 'Bandhan',   // a file per scheme, posted one per news item; the feed takes no filter, so the recent pages are read in turn.
+    format: 'https://storage.googleapis.com/nonprod-static-assets-121to59kaawfgfi7bol/{*}/{*}{DD}-{month}-{YYYY}.xlsx',
+    page: (function () {   // EOM: the fortnightly files of the same month are dated the 15th, so only the month-end day counts
+      var a = [];
+      for (var i = 1; i <= 30; i++) a.push('https://cmsnew.bandhanmutual.com/wp-json/finance-api/v1/posts/monthly-portfolios?page=' + i);
+      return a.join(' ') + ' EOM';
+    })() }
 ];
 
 // Each fund house's monthly portfolio page, as listed on AMFI's portfolio disclosure page. Key = words in the MF_Data name.
@@ -130,7 +282,9 @@ function fundHoldingsSetup() {
   var added = fhSyncFundHouses_(tabs.src, fhReadMfData_(master));
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'fundHoldingsDailyCheck') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('fundHoldingsDailyCheck').timeBased().atHour(FH_CFG.hour).everyDays(1).create();
-  Logger.log('Fund holdings: sheet ready - ' + book.getUrl() + ' - ' + added.length + ' fund houses added, daily trigger at ' + FH_CFG.hour + ':00 IST. Fetching now...');
+  var inbox = fhInboxFolder_(book);
+  Logger.log('Fund holdings: sheet ready - ' + book.getUrl() + ' - ' + added.length + ' fund houses added, daily trigger at ' + FH_CFG.hour + ':00 IST.' +
+    (inbox ? ' Inbox folder for files the job cannot fetch itself: ' + inbox.getUrl() : '') + ' Fetching now...');
   fhRun_({ manual: true });
 }
 
@@ -149,6 +303,9 @@ function fhRun_(opt) {
   var props = PropertiesService.getScriptProperties();
   var t0 = Date.now(), busy = Number(props.getProperty('FH_RUNNING') || 0);
   if (busy && t0 - busy < 7 * 60 * 1000) { Logger.log('Fund holdings: another run is still going - skipped'); return; }
+  var day = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd'), used = String(props.getProperty('FH_DAY_MS') || '').split('|');
+  var usedMs = used[0] === day ? Number(used[1]) || 0 : 0;
+  if (!opt.manual && usedMs >= FH_CFG.dailyMs) { Logger.log('Fund holdings: today\'s run time is used up - continuing tomorrow'); return; }
   props.setProperty('FH_RUNNING', String(t0));
   var ss = SpreadsheetApp.getActiveSpreadsheet();   // the master DB: only MF_Data is read
   var R = { t0: t0, log: [], problems: [], manual: !!opt.manual, ok: 0 };
@@ -157,6 +314,7 @@ function fhRun_(opt) {
   try {
     fhDeleteTriggers_('fundHoldingsContinue');
     book = fhBook_(ss);
+    R.book = book;
     tabs = fhTabs_(book);
     var mf = fhReadMfData_(ss);
     var added = fhSyncFundHouses_(tabs.src, mf);
@@ -168,6 +326,7 @@ function fhRun_(opt) {
       var s = srcs[i];
       if (!s.enabled || !s.format) continue;
       if (!R.manual && s.lastMonth >= fhKey_(target)) continue;
+      if (!R.manual && s.checked && t0 - s.checked < 20 * 3600 * 1000) continue;   // checked today already (a follow-up run)
       if (Date.now() - t0 > FH_CFG.budgetMs) { stopped = true; break; }
       var res = fhFundHouse_(s, target, mf, mcap, R);
       fhCollect_(s, res, done, R);
@@ -182,10 +341,12 @@ function fhRun_(opt) {
     R.problems.push('Saving failed, nothing was changed for this run: ' + (e2 && e2.message || e2));
     fhLog_(R, fhKey_(target), '', '', 'ERROR', '', '', 'save: ' + String(e2 && e2.stack || e2).slice(0, 500));
   }
-  if (stopped) {
+  usedMs += Date.now() - t0;
+  props.setProperty('FH_DAY_MS', day + '|' + usedMs);
+  if (stopped && usedMs < FH_CFG.dailyMs) {
     try { ScriptApp.newTrigger('fundHoldingsContinue').timeBased().after(60 * 1000).create(); fhLog_(R, fhKey_(target), '', '', 'INFO', '', '', 'Out of time - continuing in a minute'); }
     catch (e3) { R.problems.push('Could not schedule the follow-up run: ' + e3.message); }
-  }
+  } else if (stopped) fhLog_(R, fhKey_(target), '', '', 'INFO', '', '', 'Today\'s run time is used up - the rest continues tomorrow');
   try { fhMissingCheck_(srcs, target, R); } catch (e4) { Logger.log('missing check: ' + e4.message); }
   try { if (book) fhWriteLog_(book, R.log); } catch (e5) { Logger.log('Fund holdings log not written: ' + e5.message); }
   props.deleteProperty('FH_RUNNING');
@@ -201,6 +362,7 @@ function fhFundHouse_(s, target, mf, mcap, R) {
   var res = null;
   for (var i = 0; i < months.length; i++) {
     res = fhTryMonth_(s, months[i], R);
+    if (res.status !== 'OK') res = fhInbox_(s, months[i], res, R);   // the site didn't give everything: a file you dropped in the inbox folder
     if (res.status !== 'NOT_PUBLISHED') break;
   }
   res.schemes.forEach(function (sc) { fhFinishScheme_(s, sc, res.month, mf, mcap, R); });
@@ -210,11 +372,13 @@ function fhFundHouse_(s, target, mf, mcap, R) {
 /** Download and read every scheme file of one fund house for one month. Status: OK, PARTIAL, NOT_PUBLISHED or ERROR. */
 function fhTryMonth_(s, m, R) {
   var key = fhKey_(m), out = { status: 'ERROR', month: key, schemes: [], newCodes: [], detail: '' };
-  var hasCode = /\{CODE\}/.test(s.format);
+  if (/^auto$/i.test(s.format)) return fhTryAuto_(s, m, R);
+  var hasCode = /\{CODE\}/.test(s.format), wild = /\{\*\}/.test(s.format);
   var list = hasCode ? s.codes.slice() : [{ code: '', name: '' }];
-  if (!list.length) { out.detail = 'The URL format has {CODE} but the Codes cell is empty'; fhLog_(R, key, s.name, '', 'ERROR', '', s.format, out.detail); return out; }
-  var missing = [], errors = 0, probeMissed = false, seen = {};
-  for (var i = 0; i < list.length; i++) {
+  if (wild && !s.page) { out.detail = 'The URL format has {*}: it needs a disclosure page to find the links'; fhLog_(R, key, s.name, '', 'ERROR', '', s.format, out.detail); return out; }
+  if (!list.length && !wild) { out.detail = 'The URL format has {CODE} but the Codes cell is empty'; fhLog_(R, key, s.name, '', 'ERROR', '', s.format, out.detail); return out; }
+  var missing = [], errors = 0, probeMissed = wild, seen = {};
+  for (var i = 0; i < list.length && !wild; i++) {
     var k = list[i], url = fhFill_(s.format, m, k.code);
     var got = fhFile_(url, k, s, key, R);
     if (got.missing) {
@@ -228,17 +392,17 @@ function fhTryMonth_(s, m, R) {
   // The disclosure page: a new scheme's code, or this month's links when the URL format didn't work.
   if (s.page && (hasCode || probeMissed)) {
     var links = fhPageLinks_(s.page, s.format, m, R, s.name);
-    if (probeMissed && links.length) fhLog_(R, key, s.name, '', 'CHECK', '', s.page, 'The URL format gave no file but the page has ' + links.length + ' links for the month - check the URL format');
+    if (probeMissed && !wild && links.length) fhLog_(R, key, s.name, '', 'CHECK', '', s.page, 'The URL format gave no file but the page has ' + links.length + ' links for the month - check the URL format');
     links.forEach(function (L) {
-      if (seen[L.code]) return;
-      var known = fhFindCode_(list, L.code);
+      if (seen[L.code || L.url]) return;
+      var known = L.code ? fhFindCode_(list, L.code) : null;
       if (!probeMissed && known && missing.indexOf(known) < 0) return;   // already tried (saved, or failed for another reason)
       var got2 = fhFile_(L.url, { code: L.code, name: known ? known.name : L.title }, s, key, R);
       if (!got2.ok) { if (!got2.missing) errors++; return; }
-      seen[L.code] = 1;
+      seen[L.code || L.url] = 1;
       out.schemes = out.schemes.concat(got2.schemes);
-      if (known) missing.splice(missing.indexOf(known), 1);
-      else if (L.code) { out.newCodes.push({ code: L.code, name: L.title }); fhLog_(R, key, s.name, L.code, 'NEW_CODE', '', L.url, 'New scheme added to the Codes cell: ' + (L.title || L.code)); }
+      if (known && missing.indexOf(known) >= 0) missing.splice(missing.indexOf(known), 1);
+      else if (L.code && !known) { out.newCodes.push({ code: L.code, name: L.title }); fhLog_(R, key, s.name, L.code, 'NEW_CODE', '', L.url, 'New scheme added to the Codes cell: ' + (L.title || L.code)); }
     });
   }
   missing.forEach(function (k) { fhLog_(R, key, s.name, k.code, 'MISSING', '', fhFill_(s.format, m, k.code), 'No file for this scheme this month (closed or renamed?)'); });
@@ -252,25 +416,105 @@ function fhTryMonth_(s, m, R) {
   return out;
 }
 
+/** "auto": this month's portfolio-looking links on the disclosure page(s), each file read like any other. */
+function fhTryAuto_(s, m, R) {
+  var key = fhKey_(m), out = { status: 'NOT_PUBLISHED', month: key, schemes: [], newCodes: [], detail: '' }, errors = 0;
+  if (!s.page) { out.status = 'ERROR'; out.detail = 'auto needs a disclosure page'; return out; }
+  var diag = [], links = fhAutoLinks_(s.page, m, R, s.name, diag);
+  if (!links.length) {
+    out.detail = 'No ' + fhLabel_(m) + ' portfolio file found on the page (it may need a rule)';
+    fhLog_(R, key, s.name, '', 'INFO', '', s.page, 'auto found nothing. What the page holds: ' + diag.join(' || '));
+    return out;
+  }
+  fhLog_(R, key, s.name, '', 'INFO', '', s.page, 'auto: ' + links.length + ' file(s): ' + links.slice(0, 5).map(function (L) { return fhDecode_(L.url).replace(/^.*\//, ''); }).join(' | '));
+  links.slice(0, FH_CFG.autoMaxFiles).forEach(function (L) {
+    if (Date.now() - R.t0 > FH_CFG.budgetMs + 60000) return;
+    var got = fhFile_(L.url, { code: '', name: '' }, s, key, R);
+    if (got.ok) out.schemes = out.schemes.concat(got.schemes); else if (!got.missing) errors++;
+  });
+  if (!out.schemes.length) { out.status = 'ERROR'; out.detail = 'auto: ' + links.length + ' file(s) found, none could be read as a portfolio'; return out; }
+  out.status = errors ? 'PARTIAL' : 'OK';
+  out.detail = out.schemes.length + ' schemes (auto)' + (errors ? ', ' + errors + ' file(s) could not be read' : '');
+  return out;
+}
+
+/** Links on the page(s) that name the month and look like a monthly portfolio file. */
+function fhAutoLinks_(page, m, R, house, diag) {
+  var out = [], seen = {};
+  String(page).split(/\s+/).filter(Boolean).forEach(function (p) {
+    var url = fhFill_(p, m, ''), pg = fhGetPage_(url), html = String(pg.text).replace(/\\(['"])/g, '$1');
+    if (!html) { if (diag) diag.push(url + ' -> HTTP ' + pg.code); return; }
+    var base = url.replace(/^POST:/, '').replace(/\?[^?]*$/, ''), cands = fhAnchors_(html, base);
+    var txt = String(html).replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
+    if (diag) diag.push(fhPageNotes_(url, html, txt));
+    (txt.match(/(?:https?:\/\/|\/)[^\s"'<>()\\,]+?\.(?:xlsx|xls|zip)(?:\?[^\s"'<>\\,]*)?(?=["'\s<>),\\]|$)/gi) || []).forEach(function (u) { cands.push({ url: fhAbs_(fhXml_(u), base), title: '', text: '' }); });
+    cands.forEach(function (a) {
+      var plain = a.url.replace(/[?#].*$/, ''), k = plain.toLowerCase();
+      if (seen[k] || !/\.(xlsx|xls|zip)$/i.test(plain)) return;
+      var t = fhDecode_(plain).replace(/^.*\//, '') + ' ' + (a.title || '') + ' ' + (a.text || '');
+      if (!fhMonthHit_(t, m) || !/portfolio|holding/i.test(t) || /fortnight|half.?year|semi.?annual|overlap|risk|factsheet|fact.?sheet|expense|dashboard|abridged|annual|trustee|summary|\bter\b|\bnav\b|dividend|idcw|yield|performance|stress|liquidity/i.test(t)) return;
+      seen[k] = 1;
+      out.push({ url: a.url, code: '', title: fhCleanTitle_(a.title || a.text || '') });
+    });
+  });
+  return out;
+}
+
+/** A short note of what a page holds, for writing a rule without opening the site: title, file links, data addresses. */
+function fhPageNotes_(url, html, txt) {
+  var uniq = function (a) { var o = [], k = {}; a.forEach(function (x) { if (!k[x]) { k[x] = 1; o.push(x); } }); return o; };
+  var title = fhXml_((String(html).match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  var files = uniq(txt.match(/[^\s"'<>()\\,]+?\.(?:xlsx|xls|zip|pdf)(?=["'\s<>),\\?#]|$)/gi) || []);
+  var data = uniq((txt.match(/(?:https?:\/\/|["'(]\/)[^\s"'<>()\\,]*?(?:ajax|\/api\/|json|getfile|download|portfolio|disclosure)[^\s"'<>()\\,]*/gi) || [])
+    .map(function (u) { return u.replace(/^["'(]/, ''); }).filter(function (u) { return !/\.(css|js|png|jpe?g|svg|gif|woff2?)(\?|$)/i.test(u); }));
+  return url.slice(0, 110) + ' | ' + html.length + ' chars | "' + title + '" | ' + files.length + ' files, e.g. ' +
+    files.slice(0, 4).map(function (f) { return fhDecode_(f).replace(/^.*\//, '').slice(0, 50); }).join(', ') + ' | data: ' + data.slice(0, 6).map(function (u) { return u.slice(0, 90); }).join(' ');
+}
+
+/** Does the text name this month (October 2026, Oct-26, 31-10-2026, 2026-10-31, 31102026...)? */
+function fhMonthHit_(t, m) {
+  var mon = FH_MONTHS[m.m - 1].slice(0, 3), y4 = String(m.y), y2 = y4.slice(2), mm = ('0' + m.m).slice(-2), dd = new Date(m.y, m.m, 0).getDate();
+  var res = [
+    new RegExp(mon + '[a-z]*\\.?[\\s_.,\'-]*(' + y4 + '|' + y2 + ')(?!\\d)', 'i'),
+    new RegExp('(^|\\D)' + y4 + '[\\s_.-]*' + mon + '[a-z]*', 'i'),
+    new RegExp('(^|\\D)' + dd + '(st|th)?[\\s_.-]?(' + mm + '|' + m.m + ')[\\s_.-]?(' + y4 + '|' + y2 + ')(?!\\d)'),
+    new RegExp('(^|\\D)' + y4 + '[\\s_.-]?' + mm + '[\\s_.-]?' + dd + '(?!\\d)')
+  ];
+  return res.some(function (re) { return re.test(t); });
+}
+
 /** One file: download, then every sheet with a holdings table becomes a scheme (a per-scheme file keeps its first one). */
 function fhFile_(url, k, s, key, R) {
   var d = fhDownload_(url);
   if (d.missing) return { missing: true, ok: false };
   if (!d.ok) { fhLog_(R, key, s.name, k.code, 'ERROR', d.http, url, d.detail || 'download failed'); return { ok: false }; }
+  return fhFileBlob_(d.blob, d.kind, d.url, s, key, R, k, d.http);
+}
+
+/** The same, for a file that is already in hand (a download, or one dropped in the inbox folder). */
+function fhFileBlob_(blob, kind, name, s, key, R, k, http) {
+  k = k || { code: '', name: '' };
   try {
     var schemes = [];
-    fhBooks_(d.blob, d.kind, d.url, 0).forEach(function (bk) {
+    fhBooks_(blob, kind, name, 0).forEach(function (bk) {
+      var found = [];
       bk.sheets.forEach(function (sh) {
-        var p = fhParseSheet_(sh.rows);
-        if (!p || !p.rows.length) return;
-        schemes.push({ code: k.code || fhCleanCode_(sh.name), codeName: k.name || '', fileName: p.name, url: d.url, rows: p.rows });
+        var blocks = fhBlocks_(sh.rows);
+        blocks.forEach(function (rows) {
+          var p = fhParseSheet_(rows);   // a table of zeros (a segregated portfolio written down to nil) is skipped
+          if (p && p.rows.some(function (h) { return h.w; })) found.push([blocks.length > 1 ? { name: p.name || sh.name } : sh, p]);
+        });
+      });
+      found.forEach(function (x) {   // without a code, a scheme is its sheet's name, or the file's name when the file has one scheme
+        var code = k.code || (found.length === 1 ? fhFileCode_(bk.file || name) : fhCleanCode_(x[0].name));
+        schemes.push({ code: code, codeName: k.name || '', fileName: x[1].name, url: name, rows: x[1].rows });
       });
     });
     if (k.code && schemes.length > 1) schemes = schemes.slice(0, 1);
-    if (!schemes.length) { fhLog_(R, key, s.name, k.code, 'ERROR', d.http, d.url, 'No holdings table found (needs ISIN and "% to net assets" columns)'); return { ok: false }; }
+    if (!schemes.length) { fhLog_(R, key, s.name, k.code, 'ERROR', http || '', name, 'No holdings table found (needs ISIN and "% to net assets" columns)'); return { ok: false }; }
     return { ok: true, schemes: schemes };
   } catch (e) {
-    fhLog_(R, key, s.name, k.code, 'ERROR', d.http, d.url, 'Could not read the file: ' + e.message);
+    fhLog_(R, key, s.name, k.code, 'ERROR', http || '', name, 'Could not read the file: ' + e.message);
     return { ok: false };
   }
 }
@@ -306,7 +550,8 @@ function fhCollect_(s, res, done, R) {
   var codes = null;
   if (res.newCodes.length) codes = s.codesRaw.replace(/[;\s]+$/, '') + (s.codesRaw.trim() ? '; ' : '') + res.newCodes.map(function (c) { return c.code + (c.name ? '=' + c.name : ''); }).join('; ');
   var status;
-  if (good.length) status = 'OK ' + fhLabel_(fhParseKey_(res.month)) + ': ' + good.length + ' schemes' + (res.status === 'PARTIAL' || bad ? ' (' + res.detail + (bad ? ', ' + bad + ' not saved' : '') + ')' : '');
+  if (good.length) status = 'OK ' + fhLabel_(fhParseKey_(res.month)) + ': ' + good.length + ' schemes' + (res.inbox ? ' (from the ' + FH_CFG.inboxName + ' folder)' : '') +
+    (res.status === 'PARTIAL' || bad ? ' (' + res.detail + (bad ? ', ' + bad + ' not saved' : '') + ')' : '');
   else if (res.status === 'NOT_PUBLISHED') status = 'Waiting: ' + res.detail;
   else status = 'ERROR: ' + (res.detail || 'see the Log tab');
   done.src.push({ row: s.row, src: s, last: good.length ? res.month : null, status: status, codes: codes });
@@ -330,7 +575,7 @@ function fhFlush_(tabs, done, R) {
 
 function fhSaveHoldings_(sheet, schemes) {
   var head = FH_HEAD.holdings.length, last = sheet.getLastRow();
-  var old = last > 1 ? sheet.getRange(2, 1, last - 1, head).getValues() : [];
+  var old = last > 1 ? fhReadRows_(sheet, head, last) : [];
   var replace = {};
   schemes.forEach(function (sc) { replace[sc.id + '\u0001' + sc.month] = 1; });
   var rows = old.filter(function (r) { return r[0] && !replace[r[0] + '\u0001' + fhMonthStr_(r[1])]; })
@@ -353,7 +598,7 @@ function fhSaveHoldings_(sheet, schemes) {
 
 function fhSaveBreakdown_(sheet, schemes) {
   var head = FH_HEAD.breakdown.length, last = sheet.getLastRow();
-  var rows = last > 1 ? sheet.getRange(2, 1, last - 1, head).getValues().filter(function (r) { return r[0]; }) : [];
+  var rows = last > 1 ? fhReadRows_(sheet, head, last).filter(function (r) { return r[0]; }) : [];
   var at = {};
   rows.forEach(function (r, i) { r[4] = fhMonthStr_(r[4]); r[3] = String(r[3]); at[r[0]] = i; });
   var now = new Date();
@@ -368,9 +613,24 @@ function fhSaveBreakdown_(sheet, schemes) {
   fhWriteRows_(sheet, rows, head, last);
 }
 
+/** Rewrites rows 2.. of a tab, in chunks so a big tab doesn't time out. */
 function fhWriteRows_(sheet, rows, width, last) {
-  if (last > 1) sheet.getRange(2, 1, last - 1, width).clearContent();
-  if (rows.length) sheet.getRange(2, 1, rows.length, width).setValues(rows);
+  var CH = 20000;
+  if (last > rows.length + 1) fhRetry_(function () { sheet.getRange(rows.length + 2, 1, last - rows.length - 1, width).clearContent(); });
+  for (var i = 0; i < rows.length; i += CH) {
+    var part = rows.slice(i, i + CH);
+    fhRetry_(function () { sheet.getRange(2 + i, 1, part.length, width).setValues(part); });
+  }
+}
+
+/** Reads rows 2..last of a tab, in chunks. */
+function fhReadRows_(sheet, width, last) {
+  var out = [], CH = 20000;
+  for (var r = 2; r <= last; r += CH) {
+    var n = Math.min(CH, last - r + 1);
+    out = out.concat(fhRetry_(function () { return sheet.getRange(r, 1, n, width).getValues(); }));
+  }
+  return out;
 }
 
 function fhLog_(R, month, house, scheme, status, http, url, detail) {
@@ -405,6 +665,69 @@ function fhBook_(master) {
   return book;
 }
 
+/** The inbox folder (next to the holdings sheet), created the first time; null when Drive can't be reached. */
+function fhInboxFolder_(book) {
+  try {
+    var parents = DriveApp.getFileById(book.getId()).getParents(), home = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+    var it = home.getFoldersByName(FH_CFG.inboxName);
+    return it.hasNext() ? it.next() : home.createFolder(FH_CFG.inboxName);
+  } catch (e) { Logger.log('Inbox folder: ' + e.message); return null; }
+}
+
+/** Every file waiting in the inbox, read once a run: [{file, name}]. */
+function fhInboxList_(R) {
+  if (R.inbox) return R.inbox;
+  R.inbox = [];
+  var folder = R.inboxFolder || (R.book ? fhInboxFolder_(R.book) : null);
+  if (!folder) return R.inbox;
+  R.inboxFolder = folder;
+  var it = folder.getFiles();
+  while (it.hasNext() && R.inbox.length < 50) { var f = it.next(); R.inbox.push({ file: f, name: f.getName() }); }
+  return R.inbox;
+}
+
+/** A fund house's name as it would appear in a file name: "Bandhan Mutual Fund" -> "bandhan". */
+function fhHouseKey_(name) {
+  return String(name || '').toLowerCase().replace(/\b(mutual\s*fund|asset\s*management(\s*company)?|amc|investment\s*manager(s)?|india|limited|ltd|pvt|private)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, '');
+}
+
+/** A file dropped in the inbox for a fund house the job could not fetch itself. Only used when the month's own fetch
+ *  did not come back OK, so an upload can never override a fund house whose site works. The file is read like any
+ *  downloaded one and then moved into a "used" subfolder, so the next run doesn't read it again. */
+function fhInbox_(s, m, out, R) {
+  var key = fhKey_(m), hk = fhHouseKey_(s.name);
+  if (!hk) return out;
+  var files = fhInboxList_(R).filter(function (f) {
+    if (fhHouseKey_(f.name).indexOf(hk) < 0) return false;
+    return fhMonthHit_(f.name, m) || !/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.,'-]*\d{2,4}|\d{4}[\s_.-]\d{1,2}/i.test(f.name);
+  });
+  if (!files.length) return out;
+  var errors = 0;
+  files.forEach(function (f) {
+    var blob, kind;
+    try { blob = f.file.getBlob(); kind = fhSniff_(blob.getBytes()); } catch (e) { kind = ''; }
+    if (!kind) { errors++; fhLog_(R, key, s.name, '', 'ERROR', '', f.name, 'Inbox file is not a workbook or zip (a PDF cannot be read)'); return; }
+    var got = fhFileBlob_(blob, kind, f.name, s, key, R);
+    if (!got.ok) { errors++; return; }
+    out.schemes = out.schemes.concat(got.schemes);
+    fhLog_(R, key, s.name, '', 'INFO', '', f.name, 'Read from the ' + FH_CFG.inboxName + ' folder: ' + got.schemes.length + ' scheme(s)');
+    try { if (R.inboxFolder) f.file.moveTo(fhInboxUsed_(R.inboxFolder, key)); } catch (e2) { Logger.log('Inbox move: ' + e2.message); }
+  });
+  if (!out.schemes.length) return out;
+  out.month = key;
+  out.inbox = true;
+  out.status = errors ? 'PARTIAL' : 'OK';
+  out.detail = out.schemes.length + ' schemes (from the ' + FH_CFG.inboxName + ' folder)' + (errors ? ', ' + errors + ' file(s) could not be read' : '');
+  return out;
+}
+
+/** The "used <month>" subfolder of the inbox, created when missing. */
+function fhInboxUsed_(folder, key) {
+  var name = 'used ' + key, it = folder.getFoldersByName(name);
+  return it.hasNext() ? it.next() : folder.createFolder(name);
+}
+
 /** The five tabs of the holdings sheet, created when missing; a tab without its header row gets it. */
 function fhTabs_(book) {
   var t = FH_CFG.tabs, out = {}, all = book.getSheets();
@@ -424,17 +747,28 @@ function fhTabs_(book) {
   return out;
 }
 
-/** Adds a row for every fund house in MF_Data that isn't in the Sources tab yet. Returns the names added (.first = tab was empty). */
+/** Adds a row for every fund house in MF_Data that isn't in the Sources tab yet, and fills in a known rule (FH_SEED) on a row
+ *  that has no URL format yet. Returns the names added (.first = the tab was empty). */
 function fhSyncFundHouses_(sheet, mf) {
   var last = sheet.getLastRow();
   var have = {};
-  if (last > 1) sheet.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { if (r[0]) have[String(r[0]).trim().toLowerCase()] = 1; });
+  if (last > 1) sheet.getRange(2, 1, last - 1, 5).getValues().forEach(function (r, i) {
+    if (!r[0]) return;
+    have[String(r[0]).trim().toLowerCase()] = 1;
+    var fmt = String(r[2] || '').trim(), auto = /^auto$/i.test(fmt);
+    if (fmt && !auto) return;   // a rule of its own (tested, or edited by you): never changed
+    var seed = fhSeedFor_(String(r[0])), page = (seed && seed.page) || String(r[4] || '') || fhAmfiPage_(String(r[0]));
+    if (seed) sheet.getRange(i + 2, 2, 1, 4).setValues([[true, seed.format, seed.codes || '', page]]);
+    else if (!fmt && page) sheet.getRange(i + 2, 2, 1, 4).setValues([[true, 'auto', '', page]]);
+    else return;
+    sheet.getRange(i + 2, 7).setValue(seed ? 'Ready' : 'Auto: will look for files on the page');
+  });
   var add = [], names = [];
   Object.keys(mf.houses).sort().forEach(function (house) {
     if (have[house.toLowerCase()]) return;
-    var seed = null;
-    FH_SEED.forEach(function (x) { if (fhHasWords_(house, x.key)) seed = x; });
-    add.push([house, !!seed, seed ? seed.format : '', seed ? seed.codes : '', fhAmfiPage_(house), '', seed ? 'Ready' : 'Needs a rule', '', '']);
+    var seed = fhSeedFor_(house), page = (seed && seed.page) || fhAmfiPage_(house);
+    add.push([house, !!(seed || page), seed ? seed.format : page ? 'auto' : '', seed ? seed.codes || '' : '', page, '',
+      seed ? 'Ready' : page ? 'Auto: will look for files on the page' : 'Needs a rule (no disclosure page known)', '', '']);
     names.push(house);
   });
   if (add.length) {
@@ -443,6 +777,12 @@ function fhSyncFundHouses_(sheet, mf) {
   }
   names.first = last < 2;
   return names;
+}
+
+function fhSeedFor_(house) {
+  var seed = null;
+  FH_SEED.forEach(function (x) { if (fhHasWords_(house, x.key)) seed = x; });
+  return seed;
 }
 
 function fhAmfiPage_(house) {
@@ -463,7 +803,8 @@ function fhReadSources_(sheet) {
     var en = r[1] === true || /^(true|yes|y|1|on)$/i.test(String(r[1]).trim());
     var codesRaw = String(r[3] || '');
     out.push({ row: i + 2, name: String(r[0]).trim(), enabled: en, format: String(r[2] || '').trim(), codesRaw: codesRaw,
-      codes: fhParseCodes_(codesRaw), page: String(r[4] || '').trim(), lastMonth: fhMonthStr_(r[5]) });
+      codes: fhParseCodes_(codesRaw), page: String(r[4] || '').trim(), lastMonth: fhMonthStr_(r[5]),
+      checked: Object.prototype.toString.call(r[7]) === '[object Date]' ? r[7].getTime() : 0 });
   });
   return out;
 }
@@ -598,7 +939,7 @@ function fhDownload_(url) {
   var last = { ok: false, missing: true, http: '', url: url };
   for (var i = 0; i < tries.length; i++) {
     var res;
-    try { res = UrlFetchApp.fetch(tries[i], { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': FH_UA } }); }
+    try { res = UrlFetchApp.fetch(fhSafeUrl_(tries[i]), { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': FH_UA } }); }
     catch (e) { return { ok: false, missing: false, http: '', url: tries[i], detail: 'Fetch failed: ' + e.message }; }
     var code = res.getResponseCode();
     if (code === 200) {
@@ -627,41 +968,109 @@ function fhSniff_(b) {
   return '';
 }
 
-function fhGetText_(url) {
+function fhGetText_(url) { return fhGetPage_(url).text; }
+
+/** { code, text } of a page ("POST:<url>?<form>" posts the form); text is '' unless the code is 200. */
+function fhGetPage_(url) {
   try {
-    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': FH_UA } });
-    return res.getResponseCode() === 200 ? res.getContentText() : '';
-  } catch (e) { return ''; }
+    var opt = { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': FH_UA } }, m = String(url).match(/^POST:(?:(.*)\?(.*)|(.*))$/);
+    if (m) {
+      url = m[1] || m[3]; opt.method = 'post'; opt.payload = m[2] || ''; opt.headers['X-Requested-With'] = 'XMLHttpRequest';
+      if (/^\{/.test(opt.payload)) { opt.payload = decodeURIComponent(opt.payload); opt.contentType = 'application/json; charset=utf-8'; }   // POST:<url>?{json}
+      else opt.contentType = 'application/x-www-form-urlencoded; charset=UTF-8';
+    }
+    var res = UrlFetchApp.fetch(fhSafeUrl_(url), opt), code = res.getResponseCode();
+    return { code: code, text: code === 200 ? res.getContentText() : '' };
+  } catch (e) { return { code: 'failed: ' + e.message, text: '' }; }
 }
 
-/** This month's file links on a fund house's page that fit its URL format: [{url, code, title}]. */
+/** Spaces and other unsafe characters in a link (some sites have them in file names) encoded for UrlFetchApp. */
+function fhSafeUrl_(url) {
+  return /[\s"<>|^`{}]/.test(url) ? encodeURI(fhDecode_(url)) : url;
+}
+
+/** This month's file links on a fund house's page(s) that fit its URL format: [{url, code, title}]. */
 function fhPageLinks_(page, format, m, R, house) {
-  var html = fhGetText_(page);
-  if (!html) { fhLog_(R, fhKey_(m), house, '', 'INFO', '', page, 'Disclosure page could not be read (only needed for new schemes)'); return []; }
-  return fhLinksIn_(html, page, format, m);
-}
-
-function fhLinksIn_(html, page, format, m) {
-  var re = fhFormatRegex_(format, m), out = [], seen = {};
-  fhAnchors_(html, page).forEach(function (a) {
-    var plain = a.url.replace(/[?#].*$/, ''), mm = re.exec(fhDecode_(plain)) || re.exec(plain);
-    if (!mm) return;
-    var code = mm[1] || '', k = code.toLowerCase() + '|' + plain.toLowerCase();
-    if (seen[k]) return;
-    seen[k] = 1;
-    out.push({ url: a.url, code: code, title: (a.title || a.text || '').replace(/\s+/g, ' ').trim() });
+  var out = [], seen = {}, base = '', near = false, eom = false;
+  String(page).split(/\s+/).filter(Boolean).filter(function (p) {
+    var nm = p.match(/^NEAR(?::(\d{1,4}))?$/i);   // the month is beside the link, not in it (Invesco's "OctUrl"); NEAR:200 looks further back
+    if (nm) { near = Number(nm[1] || 40); return false; }
+    if (/^EOM:?$/i.test(p)) { eom = true; return false; }     // {DD} is the month's last day only, not any day (Bandhan: monthly 31, fortnightly 15)
+    if (!/^BASE:/i.test(p)) return true;
+    base = p.slice(5);   // "BASE:<prefix>": the page's own links are served under this prefix (Franklin: /download + the link)
+    return false;
+  }).forEach(function (p) {
+    var url = fhFill_(p, m, ''), html = fhGetText_(url);
+    if (!html) { fhLog_(R, fhKey_(m), house, '', 'INFO', '', url, 'Disclosure page could not be read'); return; }
+    fhLinksIn_(html, url.replace(/^POST:/, ''), format, m, base, near, eom).forEach(function (L) {
+      var b = L.url.replace(/[?#].*$/, ''), k = (/\.(xlsx|xls|zip)$/i.test(b) ? b : L.url).toLowerCase();   // NJ: the name is in the query, so it must stay in the key
+      if (!seen[k]) { seen[k] = 1; out.push(L); }
+    });
   });
   return out;
 }
 
-/** The URL format as a regex for one month: {CODE} is captured, {DD} may be any day, the extension may be .xls / .xlsx / .zip. */
-function fhFormatRegex_(format, m) {
-  var path = String(format).replace(/^https?:\/\/[^\/]+/i, ''), src = '', code = false;
-  path.split(/(\{[A-Za-z]+\})/).forEach(function (p) {
-    var ph = p.match(/^\{([A-Za-z]+)\}$/);
+function fhLinksIn_(html, page, format, m, base, near, eom) {
+  html = String(html).replace(/\\(['"])/g, '$1');   // HTML inside a JavaScript string: <a href=\'...\'>
+  var res = String(format).split(/\s+\|\s+/).map(function (f) { return fhFormatRegex_(f, m, eom); });   // "A | B": a house with two file names (Samco)
+  var out = [], seen = {}, cands = fhAnchors_(html, page), back = typeof near === 'number' && near > 0 ? near : 40;
+  var txt = String(html).replace(/\\u002F/gi, '/').replace(/\\\//g, '/');   // links inside JSON or scripts
+  var fre = /(?:https?:\/\/|\/)[^\s"'<>()\\,]+?\.(?:xlsx|xls|zip)(?:\?[^\s"'<>\\,]*)?(?=["'\s<>),\\]|$)/gi, fm;
+  while ((fm = fre.exec(txt))) cands.push({ url: fhAbs_(fhXml_(fm[0]), page), title: '', text: '', before: txt.slice(Math.max(0, fm.index - back), fm.index) });
+  var qre = /["']((?:https?:\/\/|\/)[^"'<>]+?\.(?:xlsx|xls|zip)(?:\?[^"'<>]*)?)["']/gi, qm;   // a link with spaces in its name, inside quotes (PGIM)
+  while ((qm = qre.exec(txt))) cands.push({ url: fhAbs_(fhXml_(qm[1]), page), title: '', text: '', before: txt.slice(Math.max(0, qm.index - back), qm.index) });
+  if (base) {   // with "BASE:", a quoted path with no slash in front is served under that prefix too (Choice: "portfolio-reports/...xlsx")
+    var rre = /["']([A-Za-z0-9][^"'<>:]*?\.(?:xlsx|xls|zip))["']/gi, rm;
+    while ((rm = rre.exec(txt))) cands.push({ url: base.replace(/\/+$/, '') + '/' + fhXml_(rm[1]), title: '', text: '', before: txt.slice(Math.max(0, rm.index - back), rm.index), based: true });
+  }
+  if (base) cands.forEach(function (a) { if (!a.based) a.url = fhRebase_(a.url, page, base); });
+  cands.forEach(function (a) {
+    var bare = a.url.replace(/[?#].*$/, '');
+    var plain = /\.(xlsx|xls|zip)$/i.test(bare) ? bare : a.url;   // NJ keeps the file name in the query: viewfile.php?file=...xlsx
+    var mm = null;
+    for (var r = 0; r < res.length && !mm; r++) mm = res[r].exec(fhDecode_(plain)) || res[r].exec(plain);
+    if (!mm) return;
+    if (near && !fhNearMonth_(a, m)) return;
+    var code = mm[1] || '', k = code.toLowerCase() + '|' + plain.toLowerCase();
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push({ url: a.url, code: code, title: fhCleanTitle_(a.title || a.text || '') });
+  });
+  return out;
+}
+
+/** "NEAR" on the disclosure page: the month must be named in the link's text or title, or in the few characters
+ *  right before it in the page's source ("OctUrl": "https://..."). A year beside it must be the right one. */
+function fhNearMonth_(a, m) {
+  var t = (a.title || '') + ' ' + (a.text || '') + ' ' + (a.before || ''), mm = ('0' + m.m).slice(-2);
+  var dated = new RegExp('[.\\-/]' + mm + '[.\\-/]' + m.y + '\\b|\\b' + m.y + '[.\\-/]' + mm + '\\b').test(t);   // "as on 31.10.2026" (Trust)
+  if (dated) return true;
+  if (!new RegExp('\\b' + FH_MONTHS[m.m - 1].slice(0, 3), 'i').test(t)) return false;
+  var years = t.match(/\b20\d\d\b/g);
+  return !years || years.indexOf(String(m.y)) >= 0;
+}
+
+/** A link's text as a scheme name: "IN – Canara Robeco Infrastructure Fund – October -2026" -> "Canara Robeco Infrastructure Fund" */
+function fhCleanTitle_(t) {
+  return String(t || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ')
+    .replace(/[\s\u2013\u2014,:-]*\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s\u2013\u2014,'-]*\d{2,4}\b/gi, '')
+    .replace(/^[A-Z0-9]{1,8}\s*[\u2013\u2014-]\s+/, '').replace(/^(download|view)$/i, '').replace(/^[\s\u2013\u2014-]+|[\s\u2013\u2014-]+$/g, '').trim();
+}
+
+/** The URL format as a regex for one month: {CODE} is captured, {*} is any text, {DD} any day, a month name may be short
+ *  or long (Jul / July, Sep / Sept), and the extension may be .xls / .xlsx / .zip. */
+function fhFormatRegex_(format, m, eom) {
+  var path = String(format).replace(/^https?:\/\/[^\/]+/i, ''), src = '', code = false, mon = FH_MONTHS[m.m - 1].slice(0, 3);
+  path.split(/(\{[A-Za-z*]+\d?\})/).forEach(function (p) {
+    var ph = p.match(/^\{([A-Za-z*]+\d?)\}$/);
     if (!ph) { src += fhEsc_(p); return; }
-    if (ph[1] === 'CODE') { src += code ? '[A-Za-z0-9_-]+?' : '([A-Za-z0-9][A-Za-z0-9_-]*?)'; code = true; return; }
-    if (ph[1] === 'DD' || ph[1] === 'D') { src += '\\d{1,2}'; return; }
+    var k = ph[1];
+    if (k === 'CODE') { src += code ? '[^/"\'<>\\s]+?' : '([A-Za-z0-9][^/"\'<>\\s]*?)'; code = true; return; }
+    if (k === '*') { src += '[^"\'<>]*?'; return; }
+    if ((k === 'DD' || k === 'D') && eom) { src += fhEsc_(fhFill_(p, m, '')); return; }   // "EOM": the month's last day only
+    if (k === 'DD' || k === 'D') { src += '\\d{1,2}'; return; }
+    if (k === 'Dth') { src += '\\d{1,2}(?:st|nd|rd|th)'; return; }
+    if (/^(month|mon|mon4)$/i.test(k)) { src += mon + '[a-z]*'; return; }
     src += fhEsc_(fhFill_(p, m, ''));
   });
   src = src.replace(/\\\.xlsx?$/i, '\\.(?:xlsx|xls|zip)');
@@ -676,6 +1085,12 @@ function fhAnchors_(html, base) {
     out.push({ url: fhAbs_(fhXml_(href).trim(), base), title: fhXml_(fhAttr_(m[1], 'title')), text: fhXml_(m[2].replace(/<[^>]+>/g, ' ')).trim() });
   }
   return out;
+}
+
+/** "BASE:<prefix>" on the disclosure page: a link of the page's own site is served under that prefix instead. */
+function fhRebase_(url, page, base) {
+  var o = String(page).match(/^https?:\/\/[^\/]+/i);
+  return o && url.indexOf(o[0] + '/') === 0 ? base.replace(/\/+$/, '') + url.slice(o[0].length) : url;
 }
 
 function fhAbs_(href, base) {
@@ -782,59 +1197,148 @@ function fhColIdx_(ref) {
 
 /* =============================== the holdings table =============================== */
 
+/** One sheet holding several schemes one under another (UTI): each scheme's rows, cut a few rows above its table header.
+ *  A second header only starts a new scheme when a scheme name sits above it (not a derivatives table's heading). */
+function fhBlocks_(rows) {
+  var cuts = [0], last = -1;
+  for (var r = 0; r < rows.length; r++) {
+    if (!fhHeader_([rows[r]])) continue;
+    if (last >= 0) {
+      var top = Math.max(last + 1, r - 8), above = rows.slice(top, r), near = rows.slice(Math.max(top, r - 2), r);
+      if (fhTitle_(above, above.length) && !/derivativ|futures?|hedg|swap/i.test(near.map(function (x) { return (x || []).join(' '); }).join(' '))) cuts.push(top);
+    }
+    last = r;
+  }
+  if (cuts.length < 2) return [rows];
+  return cuts.map(function (c, i) { return rows.slice(c, i + 1 < cuts.length ? cuts[i + 1] : rows.length); });
+}
+
 /** Rows of one sheet -> { name: scheme name from the top rows, rows: [{name, isin, ind, qty, w, head}] } or null.
  *  A "Derivatives" table below the Grand Total (as PPFAS gives its futures) is read too: its short futures are the hedge. */
 function fhParseSheet_(rows) {
   var H = fhHeader_(rows);
   if (!H) return null;
-  var out = [], major = '', minor = '', mode = 'main', D = null;
+  var out = [], major = '', minor = '', mode = 'main', D = null, recent = [], sec = 0;
   for (var r = H.r + 1; r < rows.length; r++) {
     var row = rows[r] || [], first = '';
     for (var c = 0; c < row.length && !first; c++) if (typeof row[c] === 'string' && row[c].trim()) first = row[c].replace(/\s+/g, ' ').trim();
-    if (mode === 'after') { D = fhDerivHeader_(row); if (D) { mode = 'deriv'; minor = ''; } continue; }
-    if (mode === 'deriv') {
-      if (/^total\b/i.test(first) || /^(#|\$|~|\^|notes?\b|\d+\.\s)/i.test(first)) break;
-      var dn = fhStr_(row[D.name]) || first, dw = fhNum_(row[D.w]);
-      if (/\btotal\b/i.test(first)) continue;
-      if (dw === null) { if (dn) minor = dn; continue; }   // "Index / Stock Futures", "Index / Stock Options"
-      if (/\b(futures?|options?|swaps?)\b/i.test(dn)) out.push({ name: dn, isin: '', ind: '', qty: D.qty >= 0 ? fhNum_(row[D.qty]) : null, w: dw, head: ('derivatives | ' + minor).toLowerCase() });
+    if (mode === 'after') {   // below the Grand Total: only a derivatives table is read (its header, or the line above it, says so)
+      D = fhDerivHeader_(row);
+      if (D && /derivativ|futures?|hedg/i.test(recent.concat(row.map(String)).join(' '))) { mode = 'deriv'; minor = ''; }
+      else if (first) recent = recent.concat(first).slice(-2);
       continue;
     }
+    if (mode === 'deriv') {
+      if (/^total\b/i.test(first) || /^(#|\$|~|\^|notes?\b|\d+\.\s)/i.test(first)) break;
+      var dn = fhStr_(row[D.name]) || first, dw = D.w >= 0 ? fhWeight_(row[D.w]) : null, dq = D.qty >= 0 ? fhNum_(row[D.qty]) : null;
+      if (/\btotal\b/i.test(first)) continue;
+      if (dw === null && dq === null) { if (dn) minor = dn; continue; }   // "Index / Stock Futures", "Index / Stock Options"
+      var isShort = D.side >= 0 && /short|sell/i.test(fhStr_(row[D.side]));
+      if (isShort && dw !== null) dw = -Math.abs(dw);   // "Short" in its own column
+      if (isShort && dq !== null) dq = -Math.abs(dq);
+      // A table with a quantity but no % (Trust) carries no weight of its own: the stock it hedges is already counted in full.
+      if (dn) out.push({ name: dn, isin: '', ind: '', qty: dq, w: dw === null ? 0 : dw, mj: 'derivatives', mn: minor, sec: -1, below: true, qtyOnly: D.w < 0 });
+      continue;
+    }
+    var H2 = fhHeader_([row]);   // a header again: the same columns go on; other columns are another table (UTI's defaults list)
+    if (H2) { if (H2.isin !== H.isin || H2.w !== H.w) { mode = 'after'; recent = []; } continue; }
     var name = H.name >= 0 ? fhStr_(row[H.name]) : '';
     var isin = fhStr_(row[H.isin]).toUpperCase().replace(/\s+/g, '');
-    if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(isin)) isin = '';
-    var w = fhNum_(row[H.w]);
+    if (!fhIsinOk_(isin)) isin = '';
+    var w = fhWeight_(row[H.w]), tiny = w === 0 && fhNum_(row[H.w]) === null;
     if (!name && !first && w === null) continue;
-    if (/^grand\s*total/i.test(name) || /^grand\s*total/i.test(first)) { mode = 'after'; continue; }
-    if (!isin && (/\btotal\b/i.test(name) || /^(sub\s*)?total\b/i.test(first))) continue;
+    if (/^(grand\s*total|total\s*net\s*assets|net\s*assets\s*$)/i.test(name) || /^(grand\s*total|total\s*net\s*assets|net\s*assets\s*$)/i.test(first)) { mode = 'after'; continue; }
+    if (!isin && (/\btotal\b/i.test(name) || /^(sub\s*)?total\b/i.test(first))) { sec++; continue; }
     if (!isin && w === null) {   // a section heading
       var hd = name || first;
       if (fhIsMajor_(hd)) { major = hd; minor = ''; } else minor = hd;
+      sec++;
       continue;
     }
     if (w === null) continue;
     if (!name) name = first;
     if (!name && !isin) continue;
-    out.push({ name: name, isin: isin, ind: H.ind >= 0 ? fhStr_(row[H.ind]) : '', qty: H.qty >= 0 ? fhNum_(row[H.qty]) : null, w: w,
-      head: (major + ' | ' + minor).toLowerCase() });
+    var prev = out[out.length - 1], qty = H.qty >= 0 ? fhNum_(row[H.qty]) : null;
+    if (prev && prev.r === r - 1 && prev.name === name && prev.isin === isin && prev.w === w && prev.qty === qty && w && (isin || qty !== null)) { prev.r = r; continue; }   // the same line twice (quant); two repo deals of the same size are not (HSBC)
+    var dex = H.dex >= 0 ? fhNum_(row[H.dex]) : null, unh = H.unh >= 0 ? fhNum_(row[H.unh]) : null;
+    out.push({ name: name, isin: isin, ind: H.ind >= 0 ? fhStr_(row[H.ind]) : '', qty: qty, w: w,
+      dex: dex, unh: unh, mj: major, mn: minor, sec: sec, tiny: tiny, r: r });
   }
+  out = fhSubtotals_(out);
+  out.forEach(function (h) { h.head = (h.mj + ' | ' + h.mn).toLowerCase(); delete h.mj; delete h.mn; delete h.sec; delete h.fx; delete h.tiny; delete h.r; });
   return { name: fhTitle_(rows, H.r), rows: out };
 }
 
-/** The header row: needs an ISIN column and a "% to net assets" (or NAV / AUM) column. */
+/** An ISIN: 12 characters; one from outside India must also pass the check digit (so "GSECREPO1183", a repo's code, is not one). */
+function fhIsinOk_(s) {
+  if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(s)) return false;
+  if (/^IN/.test(s)) return true;
+  var d = s.replace(/[A-Z]/g, function (c) { return String(c.charCodeAt(0) - 55); }), sum = 0;
+  for (var k = d.length - 1, dbl = false; k >= 0; k--, dbl = !dbl) { var x = Number(d.charAt(k)); if (dbl) { x *= 2; if (x > 9) x -= 9; } sum += x; }
+  return sum % 10 === 0;
+}
+
+/** A "% to net assets" cell: a number, 0 for a footnote mark ("^" = under 0.01%), null when empty or "Nil". */
+function fhWeight_(v) {
+  var n = fhNum_(v);
+  return n === null && typeof v === 'string' && /^[\^$#*~@]+$/.test(v.trim()) ? 0 : n;
+}
+
+/** Some files (ICICI) print each section's subtotal on its heading row: "Equity & Equity Related Instruments | 67.60%".
+ *  A row without an ISIN whose weight is the sum of the rows right under it is such a heading, not a holding:
+ *  it is dropped and its name becomes those rows' heading. Cash lines and derivatives are never headings. */
+function fhSubtotals_(out) {
+  var cash = /^(treps|tri-?\s?party|reverse\s*repo|c?blo\b|net\s*(current|receivable)|cash\s*margin|margin\b|call\s*money)/i;
+  var deriv = /\bfut|futures?\b|options?\b|swaps?\b|\b(call|put)\b/i;
+  var headLike = /^(others?\b|listed|unlisted|privately|awaiting|units?\s+of|(term|fixed)\s*deposits?$|deposits?\s*\()/i;
+  var key = function (t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, ''); };
+  var drop = [], big = 0;
+  out.forEach(function (x) { big = Math.max(big, Math.abs(x.w)); });
+  var tinyMax = big > 1.5 ? 0.01 : 0.0001;   // a "^" row is under 0.01% (0.0001 when weights are fractions)
+  for (var i = out.length - 1; i >= 0; i--) {
+    var h = out[i];
+    if (h.isin || !(h.w > 0) || h.sec < 0 || deriv.test(h.name)) continue;
+    var tol = Math.max(h.w * 0.002, 1e-7), s = 0, hasIsin = false, hk = key(h.name), same = hk.length >= 3, major = fhIsMajor_(h.name);
+    var hn = h.name.replace(/\s+/g, ' ').trim().toLowerCase();
+    for (var j = i + 1; j < out.length; j++) {
+      if (drop[j]) continue;
+      s += out[j].w;
+      if (out[j].isin) hasIsin = true;
+      if (out[j].tiny) tol += tinyMax;
+      if (key(out[j].name).indexOf(hk) !== 0 || out[j].name.replace(/\s+/g, ' ').trim().toLowerCase() === hn) same = false;   // "Gold" over "Gold (995 Purity)"
+      var nx = out[j + 1];
+      if (Math.abs(s - h.w) > tol || (nx && nx.isin && nx.sec === out[j].sec)) continue;
+      if (!same && (cash.test(h.name) || !(hasIsin || headLike.test(h.name)))) continue;
+      drop[i] = true;
+      for (var k = i + 1; k <= j; k++) {
+        var x = out[k], bit = major ? 1 : 2;
+        if (x.fx & bit) continue;   // a heading nearer the row already named it
+        if (major) x.mj = h.name; else x.mn = h.name;
+        x.fx = (x.fx || 0) | bit;
+      }
+      break;
+    }
+  }
+  return out.filter(function (h, n) { return !drop[n]; });
+}
+
+/** The header row: needs an ISIN column and a "% to net assets" (or NAV / AUM) column. A gold or silver ETF holds bars,
+ *  which have no ISIN, so a "Quantity (in Kgs)" column stands in for it. */
 function fhHeader_(rows) {
   for (var r = 0; r < Math.min(rows.length, 60); r++) {
-    var row = rows[r] || [], H = { r: r, isin: -1, w: -1, name: -1, ind: -1, qty: -1 };
+    var row = rows[r] || [], H = { r: r, isin: -1, w: -1, name: -1, ind: -1, qty: -1, dex: -1, unh: -1 }, kgs = false;
     for (var c = 0; c < row.length; c++) {
       var t = typeof row[c] === 'string' ? row[c].replace(/\s+/g, ' ').trim() : '';
       if (!t) continue;
       if (H.isin < 0 && /\bisin\b/i.test(t)) H.isin = c;
+      else if (H.unh < 0 && /^unhedged\b/i.test(t) && /%|percent/i.test(t)) H.unh = c;   // "Unhedged % to NAV" (HDFC): the rest of the row is hedged
+      else if (H.dex < 0 && /derivativ/i.test(t) && /%|percent/i.test(t)) H.dex = c;   // "Outstanding derivative exposure as % to net assets" (Franklin): the row's own hedge
       else if (H.w < 0 && /%|percent/i.test(t) && /net\s*assets?|\bnav\b|\baum\b|to\s*net|of\s*net/i.test(t)) H.w = c;
       else if (H.ind < 0 && /industry|rating|sector/i.test(t)) H.ind = c;
-      else if (H.qty < 0 && /quantity|\bqty\b|no\.?\s*of\s*(shares|units)/i.test(t)) H.qty = c;
+      else if (H.qty < 0 && /quantity|\bqty\b|no\.?\s*of\s*(shares|units)/i.test(t)) { H.qty = c; if (/\b(kgs?|gms?|grams?|kilos?|ounces?|oz)\b/i.test(t)) kgs = true; }
       else if (H.name < 0 && /name|instrument|security|issuer|company|scrip/i.test(t) && !/value|yield|ytm|ytc/i.test(t)) H.name = c;
     }
-    if (H.isin >= 0 && H.w >= 0) {
+    if ((H.isin >= 0 || (kgs && H.name >= 0)) && H.w >= 0) {
       if (H.name < 0) H.name = H.isin > 0 ? H.isin - 1 : -1;
       return H;
     }
@@ -844,15 +1348,17 @@ function fhHeader_(rows) {
 
 /** The header of a derivatives table below the Grand Total: an instrument name column and a % column, no ISIN needed. */
 function fhDerivHeader_(row) {
-  var D = { name: -1, w: -1, qty: -1 };
+  var D = { name: -1, w: -1, qty: -1, side: -1 };
   for (var c = 0; c < (row || []).length; c++) {
     var t = typeof row[c] === 'string' ? row[c].replace(/\s+/g, ' ').trim() : '';
     if (!t) continue;
     if (D.w < 0 && /%|percent/i.test(t) && /net\s*assets?|\bnav\b|\baum\b|to\s*net|of\s*net/i.test(t)) D.w = c;
     else if (D.qty < 0 && /quantity|\bqty\b/i.test(t)) D.qty = c;
-    else if (D.name < 0 && /name|instrument/i.test(t) && !/value|yield/i.test(t)) D.name = c;
+    else if (D.side < 0 && /^long\s*\/\s*short$|^(position|buy\s*\/\s*sell)$/i.test(t)) D.side = c;
+    else if (D.name < 0 && /name|instrument|derivativ|underlying/i.test(t) && !/value|yield/i.test(t)) D.name = c;
   }
-  return D.w >= 0 && D.name >= 0 ? D : null;
+  // Most tables give a % of net assets. Trust's hedging table gives only the underlying, "Long / Short" and a quantity.
+  return D.name >= 0 && (D.w >= 0 || (D.qty >= 0 && D.side >= 0)) ? D : null;
 }
 
 function fhIsMajor_(t) {
@@ -864,18 +1370,32 @@ function fhIsMajor_(t) {
 
 /** The scheme's name from the rows above the table ('' when there's none). */
 function fhTitle_(rows, h) {
+  var afterMF = false;   // "HSBC Mutual Fund" on the line above: the next line is the scheme, even without the word "Fund"
   for (var r = 0; r < Math.min(h, 15); r++) {
     var row = rows[r] || [];
     for (var c = 0; c < row.length; c++) {
-      var t = typeof row[c] === 'string' ? row[c].replace(/\s+/g, ' ').trim() : '';
+      var cell = typeof row[c] === 'string' ? row[c] : '';
+      if (!cell.trim()) continue;
+      // the fund house, the scheme and its description can share one cell, each on its own line (HSBC): try the lines first
+      var cands = /[\r\n]/.test(cell) ? cell.split(/[\r\n]+/).concat(cell) : [cell];
+      for (var q = 0; q < cands.length; q++) {
+      var t = cands[q].replace(/\s+/g, ' ').trim(), mfJust = afterMF;   // only the line right after the fund house's name counts
+      afterMF = false;
       if (!t || t.length > 300) continue;
-      var p = t.match(/portfolio\s+(?:statement\s+)?(?:of|for)\s+(.+?)\s+(?:as\s+(?:on|at)|for\s+the\s+(?:month|period))/i);
+      var p = t.match(/portfolio\s+(?:statement\s+)?(?:of|for)\s+(.+?)\s+(?:as\s+(?:on|at)|for\s+(?:the\s+(?:month|period)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b))/i);
       if (p) t = p[1];
-      else if (/as\s+(on|at)\b|^(monthly\s+)?portfolio|asset\s+management|\btrustee|^name\s+of\s+the\s+mutual\s+fund/i.test(t)) continue;
-      t = t.replace(/^(name\s*of\s*(the\s*)?scheme|scheme\s*name)\s*[:\-]?\s*/i, '').replace(/\s*\(.*$/, '').replace(/\s*[-\u2013:,]\s*an?\s+open[\s-]*ended.*$/i, '').trim();
-      if (!/fund|scheme|etf|fof\b|plan\b/i.test(t) || /mutual\s*fund$/i.test(t)) continue;
-      if (t === t.toUpperCase()) t = t.toLowerCase().replace(/\b[a-z]/g, function (x) { return x.toUpperCase(); }).replace(/\b(Elss|Etf|Fof|Psu|Bse|Nse|Us|Esg|Mnc|Nasdaq|Sbi|Hdfc|Icici|Uti|Dsp|Lic|Ppfas)\b/g, function (x) { return x.toUpperCase(); });
+      else if (/as\s+(on|at)\b|^(monthly\s+)?portfolio|asset\s+management|\btrustee|^name\s+of\s+the\s+mutual\s+fund|^(sub\s*)?total\b|^scheme\s*code/i.test(t)) continue;
+      if (/^(back|go|return)\s+to\b|^click\b|^home$/i.test(t)) continue;   // a navigation label, not a scheme ("Back to Index" on Choice's sheets)
+      t = t.replace(/^(name\s*of\s*(the\s*)?scheme|scheme\s*name)\s*[:\-]?\s*|^scheme\s*[:\-]\s*/i, '').replace(/^[A-Z]{1,4}\d{1,3}\s*-\s*(?=[A-Za-z])/, '');   // "IB19-Groww ...": the fund house's own code
+      var kw = /fund|scheme|etf|fof\b|plan\b|yoja?na|\bfmp\b|ind(ex|x)\b/i, cut = t.replace(/\s*\(.*$/, '').trim();
+      t = (kw.test(cut) ? cut : t.replace(/\s*\(\s*an?\s+(open|close|interval)[\s\S]*$/i, ''))   // "(60:40)" belongs to the name, "(An open ended...)" does not
+        .replace(/\s*[-\u2013:,]\s*an?\s+open[\s-]*ended.*$/i, '').trim();
+      if (/mutual\s*fund$/i.test(t)) { afterMF = true; continue; }
+      var named = !!p || kw.test(t) || (mfJust && t.length > 5 && t.length < 80 && !/[:,\d]/.test(t));   // "Portfolio statement of X as on": X is the scheme, even without the word "Fund"
+      if (!named || !/\s/.test(t) || /^\(?an?\s+(open|close|interval)/i.test(t)) continue;
+      if (t === t.toUpperCase()) t = t.toLowerCase().replace(/\b[a-z]/g, function (x) { return x.toUpperCase(); }).replace(/\b(Elss|Etf|Etfs|Fof|Psu|Bse|Nse|Us|Esg|Mnc|Nasdaq|Sbi|Hdfc|Icici|Uti|Dsp|Lic|Ppfas|Mf|Fmp|Sdl|Ii|Iii|Iv|It|Pse|Msci|Crisil|Ibx|Aaa)\b/g, function (x) { return x.toUpperCase(); });
       return t;
+      }
     }
   }
   return '';
@@ -885,8 +1405,14 @@ function fhTitle_(rows, h) {
 function fhAsset_(h) {
   var n = String(h.name || '').toLowerCase(), hd = String(h.head || '').toLowerCase(), i = String(h.isin || '').toUpperCase();
   var ty = i.slice(7, 9), all = n + ' | ' + hd, foreign = !!i && !/^IN/.test(i);
-  if ((/derivative|\bfutures?\b|\boptions?\b|\bswaps?\b/.test(hd) || /\bfutures?\b|\bfut\b|\bswaps?\b|\b(call|put)\s+options?\b/.test(n)) &&
+  if ((/derivative|\bfutures?\b|\boptions?\b|\bswaps?\b|\birs\b/.test(hd) || /\bfutures?\b|\bfut\b|\bswaps?\b|\birs\b|\b(call|put)\s+options?\b|covered\s*calls?\b/.test(n)) &&
       !/margin|\bcash\b|treps|repo|receivable|payable/.test(n)) return 'Derivative';
+  if (h.w < 0 && /^IN[E9]/.test(i) && ty === '01') return 'Derivative';   // a short future listed under the stock's own ISIN (Tata)
+  var metal = !i && fhMetal_(h);
+  if (metal && h.w < 0) return 'Derivative';   // a short commodity future
+  if (metal) return metal === 'gold' ? 'Gold' : metal === 'silver' ? 'Silver' : 'Other';   // gold, silver, copper... held physically or as futures
+  if (!i && /\btreps\b|tri-?\s?party|reverse\s*repo|\brepo\b|\bcblo\b|net\s*current|receivable|payable|\bcash\b|margin|call\s*money|collateral|clearing\s*corporation/.test(n)) return 'Cash';
+  if (!i && h.w < 0) return 'Derivative';   // a short future with neither ISIN nor "future" in its name (DSP: "Reliance Industries Limited")
   if (/^IN[0-8]/.test(i)) return /t-?\s?bills?\b|treasury|\bdtb\b|\btb\b|cash\s*management/.test(all) ? 'Money Market' : 'Debt';   // government
   if (/^IN[E9]/.test(i) && ty === '01') return 'Equity';                       // Indian shares (IN9 = partly paid)
   if (/^INE/.test(i) && (ty === '25' || ty === '23')) return 'REIT/InvIT';
@@ -902,8 +1428,8 @@ function fhAsset_(h) {
     if (/\btreps\b|tri-?\s?party|reverse\s*repo|\brepo\b|\bcblo\b|net\s*current|receivable|payable|\bcash\b|margin|call\s*money|collateral|clearing\s*corporation/.test(all)) return 'Cash';
     if (/fixed\s*deposit|term\s*deposit|\bfds?\b|deposits?\s*(with|placed)/.test(all)) return 'Cash';
   }
-  if (/\bgold\b/.test(n) && !/equity|share/.test(hd)) return 'Gold';
-  if (/\bsilver\b/.test(n) && !/equity|share/.test(hd)) return 'Silver';
+  if (!/^INE/.test(i) && /\bgold\b/.test(n) && !/equity|share/.test(hd)) return 'Gold';   // not "Liquid Gold Series" (a gold-loan PTC)
+  if (!/^INE/.test(i) && /\bsilver\b/.test(n) && !/equity|share/.test(hd)) return 'Silver';
   if (/certificate\s*of\s*deposit|commercial\s*paper|money\s*market|t-?\s?bills?\b|treasury\s*bill|re-?discount/.test(all)) return 'Money Market';
   if (/debt|\bbonds?\b|debentures?|\bncds?\b|non[\s-]*convertible|government\s*securit|\bg-?secs?\b|state\s*development|\bsdls?\b|securiti[sz]ed|pass\s*through|\bptcs?\b|zero\s*coupon|perpetual/.test(all)) return 'Debt';
   if (foreign || /foreign|overseas|international|\badrs?\b|\bgdrs?\b/.test(hd)) return 'Foreign Equity';
@@ -916,30 +1442,56 @@ function fhAsset_(h) {
  *  hedges the remaining Indian stocks in proportion. With no futures in the file, stocks under an "Arbitrage" heading are hedged. */
 function fhHedge_(hs) {
   var eq = hs.filter(function (h) { return h.asset === 'Equity'; });
-  var shorts = hs.filter(function (h) { return h.asset === 'Derivative' && (h.w < 0 || (h.qty !== null && h.qty < 0)); });
+  var shorts = hs.filter(function (h) { return h.asset === 'Derivative' && (h.w < 0 || (h.qty !== null && h.qty < 0)) && !fhMetal_(h); });
+  var inTable = shorts.filter(function (h) { return !h.below; });
+  if (inTable.length) shorts = inTable;   // the notes below may list the same futures again
   var arbHead = function (h) { return /arbitrage|hedged/.test(h.head || ''); }, pool = 0, free = 0;
-  eq.forEach(function (h) { h.hedged = 0; h.key = fhCoKey_(h.name); });
+  var dex = false;   // some files give each stock's own short future on its row: an "unhedged %" column (HDFC) or a "derivative exposure %" one (Franklin)
+  eq.forEach(function (h) {
+    var has = (h.unh !== null && h.unh !== undefined) || h.dex < 0, own = has ? (h.unh === null || h.unh === undefined ? -h.dex : h.w - h.unh) : 0;
+    h.hedged = Math.min(Math.max(own, 0), Math.max(h.w, 0));
+    h.key = fhCoKey_(h.name);
+    if (has) dex = true;
+  });
   shorts.forEach(function (f) {
     var amt = Math.abs(f.w), k = fhCoKey_(fhFutBase_(f.name));
-    var c = k ? eq.filter(function (h) { return h.key === k; }) : [];
+    var c = f.isin ? eq.filter(function (h) { return h.isin === f.isin; }) : [];
+    if (!c.length) c = k ? eq.filter(function (h) { return h.key === k; }) : [];
     if (!c.length && k) {   // "RELIANCE INDUSTRIES LTD-NOV2026": the longest stock name the future's name starts with
       var best = 0;
       eq.forEach(function (h) { if (h.key && k.indexOf(h.key) === 0 && h.key.length > best) best = h.key.length; });
       if (best > 3) c = eq.filter(function (h) { return h.key.length === best && k.indexOf(h.key) === 0; });
     }
     c.sort(function (a, b) { return (arbHead(b) ? 1 : 0) - (arbHead(a) ? 1 : 0); });
+    if (f.qtyOnly && f.qty) {   // a hedging table that gives the short's quantity but no % (Trust): hedge that share of the stock
+      c.forEach(function (h) {
+        if (!(h.qty > 0) || !(h.w > 0)) return;
+        var x = Math.min(h.w * Math.min(1, Math.abs(f.qty) / h.qty), Math.max(h.w - h.hedged, 0));
+        if (x > 0) h.hedged += x;
+      });
+      return;
+    }
     c.forEach(function (h) { var x = Math.min(amt, h.w - h.hedged); if (x > 0) { h.hedged += x; amt -= x; } });
     pool += amt;
   });
-  if (!shorts.length) eq.forEach(function (h) { if (arbHead(h) && h.w > 0) h.hedged = h.w; });
+  if (!shorts.length && !dex) eq.forEach(function (h) { if (arbHead(h) && h.w > 0) h.hedged = h.w; });
   eq.forEach(function (h) { free += Math.max(h.w - h.hedged, 0); });
   if (pool > 0 && free > 0) { var k2 = Math.min(1, pool / free); eq.forEach(function (h) { h.hedged += Math.max(h.w - h.hedged, 0) * k2; }); }
   eq.forEach(function (h) { delete h.key; });
 }
 
+/** A commodity future (no ISIN): its bucket, 'gold', 'silver' or 'other'; '' for anything else. */
+function fhMetal_(h) {
+  var n = String(h.name || '').toLowerCase();
+  if (h.isin || !/\b(gold|silver|copper|crude|zinc|alumin\w*|nickel|lead|natural\s*gas|cotton|cardamom|mentha)\b/.test(n)) return '';
+  if (!/\(\s*[\d.,]+\s*(kgs?|gms|grams?|g|mt|bbl|mmbtu|bales?)\b|commodit(y|ies)\s*[\^*#~]*\s*$|physical|purity|\b99[59]\b|\bbars?\b/.test(n)) return '';
+  return /\bgold\b/.test(n) ? 'gold' : /\bsilver\b/.test(n) ? 'silver' : 'other';
+}
+
 /** "Reliance Industries Limited November 2026 Future" -> "Reliance Industries Limited" */
 function fhFutBase_(n) {
-  return String(n || '').replace(/\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s'-]*\d{2,4}\b.*$/i, '').replace(/\b(fut|futures?|options?)\b.*$/i, '');
+  return String(n || '').replace(/[\s_-]+\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\s*$/, '')   // "Astral Limited_23/11/2026" (Trust's hedging table)
+    .replace(/\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s'-]*\d{2,4}\b.*$/i, '').replace(/\b(fut|futures?|options?)\b.*$/i, '');
 }
 
 /** A company name without Limited / Ltd / The / punctuation, for matching a future to its stock. */
@@ -952,8 +1504,14 @@ function fhCoKey_(n) {
 function fhBreakdown_(hs, mcap) {
   var b = { eqIn: 0, eqAb: 0, arb: 0, debt: 0, mm: 0, cash: 0, reit: 0, gold: 0, silver: 0, units: 0, other: 0,
     large: 0, mid: 0, small: 0, capNA: 0, india: 0, abroad: 0, total: 0, stocks: 0 };
+  var dLong = 0, dShort = 0;
   hs.forEach(function (h) {
-    if (h.asset === 'Derivative') return;
+    if (h.asset === 'Derivative') {
+      var mt = h.w < 0 ? fhMetal_(h) : '';
+      if (mt) { b[mt] += h.w; b.arb -= h.w; return; }   // a short commodity future against metal held (Tata): arbitrage
+      if (!h.below) { if (h.w > 0) dLong += h.w; else dShort += h.w; }
+      return;
+    }
     var net = h.w - (h.hedged || 0);
     if (h.asset === 'Equity') { b.eqIn += net; b.arb += h.hedged || 0; } else b[FH_ASSET_KEY[h.asset] || 'other'] += h.w;
     b.total += h.w;
@@ -966,6 +1524,9 @@ function fhBreakdown_(hs, mcap) {
     }
     if (h.isin && !/^IN/.test(h.isin)) b.abroad += h.w;
   });
+  // Some files count their futures in the 100% (Baroda BNP): a short's other side sits in cash, a long adds to equity
+  var t2 = b.total + dLong + dShort;
+  if ((dLong || dShort) && Math.abs(t2 - 100) < Math.abs(b.total - 100) - 0.5) { b.eqIn += dLong; b.capNA += dLong; b.cash += dShort; b.total = t2; }
   b.india = b.total - b.abroad;
   Object.keys(b).forEach(function (k) { if (k !== 'stocks') b[k] = fhRound_(b[k], 2); });
   return b;
@@ -1002,7 +1563,7 @@ function fhMissingCheck_(srcs, target, R) {
   if (day < FH_CFG.missingMailDay) return;
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('FH_MISSING_MAILED') === key) return;
-  var late = srcs.filter(function (s) { return s.enabled && s.format && !(s.lastMonth >= key); }).map(function (s) { return s.name; });
+  var late = srcs.filter(function (s) { return s.enabled && s.format && !/^auto$/i.test(s.format) && !(s.lastMonth >= key); }).map(function (s) { return s.name; });
   if (!late.length) return;
   R.problems.push('Still no ' + fhLabel_(target) + ' holdings file (late, or the URL format changed): ' + late.join(', '));
   props.setProperty('FH_MISSING_MAILED', key);
@@ -1030,9 +1591,10 @@ function fhMail_(R, target, ss) {
 function fhFill_(fmt, m, code) {
   var name = FH_MONTHS[m.m - 1], dd = new Date(m.y, m.m, 0).getDate();
   var map = { YYYY: String(m.y), YY: String(m.y).slice(2), MM: ('0' + m.m).slice(-2), M: String(m.m), Month: name, MONTH: name.toUpperCase(),
-    month: name.toLowerCase(), Mon: name.slice(0, 3), MON: name.slice(0, 3).toUpperCase(), mon: name.slice(0, 3).toLowerCase(),
-    DD: ('0' + dd).slice(-2), D: String(dd), CODE: code || '' };
-  return String(fmt).replace(/\{([A-Za-z]+)\}/g, function (all, k) { return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : all; });
+    month: name.toLowerCase(), Mon: name.slice(0, 3), MON: name.slice(0, 3).toUpperCase(), mon: name.slice(0, 3).toLowerCase(), Mon4: name.length <= 4 ? name : name.slice(0, 3),
+    DD: ('0' + dd).slice(-2), D: String(dd), Dth: dd + (dd === 31 ? 'st' : 'th'), CODE: code || '',
+    FY: m.m >= 4 ? m.y + '-' + (m.y + 1) : (m.y - 1) + '-' + m.y };
+  return String(fmt).replace(/\{([A-Za-z]+\d?)\}/g, function (all, k) { return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : all; });
 }
 
 function fhMonthOf_(d) { var s = Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM'); return { y: Number(s.slice(0, 4)), m: Number(s.slice(5, 7)) }; }
@@ -1072,6 +1634,15 @@ function fhXml_(s) {
 }
 function fhDecode_(u) { try { return decodeURI(u); } catch (e) { return u; } }
 function fhCleanCode_(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+/** A file's name without folders, extension, month or date: the same scheme keeps the same code every month. */
+function fhFileCode_(url) {
+  var base = fhDecode_(String(url).replace(/[?#].*$/, '')).replace(/^.*[\/]/, '').replace(/\.(xlsx|xls|zip)$/i, '');
+  base = fhCleanTitle_(base.replace(/_+/g, ' ').replace(/(^|[^a-z0-9])\d{1,2}(st|nd|rd|th)?[\s.-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s.,'-]*(\d{4}|\d{2})(?![a-z0-9])/gi, '$1'))
+    .replace(/(^|\D)\d{1,2}(st|nd|rd|th)?[\s.-]\d{1,2}[\s.-](\d{4}|\d{2})(?!\d)/g, '$1')
+    .replace(/(^|\D)\d{4}[\s.-]\d{1,2}[\s.-]\d{1,2}(?!\d)/g, '$1').replace(/(^|\D)\d{8}(?!\d)/g, '$1')
+    .replace(/(^|[^a-z0-9])\d{1,2}(st|nd|rd|th)(?![a-z0-9])/gi, '$1').replace(/[\s.-]*\bas[\s.-]*(on|at)\b[\s.-]*$/i, '');
+  return base.replace(/^[\s.,–—-]+|[\s.,–—-]+$/g, '').replace(/\s+/g, ' ').slice(0, 80) || 'file';
+}
 /** Runs fn, trying again twice (after 5 s, then 10 s) when Google says the spreadsheet service timed out or is busy. */
 function fhRetry_(fn) {
   for (var i = 0; ; i++) {
