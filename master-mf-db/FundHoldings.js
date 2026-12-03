@@ -300,6 +300,10 @@ function fundHoldingsSetup() {
 /** Fetches the latest month for every enabled fund house again (no email; see the Log tab and the execution log). */
 function fundHoldingsRunNow() { fhRun_({ manual: true }); }
 
+/** Finishes a month off: the same as above but it leaves alone the fund houses that already have the month, so a run
+ *  does not spend its few minutes fetching those again. Use it after a run stopped partway. */
+function fundHoldingsRunPending() { fhRun_({ manual: true, pending: true }); }
+
 /** Is it complete? Writes one row per fund house to the MF_Holdings_Check tab: how many schemes AMFI lists for it, how many
  *  of them have holdings, and what is off. Fetches nothing and changes nothing else, so it can be run at any time. */
 function fundHoldingsCheck() {
@@ -409,7 +413,7 @@ function fhRun_(opt) {
     for (var i = 0; i < srcs.length; i++) {
       var s = srcs[i];
       if (!s.enabled || !s.format) continue;
-      if (!R.manual && s.lastMonth >= fhKey_(target)) continue;
+      if ((!R.manual || opt.pending) && s.lastMonth >= fhKey_(target)) continue;
       if (!R.manual && s.checked && t0 - s.checked < 20 * 3600 * 1000) continue;   // checked today already (a follow-up run)
       if (Date.now() - t0 > FH_CFG.budgetMs) { stopped = true; break; }
       var res = fhFundHouse_(s, target, mf, mcap, R);
