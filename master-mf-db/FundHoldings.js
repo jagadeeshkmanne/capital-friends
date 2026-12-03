@@ -31,8 +31,13 @@
  * look like a monthly portfolio file (not fortnightly, risk, factsheet...) are read; the Log tab shows what was found.
  * .xlsx is read directly; .xls goes through a temporary Google Sheet (as TrendlyneData.js does); a .zip of files works too.
  *
- * A fund house the job cannot fetch (its site hides the file list behind an encrypted call, say) can be filled in by hand: drop its
- * monthly workbook in the "Fund Holdings Inbox" folder, which setup creates beside the holdings sheet. A file there is read only
+ * A fund house the job cannot fetch (its site hides the file list behind an encrypted call, say) can be filled in by hand in
+ * any of three ways, all read only when that fund house's own fetch did not come back OK, so none can override a site that
+ * works, and in each a link or file naming another month is skipped, so last month's can be left where it is.
+ *   1. Drop a .csv or .txt in the "Fund Holdings Inbox" folder with a line per file: "<fund house>,<link>". One file covers
+ *      every fund house at once, and it stays where it is, so next month you just replace it.
+ *   2. Paste this month's addresses into that fund house's Notes cell, separated by anything.
+ *   3. Drop the monthly workbook itself in the inbox folder, named so it carries the fund house and the month. A file there is read only
  * when that fund house's own fetch did not come back OK, so it can never override a fund house whose site works. The file's name
  * must contain the fund house's name (and may name the month); once read it moves to a "used <month>" subfolder.
  *
@@ -363,7 +368,8 @@ function fhFundHouse_(s, target, mf, mcap, R) {
   var res = null;
   for (var i = 0; i < months.length; i++) {
     res = fhTryMonth_(s, months[i], R);
-    if (res.status !== 'OK') res = fhInbox_(s, months[i], res, R);   // the site didn't give everything: a file you dropped in the inbox folder
+    if (res.status !== 'OK') res = fhPasted_(s, months[i], res, R);  // the site didn't give everything: links pasted in the Notes cell
+    if (res.status !== 'OK') res = fhInbox_(s, months[i], res, R);   // then a file you dropped in the inbox folder
     if (res.status !== 'NOT_PUBLISHED') break;
   }
   res.schemes.forEach(function (sc) { fhFinishScheme_(s, sc, res.month, mf, mcap, R); });
@@ -551,7 +557,8 @@ function fhCollect_(s, res, done, R) {
   var codes = null;
   if (res.newCodes.length) codes = s.codesRaw.replace(/[;\s]+$/, '') + (s.codesRaw.trim() ? '; ' : '') + res.newCodes.map(function (c) { return c.code + (c.name ? '=' + c.name : ''); }).join('; ');
   var status;
-  if (good.length) status = 'OK ' + fhLabel_(fhParseKey_(res.month)) + ': ' + good.length + ' schemes' + (res.inbox ? ' (from the ' + FH_CFG.inboxName + ' folder)' : '') +
+  if (good.length) status = 'OK ' + fhLabel_(fhParseKey_(res.month)) + ': ' + good.length + ' schemes' +
+    (res.inbox ? ' (from the ' + FH_CFG.inboxName + ' folder)' : res.pasted ? ' (from the links in Notes)' : '') +
     (res.status === 'PARTIAL' || bad ? ' (' + res.detail + (bad ? ', ' + bad + ' not saved' : '') + ')' : '');
   else if (res.status === 'NOT_PUBLISHED') status = 'Waiting: ' + res.detail;
   else status = 'ERROR: ' + (res.detail || 'see the Log tab');
@@ -696,10 +703,56 @@ function fhHouseKey_(name) {
 /** A file dropped in the inbox for a fund house the job could not fetch itself. Only used when the month's own fetch
  *  did not come back OK, so an upload can never override a fund house whose site works. The file is read like any
  *  downloaded one and then moved into a "used" subfolder, so the next run doesn't read it again. */
+/** A ".csv" or ".txt" dropped in the inbox folder, read once a run: every line is "<fund house>,<link>"
+ *  (a line with no fund house belongs to whichever house's name appears in the link). Returns this house's links. */
+function fhLinkFile_(R, house) {
+  if (!R.links) {
+    R.links = [];
+    fhInboxList_(R).forEach(function (f) {
+      if (!/\.(csv|txt)$/i.test(f.name)) return;
+      var text = '';
+      try { text = f.file.getBlob().getDataAsString(); } catch (e) { return; }
+      text.split(/[\r\n]+/).forEach(function (line) {
+        (line.match(/https?:\/\/[^\s"'<>,;]+/gi) || []).forEach(function (u) {
+          var before = line.slice(0, line.indexOf(u)).replace(/[",;\s]+$/, '').replace(/^[",;\s]+/, '');
+          R.links.push({ key: fhHouseKey_(before) || fhHouseKey_(fhDecode_(u)), url: u });
+        });
+      });
+    });
+  }
+  var hk = fhHouseKey_(house);
+  return hk ? R.links.filter(function (L) { return L.key.indexOf(hk) >= 0; }).map(function (L) { return L.url; }) : [];
+}
+
+/** Links pasted into a fund house's Notes cell or listed in a links file in the inbox, used only when the month's own fetch did not come back OK.
+ *  For a site that hides its file list, paste this month's file addresses there (any separator) and the job
+ *  downloads them like any other. A link that names a different month is skipped, so last month's can stay. */
+function fhPasted_(s, m, out, R) {
+  var key = fhKey_(m), urls = (String(s.notes || '').match(/https?:\/\/[^\s"'<>,;]+/gi) || []).concat(fhLinkFile_(R, s.name));
+  urls = urls.filter(function (u) { return /\.(xlsx|xls|zip)(\?|$)/i.test(u); })
+    .filter(function (u) { return fhMonthHit_(fhDecode_(u), m) || !/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.,'-]*\d{2,4}|\d{4}[\s_.-]\d{1,2}/i.test(fhDecode_(u)); });
+  if (!urls.length) return out;
+  var errors = 0, before = out.schemes.length;
+  urls.forEach(function (u) {
+    if (Date.now() - R.t0 > FH_CFG.budgetMs + 60000) return;
+    var got = fhFile_(u, { code: '', name: '' }, s, key, R);
+    if (!got.ok) { errors++; return; }
+    out.schemes = out.schemes.concat(got.schemes);
+  });
+  var got2 = out.schemes.length - before;
+  if (got2) fhLog_(R, key, s.name, '', 'INFO', '', '', 'Read ' + got2 + ' scheme(s) from ' + urls.length + ' link(s) pasted in the Notes cell');
+  if (!out.schemes.length) { out.status = errors ? 'ERROR' : out.status; out.detail = errors ? 'None of the pasted links could be read' : out.detail; return out; }
+  out.status = errors ? 'PARTIAL' : 'OK';
+  out.pasted = true;
+  out.detail = out.schemes.length + ' schemes from pasted links' + (errors ? ', ' + errors + ' link(s) could not be read' : '');
+  return out;
+}
+
 function fhInbox_(s, m, out, R) {
   var key = fhKey_(m), hk = fhHouseKey_(s.name);
   if (!hk) return out;
   var files = fhInboxList_(R).filter(function (f) {
+    if (/\.(csv|txt)$/i.test(f.name)) return false;   // a links file, read by fhLinkFile_ and left where it is
     if (fhHouseKey_(f.name).indexOf(hk) < 0) return false;
     return fhMonthHit_(f.name, m) || !/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.,'-]*\d{2,4}|\d{4}[\s_.-]\d{1,2}/i.test(f.name);
   });
@@ -804,7 +857,7 @@ function fhReadSources_(sheet) {
     var en = r[1] === true || /^(true|yes|y|1|on)$/i.test(String(r[1]).trim());
     var codesRaw = String(r[3] || '');
     out.push({ row: i + 2, name: String(r[0]).trim(), enabled: en, format: String(r[2] || '').trim(), codesRaw: codesRaw,
-      codes: fhParseCodes_(codesRaw), page: String(r[4] || '').trim(), lastMonth: fhMonthStr_(r[5]),
+      codes: fhParseCodes_(codesRaw), page: String(r[4] || '').trim(), lastMonth: fhMonthStr_(r[5]), notes: String(r[8] || ''),
       checked: Object.prototype.toString.call(r[7]) === '[object Date]' ? r[7].getTime() : 0 });
   });
   return out;
