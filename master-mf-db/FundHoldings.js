@@ -337,13 +337,27 @@ function fundHoldingsRelink() {
 function fhRelink_(tabs, mf, srcs) {
   var pins = {}, head = FH_HEAD.breakdown.length, last = tabs.breakdown.getLastRow();
   srcs.forEach(function (s) { pins[s.name.toLowerCase()] = s.codes; });
-  var rows = last > 1 ? fhReadRows_(tabs.breakdown, head, last).filter(function (r) { return r[0]; }) : [], changed = 0, placed = 0;
-  rows.forEach(function (r) {
+  var rows = last > 1 ? fhReadRows_(tabs.breakdown, head, last).filter(function (r) { return r[0]; }) : [], changed = 0, placed = 0, used = {};
+  var codeOf = function (r) { return String(r[0]).slice(String(r[2]).length + 1); };
+  var found = rows.map(function (r) {
     r[4] = fhMonthStr_(r[4]);
-    var house = String(r[2]), code = String(r[0]).slice(house.length + 1), pin = fhFindCode_(pins[house.toLowerCase()] || [], code);
+    var house = String(r[2]), code = codeOf(r), pin = fhFindCode_(pins[house.toLowerCase()] || [], code);
     var names = [pin && pin.name, fhPinName_(house, code, r[1]), r[1]], codes = [];
     for (var i = 0; i < names.length && !codes.length; i++) if (names[i]) codes = fhMatch_(mf, house, names[i]);
-    var now = codes.join(', '), was = String(r[3] || '');
+    codes.forEach(function (c) { used[house + '|' + r[4] + '|' + c] = 1; });
+    return codes;
+  });
+  // A scheme none of those names placed is tried under its code, when the code is a name itself (fhCodeName_) - as in fhPlace_,
+  // only for a fund no other scheme of the fund house has for the month.
+  rows.forEach(function (r, n) {
+    var house = String(r[2]), cn = found[n].length || /segregated/i.test(r[1]) ? '' : fhCodeName_(codeOf(r));
+    var codes = cn ? fhMatch_(mf, house, cn) : [];
+    if (!codes.length || codes.some(function (c) { return used[house + '|' + r[4] + '|' + c]; })) return;
+    codes.forEach(function (c) { used[house + '|' + r[4] + '|' + c] = 1; });
+    found[n] = codes;
+  });
+  rows.forEach(function (r, n) {
+    var now = found[n].join(', '), was = String(r[3] || '');
     if (now !== was) { changed++; if (!was) placed++; }
     r[3] = now;
   });
@@ -596,6 +610,7 @@ var FH_PINS = {
   'Kotak': { 'KGI': 'Kotak Gilt Fund -Investment' },
   'LIC': { 'LEULIS': 'LIC MF ULIS' },
   'Motilal Oswal': { 'YO27': 'Motilal Oswal Asset Allocation FOF- C', 'YO44': 'Motilal Oswal Developed Market Ex US ETFs Fund of Funds' },
+  'Navi': { 'Navi Nifty SmallCap250 Momentum Qlty 100': 'Navi Nifty Smallcap 250 Momentum quality index fund' },
   'PGIM': { 'PGIM India Global Select Real Estate Sec. FOF': 'PGIM India Global Select Real Estate Securities Fund of Fund' },
   'SBI': { 'CRIIBXSDLIndexJune34': 'SBI Crisil - IBX SDL Index - June 2034 Index Fund', 'SEHF': 'SBI Aggresive Hybrid Fund',   // "Aggresive" is how MF_Data spells it
     // each plan's sheet is titled only "SBI Fixed Maturity Plan": the series is in the sheet's name
@@ -623,11 +638,31 @@ function fhPinName_(house, code, name) {
   return out;
 }
 
+/** Files a fund house lists only to a browser, handed over here instead of in a links file: used exactly like the lines of a
+ *  links file in the inbox. JM's page shows five files at a time, and the October links file had only its first five. A link
+ *  names its month, so these are ignored once October is over - take them out then. */
+var FH_LINKS = {
+  'JM Financial': [
+    'Monthly%20Portfolio%20-%20JM%20Large%20and%20Midcap%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20Portfolio%20-%20JM%20Focused%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20Portfolio%20-%20JM%20Flexi%20cap%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20Portfolio%20-%20JM%20ELSS%20-%20Tax%20Saver%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20Portfolio%20-%20JM%20Arbitrage%20Fund%20%20Oct%2031,%202026.xlsx',
+    'Monthly%20%20Portfolio-%20JM%20Short%20Term%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20%20Portfolio-%20JM%20Liquid%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20%20Portfolio%20JM%20Dynamic%20Term%20Fund%20-Oct%2031,%202026.xlsx',
+    'Monthly%20%20Portfolio%20-%20JM%20Value%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20%20%20Portfolio-%20JM%20Ultra%20Short%20to%20Short%20Term%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20%20%20Portfolio-%20JM%20Overnight%20Fund%20-%20Oct%2031,%202026.xlsx',
+    'Monthly%20%20%20Portfolio-%20JM%20Medium%20to%20Long%20Term%20Fund%20-%20Oct%2031,%202026.xlsx'
+  ].map(function (f) { return 'https://www.jmfinancialmf.com/CMS/downloads/Portfolio%20Disclosure/Monthly%20Portfolio%20of%20Schemes/' + f; })
+};
+
 /** Fund houses to read once more from scratch: a change in how scheme names or ids are read only reaches a fund house when
  *  its files are read again. The runs after a deploy do it, a fund house at a time, and forget it once done. To do it again
  *  for another list, change the id. A fund house that was read from a file dropped in the inbox is read from that file again:
  *  it is looked for in the inbox's "used <month>" folder too, so nothing has to be uploaded twice. */
-var FH_REREAD = { id: '2026-12-tata-sheets', houses: ['Tata'] };   // before: '2026-12-groww-arbitrage' (Groww), '2026-12-names' (DSP, Groww, HSBC, LIC, Motilal Oswal, Nippon India, Quantum, UTI, Zerodha)
+var FH_REREAD = { id: '2026-12-cash-totals', houses: ['Mahindra Manulife', 'Jio BlackRock', 'JM Financial'] };   // before: '2026-12-tata-sheets' (Tata), '2026-12-groww-arbitrage' (Groww), '2026-12-names' (DSP, Groww, HSBC, LIC, Motilal Oswal, Nippon India, Quantum, UTI, Zerodha)
 
 /** Marks those fund houses (once per id, kept in the Script Property FH_REREAD) and treats a marked one as never read:
  *  both months are tried and nothing saved before the mark counts as already there. */
@@ -898,7 +933,9 @@ function fhFinishScheme_(s, sc, month, mf, mcap, R) {
   fhHedge_(hs);
   sc.b = fhBreakdown_(hs, mcap);
   // The scheme's name: the one in the Codes cell, else the one pinned in FH_PINS, else the sheet's own, else the download link's, else the code.
-  var names = [sc.codeName, sc.pinName, sc.fileName, sc.linkTitle].filter(function (n, i, a) { return n && a.indexOf(n) === i; });
+  // The code is also the last name tried for a fund when it is a name itself: Navi's sheet says "Navi Ttl Stk Mkt US Specific Eq
+  // Pass FoF" while its file is named in full.
+  var names = [sc.codeName, sc.pinName, sc.fileName, sc.linkTitle, fhCodeName_(sc.code)].filter(function (n, i, a) { return n && a.indexOf(n) === i; });
   sc.name = names[0] || sc.code;
   sc.alt = /segregated/i.test(names.join(' ')) ? [] : names.slice(1);   // its other names, tried by fhPlace_ when this one matches no fund
   sc.house = s.name;
@@ -909,6 +946,13 @@ function fhFinishScheme_(s, sc, month, mf, mcap, R) {
     sc.bad = 'Weights add up to ' + sc.b.total + '% - not saved (the file layout may be different)';
     fhLog_(R, month, s.name, sc.code || sc.name, 'ERROR', '', sc.url, sc.bad);
   }
+}
+
+/** A scheme's code when it reads like a scheme's name ("Navi Total Stock Market US Specific Equity Passive FoF", taken from the
+ *  file's name), else '': a short code ("YO27"), or a file name that names no scheme ("ZARBI - Monthly Portfolio"), is not one. */
+function fhCodeName_(code) {
+  var t = String(code || '').replace(/\s+/g, ' ').trim();
+  return /\b(fund|fof|etf|index|scheme|plan|yoja?na)\b/i.test(t) && (t.match(/[a-z]{3,}/gi) || []).length >= 3 ? t : '';
 }
 
 /** A scheme its first name did not place is tried under its other names - the sheet's own title, the download link's (a link
@@ -951,6 +995,10 @@ function fhCollect_(s, res, done, R) {
     (res.status === 'PARTIAL' || bad ? ' (' + res.detail + (bad ? ', ' + bad + ' not saved' : '') + ')' : '');
   else if (res.status === 'NOT_PUBLISHED') status = 'Waiting: ' + res.detail;
   else status = 'ERROR: ' + (res.detail || 'see the Log tab');
+  // A fund house whose last month is saved keeps saying so while the next month is not out (or its site fails): the status is
+  // what one looks at to see how far the job is, and "Waiting: No Nov 2026 file yet" alone reads as if October were missing.
+  var kept = !any && !res.cut && !res.stuck && s.saved ? Object.keys(fhHave_(R, s.name, s.saved).ids).length : 0;
+  if (kept) status = 'OK ' + fhLabel_(fhParseKey_(s.saved)) + ': ' + kept + ' schemes | ' + status;
   done.src.push({ row: s.row, src: s, last: any && !res.cut && !res.stuck ? res.month : null, status: status, codes: codes, cut: !!res.cut });
 }
 
@@ -1194,8 +1242,9 @@ function fhLinkFile_(R, house) {
       fhLog_(R, R.target || '', '', '', 'INFO', '', f.name, 'Links file read: ' + (R.links.length - n0) + ' link(s)');
     });
   }
-  var hk = fhHouseKey_(house);
-  return hk ? R.links.filter(function (L) { return L.key.indexOf(hk) >= 0; }).map(function (L) { return L.url; }) : [];
+  var hk = fhHouseKey_(house), out = hk ? R.links.filter(function (L) { return L.key.indexOf(hk) >= 0; }).map(function (L) { return L.url; }) : [];
+  Object.keys(FH_LINKS).forEach(function (k) { if (fhHasWords_(house, k)) out = out.concat(FH_LINKS[k]); });   // and the ones listed in the code
+  return out;
 }
 
 /** One line of a links file into cells, split on comma / semicolon / tab. A quoted cell keeps its own commas, which some
@@ -1218,7 +1267,7 @@ function fhCsvCells_(line) {
  *  downloads them like any other. A link that names a different month is skipped, so last month's can stay. */
 function fhPasted_(s, m, out, R) {
   var key = fhKey_(m), urls = (String(s.notes || '').match(/https?:\/\/[^\s"'<>,;]+/gi) || []).concat(fhLinkFile_(R, s.name));
-  urls = urls.filter(function (u) { return /\.(xlsx|xls|zip)(\?|$)/i.test(u); })
+  urls = urls.filter(function (u, i, a) { return /\.(xlsx|xls|zip)(\?|$)/i.test(u) && a.indexOf(u) === i; })   // a link listed twice is read once
     .filter(function (u) { return fhMonthHit_(fhDecode_(u), m) || !/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_.,'-]*\d{2,4}|\d{4}[\s_.-]\d{1,2}/i.test(fhDecode_(u)); });
   if (!urls.length) return out;
   var have = R.resume ? fhHave_(R, s.name, key).src : {};
@@ -1388,7 +1437,7 @@ function fhReadSources_(sheet) {
     var en = r[1] === true || /^(true|yes|y|1|on)$/i.test(String(r[1]).trim());
     var codesRaw = String(r[3] || '');
     out.push({ row: i + 2, name: String(r[0]).trim(), enabled: en, format: String(r[2] || '').trim(), codesRaw: codesRaw,
-      codes: fhParseCodes_(codesRaw), page: String(r[4] || '').trim(), lastMonth: fhMonthStr_(r[5]), notes: String(r[8] || ''),
+      codes: fhParseCodes_(codesRaw), page: String(r[4] || '').trim(), lastMonth: fhMonthStr_(r[5]), saved: fhMonthStr_(r[5]), notes: String(r[8] || ''),
       checked: Object.prototype.toString.call(r[7]) === '[object Date]' ? r[7].getTime() : 0 });
   });
   return out;
@@ -1831,7 +1880,7 @@ function fhTableRow_(row) {
 function fhParseSheet_(rows) {
   var H = fhHeader_(rows);
   if (!H) return null;
-  var out = [], major = '', minor = '', mode = 'main', D = null, recent = [], sec = 0;
+  var out = [], major = '', minor = '', mode = 'main', D = null, recent = [], sec = 0, lastTot = null, run = 0;   // lastTot: the figure on the last total row, until a holding follows; run: the weights so far
   for (var r = H.r + 1; r < rows.length; r++) {
     var row = rows[r] || [], first = '';
     for (var c = 0; c < row.length && !first; c++) if (typeof row[c] === 'string' && row[c].trim()) first = row[c].replace(/\s+/g, ' ').trim();
@@ -1860,26 +1909,39 @@ function fhParseSheet_(rows) {
     if (!fhIsinOk_(isin)) isin = '';
     var w = fhWeight_(row[H.w]), tiny = w === 0 && fhNum_(row[H.w]) === null;
     if (!name && !first && w === null) continue;
-    if (/^(grand\s*total|total\s*net\s*assets|net\s*assets\s*$)/i.test(name) || /^(grand\s*total|total\s*net\s*assets|net\s*assets\s*$)/i.test(first)) { mode = 'after'; continue; }
-    if (!isin && (/\btotal\b/i.test(name) || /^(sub\s*)?total\b/i.test(first))) { sec++; continue; }
+    var GT = /^(grand[\s_]*total|total[\s_]*net[\s_]*assets|net[\s_]*assets\s*$)/i;   // "GRAND_TOTAL" (NJ)
+    if (GT.test(name) || GT.test(first)) { mode = 'after'; continue; }
+    if (!isin && (/(\b|_)total(\b|_)/i.test(name) || /^(sub[\s_]*)?total(\b|_)/i.test(first))) { sec++; if (w !== null) lastTot = w; continue; }
     if (!isin && w === null) {   // a section heading
       var hd = name || first;
-      if (fhIsMajor_(hd)) { major = hd; minor = ''; } else minor = hd;
+      if (fhIsMajor_(hd)) { major = hd; minor = ''; lastTot = null; } else minor = hd;
       sec++;
       continue;
     }
+    // Jio BlackRock prints a section's total once more on the next section's heading row: "Sub Total 72.03", then
+    // "Money Market Instruments | 72.03". A heading that carries the figure of the total just above it, with no holding in
+    // between, is that total again - not a holding of 72%. A cash line is never taken for one.
+    var hd2 = name || first;
+    if (!isin && lastTot !== null && fhIsMajor_(hd2) && !/cash|treps|tri-?\s?party|repo|cblo|net\s*(current|receiv)|margin|call\s*money/i.test(hd2) &&
+        (H.qty < 0 || fhNum_(row[H.qty]) === null) && Math.abs(w - lastTot) <= Math.max(Math.abs(w) * 0.002, 1e-6)) { major = hd2; minor = ''; sec++; lastTot = null; continue; }
     if (w === null) continue;
     if (!name) name = first;
     if (!name && !isin) continue;
     var prev = out[out.length - 1], qty = H.qty >= 0 ? fhNum_(row[H.qty]) : null;
     if (prev && prev.r === r - 1 && prev.name === name && prev.isin === isin && prev.w === w && prev.qty === qty && w && (isin || qty !== null)) { prev.r = r; continue; }   // the same line twice (quant); two repo deals of the same size are not (HSBC)
-    // A total written under the last item's own name: "Margin placed with CCIL" 0.05, "Net Receivables / (Payables)" 68.49, then
-    // "Net Receivables / (Payables)" 68.55 (Mahindra Manulife). Counting it would count the cash twice.
-    var prev2 = out[out.length - 2];
-    if (prev && prev2 && !isin && !prev.isin && prev.r === r - 1 && prev.name === name && prev2.w && Math.abs(w - (prev.w + prev2.w)) <= Math.abs(w) * 0.002 + 1e-6) continue;
+    // A total written under the last item's own name: "Margin placed with CCIL" 0.04, "Net Receivables / (Payables)" 0.53, then
+    // "Net Receivables / (Payables)" 0.62 (Mahindra Manulife). It is the two together - or the one alone when the margin is
+    // nil - but written as whatever makes the sheet add up to 100, so it can be up to 0.05 away from their sum. Counting it would
+    // count the cash twice. Only for a line of that kind: two repo deals of the same size are two holdings.
+    var prev2 = out[out.length - 2], unit = run > 2.5 ? 1 : 0.01;   // weights in percent, or as fractions (the rows above add up to about 1)
+    var near = function (x) { return Math.abs(w - x) <= Math.max(0.1 * unit, Math.abs(w) * 0.002); };
+    if (prev && !isin && !prev.isin && prev.r === r - 1 && prev.name === name && /receivable|payable|net\s*current/i.test(name) &&
+        (near(prev.w) || (prev2 && !prev2.isin && near(prev.w + prev2.w)))) continue;
     var dex = H.dex >= 0 ? fhNum_(row[H.dex]) : null, unh = H.unh >= 0 ? fhNum_(row[H.unh]) : null;
     out.push({ name: name, isin: isin, ind: H.ind >= 0 ? fhStr_(row[H.ind]) : '', qty: qty, w: w,
       dex: dex, unh: unh, mj: major, mn: minor, sec: sec, tiny: tiny, r: r });
+    lastTot = null;
+    run += Math.abs(w);
   }
   out = fhSubtotals_(out);
   out.forEach(function (h) { h.head = (h.mj + ' | ' + h.mn).toLowerCase(); delete h.mj; delete h.mn; delete h.sec; delete h.fx; delete h.tiny; delete h.r; });
