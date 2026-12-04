@@ -10,6 +10,10 @@ Capital Friends tracks everything an Indian family owns and owes — mutual fund
 
 **Free forever, no ads, no paid tier.** Built by an investor for his own family, and shared for families like his.
 
+> [!TIP]
+> **Open data for everyone.** The mutual fund holdings behind Capital Friends are published as a free, open API: what every Indian mutual fund holds, month by month. No key, no sign-up.
+> **[capital-friends-india-mf-data](https://github.com/jagadeeshkmanne/capital-friends-india-mf-data)** · [Try the API in your browser](https://jagadeeshkmanne.github.io/capital-friends-india-mf-data/api/) · [Look a fund up](https://jagadeeshkmanne.github.io/capital-friends-india-mf-data/)
+
 ---
 
 ## Table of contents
@@ -25,6 +29,7 @@ Capital Friends tracks everything an Indian family owns and owes — mutual fund
   - [react-app — the frontend](#react-app--the-frontend)
   - [gas-webapp — the per-user API](#gas-webapp--the-per-user-api)
   - [master-mf-db — the shared market-data database](#master-mf-db--the-shared-market-data-database)
+  - [Open data — India mutual fund holdings](#open-data--india-mutual-fund-holdings)
 - [Data flow, step by step](#data-flow-step-by-step)
 - [Privacy model](#privacy-model)
 - [Running it yourself](#running-it-yourself)
@@ -215,6 +220,17 @@ A second Apps Script project bound to a developer-owned Google Sheet that is sha
 | `MarketData.js` | Prices, RSI, DMA and returns via `GOOGLEFINANCE` formulas in a hidden helper sheet, processed in chunks to stay within Apps Script limits |
 | `AdminWebApp.js` | A small admin endpoint (shared-secret POST) so `gas-webapp` can ask the master DB to refresh on demand |
 | `ScreenerConfig.js`, `ScreenerFetch.js`, `ScreenerSheets.js`, `ScreenerTriggers.js`, `TrendlyneData.js`, `BSEParser.js` | **Experimental, admin-side** stock screener: fundamentals from Screener.in / Trendlyne, daily / weekly / quarterly checks, corporate-announcement scanning on BSE, and signal generation into a watchlist sheet. Not yet surfaced in the React app |
+
+### Open data — India mutual fund holdings
+
+What each mutual fund holds is gathered in a separate, public repository: **[capital-friends-india-mf-data](https://github.com/jagadeeshkmanne/capital-friends-india-mf-data)**. Every month it reads each fund house's own portfolio disclosure and publishes, for every scheme, its full holdings, its split across equity, debt, gold and company sizes, and for a fund of funds the look-through split of the funds inside it.
+
+| | |
+|---|---|
+| Try it | [API explorer (Swagger)](https://jagadeeshkmanne.github.io/capital-friends-india-mf-data/api/) · [fund lookup](https://jagadeeshkmanne.github.io/capital-friends-india-mf-data/) · [OpenAPI file](https://jagadeeshkmanne.github.io/capital-friends-india-mf-data/openapi.json) |
+| Use it | Plain JSON and CSV files on GitHub Pages: no key, no sign-up, readable from any site |
+| Licence | Data CC BY 4.0 (credit Capital Friends), code MIT |
+| Keep it going | No server and no database: anyone can fork it and run the monthly update |
 
 ---
 
