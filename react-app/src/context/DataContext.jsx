@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useRef, us
 import * as api from '../services/api'
 import * as idb from '../services/idb'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
+import { loadPublishedHoldings, mergeAllocations } from '../utils/publishedHoldings'
 import { useAuth } from './AuthContext'
 
 const DataContext = createContext()
@@ -56,6 +57,7 @@ export function DataProvider({ children }) {
   const [reminderList, setReminders] = useState(null)
   const [goalPortfolioMappings, setGoalPortfolioMappings] = useState(null)
   const [assetAllocations, setAssetAllocations] = useState(null)
+  const [publishedHoldings, setPublishedHoldings] = useState(null)
   const [settings, setSettings] = useState(null)
   const settingsRef = useRef(null); settingsRef.current = settings
   // Health check: session cache for instant same-tab checks, IDB for persistence
@@ -776,6 +778,27 @@ export function DataProvider({ children }) {
     return result
   }, [refreshMF])
 
+  // ── Fund splits from the open India mutual fund data ──
+  // What a fund holds is a public fact, the same as its NAV, so asset class, market cap and geography are read
+  // straight from the published files in the browser and never written to the family's sheet. A row the family
+  // typed in themselves always wins. Covered funds need no classification at all.
+  const heldFundCodes = useMemo(
+    () => [...new Set((mfHoldings || []).map((h) => String(h.fundCode || h.schemeCode || '').trim()).filter(Boolean))].sort().join(','),
+    [mfHoldings]
+  )
+  useEffect(() => {
+    if (!heldFundCodes) { setPublishedHoldings(null); return }
+    const ac = new AbortController()
+    loadPublishedHoldings(heldFundCodes.split(','), { signal: ac.signal }).then(setPublishedHoldings).catch(() => {})
+    return () => ac.abort()
+  }, [heldFundCodes])
+
+  // the family's own rows and the published ones as one list, in the shape every page already expects
+  const allAssetAllocations = useMemo(
+    () => (assetAllocations === null ? null : mergeAllocations(assetAllocations, publishedHoldings)),
+    [assetAllocations, publishedHoldings]
+  )
+
   // ── Asset Allocation ──
   const updateAssetAllocation = useCallback(async (data) => {
     const result = await api.saveAssetAllocation(data)
@@ -794,11 +817,10 @@ export function DataProvider({ children }) {
       // Include custom asset fields
       if (data.customAsset) Object.entries(data.customAsset).forEach(([k, v]) => { if (v > 0) assetAlloc[k] = v })
       const equityAlloc = {}
-      if (data.giantCap) equityAlloc.Giant = data.giantCap
       if (data.largeCap) equityAlloc.Large = data.largeCap
       if (data.midCap) equityAlloc.Mid = data.midCap
       if (data.smallCap) equityAlloc.Small = data.smallCap
-      if (data.microCap) equityAlloc.Micro = data.microCap
+      if (data.othersCap) equityAlloc.Others = data.othersCap
       if (data.customCap) Object.entries(data.customCap).forEach(([k, v]) => { if (v > 0) equityAlloc[k] = v })
       const geoAlloc = {}
       if (data.geoIndia) geoAlloc.India = data.geoIndia
@@ -855,7 +877,9 @@ export function DataProvider({ children }) {
       // Reminders
       reminderList, addReminder, updateReminder, deleteReminder,
       // Goal-Portfolio Mappings
-      goalPortfolioMappings, updateGoalMappings, assetAllocations, updateAssetAllocation,
+      goalPortfolioMappings, updateGoalMappings, updateAssetAllocation,
+      // asset splits: merged (published + the family's own) for every page, plus their own rows and what the data covers
+      assetAllocations: allAssetAllocations, assetAllocationsOwn: assetAllocations, publishedHoldings,
       executeMFPlan,
       // Stock data
       stockPortfolios, stockHoldings, stockTransactions,

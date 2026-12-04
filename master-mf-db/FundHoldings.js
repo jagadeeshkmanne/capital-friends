@@ -313,6 +313,26 @@ function fundHoldingsSetup() {
   fhRun_({ manual: true });
 }
 
+/**
+ * Stops the job. From November 2026 the holdings are built by the open data repo instead
+ * (github.com/jagadeeshkmanne/capital-friends-india-mf-data, which runs on GitHub's own machines and publishes the
+ * same figures as plain JSON), and the app reads those directly, so nothing here needs to run any more.
+ *
+ * Only the triggers are removed: the tabs, this code and every month already saved stay exactly as they are, and
+ * fundHoldingsSetup() puts the daily trigger back if it is ever needed again.
+ */
+function fundHoldingsOff() {
+  var gone = [];
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    var fn = t.getHandlerFunction();
+    if (fn === 'fundHoldingsDailyCheck' || fn === 'fundHoldingsContinue') { ScriptApp.deleteTrigger(t); gone.push(fn); }
+  });
+  var msg = gone.length ? 'Fund holdings job stopped: removed ' + gone.length + ' trigger(s) (' + gone.join(', ') + ').'
+    : 'Fund holdings job was not running: no trigger of its own found.';
+  Logger.log(msg + ' The sheet and every saved month are untouched. Run fundHoldingsSetup() to start it again.');
+  return msg;
+}
+
 /** Fetches the latest month for every enabled fund house again (no email; see the Log tab and the execution log). */
 function fundHoldingsRunNow() { fhRun_({ manual: true }); }
 

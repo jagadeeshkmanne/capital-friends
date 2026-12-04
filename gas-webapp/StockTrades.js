@@ -76,6 +76,22 @@ function importStockTrades(params) {
     var kept = mode === 'replace' ? [] : mineRows;
     var have = {};
     kept.forEach(function (r) { var k = refKey(r[14], String(r[3]).toUpperCase(), ymd(new Date(r[8]))); if (k) have[k] = true; });
+    // a second check that does not depend on order numbers: the same stock, day, buy/sell, quantity and price as a trade
+    // already imported (an order number missing in one file, or a different report of the same trades). Counted, so
+    // two real identical trades on one day stay two.
+    var fp = function (sym, day, type, qty, price) { return sym + '|' + day + '|' + type + '|' + (Math.round(Number(qty) * 10000) / 10000) + '|' + (Math.round(Number(price) * 100) / 100); };
+    var seen = {};
+    // trades typed in by hand (not imported, not a holdings-file snapshot): an imported trade of the same stock, day,
+    // buy/sell and quantity replaces it (the broker's price and order number win), so nothing is counted twice
+    var manual = {};
+    kept.forEach(function (r, i) {
+      var sym = String(r[3]).toUpperCase(), day = ymd(new Date(r[8]));
+      if (isTradeHistoryNote_(r[14])) { var f = fp(sym, day, r[7], r[9], r[10]); seen[f] = (seen[f] || 0) + 1; return; }
+      if (/^Imported/.test(String(r[14] || ''))) return;
+      var mk = sym + '|' + day + '|' + r[7] + '|' + (Math.round(Number(r[9]) * 10000) / 10000);
+      (manual[mk] = manual[mk] || []).push(i);
+    });
+    var dropKept = {}, manualReplaced = 0;
     var existingIds = all.map(function (r) { return r[0]; });
 
     // 1. check every trade
@@ -94,14 +110,18 @@ function importStockTrades(params) {
       var kind = t.refKind === 'trade' || t.refKind === 'row' ? t.refKind : 'order', ref = String(t.ref || '').trim().replace(/\s+/g, '');
       var k = ref ? kind + '|' + ref + '|' + String(m[0]).toUpperCase() + '|' + t.date : '';
       if (k && have[k]) { duplicates++; return; }
+      var f = fp(String(m[0]).toUpperCase(), t.date, type, qty, price);
+      if (seen[f] > 0) { seen[f]--; duplicates++; return; }
       if (k) have[k] = true;
+      var mk = String(m[0]).toUpperCase() + '|' + t.date + '|' + type + '|' + (Math.round(qty * 10000) / 10000);
+      if (manual[mk] && manual[mk].length) { dropKept[manual[mk].shift()] = true; manualReplaced++; }
       var note = ref ? broker + ' · ' + kind + ' ' + ref + (t.time ? ' · ' + t.time : '') : broker + ' · trade history';
       ok.push({ m: m, type: type, qty: qty, price: price, date: new Date(+dm[1], +dm[2] - 1, +dm[3]), day: t.date, time: String(t.time || ''), note: note });
     });
 
     // 2. realised P&L of the new sells, first in first out over the rows kept + the new ones (time order)
-    var events = kept.map(function (r, i) { return { kept: true, sym: String(r[3]).toUpperCase(), day: ymd(new Date(r[8])), time: '', i: i, type: r[7], qty: Number(r[9]) || 0, price: Number(r[10]) || 0 }; })
-      .concat(ok.map(function (o, i) { return { kept: false, sym: String(o.m[0]).toUpperCase(), day: o.day, time: o.time, i: i, type: o.type, qty: o.qty, price: o.price, o: o }; }));
+    var events = kept.map(function (r, i) { if (dropKept[i]) return null; return { kept: true, sym: String(r[3]).toUpperCase(), day: ymd(new Date(r[8])), time: '', i: i, type: r[7], qty: Number(r[9]) || 0, price: Number(r[10]) || 0 }; })
+      .filter(Boolean).concat(ok.map(function (o, i) { return { kept: false, sym: String(o.m[0]).toUpperCase(), day: o.day, time: o.time, i: i, type: o.type, qty: o.qty, price: o.price, o: o }; }));
     events.sort(function (a, b) {
       if (a.day !== b.day) return a.day < b.day ? -1 : 1;
       if (a.kept !== b.kept) return a.kept ? -1 : 1;
@@ -141,6 +161,12 @@ function importStockTrades(params) {
         deleteSheetRows_(hs, hRows);
       }
     }
+    if (mode !== 'replace' && manualReplaced) {
+      // the hand-entered rows an imported trade replaces (their sheet rows, bottom first)
+      var drop = Object.keys(dropKept).map(function (i) { return mineSheetRows[Number(i)]; });
+      deleteSheetRows_(tx, drop);
+      kept.forEach(function (r, i) { if (dropKept[i]) symbols[String(r[3])] = true; });
+    }
     if (newRows.length) tx.getRange(tx.getLastRow() + 1, 1, newRows.length, 16).setValues(newRows);
     flushSheets_();
     // files can come in any order (a Zerodha year uploaded later than the next one): redo the realised P&L of
@@ -151,9 +177,9 @@ function importStockTrades(params) {
       catch (e) { log('importStockTrades: recalc failed for ' + s + ': ' + e); }
     });
 
-    log('Stock trades import (' + broker + ', ' + mode + '): ' + newRows.length + ' added, ' + duplicates + ' already there, ' + skipped.length + ' skipped, ' + replaced + ' old rows removed, into ' + portfolioId);
+    log('Stock trades import (' + broker + ', ' + mode + '): ' + newRows.length + ' added, ' + duplicates + ' already there, ' + skipped.length + ' skipped, ' + replaced + ' old rows removed, ' + manualReplaced + ' hand-entered replaced, into ' + portfolioId);
     return {
-      success: true, imported: newRows.length, duplicates: duplicates, before: before, replaced: replaced, stocks: Object.keys(symbols).length,
+      success: true, imported: newRows.length, duplicates: duplicates, before: before, replaced: replaced, manualReplaced: manualReplaced, stocks: Object.keys(symbols).length,
       skipped: skipped, shortfall: Object.keys(shortfall).map(function (s) { return { symbol: s, qty: shortfall[s] }; }),
     };
   } catch (error) {

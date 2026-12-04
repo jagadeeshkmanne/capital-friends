@@ -228,7 +228,7 @@ export default function StockTradesImportPage() {
       {results.map((r) => (
         <Card key={r.key} className="p-4 space-y-2">
           <p className="text-sm font-semibold text-[var(--text-primary)]">{r.broker} · {mv(r.member, 'name')}</p>
-          <p className="text-xs text-[var(--text-secondary)]"><strong>{r.imported}</strong> trades added across {r.stocks} stocks{r.replaced ? ` · ${r.replaced} earlier entries replaced` : ''}{r.duplicates ? ` · ${r.duplicates} already there` : ''}{r.before ? ` · ${r.before} on or before your own entries left out` : ''}.</p>
+          <p className="text-xs text-[var(--text-secondary)]"><strong>{r.imported}</strong> trades added across {r.stocks} stocks{r.replaced ? ` · ${r.replaced} earlier entries replaced` : ''}{r.duplicates ? ` · ${r.duplicates} already there` : ''}{r.manualReplaced ? ` · ${r.manualReplaced} hand-entered trade${r.manualReplaced > 1 ? 's' : ''} matched and replaced` : ''}{r.before ? ` · ${r.before} on or before your own entries left out` : ''}.</p>
           {r.skipped?.length > 0 && <Note tone="warn"><p>Not imported: {r.skipped.slice(0, 8).map((s) => `${s.symbol} (${s.reason})`).join(', ')}{r.skipped.length > 8 ? ` and ${r.skipped.length - 8} more` : ''}</p></Note>}
           {r.shortfall?.length > 0 && <Note tone="info"><p>Still without a buy: {r.shortfall.map((s) => `${s.symbol} (${s.qty})`).join(', ')}. Upload the missing statement, or add these as a buy with their date and price on the Stocks page.</p></Note>}
         </Card>

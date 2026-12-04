@@ -526,7 +526,9 @@ function buildDashboardReportData() {
     try { allGoalMappings = getGoalPortfolioMappings() || []; } catch(e) { log('Goal mappings error: ' + e); }
     const allReminders = getAllReminders() || [];
     const allBankAccounts = getAllBankAccounts() || [];
-    const allAssetAllocations = getAllAssetAllocationsData() || [];
+    // the family's own rows, plus the published split for every other fund they hold (FundHoldingsApi.gs):
+    // the report then shows the same asset classes as the app, with nothing to fill in
+    const allAssetAllocations = cfhWithPublished_(getAllAssetAllocationsData() || [], allMFHoldings);
 
     log('Data fetched: ' + allMembers.length + ' members, ' +
         allMFPortfolios.length + ' MF portfolios, ' +

@@ -70,11 +70,11 @@ function inferCategory(name) {
 
 // Asset class, market cap & geography colors
 const ASSET_CLS_COLOR = { Equity: '#8b5cf6', Debt: '#0ea5e9', Cash: '#2dd4bf', Commodities: '#eab308', 'Real Estate': '#f97316', Other: '#94a3b8' }
-const CAP_CLS_COLOR = { Giant: '#6366f1', Large: '#3b82f6', Mid: '#f59e0b', Small: '#ef4444', Micro: '#ec4899' }
+const CAP_CLS_COLOR = { Large: '#3b82f6', Mid: '#f59e0b', Small: '#ef4444', Others: '#94a3b8', Giant: '#6366f1', Micro: '#ec4899' }
 const GEO_CLS_COLOR = { India: '#f97316', Global: '#06b6d4' }
 // Tailwind bg versions for bar/legend dots
 const ASSET_BG = { Equity: 'bg-violet-500', Debt: 'bg-sky-500', Cash: 'bg-teal-400', Commodities: 'bg-yellow-500', 'Real Estate': 'bg-orange-500', Other: 'bg-slate-400' }
-const CAP_BG = { Giant: 'bg-indigo-500', Large: 'bg-blue-500', Mid: 'bg-amber-500', Small: 'bg-rose-500', Micro: 'bg-pink-500' }
+const CAP_BG = { Large: 'bg-blue-500', Mid: 'bg-amber-500', Small: 'bg-rose-500', Others: 'bg-slate-400', Giant: 'bg-indigo-500', Micro: 'bg-pink-500' }
 const GEO_BG = { India: 'bg-orange-500', Global: 'bg-cyan-500' }
 
 // Parse date string (handles dd/MM/yyyy from GAS, ISO, and Date objects)
@@ -536,7 +536,7 @@ export default function MutualFundsPage() {
     }
 
     const asset = { Equity: 0, Debt: 0, Cash: 0, Commodities: 0, 'Real Estate': 0, Other: 0 }
-    const cap = { Giant: 0, Large: 0, Mid: 0, Small: 0, Micro: 0 }
+    const cap = { Large: 0, Mid: 0, Small: 0, Others: 0 }
     const geo = { India: 0, Global: 0 }
     let totalValue = 0
     let hasDetailedAlloc = false
@@ -564,10 +564,10 @@ export default function MutualFundsPage() {
           for (const [sz, pct] of Object.entries(alloc.equity)) {
             const val = eqBase * (pct / 100)
             if (sz in cap) cap[sz] += val
-            else if (sz === 'Large Cap') cap.Large += val
+            else if (sz === 'Giant' || sz === 'Large Cap') cap.Large += val
             else if (sz === 'Mid Cap') cap.Mid += val
-            else if (sz === 'Small Cap') cap.Small += val
-            else cap.Small += val // unknown → Small
+            else if (sz === 'Micro' || sz === 'Small Cap') cap.Small += val
+            else cap.Others += val // equity AMFI's half-yearly list does not place in large, mid or small
           }
         }
         if (alloc.geo) {

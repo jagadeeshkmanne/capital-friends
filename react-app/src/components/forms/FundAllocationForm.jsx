@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { splitFundName } from '../../data/familyData'
 import { FormActions } from '../Modal'
+import { foldCaps, CAP_FIELDS } from '../../utils/publishedHoldings'
 
 const ASSET_FIELDS = ['Equity', 'Debt', 'Cash', 'Commodities', 'Real Estate', 'Other']
-const CAP_FIELDS = ['Giant', 'Large', 'Mid', 'Small', 'Micro']
 const GEO_FIELDS = ['India', 'Global']
 
 const ASSET_COLORS = { Equity: '#8b5cf6', Debt: '#3b82f6', Cash: '#22c55e', Commodities: '#f59e0b', 'Real Estate': '#ec4899', Other: '#94a3b8' }
-const CAP_COLORS = { Giant: '#6366f1', Large: '#3b82f6', Mid: '#f59e0b', Small: '#ef4444', Micro: '#ec4899' }
+const CAP_COLORS = { Large: '#3b82f6', Mid: '#f59e0b', Small: '#ef4444', Others: '#94a3b8', Giant: '#6366f1', Micro: '#ec4899' }
 const GEO_COLORS = { India: '#f59e0b', Global: '#3b82f6' }
 
 // Tolerance-based 100% check (handles floating point: 99.97, 100.03 etc)
@@ -27,13 +27,11 @@ export default function FundAllocationForm({ fund, initial, onSave, onCancel }) 
   })
 
   const [cap, setCap] = useState(() => {
+    // AMFI's four buckets, with an older Giant/Micro row folded into them (Giant is the top of large, Micro the tail of small)
+    const folded = foldCaps(initial?.equityAllocation) || {}
     const base = {}
-    CAP_FIELDS.forEach(k => { base[k] = initial?.equityAllocation?.[k] || 0 })
-    if (initial?.equityAllocation) {
-      Object.keys(initial.equityAllocation).forEach(k => {
-        if (!(k in base)) base[k] = initial.equityAllocation[k]
-      })
-    }
+    CAP_FIELDS.forEach(k => { base[k] = folded[k] || 0 })
+    Object.keys(folded).forEach(k => { if (!(k in base)) base[k] = folded[k] })
     return base
   })
 
@@ -83,11 +81,12 @@ export default function FundAllocationForm({ fund, initial, onSave, onCancel }) 
         realEstate: normAsset['Real Estate'] || 0,
         other: normAsset.Other || 0,
         customAsset: {},
-        giantCap: normCap.Giant || 0,
         largeCap: normCap.Large || 0,
         midCap: normCap.Mid || 0,
         smallCap: normCap.Small || 0,
-        microCap: normCap.Micro || 0,
+        othersCap: normCap.Others || 0,
+        giantCap: 0,
+        microCap: 0,
         customCap: {},
         geoIndia: normGeo.India || 0,
         geoGlobal: normGeo.Global || 0,
@@ -108,7 +107,7 @@ export default function FundAllocationForm({ fund, initial, onSave, onCancel }) 
         {splitFundName(fund.fundName).plan && <p className="text-xs text-[var(--text-dim)]">{splitFundName(fund.fundName).plan}</p>}
         <p className="text-xs text-[var(--text-dim)] tabular-nums mt-0.5">{fund.fundCode}</p>
       </div>
-      <p className="text-xs text-[var(--text-dim)] px-1">Copy allocation data from <span className="font-semibold text-[var(--text-muted)]">morningstar.in</span> → Fund → Portfolio tab. All sections are auto-normalized to 100% on save.</p>
+      <p className="text-xs text-[var(--text-dim)] px-1">Only needed while the open data does not cover this fund. Copy the split from the fund&rsquo;s own factsheet. Market cap uses AMFI&rsquo;s buckets: <span className="font-semibold text-[var(--text-muted)]">Large</span> = top 100 companies, <span className="font-semibold text-[var(--text-muted)]">Mid</span> = 101&ndash;250, <span className="font-semibold text-[var(--text-muted)]">Small</span> = 251 onwards, <span className="font-semibold text-[var(--text-muted)]">Others</span> = anything not on that list (a recent listing, an unlisted or foreign stock). All sections are auto-normalized to 100% on save.</p>
 
       {/* 3-column layout: Asset Class | Market Cap | Geography */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

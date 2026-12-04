@@ -113,11 +113,10 @@ function getExistingAllocation(fundCode) {
             cash: 0,
             realEstate: 0,
             commodities: 0,
-            giantCap: 0,
             largeCap: 0,
             midCap: 0,
             smallCap: 0,
-            microCap: 0,
+            othersCap: 0,
             geoIndia: 0,
             geoGlobal: 0
           };
@@ -135,11 +134,11 @@ function getExistingAllocation(fundCode) {
           // Parse equity allocation JSON
           if (equityAllocationJSON) {
             const equityAlloc = JSON.parse(equityAllocationJSON);
-            result.giantCap = equityAlloc.Giant || 0;
-            result.largeCap = equityAlloc.Large || 0;
+            // AMFI's four buckets. An older row's Giant/Micro is folded in (Giant is the top of large, Micro the tail of small).
+            result.largeCap = (equityAlloc.Large || 0) + (equityAlloc.Giant || 0);
             result.midCap = equityAlloc.Mid || 0;
-            result.smallCap = equityAlloc.Small || 0;
-            result.microCap = equityAlloc.Micro || 0;
+            result.smallCap = (equityAlloc.Small || 0) + (equityAlloc.Micro || 0);
+            result.othersCap = equityAlloc.Others || 0;
           }
 
           // Parse geography allocation JSON
@@ -197,11 +196,10 @@ function processAssetAllocation(allocation) {
     }
 
     // Equity market cap breakdown (only include non-zero values)
-    if (allocation.giantCap) equityAllocationJSON.Giant = allocation.giantCap;
     if (allocation.largeCap) equityAllocationJSON.Large = allocation.largeCap;
     if (allocation.midCap) equityAllocationJSON.Mid = allocation.midCap;
     if (allocation.smallCap) equityAllocationJSON.Small = allocation.smallCap;
-    if (allocation.microCap) equityAllocationJSON.Micro = allocation.microCap;
+    if (allocation.othersCap) equityAllocationJSON.Others = allocation.othersCap;
     if (allocation.customCap) {
       Object.entries(allocation.customCap).forEach(([k, v]) => { if (v > 0) equityAllocationJSON[k] = v; });
     }

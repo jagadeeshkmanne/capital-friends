@@ -50,7 +50,12 @@ export function useFundBreakdown(holdings) {
       const a = byCode.get(code)
       const up = a?.updatedAt ? new Date(a.updatedAt) : null
       const updatedAt = up && !Number.isNaN(up.getTime()) ? up : null
-      map.set(code, { fundCode: code, fundName: h.fundName || '', done: !!a, updatedAt, stale: !!(a && updatedAt && now - updatedAt.getTime() >= STALE_DAYS * DAY) })
+      const source = a?.source === 'api' ? 'api' : a ? 'manual' : ''
+      map.set(code, {
+        fundCode: code, fundName: h.fundName || '', done: !!a, source, asOf: a?.asOf || '', fundHouse: a?.fundHouse || '', updatedAt,
+        // only a split the family typed in goes stale; one from the open data is replaced every month on its own
+        stale: !!(a && source === 'manual' && updatedAt && now - updatedAt.getTime() >= STALE_DAYS * DAY),
+      })
     })
     const funds = [...map.values()].sort((a, b) => a.fundName.localeCompare(b.fundName))
     return { funds, missing: funds.filter((f) => !f.done), stale: funds.filter((f) => f.stale), done }
@@ -158,18 +163,23 @@ export function useBreakdownTodo(missing, stale = []) {
 function breakdownText(missingCount, staleCount) {
   if (missingCount) {
     return {
-      title: `${plural(missingCount, 'fund')} ${missingCount === 1 ? 'has' : 'have'} no breakdown${staleCount ? `, ${staleCount} to update` : ''}`,
-      text: `The equity, debt and gold split is only a guess for ${missingCount === 1 ? 'this fund' : 'these funds'}. Copy it from Morningstar: about a minute per fund.${staleCount ? ' Funds change what they hold, so check the older ones too.' : ''}`,
+      title: `${plural(missingCount, 'fund')} ${missingCount === 1 ? 'is' : 'are'} not in the open data yet${staleCount ? `, ${staleCount} to update` : ''}`,
+      text: `Every other fund's split comes from the fund house's own monthly disclosure. ${missingCount === 1 ? 'This one is not covered' : 'These are not covered'} yet, so the app is guessing from the name. Copy the split from the fund's factsheet: about a minute.${staleCount ? ' The ones you typed in yourself are worth a look too.' : ''}`,
       action: 'Add breakdown',
     }
   }
   return {
     title: `${plural(staleCount, 'fund breakdown')} older than 1.5 months`,
-    text: 'Funds change what they hold every month. Check the numbers on Morningstar: about a minute per fund.',
+    text: 'These are splits you typed in yourself, and funds change what they hold every month. The ones that come from the open data update on their own.',
     action: 'Update breakdown',
   }
 }
 
+export const monthText = (m) => {
+  const p = String(m || '').match(/^(\d{4})-(\d{2})$/)
+  if (!p) return String(m || '')
+  return new Date(Number(p[1]), Number(p[2]) - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+}
 export const dayText = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
 const ago = (n) => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`)
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
@@ -299,17 +309,20 @@ function FundBreakdownList({ funds, onEdit, wide }) {
           <div className="h-1.5 rounded-full bg-[var(--bg-inset)] overflow-hidden"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${(doneN / list.length) * 100}%` }} /></div>
           <p className="text-sm text-[var(--text-muted)] leading-relaxed">
             {left
-              ? 'Without it, the app guesses a fund\'s equity, debt and gold split from its name, so your asset allocation can be off.'
-              : staleN > 0 ? 'Funds change what they hold every month: check the breakdowns older than 1.5 months on Morningstar.'
-              : 'Every fund has its breakdown. Funds change what they hold, so the app asks you to check each one after 1.5 months.'}
+              ? 'These funds are not in the open data yet, so the app guesses their equity, debt and gold split from the name. Copy it from the fund\'s factsheet and your asset allocation will be right.'
+              : staleN > 0 ? 'The splits you typed in yourself are worth checking after 1.5 months. The ones from the open data update on their own.'
+              : 'Every fund has its split, and the ones from the fund houses\' own monthly disclosures update themselves.'}
           </p>
         </div>
       )}
+      {/* only for the few funds the open data does not cover */}
+      {left > 0 && (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {step(1, 'Find the fund', 'on morningstar.in (the link under each fund searches for it)')}
         {step(2, 'Portfolio tab', 'open the fund\'s Portfolio page')}
-        {step(3, 'Copy the numbers', 'asset allocation and market cap (Giant, Large, Mid, Small, Micro)')}
+        {step(3, 'Copy the numbers', 'asset allocation and market cap (Large, Mid, Small, Others)')}
       </div>
+      )}
       {wide ? (
         <div className="space-y-2">
           {list.map((f) => <FundBreakdownCard key={f.fundCode} f={f} a={(assetAllocations || []).find((a) => String(a.fundCode) === f.fundCode)} onEdit={onEdit} />)}
@@ -324,12 +337,14 @@ function FundBreakdownList({ funds, onEdit, wide }) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold leading-snug text-[var(--text-primary)] line-clamp-2">{splitFundName(f.fundName).main}</p>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                  <span className={`font-semibold ${f.done ? 'text-emerald-400' : 'text-amber-400'}`}>{f.done ? <><Check size={12} className="inline -mt-0.5" /> Added</> : 'Missing'}</span>
+                  <span className={`font-semibold ${f.done ? 'text-emerald-400' : 'text-amber-400'}`}>{f.done ? <><Check size={12} className="inline -mt-0.5" /> {f.source === 'api' ? 'From the data' : 'Added'}</> : 'Missing'}</span>
                   {split && <><span className="text-[var(--text-dim)]">·</span><span className="text-[var(--text-muted)] tabular-nums">{split}</span></>}
-                  <span className="text-[var(--text-dim)]">·</span>
-                  <a href={morningstar(f.fundName)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-violet)] hover:underline">
-                    Find on Morningstar <ExternalLink size={11} />
-                  </a>
+                  {f.source === 'api' ? (f.asOf ? <><span className="text-[var(--text-dim)]">·</span><span className="text-[var(--text-dim)]">{monthText(f.asOf)} disclosure</span></> : null) : (<>
+                    <span className="text-[var(--text-dim)]">·</span>
+                    <a href={morningstar(f.fundName)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-violet)] hover:underline">
+                      Find on Morningstar <ExternalLink size={11} />
+                    </a>
+                  </>)}
                 </p>
               </div>
               <button type="button" onClick={() => onEdit(f)} className={`shrink-0 justify-center min-w-[72px] ${f.done ? `${BTN} border border-[var(--border)] text-[var(--accent-violet)] hover:bg-[var(--bg-hover)]` : PRIMARY}`}>
@@ -347,7 +362,7 @@ function FundBreakdownList({ funds, onEdit, wide }) {
 
 // colours of the breakdown chips (the same as the Portfolio breakdown charts)
 const ASSET_C = { Equity: '#8b5cf6', Debt: '#0ea5e9', Cash: '#2dd4bf', Commodities: '#eab308', 'Real Estate': '#f97316', Other: '#94a3b8' }
-const CAP_C = { Giant: '#6366f1', Large: '#3b82f6', Mid: '#f59e0b', Small: '#ef4444', Micro: '#ec4899' }
+const CAP_C = { Large: '#3b82f6', Mid: '#f59e0b', Small: '#ef4444', Others: '#94a3b8', Giant: '#6366f1', Micro: '#ec4899' }
 const GEO_C = { India: '#f97316', Global: '#06b6d4' }
 // the parts above zero, in the usual order (any other name after them)
 function parts(o, order) {
@@ -409,8 +424,10 @@ function FundBreakdownCard({ f, a, onEdit }) {
           </button>
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-          {link}
-          {f.updatedAt && <><span className="text-[var(--text-dim)]">·</span>
+          {f.source === 'api'
+            ? <span className="text-[var(--text-dim)]">From {f.fundHouse || 'the fund house'}&rsquo;s own{f.asOf ? ` ${monthText(f.asOf)}` : ''} disclosure</span>
+            : link}
+          {f.source !== 'api' && f.updatedAt && <><span className="text-[var(--text-dim)]">·</span>
             <span className={f.stale ? 'font-semibold text-amber-400' : 'text-[var(--text-dim)]'}>{f.stale ? 'To update · ' : ''}Updated {dayText(f.updatedAt)}</span></>}
         </p>
         {geo.length > 0 && (
