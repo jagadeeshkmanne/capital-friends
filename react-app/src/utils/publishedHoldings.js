@@ -12,7 +12,10 @@
 
 const BASE = 'https://jagadeeshkmanne.github.io/capital-friends-india-mf-data/v1'
 const STORE = 'cf.holdings.v1'
-const DAY = 24 * 60 * 60 * 1000
+// How long a look at the index is trusted. The index is one small file that says which fund houses have published
+// something new, so it is read on just about every load: that way a correction to the data reaches a family on their
+// next load instead of a day later, while a fund's own file is still fetched only when its fund house has moved on.
+const FRESH = 5 * 60 * 1000
 
 // Arbitrage counts with debt: a stock bought and sold forward at the same time earns a short-term interest return,
 // not a stock return.
@@ -128,7 +131,7 @@ export async function loadPublishedHoldings(fundCodes, opt = {}) {
   const result = { byCode: {}, notCovered: [], month: '', checkedAt: state.checkedAt || 0, offline: false }
   if (!codes.length) return result
 
-  const fresh = !opt.force && state.checkedAt && Date.now() - state.checkedAt < DAY
+  const fresh = !opt.force && state.checkedAt && Date.now() - state.checkedAt < FRESH
   let index = null
   if (!fresh) {
     try { index = await getJson('/index.json', opt.signal) } catch { result.offline = true }
