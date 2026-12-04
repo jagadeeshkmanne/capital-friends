@@ -82,29 +82,26 @@ function cfhGetFunds_(codes) {
 }
 
 /**
- * The AssetAllocations rows plus a row for every held fund the family has not filled in themselves, taken from the
- * published data. Same shape either way, so everything downstream is unchanged; a published row carries
- * source: 'api' and asOf: '2026-10' as well.
+ * Every held fund's split: the published one where the data covers the fund, the family's own row where it does not.
+ * The published one comes first because it is the fund house's own monthly disclosure and it is replaced every month;
+ * a row the family typed in is for the few funds the data has nothing for.
  *
- * A fund the data does not cover gets no row, exactly as before. Nothing here writes to the sheet, and any failure
- * (no network, the data moved) simply returns the rows that were passed in.
+ * Same shape either way, so everything downstream is unchanged; a published row carries source: 'api' and
+ * asOf: '2026-10' as well. Nothing here writes to the sheet, and any failure (no network, the data moved) simply
+ * returns the rows that were passed in, so the report is never worse off than before.
  */
 function cfhWithPublished_(own, holdings) {
   try {
-    var have = {};
-    (own || []).forEach(function (a) {
-      if (a && a.fundCode && a.assetAllocation && Object.keys(a.assetAllocation).length) have[String(a.fundCode)] = true;
-    });
     var names = {}, ask = [];
     (holdings || []).forEach(function (h) {
       var code = String(h.schemeCode || h.fundCode || '').trim();
-      if (!code || have[code] || names[code]) return;
+      if (!code || names[code] !== undefined) return;
       names[code] = h.fundName || '';
       ask.push(code);
     });
     if (!ask.length) return own || [];
 
-    var docs = cfhGetFunds_(ask), out = (own || []).slice(), added = 0;
+    var docs = cfhGetFunds_(ask), out = [], added = 0;
     Object.keys(docs).forEach(function (code) {
       var split = cfhSplit_(docs[code]);
       out.push({
@@ -115,7 +112,9 @@ function cfhWithPublished_(own, holdings) {
       });
       added++;
     });
-    log('Fund splits: ' + added + ' of ' + ask.length + ' held fund(s) taken from the open data' +
+    // the family's own rows, for the funds the data does not cover
+    (own || []).forEach(function (a) { if (a && a.fundCode && !docs[String(a.fundCode)]) out.push(a); });
+    log('Fund splits: ' + added + ' of ' + ask.length + ' held fund(s) from the open data' +
         (ask.length - added ? ', ' + (ask.length - added) + ' not covered yet' : ''));
     return out;
   } catch (e) { log('cfhWithPublished_: ' + e.message); return own || []; }

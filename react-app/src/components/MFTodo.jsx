@@ -6,6 +6,7 @@ import FundAllocationForm from './forms/FundAllocationForm'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { splitFundName } from '../data/familyData'
+import { supersededCount } from '../utils/publishedHoldings'
 import { importStatus } from '../services/api'
 
 // Mutual Funds reminders (laptop: one card with a row each on the Mutual Funds page; phone: two rows on top of the list):
@@ -284,9 +285,10 @@ function splitText(a) {
     .sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v)}%`).join(' · ')
 }
 
-/** The funds with their breakdown state (missing first): progress, the Morningstar steps, Add or Edit on each. */
+/** The funds with their split (the ones the data does not cover first): progress, and Add on those. */
 function FundBreakdownList({ funds, onEdit, wide }) {
-  const { assetAllocations } = useData()
+  const { assetAllocations, assetAllocationsOwn, publishedHoldings } = useData()
+  const superseded = useMemo(() => supersededCount(assetAllocationsOwn, publishedHoldings), [assetAllocationsOwn, publishedHoldings])
   const rank = (f) => (!f.done ? 0 : f.stale ? 1 : 2)
   const list = useMemo(() => [...(funds || [])].sort((a, b) => rank(a) - rank(b) || a.fundName.localeCompare(b.fundName)), [funds])
   const left = list.filter((f) => !f.done).length
@@ -313,6 +315,11 @@ function FundBreakdownList({ funds, onEdit, wide }) {
               : staleN > 0 ? 'The splits you typed in yourself are worth checking after 1.5 months. The ones from the open data update on their own.'
               : 'Every fund has its split, and the ones from the fund houses\' own monthly disclosures update themselves.'}
           </p>
+          {superseded > 0 && (
+            <p className="text-xs text-[var(--text-dim)] leading-relaxed">
+              {superseded === 1 ? 'The numbers you typed in for one fund are' : `The numbers you typed in for ${superseded} funds are`} no longer used: {superseded === 1 ? 'that fund now comes' : 'those funds now come'} from the fund house&rsquo;s own monthly disclosure. Your rows stay in your sheet.
+            </p>
+          )}
         </div>
       )}
       {/* only for the few funds the open data does not cover */}
@@ -347,9 +354,11 @@ function FundBreakdownList({ funds, onEdit, wide }) {
                   </>)}
                 </p>
               </div>
-              <button type="button" onClick={() => onEdit(f)} className={`shrink-0 justify-center min-w-[72px] ${f.done ? `${BTN} border border-[var(--border)] text-[var(--accent-violet)] hover:bg-[var(--bg-hover)]` : PRIMARY}`}>
-                {f.done ? 'Edit' : 'Add'} <ChevronRight size={13} />
-              </button>
+              {f.source !== 'api' && (
+                <button type="button" onClick={() => onEdit(f)} className={`shrink-0 justify-center min-w-[72px] ${f.done ? `${BTN} border border-[var(--border)] text-[var(--accent-violet)] hover:bg-[var(--bg-hover)]` : PRIMARY}`}>
+                  {f.done ? 'Edit' : 'Add'} <ChevronRight size={13} />
+                </button>
+              )}
             </div>
           )
         })}
@@ -417,11 +426,13 @@ function FundBreakdownCard({ f, a, onEdit }) {
       <div className="flex h-full min-w-0 flex-col">
         <div className="flex items-start justify-between gap-1">
           {head}
-          {/* a quiet Edit button (Add, for a missing fund, is the strong one) */}
-          <button type="button" onClick={() => onEdit(f)} title="Edit this fund's breakdown"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-violet-500/40 hover:bg-violet-500/10 hover:text-violet-300">
-            <Pencil size={12} className="text-violet-400/80" /> Edit
-          </button>
+          {/* a quiet Edit button, only where the family's own numbers are the ones in use */}
+          {f.source !== 'api' && (
+            <button type="button" onClick={() => onEdit(f)} title="Edit this fund's breakdown"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-violet-500/40 hover:bg-violet-500/10 hover:text-violet-300">
+              <Pencil size={12} className="text-violet-400/80" /> Edit
+            </button>
+          )}
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
           {f.source === 'api'

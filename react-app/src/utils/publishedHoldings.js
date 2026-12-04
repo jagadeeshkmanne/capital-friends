@@ -166,18 +166,16 @@ export async function loadPublishedHoldings(fundCodes, opt = {}) {
 }
 
 /**
- * The family's own rows and the published ones as one list, in the shape the rest of the app already expects.
- * A row the family typed in always wins: the published figures never overwrite anything they wrote.
+ * The published splits and the family's own rows as one list, in the shape the rest of the app already expects.
+ *
+ * The published one comes first, because it is the fund house's own monthly disclosure of what the scheme actually
+ * held, and it keeps itself up to date every month. A row the family typed in is used for a fund the data does not
+ * cover, which is the only case where there is anything to type.
  */
 export function mergeAllocations(own, published) {
   const byCode = {}
-  ;(own || []).forEach((a) => {
-    if (!a || !a.fundCode) return
-    byCode[String(a.fundCode)] = { ...a, equityAllocation: foldCaps(a.equityAllocation), source: 'manual' }
-  })
   const pub = (published && published.byCode) || {}
   Object.keys(pub).forEach((code) => {
-    if (byCode[code]) return   // theirs
     const p = pub[code]
     byCode[code] = {
       fundCode: code, fundName: p.fundName, assetAllocation: p.assetAllocation, equityAllocation: p.equityAllocation,
@@ -185,7 +183,19 @@ export function mergeAllocations(own, published) {
       fundHouse: p.fundHouse, lookThrough: p.lookThrough,
     }
   })
+  ;(own || []).forEach((a) => {
+    if (!a || !a.fundCode) return
+    const code = String(a.fundCode)
+    if (byCode[code]) return   // the data covers this fund
+    byCode[code] = { ...a, equityAllocation: foldCaps(a.equityAllocation), source: 'manual' }
+  })
   return Object.keys(byCode).map((c) => byCode[c])
+}
+
+/** How many of a family's own rows the published data has taken over. */
+export function supersededCount(own, published) {
+  const pub = (published && published.byCode) || {}
+  return (own || []).filter((a) => a && a.fundCode && pub[String(a.fundCode)]).length
 }
 
 /** Forgets everything kept in this browser, so the next load fetches again. */
