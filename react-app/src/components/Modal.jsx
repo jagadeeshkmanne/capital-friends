@@ -84,7 +84,7 @@ export function FormField({ label, required, error, children }) {
         {label}{required && <span className="text-rose-500 ml-0.5">*</span>}
       </label>
       {children}
-      {error && <p className="text-xs text-rose-500 mt-1">{error}</p>}
+      {error && <p className="cf-field-error text-xs text-rose-500 mt-1">{error}</p>}
     </div>
   )
 }
@@ -190,17 +190,52 @@ export function FormCheckbox({ checked, onChange, label }) {
   )
 }
 
-export function FormActions({ onCancel, onSubmit, submitLabel = 'Save', loading, disabled }) {
+// Cancel and Save at the foot of a form (Save in the app's green).
+//   bar: the newer layout. One row across the whole dialog that stays in view while a long form scrolls (laptop), with
+//        Deactivate on its left when onDelete is given. On a phone, Cancel and Save sit at the bottom of the screen and
+//        Deactivate is a full-width button at the end of the form. Without bar: the older layout, where the form places
+//        Deactivate itself.
+export function FormActions({ onCancel, onSubmit, submitLabel = 'Save', loading, disabled, bar, onDelete, deleteLabel = 'Deactivate' }) {
+  // a field the form says is wrong may be scrolled out of sight: bring the first one into view, so Save never seems to do nothing
+  const submit = async (e) => {
+    const box = e.currentTarget.closest('.cf-form-page, .cf-mpage, .overflow-y-auto') || document
+    await onSubmit?.()
+    requestAnimationFrame(() => box.querySelector('.cf-field-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+  }
+  const cancel = (
+    <button type="button" onClick={onCancel} disabled={loading} className="max-lg:flex-1 max-lg:h-12 max-lg:text-[15px] max-lg:rounded-xl max-lg:border max-lg:border-[var(--border-input)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-40">
+      Cancel
+    </button>
+  )
+  const save = (
+    <button type="button" onClick={submit} disabled={loading || disabled} className="max-lg:flex-1 max-lg:h-12 max-lg:text-[15px] max-lg:rounded-xl max-lg:justify-center px-5 py-2 text-xs font-semibold text-white bg-[#00b386] hover:bg-[#00a07a] rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5">
+      {loading && <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+      {loading ? 'Saving...' : submitLabel}
+    </button>
+  )
+  if (!bar) {
+    return (
+      <div className="cf-form-actions flex items-center justify-end gap-2 pt-4 mt-4 border-t border-[var(--border-light)] max-lg:gap-3">
+        {cancel}{save}
+      </div>
+    )
+  }
   return (
-    <div className="cf-form-actions flex items-center justify-end gap-2 pt-4 mt-4 border-t border-[var(--border-light)] max-lg:gap-3">
-      <button onClick={onCancel} disabled={loading} className="max-lg:flex-1 max-lg:h-12 max-lg:text-[15px] max-lg:rounded-xl max-lg:border max-lg:border-[var(--border-input)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-40">
-        Cancel
-      </button>
-      <button onClick={onSubmit} disabled={loading || disabled} className="max-lg:flex-1 max-lg:h-12 max-lg:text-[15px] max-lg:rounded-xl max-lg:justify-center px-5 py-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5">
-        {loading && <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-        {loading ? 'Saving...' : submitLabel}
-      </button>
-    </div>
+    <>
+      {onDelete && (
+        <button type="button" onClick={onDelete} disabled={loading} className="lg:hidden w-full h-12 rounded-xl border border-rose-500/30 text-[15px] font-semibold text-rose-400 active:bg-rose-500/10 transition-colors disabled:opacity-40">
+          {deleteLabel}
+        </button>
+      )}
+      <div className="cf-form-actions flex items-center gap-2 max-lg:gap-3 border-t border-[var(--border-light)] lg:sticky lg:bottom-[-16px] lg:z-[1] lg:-mx-5 lg:-mb-4 lg:px-5 lg:pt-3 lg:pb-4 lg:bg-[var(--bg-card)]">
+        {onDelete && (
+          <button type="button" onClick={onDelete} disabled={loading} className="max-lg:hidden -ml-3 px-3 py-2 text-xs font-semibold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors disabled:opacity-40">
+            {deleteLabel}
+          </button>
+        )}
+        <div className="flex items-center gap-2 ml-auto max-lg:ml-0 max-lg:w-full max-lg:gap-3">{cancel}{save}</div>
+      </div>
+    </>
   )
 }
 

@@ -27,8 +27,9 @@ const GROUPS = [
     ['/goals', 'Goals', Target, '#f472b6', ['/retirement-buckets']], ['/reminders', 'Reminders', Bell, '#fbbf24'],
     ['/health-check', 'Financial Checkup', ClipboardCheck, '#34d399'], ['/reports', 'Reports', BarChart3, '#60a5fa']] },
   { key: 'family', title: 'Family & accounts', icon: BookUser, items: [
-    ['/family', 'Family', Users, '#a78bfa'], ['/accounts/bank', 'Bank Accounts', Landmark, '#38bdf8'], ['/accounts/investment', 'Investment Accounts', Briefcase, '#60a5fa'],
-    ['/insurance', 'Insurance', ShieldCheck, '#22d3ee'], ['/liabilities', 'Loans', CreditCard, '#fb7185']] },
+    // the five tabs of one page (/accounts/…): each item opens its tab
+    ['/accounts/family', 'Family', Users, '#a78bfa'], ['/accounts/bank', 'Bank Accounts', Landmark, '#38bdf8'], ['/accounts/investment', 'Investment Accounts', Briefcase, '#60a5fa'],
+    ['/accounts/insurance', 'Insurance', ShieldCheck, '#22d3ee'], ['/accounts/loans', 'Loans', CreditCard, '#fb7185']] },
 ]
 export { GROUPS as NAV_GROUPS }   // the phone's Menu page lists the same groups
 export const ADMIN_PAGES = [['/admin/paper', 'Stock rule', LineChart, '#a3e635'], ['/admin/fund-rule', 'Fund rule', FlaskConical, '#38bdf8'], ['/admin/found-us', 'Found us', Compass, '#34d399'], ['/admin/feedback', 'Feedback page', Inbox, '#a78bfa']]

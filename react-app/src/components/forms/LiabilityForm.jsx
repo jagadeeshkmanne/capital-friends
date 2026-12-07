@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useData } from '../../context/DataContext'
 import { formatINR } from '../../data/familyData'
-import { FormField, FormInput, FormSelect, FormTextarea, FormActions, DeleteButton } from '../Modal'
+import { FormField, FormInput, FormSelect, FormTextarea, FormActions } from '../Modal'
 import { useMask } from '../../context/MaskContext'
 
 const LIABILITY_TYPES = [
@@ -115,10 +115,7 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
         <FormTextarea value={form.notes} onChange={(v) => set('notes', v)} placeholder="e.g., Flat in Kondapur" />
       </FormField>
 
-      <div className="flex items-center justify-between">
-        {isEdit && onDelete ? <DeleteButton onClick={onDelete} /> : <div />}
-        <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Liability'} loading={saving} />
-      </div>
+      <FormActions bar onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Loan'} loading={saving} onDelete={isEdit ? onDelete : undefined} />
     </div>
   )
 }

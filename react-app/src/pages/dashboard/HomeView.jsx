@@ -144,7 +144,7 @@ function NetWorthCard({ data, mfXirr, navigate }) {
                 : <button type="button" key={r.name} className={`hm-r${r.gain ? ' sub' : ''}`} style={{ '--c': r.color }} onClick={() => navigate(r.page)}>{inner}</button>
             })}
             {loans > 0 && (
-              <button type="button" className="hm-r loan" style={{ '--c': 'var(--hm-rose)' }} onClick={() => navigate('/liabilities')}>
+              <button type="button" className="hm-r loan" style={{ '--c': 'var(--hm-rose)' }} onClick={() => navigate('/accounts/loans')}>
                 <i /><span>Loans ({(data.activeLiabilities || []).length})</span><b className="n">−{formatINR(loans)}</b>
                 <em className="n">{pctText(assets > 0 ? (loans / assets) * 100 : 0)}</em>
               </button>

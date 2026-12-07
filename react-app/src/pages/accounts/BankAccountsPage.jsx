@@ -1,185 +1,41 @@
-import { useState, useMemo } from 'react'
-import { lazy as lazyP, Suspense as SuspenseP } from 'react'
-import { useIsPhone } from '../../components/native'
-const PhoneList = lazyP(() => import('../../phone/PhoneList'))
-import { Plus, Pencil, Landmark, Building2 } from 'lucide-react'
-import { SummaryLine } from '../../components/PageSummary'
-import { useFamily } from '../../context/FamilyContext'
+// Family & accounts › Bank Accounts: one card per account. Account number and IFSC to copy, the branch and whose it is.
 import { useData } from '../../context/DataContext'
-import { useToast } from '../../context/ToastContext'
-import { useConfirm } from '../../context/ConfirmContext'
 import { useMask } from '../../context/MaskContext'
 import Modal from '../../components/Modal'
 import BankAccountForm from '../../components/forms/BankAccountForm'
 import PageLoading from '../../components/PageLoading'
+import { AccountCard, AccountsEmpty, Count, TabBar } from './AccountCard'
+import { bankBadge, useEditor } from './accountKit'
 
-const typeBadge = {
-  'Savings Account': 'bg-blue-500/15 text-[var(--accent-blue)]',
-  Savings: 'bg-blue-500/15 text-[var(--accent-blue)]',
-  Salary: 'bg-emerald-500/15 text-emerald-400',
-  'Current Account': 'bg-violet-500/15 text-[var(--accent-violet)]',
-  'Fixed Deposit': 'bg-amber-500/15 text-[var(--accent-amber)]',
-  'Fixed Deposit (FD)': 'bg-amber-500/15 text-[var(--accent-amber)]',
-}
-
-export default function BankAccountsPage() {
-  const { selectedMember, member } = useFamily()
-  const { banks, addBankAccount, updateBankAccount, deleteBankAccount } = useData()
-  const phone = useIsPhone()
-  const { showToast, showBlockUI, hideBlockUI } = useToast()
-  const confirm = useConfirm()
+export default function BankAccountsPage({ list, member }) {
+  const { addBankAccount, updateBankAccount, deleteBankAccount } = useData()
   const { mv } = useMask()
+  const ed = useEditor({ add: addBankAccount, update: updateBankAccount, remove: deleteBankAccount, id: 'accountId', noun: 'bank account', short: 'Account' })
+  const banks = new Set((list || []).map((a) => a.bankName)).size
 
-  const [modal, setModal] = useState(null)
-
-  if (banks === null) return <PageLoading title="Loading bank accounts" cards={3} />
-
-  const filtered = useMemo(() => {
-    const active = banks.filter((a) => a.status !== 'Inactive')
-    return selectedMember === 'all' ? active : active.filter((a) => a.memberId === selectedMember)
-  }, [banks, selectedMember])
-
-  const uniqueBanks = useMemo(() => new Set(filtered.map((a) => a.bankName)).size, [filtered])
-  const typeCounts = useMemo(() => {
-    const counts = {}
-    filtered.forEach((a) => {
-      const t = a.accountType || 'Other'
-      counts[t] = (counts[t] || 0) + 1
-    })
-    return counts
-  }, [filtered])
-
-  async function handleSave(data) {
-    showBlockUI('Saving...')
-    try {
-      if (modal?.edit) await updateBankAccount(modal.edit.accountId, data)
-      else await addBankAccount(data)
-      showToast(modal?.edit ? 'Bank account updated' : 'Bank account added')
-      setModal(null)
-    } catch (err) {
-      showToast(err.message || 'Failed to save bank account', 'error')
-    } finally {
-      hideBlockUI()
-    }
-  }
-
-  async function handleDelete() {
-    if (modal?.edit && await confirm('Deactivate this bank account?', { title: 'Deactivate Account', confirmLabel: 'Deactivate' })) {
-      showBlockUI('Deactivating...')
-      try {
-        await deleteBankAccount(modal.edit.accountId)
-        showToast('Bank account deactivated')
-        setModal(null)
-      } catch (err) {
-        showToast(err.message || 'Failed to deactivate bank account', 'error')
-      } finally {
-        hideBlockUI()
-      }
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      {phone ? <SuspenseP fallback={null}><PhoneList onAdd={() => setModal('add')} addLabel="Add bank account"
-        empty={{ icon: Landmark, title: 'No bank accounts yet', text: 'Add the family\'s accounts so everyone knows which bank to call.' }}
-        groups={[{ title: `${filtered.length} account${filtered.length === 1 ? '' : 's'} · ${uniqueBanks} bank${uniqueBanks === 1 ? '' : 's'}`, items: filtered.map((a) => ({ key: a.accountId, title: mv(a.accountName, 'name'), sub: `${a.bankName}${!member ? ` · ${mv(a.memberName, 'name')}` : ''}`, sub2: [a.accountNumber ? mv(a.accountNumber, 'account') : null, a.branchName].filter(Boolean).join(' · ') || null, note: a.accountType, lead: { icon: Landmark, color: '#38bdf8' }, onClick: () => setModal({ edit: a }) })) }]} /></SuspenseP> : (<>
-      {filtered.length === 0 ? (
-        <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-12 flex flex-col items-center gap-3">
-          <Landmark size={32} className="text-[var(--text-dim)]" />
-          <p className="text-sm text-[var(--text-muted)]">No bank accounts{member ? ` for ${member.memberName}` : ''}</p>
-          <button onClick={() => setModal('add')} className="text-xs font-semibold text-violet-400 hover:text-violet-300">
-            Add your first bank account
-          </button>
+  return (<>
+    <section id="ac-panel" className="ac-panel" role="tabpanel" aria-labelledby="ac-tab-bank">
+      {!list ? <PageLoading title="Loading bank accounts" /> : list.length === 0 ? (
+        <AccountsEmpty kind="bank" title={member ? `No bank accounts for ${mv(member.memberName, 'name')}` : 'No bank accounts yet'}
+          text="Add the family's accounts, so everyone knows which bank to call." addLabel="Add bank account" onAdd={ed.add} />
+      ) : (<>
+        <TabBar addLabel="Add account" onAdd={ed.add}><Count n={list.length} one="account" many="accounts" /> · <Count n={banks} one="bank" many="banks" /></TabBar>
+        <div className="ac-grid">
+          {list.map((a) => (
+            <AccountCard key={a.accountId} badge={bankBadge(a.bankName)} title={mv(a.accountName || a.bankName, 'name')} sub={a.bankName} onEdit={() => ed.edit(a)}
+              chip={a.accountType ? { text: String(a.accountType).replace(/ Account$/, ''), color: '#38bdf8' } : null}
+              fields={[
+                { label: 'Account no.', value: mv(a.accountNumber, 'account'), copy: a.accountNumber },
+                { label: 'IFSC', value: a.ifscCode && String(a.ifscCode).toUpperCase(), copy: a.ifscCode && String(a.ifscCode).toUpperCase() },
+                { label: 'Branch', value: a.branchName },
+                !member && { label: 'Holder', value: mv(a.memberName, 'name') },
+              ]} />
+          ))}
         </div>
-      ) : (
-        <>
-          {/* one slim line of counts */}
-          <SummaryLine items={[
-            { icon: Landmark, color: '#38bdf8', label: filtered.length === 1 ? 'account' : 'accounts', value: filtered.length },
-            { icon: Building2, color: '#a78bfa', label: uniqueBanks === 1 ? 'bank' : 'banks', value: uniqueBanks },
-            ...Object.entries(typeCounts).map(([type, count]) => ({ label: type.toLowerCase(), value: count })),
-          ]} />
-
-          {/* Header with Add */}
-          <div className="flex items-center justify-end px-1">
-            <button onClick={() => setModal('add')} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors">
-              <Plus size={14} /> Add Account
-            </button>
-          </div>
-
-          {/* Data Table */}
-          <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-sm min-w-[580px]">
-                <thead>
-                  <tr className="border-b border-[var(--border-light)] bg-[var(--bg-inset)]">
-                    <th className="text-left py-2.5 px-4 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Account</th>
-                    <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Bank</th>
-                    {!member && <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Member</th>}
-                    <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Type</th>
-                    <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Account No.</th>
-                    <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Branch</th>
-                    <th className="w-8 py-2.5 px-2"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((a) => (
-                    <tr key={a.accountId} className="border-b border-[var(--border-light)] last:border-0 hover:bg-[var(--bg-hover)] transition-colors group">
-                      <td className="py-2.5 px-4">
-                        <p className="text-sm font-medium text-[var(--text-primary)]">{mv(a.accountName, 'name')}</p>
-                      </td>
-                      <td className="py-2.5 px-3 text-xs text-[var(--text-secondary)]">{a.bankName}</td>
-                      {!member && <td className="py-2.5 px-3 text-xs text-[var(--text-secondary)]">{mv(a.memberName, 'name')}</td>}
-                      <td className="py-2.5 px-3">
-                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${typeBadge[a.accountType] || 'bg-slate-500/15 text-[var(--text-muted)]'}`}>
-                          {a.accountType}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-xs text-[var(--text-muted)] tabular-nums">{mv(a.accountNumber, 'account')}</td>
-                      <td className="py-2.5 px-3 text-xs text-[var(--text-dim)]">{a.branchName}</td>
-                      <td className="py-2.5 px-2">
-                        <button onClick={() => setModal({ edit: a })} className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--text-dim)] hover:text-[var(--text-primary)] transition-all">
-                          <Pencil size={12} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile card list */}
-            <div className="sm:hidden divide-y divide-[var(--row-divider)]">
-              {filtered.map((a) => (
-                <div key={a.accountId} onClick={() => setModal({ edit: a })} className="px-4 py-3.5 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer">
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-sm font-medium text-[var(--text-primary)]">{mv(a.accountName, 'name')}</p>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${typeBadge[a.accountType] || 'bg-slate-500/15 text-[var(--text-muted)]'}`}>
-                      {a.accountType}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--text-muted)]">{a.bankName}{!member ? ` · ${mv(a.memberName, 'name')}` : ''}</p>
-                  <div className="flex items-center justify-between mt-1">
-                    <p className="text-xs text-[var(--text-dim)] tabular-nums">{mv(a.accountNumber, 'account')}</p>
-                    <p className="text-xs text-[var(--text-dim)]">{a.branchName}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
-
       </>)}
-      <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.edit ? 'Edit Bank Account' : 'Add Bank Account'}>
-        <BankAccountForm
-          initial={modal?.edit || undefined}
-          onSave={handleSave}
-          onDelete={modal?.edit ? handleDelete : undefined}
-          onCancel={() => setModal(null)}
-        />
-      </Modal>
-    </div>
-  )
+    </section>
+    <Modal open={ed.open} onClose={ed.close} title={ed.editing ? 'Edit Bank Account' : 'Add Bank Account'}>
+      <BankAccountForm key={ed.editing?.accountId || 'new'} initial={ed.editing || undefined} onSave={ed.save} onDelete={ed.editing ? ed.deactivate : undefined} onCancel={ed.close} />
+    </Modal>
+  </>)
 }
-

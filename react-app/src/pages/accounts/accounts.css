@@ -1,0 +1,119 @@
+/* Family & accounts (/accounts/family … /accounts/loans): one page, a tab for each part, every record a card.
+   Phone, tablet and laptop share one layout. The cards read the panel's width (container queries): one to a row on a
+   phone, two on a tablet, three on a laptop. The dialogs (forms) sit outside the panel, so they cover the whole screen. */
+.ac-page { --ac-accent: #5fe0bd; --ac-btn: #00b386; --ac-rose: #f08a9b;
+  max-width: 1100px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+.ac-page .n { font-variant-numeric: tabular-nums }
+
+/* ── the tabs: underlined like Groww's, pinned to the top while the page scrolls ── */
+.ac-tabs { position: sticky; top: 0; z-index: 6; display: flex; gap: 2px; padding: 0 2px; overflow-x: auto; scrollbar-width: none;
+  background: var(--bg-base); border-bottom: 1px solid var(--border) }
+.ac-tabs::-webkit-scrollbar { display: none }
+.ac-tabs a { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 46px; padding: 0 12px;
+  font-size: 14px; font-weight: 500; line-height: 1; color: var(--text-muted); white-space: nowrap; text-decoration: none }
+.ac-tabs a:hover { color: var(--text-primary) }
+.ac-tabs a[aria-selected="true"] { color: var(--text-primary); font-weight: 600 }
+.ac-tabs a[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2.5px; border-radius: 2px; background: var(--ac-btn) }
+.ac-tabs a i { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--text-dim) }
+.ac-tabs a[aria-selected="true"] i { color: var(--ac-accent) }
+.ac-tabs a:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: -3px; border-radius: 8px }
+/* phones: the row runs edge to edge under the app bar */
+.cf-phone .ac-tabs { margin: 0 -16px; padding: 0 6px; background: var(--ion-background-color, var(--bg-base)) }
+/* a narrow phone: no counts, and the row slides (the fade on the right says there is more) */
+@media (max-width: 479.98px) {
+  .ac-tabs a { padding: 0 10px }
+  .ac-tabs a i { display: none }
+  .ac-tabs a[aria-selected="true"]::after { left: 10px; right: 10px }
+  .ac-tabs:not([data-end]) { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent) }
+}
+
+/* ── a tab's content ── */
+.ac-panel { container: accp / inline-size; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  color: var(--text-primary); font-size: 14px; line-height: 1.4 }
+
+/* the tab's count with its Add button; Insurance and Loans also get three figures above it */
+.ac-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 0 2px; font-size: 13.5px; color: var(--text-muted) }
+.ac-bar b { font-weight: 600; color: var(--text-primary) }
+.ac-add { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 34px; margin: 0; padding: 0 14px 0 11px; border: 0; border-radius: 10px;
+  background: var(--ac-btn); color: #fff; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer }
+.ac-add:hover { background: #00a07a }
+.ac-add:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: 2px }
+.ac-add svg { width: 16px; height: 16px }
+.ac-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px }
+.ac-stats > div { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card) }
+.ac-stats small { display: block; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ac-stats b { display: block; margin-top: 2px; font-size: 16.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ac-stats b.rose { color: var(--ac-rose) }
+.ac-stats b em { margin-left: 2px; font-style: normal; font-size: 12px; font-weight: 400; color: var(--text-muted) }
+.ac-stats b.na { font-weight: 500; color: var(--text-dim) }
+.ac-guide { margin: -4px 2px 0; font-size: 12px; line-height: 1.45; color: var(--text-dim) }
+
+/* ── the cards ── */
+.ac-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+@container accp (min-width: 640px) { .ac-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@container accp (min-width: 980px) { .ac-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
+/* a card takes three rows of the grid (top, details, more details), so the cards beside it line up row by row */
+.ac-k { min-width: 0; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; align-content: start;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card) }
+.ac-kh { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; align-self: stretch; column-gap: 12px;
+  padding: 14px 10px 12px 14px; border-bottom: 1px solid var(--border-light) }
+.ac-lg { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: .2px;
+  color: var(--c); background: color-mix(in srgb, var(--c) 17%, transparent) }
+.ac-lg.sq { border-radius: 12px }
+.ac-lg svg { width: 19px; height: 19px }
+.ac-t { min-width: 0 }
+.ac-t b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; line-height: 1.3 }
+.ac-t small { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; font-size: 12.5px; color: var(--text-muted); white-space: nowrap }
+.ac-t small span { overflow: hidden; text-overflow: ellipsis }
+.ac-chip { flex: none; display: inline-block; padding: 1px 8px; border-radius: 999px; font-style: normal; font-size: 11.5px; font-weight: 600;
+  color: var(--c, var(--text-secondary)); background: color-mix(in srgb, var(--c, #94a3b8) 15%, transparent) }
+.ac-edit { display: grid; place-items: center; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--text-dim); cursor: pointer }
+.ac-edit:hover { background: var(--bg-hover); color: var(--text-primary) }
+.ac-edit:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: -2px }
+.ac-edit svg { width: 16px; height: 16px }
+
+/* the details: label above value, two columns; a long value wraps to two lines (email and notes to four) */
+.ac-kd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 12px 16px; margin: 0; padding: 12px 16px 16px }
+.ac-kd > div { min-width: 0 }
+.ac-kd dt { display: flex; align-items: center; gap: 2px; height: 18px; font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--text-dim) }
+.ac-kd dd { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 3px 0 0; font-size: 14px; color: var(--text-primary) }
+.ac-kd dd > span { min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35 }
+.ac-kd dd.none > span { color: var(--text-dim) }
+.ac-kd dd.rose > span { color: var(--ac-rose); font-weight: 600 }
+.ac-kd dd.big > span { font-weight: 600 }
+.ac-kd dd span small { display: block; font-size: 12px; color: var(--text-muted) }
+.ac-kd .ac-wide { grid-column: 1 / -1 }
+.ac-kd .ac-wide dd > span { -webkit-line-clamp: 4 }
+@container accp (max-width: 319.98px) { .ac-kd { grid-template-columns: minmax(0, 1fr) } }
+.ac-cp { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -3px 0; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-dim); cursor: pointer }
+.ac-cp:hover { background: var(--bg-hover); color: var(--ac-accent) }
+.ac-cp:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: 0 }
+.ac-cp svg { width: 13px; height: 13px }
+
+/* more details: the rest of the record, opened in place in the same two columns */
+.ac-more { border-top: 1px solid var(--border-light) }
+.ac-more:not([open]) { align-self: end }   /* beside an opened card, "More details" stays at the card's foot */
+.ac-more summary { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px; list-style: none; cursor: pointer;
+  font-size: 13px; font-weight: 500; color: var(--ac-accent) }
+.ac-more summary::-webkit-details-marker { display: none }
+.ac-more summary:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: -2px; border-radius: 0 0 16px 16px }
+.ac-mt::before { content: "More details" }
+.ac-more[open] .ac-mt::before { content: "Fewer details" }
+.ac-more summary i { padding: 0 7px; border-radius: 999px; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); background: var(--bg-inset) }
+.ac-more[open] summary i { display: none }
+.ac-more summary svg { width: 15px; height: 15px; margin-left: auto; color: var(--text-dim); transition: transform .15s }
+.ac-more[open] summary svg { transform: rotate(180deg) }
+.ac-more .ac-kd { padding-top: 0 }
+
+/* nothing added yet: a picture, one line, the button */
+.ac-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 20px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card) }
+.ac-thumb { flex: none; width: 48px; height: 48px }
+.ac-thumb svg { display: block; width: 100%; height: 100% }
+.ac-empty p { flex: 1 1 180px; min-width: 0; margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-muted) }
+.ac-empty p b { display: block; margin-bottom: 2px; font-size: 15px; font-weight: 600; color: var(--text-primary) }
+.ac-empty .ac-add { margin-left: 62px }
+@container accp (min-width: 600px) {
+  .ac-empty { flex-wrap: nowrap; gap: 20px; padding: 24px 22px }
+  .ac-thumb { width: 52px; height: 52px }
+  .ac-empty .ac-add { margin-left: 0 }
+}

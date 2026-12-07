@@ -6,15 +6,11 @@ import ProtectedRoute from './components/ProtectedRoute'
 import HomePage from './components/HomePage'
 import LandingPage from './pages/LandingPage'
 import Placeholder from './pages/Placeholder'
-import BankAccountsPage from './pages/accounts/BankAccountsPage'
-import InvestmentAccountsPage from './pages/accounts/InvestmentAccountsPage'
-import InsurancePage from './pages/accounts/InsurancePage'
-import LiabilitiesTab from './pages/accounts/LiabilitiesTab'
+import AccountsPage from './pages/accounts/AccountsPage'
 import OtherInvestmentsTab from './pages/accounts/OtherInvestmentsTab'
 import MutualFundsPage from './pages/investments/MutualFundsPage'
 import FundsDashboardPage from './pages/investments/FundsDashboardPage'
 import StocksPage from './pages/investments/StocksPage'
-import Family from './pages/family/Family'
 import RetirementBucketsPage from './pages/goals/RetirementBucketsPage'
 import GoalsPlanPage from './pages/goals/GoalsPlanPage'
 import MorePage from './pages/MorePage'
@@ -55,15 +51,12 @@ export default function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="action-items" element={<ActionItemsPage />} />
 
-          {/* Family */}
-          <Route path="family" element={<Family />} />
-
-          {/* Accounts */}
-          <Route path="accounts/bank" element={<BankAccountsPage />} />
-          <Route path="accounts/investment" element={<InvestmentAccountsPage />} />
-
-          {/* Insurance */}
-          <Route path="insurance" element={<InsurancePage />} />
+          {/* Family & accounts: one page, a tab for each part (family, bank, investment, insurance, loans), each its own address */}
+          <Route path="accounts/:tab" element={<AccountsPage />} />
+          <Route path="accounts" element={<Navigate to="/accounts/bank" replace />} />
+          <Route path="family" element={<Navigate to="/accounts/family" replace />} />
+          <Route path="insurance" element={<Navigate to="/accounts/insurance" replace />} />
+          <Route path="liabilities" element={<Navigate to="/accounts/loans" replace />} />
 
           {/* Investments */}
           <Route path="investments/mutual-funds" element={<MutualFundsPage />} />
@@ -71,9 +64,6 @@ export default function App() {
           <Route path="investments/stocks" element={<StocksPage />} />
           <Route path="investments/stocks/import-trades" element={<Suspense fallback={<PageLoading />}><StockTradesImportPage /></Suspense>} />
           <Route path="investments/other" element={<OtherInvestmentsTab />} />
-
-          {/* Liabilities */}
-          <Route path="liabilities" element={<LiabilitiesTab />} />
 
           {/* Goals */}
           {/* one Goals page (summary, to do, timeline, goal cards); old links to the classic page open it */}
@@ -100,9 +90,6 @@ export default function App() {
 
           {/* More (mobile) */}
           <Route path="more" element={<MorePage />} />
-
-          {/* Legacy — old /accounts route redirects to bank */}
-          <Route path="accounts" element={<BankAccountsPage />} />
 
           {/* 404 */}
           <Route path="*" element={<Placeholder />} />

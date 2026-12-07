@@ -30,6 +30,8 @@ const TABS = [
   { key: 'goals', label: 'Goals', icon: Target, root: '/goals', also: ['/retirement-buckets'] },
 ]
 const under = (path, p) => path === p || path.startsWith(p + '/')
+// the tabs of one page (Family & accounts: /accounts/bank, /accounts/loans …) change in place, without the page sliding in again
+const pageKey = (path) => (under(path, '/accounts') ? '/accounts' : path)
 const tabOf = (path) => TABS.find((t) => [t.root, ...(t.also || [])].some((p) => under(path, p)))?.key || null
 const tabTop = (path) => TABS.find((t) => t.key === tabOf(path))?.root || '/more'   // a Menu page goes back to the Menu
 
@@ -146,7 +148,7 @@ export default function PhoneLayout() {
                 })}
               </div>
             )}
-            <motion.div key={pathname} initial={from} animate={{ x: 0, opacity: 1 }} transition={kind === 'fade' ? { duration: 0.16 } : { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 }}>
+            <motion.div key={pageKey(pathname)} initial={from} animate={{ x: 0, opacity: 1 }} transition={kind === 'fade' ? { duration: 0.16 } : { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 }}>
               <Outlet />
             </motion.div>
           </div>

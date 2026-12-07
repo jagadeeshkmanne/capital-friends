@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useData } from '../../context/DataContext'
-import { FormField, FormInput, FormSelect, FormTextarea, FormActions, DeleteButton } from '../Modal'
+import { FormField, FormInput, FormSelect, FormTextarea, FormActions } from '../Modal'
 import { useMask } from '../../context/MaskContext'
 
 const POLICY_TYPES = [
@@ -118,10 +118,7 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
         <FormTextarea value={form.notes} onChange={(v) => set('notes', v)} placeholder="Additional information..." />
       </FormField>
 
-      <div className="flex items-center justify-between">
-        {isEdit && onDelete ? <DeleteButton onClick={onDelete} /> : <div />}
-        <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Policy'} loading={saving} />
-      </div>
+      <FormActions bar onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Policy'} loading={saving} onDelete={isEdit ? onDelete : undefined} />
     </div>
   )
 }

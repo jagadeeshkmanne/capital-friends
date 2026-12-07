@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import FamilySafetyNote from './FamilySafetyNote'
-import { FormField, FormInput, FormDateInput, FormSelect, FormCheckbox, FormActions, DeleteButton } from '../Modal'
+import { FormField, FormInput, FormDateInput, FormSelect, FormCheckbox, FormActions } from '../Modal'
 
 const RELATIONSHIPS = [
   'Self', 'Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Other',
@@ -32,7 +32,7 @@ export default function MemberForm({ initial, onSave, onDelete, onCancel }) {
     relationship: initial?.relationship || '',
     dob: extractDOB(initial?.dynamicFields),
     pan: initial?.pan || '',
-    aadhar: initial?.aadhar || '',
+    aadhar: String(initial?.aadhar ?? '').replace(/\s+/g, ''),   // saved as 1234 5678 9012 in some sheets: check the 12 digits
     email: initial?.email || '',
     mobile: initial?.mobile || '',
     includeInEmailReports: initial?.includeInEmailReports ?? true,
@@ -175,10 +175,7 @@ export default function MemberForm({ initial, onSave, onDelete, onCancel }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between">
-        {isEdit && onDelete ? <DeleteButton onClick={onDelete} /> : <div />}
-        <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Member'} loading={saving} />
-      </div>
+      <FormActions bar onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Member'} loading={saving} onDelete={isEdit ? onDelete : undefined} />
     </div>
   )
 }

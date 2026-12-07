@@ -18,7 +18,7 @@ export const SNOOZE_DAYS = 30
 // `to`: the group's own page
 export const ACTION_GROUPS = [
   { key: 'reminders', title: 'Reminders', icon: Bell, color: '#fbbf24', to: '/reminders' },
-  { key: 'insurance', title: 'Insurance', icon: ShieldCheck, color: '#22d3ee', to: '/insurance' },
+  { key: 'insurance', title: 'Insurance', icon: ShieldCheck, color: '#22d3ee', to: '/accounts/insurance' },
   { key: 'checkup', title: 'Financial Checkup', icon: ClipboardCheck, color: '#34d399', to: '/health-check' },
   { key: 'goals', title: 'Goals', icon: Target, color: '#f472b6', to: '/goals' },
   { key: 'funds', title: 'Mutual Funds', icon: PieChart, color: '#8b5cf6', to: '/investments/mutual-funds' },
@@ -90,11 +90,11 @@ function useComputeActionItems() {
       ]) {
         if (policies.some((p) => p.policyType === type) || said(q) === 'yes') continue
         add('insurance', 'todo', 2, key, answered && said(q)
-          ? { title: `No ${what} insurance`, description: why, action: 'Add policy', to: '/insurance', fixed: true }
-          : { title: `Add your ${what} insurance`, description: `No ${what} policy in the app yet. ${why}`, action: 'Add policy', to: '/insurance', fixed: true })
+          ? { title: `No ${what} insurance`, description: why, action: 'Add policy', to: '/accounts/insurance', fixed: true }
+          : { title: `Add your ${what} insurance`, description: `No ${what} policy in the app yet. ${why}`, action: 'Add policy', to: '/accounts/insurance', fixed: true })
       }
       const healthCover = policies.filter((p) => p.policyType === 'Health').reduce((t, p) => t + (Number(p.sumAssured) || 0), 0)
-      if (healthCover > 0 && healthCover < 500000) add('insurance', 'todo', 3, 'ins:health-low', { title: 'Health cover is low', description: `${formatINR(healthCover)} may not cover one hospital stay.`, action: 'Open', to: '/insurance' })
+      if (healthCover > 0 && healthCover < 500000) add('insurance', 'todo', 3, 'ins:health-low', { title: 'Health cover is low', description: `${formatINR(healthCover)} may not cover one hospital stay.`, action: 'Open', to: '/accounts/insurance' })
       // the Checkup itself until it is answered (Snooze hides it for 30 days); then what it found
       if (healthCheckCompleted === false) {
         add('checkup', 'todo', 3, 'chk:start', { title: 'Take the Financial Checkup', description: '7 quick questions on insurance, emergency fund, Will, nominees and goals. It shows what your family may be missing.', action: 'Start', to: '/health-check' })

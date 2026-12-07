@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useData } from '../../context/DataContext'
 import FamilySafetyNote from './FamilySafetyNote'
-import { FormField, FormInput, FormSelect, FormActions, DeleteButton } from '../Modal'
+import { FormField, FormInput, FormSelect, FormActions } from '../Modal'
 import { useMask } from '../../context/MaskContext'
 
 const ACCOUNT_TYPES = [
@@ -91,10 +91,7 @@ export default function BankAccountForm({ initial, onSave, onDelete, onCancel })
         </FormField>
       )}
 
-      <div className="flex items-center justify-between">
-        {isEdit && onDelete ? <DeleteButton onClick={onDelete} /> : <div />}
-        <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Account'} loading={saving} />
-      </div>
+      <FormActions bar onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Account'} loading={saving} onDelete={isEdit ? onDelete : undefined} />
     </div>
   )
 }
