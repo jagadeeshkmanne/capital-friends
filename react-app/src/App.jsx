@@ -18,6 +18,7 @@ import Family from './pages/family/Family'
 import RetirementBucketsPage from './pages/goals/RetirementBucketsPage'
 import GoalsPlanPage from './pages/goals/GoalsPlanPage'
 import MorePage from './pages/MorePage'
+import ActionItemsPage from './pages/ActionItemsPage'
 import SettingsPage from './pages/SettingsPage'
 import RemindersPage from './pages/RemindersPage'
 import ReportsPage from './pages/ReportsPage'
@@ -52,6 +53,7 @@ export default function App() {
         <Route element={<Layout />}>
           {/* Dashboard */}
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="action-items" element={<ActionItemsPage />} />
 
           {/* Family */}
           <Route path="family" element={<Family />} />

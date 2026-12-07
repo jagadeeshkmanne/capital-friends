@@ -1,0 +1,55 @@
+/* Action Items page (the bell, or "View all" on Home): To do first, then Alerts, then anything snoozed.
+   Chips show one area at a time. The rows are the same as on Home (action-row.css). */
+.ai-page { container: hmai / inline-size; max-width: 960px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  color: var(--text-primary); font-size: 14px; line-height: 1.4 }
+.ai-page .n { font-variant-numeric: tabular-nums }
+.ai-card { border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card) }
+.ai-head { display: flex; align-items: center; gap: 11px; min-height: 58px; padding: 12px 14px 12px 16px; border-bottom: 1px solid var(--border) }
+.ai-hic { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px }
+.ai-hic svg { width: 19px; height: 19px }
+.ai-hic.todo { color: #5fe0bd; background: rgba(0, 179, 134, .2) }
+.ai-hic.alrt { color: #fb7185; background: rgba(251, 113, 133, .15) }
+.ai-ht { display: grid; gap: 1px; min-width: 0 }
+.ai-ht > span { display: flex; align-items: center; gap: 8px; font-size: 16.5px; font-weight: 600 }
+.ai-ht small { font-size: 12.5px; color: var(--text-muted) }
+.ai-cnt { padding: 1px 8px; border-radius: 999px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--text-secondary); background: var(--bg-inset) }
+.ai-card .ai-rows { padding: 12px }
+
+/* the areas: All, then each area that has something; one tap shows only that area */
+.ai-chips { display: flex; flex-wrap: wrap; gap: 8px }
+.ai-chips button { display: inline-flex; align-items: center; gap: 7px; height: 32px; margin: 0; padding: 0 6px 0 10px; border: 1px solid transparent; border-radius: 999px;
+  background: color-mix(in srgb, var(--g) 12%, transparent); font: inherit; font-size: 13px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; cursor: pointer }
+.ai-chips button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--g) 65%, transparent); background: color-mix(in srgb, var(--g) 20%, transparent); color: var(--text-primary) }
+.ai-chips button:focus-visible { outline: 2px solid #5fe0bd; outline-offset: 2px }
+.ai-chips svg { width: 15px; height: 15px; flex: none; color: var(--g) }
+.ai-chips em { padding: 0 7px; border-radius: 999px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--text-primary); background: color-mix(in srgb, var(--g) 22%, transparent) }
+
+/* snoozed: out of the way at the bottom, each one tap to bring back */
+.ai-snzd { border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card) }
+.ai-snzd summary { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 0 16px; list-style: none; cursor: pointer;
+  font-size: 14.5px; font-weight: 600; color: var(--text-secondary) }
+.ai-snzd summary::-webkit-details-marker { display: none }
+.ai-snzd summary::after { content: "›"; margin-left: auto; font-size: 20px; color: var(--text-dim); transition: transform .15s }
+.ai-snzd[open] summary::after { transform: rotate(90deg) }
+.ai-snzd summary:focus-visible { outline: 2px solid #5fe0bd; outline-offset: -2px; border-radius: 16px }
+.ai-snzd .ai-rows { padding: 0 12px 12px }
+.ai-snzd .ai-ic, .ai-snzd .ai-t { opacity: .7 }
+
+/* nothing needs you */
+.ai-empty { display: grid; justify-items: center; gap: 6px; padding: 36px 20px 40px; text-align: center }
+.ai-ok { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 999px; color: #5fe0bd; background: rgba(0, 179, 134, .2) }
+.ai-ok svg { width: 26px; height: 26px }
+.ai-empty b { font-size: 16px; font-weight: 600 }
+.ai-empty p { max-width: 420px; margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-muted); text-wrap: pretty }
+
+/* a phone: the chips are one row that slides sideways */
+@container hmai (max-width: 639.98px) {
+  .ai-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px }
+  .ai-chips::-webkit-scrollbar { display: none }
+}
+@container hmai (min-width: 640px) {
+  .ai-head { min-height: 64px; padding: 12px 20px }
+  .ai-ht > span { font-size: 18px }
+  .ai-card .ai-rows { padding: 14px 16px 16px }
+  .ai-snzd .ai-rows { padding: 0 16px 16px }
+}

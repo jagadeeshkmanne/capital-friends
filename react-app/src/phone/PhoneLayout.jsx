@@ -6,47 +6,32 @@ import { Outlet, useLocation, useNavigate, useNavigationType } from 'react-route
 import { motion } from 'motion/react'
 import {
   IonApp, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonFooter,
-  IonTabBar, IonTabButton, IonLabel, IonBadge, IonModal, IonList, IonListHeader, IonItem, IonRadioGroup, IonRadio,
-  IonToggle, IonAvatar, IonNote, IonRefresher, IonRefresherContent,
+  IonTabBar, IonTabButton, IonLabel, IonBadge, IonRefresher, IonRefresherContent,
 } from '@ionic/react'
-import { LayoutDashboard, Wallet, BarChart3, Target, Menu, TrendingUp, Users, ChevronLeft, Bell, TrendingDown, Scale, Settings, LogOut, Eye, Moon, X, CircleAlert, Lightbulb, MessageSquareText, Smile } from 'lucide-react'
-import { openFeedback } from '../components/FeedbackForm'
+import { Home, PieChart, CandlestickChart, Gem, Target, ChevronLeft, Bell, X } from 'lucide-react'
 import './ionic-setup'
 import { usePhoneBar } from '../components/native'
 import { mobileTitle, isTabPath } from '../components/Header'
-import { useFamily } from '../context/FamilyContext'
 import { useAuth } from '../context/AuthContext'
-import { NAV_GROUPS } from '../components/SideNav'
-import { useMask } from '../context/MaskContext'
-import { useTheme } from '../context/ThemeContext'
 import { useData } from '../context/DataContext'
-import useAlerts from '../hooks/useAlerts'
-import Modal from '../components/Modal'
-import MFBuyOpportunities from '../components/forms/MFBuyOpportunities'
-import MFRebalanceDialog from '../components/forms/MFRebalanceDialog'
+import useActionItems, { useUnseenActions } from '../hooks/useActionItems'
+import { useInstall } from '../components/InstallApp'
+import './phone-shell.css'
 import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
 import GoalsReachBanner from '../components/GoalsReachBanner'
 
 
-// the bottom tabs are the web sidebar: Dashboard, its three groups (same names, pages and order), and More for the rest
-// (the web's profile menu). A group's pages are the top tabs (pills) under the title.
-const SHORT = { family: 'Family' }   // 'Family & accounts' does not fit a tab; the title above shows it in full
-const ALSO = { '/goals': ['/retirement-buckets'] }   // phone pages that belong to a web page
+// the bottom bar: Home and the four places used most; everything else is on the Menu page (your avatar)
 const TABS = [
-  { key: 'home', label: 'Dashboard', icon: LayoutDashboard, root: '/dashboard' },
-  ...NAV_GROUPS.map((g) => ({ key: g.key, label: SHORT[g.key] || g.title, icon: g.icon, root: g.items[0][0], title: g.title,
-    items: g.items.map(([to, label, , , also = []]) => [to, label, [...also, ...(ALSO[to] || [])]]) })),
-  { key: 'more', label: 'More', icon: Menu, root: '/more' },
+  { key: 'home', label: 'Home', icon: Home, root: '/dashboard' },
+  { key: 'funds', label: 'Funds', icon: PieChart, root: '/investments/mutual-funds', also: ['/investments/funds'] },
+  { key: 'stocks', label: 'Stocks', icon: CandlestickChart, root: '/investments/stocks' },
+  { key: 'others', label: 'Others', icon: Gem, root: '/investments/other' },
+  { key: 'goals', label: 'Goals', icon: Target, root: '/goals', also: ['/retirement-buckets'] },
 ]
 const under = (path, p) => path === p || path.startsWith(p + '/')
-const MORE = /^\/(more|settings|reports|about|admin|privacy|terms|donate)(\/|$)/
-const itemOf = (path) => {
-  for (const t of TABS) for (const it of t.items || []) if (under(path, it[0]) || it[2].some((a) => under(path, a))) return [t, it]
-  return null
-}
-const tabOf = (path) => itemOf(path)?.[0].key || (MORE.test(path) ? 'more' : 'home')
-const segOf = (path) => { const hit = itemOf(path); return hit ? { g: hit[0], cur: hit[1][0] } : null }
-const tabTop = (path) => segOf(path)?.cur || TABS.find((t) => t.key === tabOf(path)).root
+const tabOf = (path) => TABS.find((t) => [t.root, ...(t.also || [])].some((p) => under(path, p)))?.key || null
+const tabTop = (path) => TABS.find((t) => t.key === tabOf(path))?.root || '/more'   // a Menu page goes back to the Menu
 
 const LOGO = `${import.meta.env.BASE_URL}logo-new.png`
 // step-by-step screens keep the whole height: no bottom tab bar there
@@ -59,12 +44,9 @@ export default function PhoneLayout() {
   const navigate = useNavigate()
   const bar = usePhoneBar()
   const content = useRef(null)
-  const { settling, refreshAll } = useData()
-  const { criticalAlerts = [], upcomingReminders = [], investmentSignals = {} } = useAlerts()
-  const { buyOppCount = 0, rebalanceCount = 0 } = investmentSignals
-  const [me, setMe] = useState(false)
-  const [dialog, setDialog] = useState(null)
-  const initial = useFamilyInitial()
+  const { settling, refreshData } = useData()
+  const actions = useActionItems()
+  const unseen = useUnseenActions(actions)   // something not yet seen on the Action Items page: the bell rings
 
   // native-style page change: tabs cross-fade, opening a page slides in from the right, Back slides from the left
   const navType = useNavigationType()
@@ -81,26 +63,16 @@ export default function PhoneLayout() {
   const sub = bar?.onBack || !isTabPath(pathname)
   const back = () => (bar?.onBack ? bar.onBack() : window.history.state?.idx > 0 ? navigate(-1) : navigate(tabTop(pathname)))
   // top tabs (Invest, Family) show on their pages, not on a page opened from them
-  const seg = sub ? null : segOf(pathname)
-  const title = seg ? seg.g.title : bar?.title || mobileTitle(pathname)
-  // each tab remembers its top tab (e.g. Invest opens Stocks if you were there); tapping the open tab goes to its top
-  const lastSeg = useRef({})
-  useEffect(() => { const s = segOf(pathname); if (s && isTabPath(s.cur)) lastSeg.current[tabOf(pathname)] = s.cur }, [pathname])
+  const title = bar?.title || mobileTitle(pathname)
+  // tapping the tab you are on goes back to its top
   const openTab = (t) => {
     tabTap.current = true
     if (t.key === tabOf(pathname)) {
-      const top = tabTop(pathname)
-      if (pathname + search !== top) navigate(top); else content.current?.scrollToTop?.(300)
+      if (pathname + search !== t.root) navigate(t.root); else content.current?.scrollToTop?.(300)
       return
     }
-    navigate(lastSeg.current[t.key] || t.root)
+    navigate(t.root)
   }
-  const segRow = useRef(null)
-  // more top tabs than fit: the row scrolls sideways, with a soft fade on the right while there is more
-  const [segMore, setSegMore] = useState(false)
-  const segCheck = () => { const el = segRow.current; setSegMore(!!el && el.scrollWidth - el.clientWidth - el.scrollLeft > 4) }
-  useEffect(() => { segRow.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ inline: 'center', block: 'nearest' }); segCheck() }, [seg?.cur])
-  const segFade = segMore ? { maskImage: 'linear-gradient(90deg, #000 calc(100% - 40px), transparent)', WebkitMaskImage: 'linear-gradient(90deg, #000 calc(100% - 40px), transparent)' } : undefined
   // swipe from the left edge to go back, like a phone app
   const backRef = useRef(back); backRef.current = sub ? back : null
   useEffect(() => {
@@ -115,18 +87,17 @@ export default function PhoneLayout() {
     window.addEventListener('touchstart', start, { passive: true }); window.addEventListener('touchend', end)
     return () => { window.removeEventListener('touchstart', start); window.removeEventListener('touchend', end) }
   }, [])
-  const notif = criticalAlerts.length + upcomingReminders.length
-  const signals = !bar?.onBack && (pathname === '/dashboard' || pathname.startsWith('/investments/mutual-funds')) // buy / rebalance badges only where they matter
   const active = tabOf(pathname)
   // the bottom tab bar stays on every screen (the right tab lit), except step-by-step screens and pages with their own bottom buttons
   const showTabs = !bar?.onBack && !bar?.footer && !FOCUS.test(pathname)
-  const { isAdmin, isResearch } = useAuth()
+  const { user, isAdmin, isResearch } = useAuth()
+  const initial = String(user?.name || user?.email || 'Y').charAt(0).toUpperCase()
   const adminTabs = pathname.startsWith('/admin/') ? (isAdmin ? ADMIN_TABS : isResearch ? ADMIN_TABS.slice(0, 2) : []) : []
 
   return (
     <IonApp className="cf-phone" style={{ '--cf-fab-bottom': showTabs ? '84px' : '20px' }}>
       <div className="ion-page">
-        <IonHeader id="cf-phone-header" className={`ion-no-border cf-phone-header${seg ? ' cf-has-seg' : ''}`}>
+        <IonHeader id="cf-phone-header" className="ion-no-border cf-phone-header">
           <IonToolbar>
             <IonButtons slot="start">
               {sub
@@ -138,31 +109,19 @@ export default function PhoneLayout() {
               {bar?.subtitle && <div className="cf-subtitle truncate">{bar.subtitle}</div>}
             </IonTitle>
             <IonButtons slot="end">
-              {bar?.right ? bar.right : (<>
-                {signals && buyOppCount > 0 && <IonButton className="cf-icon-btn" onClick={() => setDialog('buyopp')} aria-label="Funds below their high"><span className="relative text-emerald-400"><TrendingDown size={21} /><IonBadge color="success" className="cf-badge">{buyOppCount}</IonBadge></span></IonButton>}
-                {signals && rebalanceCount > 0 && <IonButton className="cf-icon-btn" onClick={() => setDialog('rebalance')} aria-label="Rebalance"><span className="relative text-violet-300"><Scale size={21} /><IonBadge color="primary" className="cf-badge">{rebalanceCount}</IonBadge></span></IonButton>}
-                <IonButton className="cf-icon-btn" onClick={() => navigate('/reminders')} aria-label="Notifications"><span className="relative"><Bell size={21} />{notif > 0 && <IonBadge color="danger" className="cf-badge">{notif}</IonBadge>}</span></IonButton>
-              </>)}
-              <IonButton id="cf-feedback-btn" className="cf-icon-btn" onClick={() => openFeedback('rate')} aria-label="Feedback: report an issue, request a feature or rate the app"><span style={{ color: 'var(--fb-ink)' }}><MessageSquareText size={21} /></span></IonButton>
-              <IonButton className="cf-icon-btn" onClick={() => setMe(true)} aria-label="Account"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
+              {bar?.right ? bar.right : (
+                <IonButton className="cf-icon-btn" onClick={() => navigate('/action-items')} aria-label={actions.length ? `Action items: ${actions.length}` : 'Action items'}>
+                  <span className="relative"><span key={unseen} className={`cf-bell${unseen ? ' ring' : ''}`}><Bell size={21} /></span>{actions.length > 0 && <IonBadge color="danger" className="cf-badge">{actions.length}</IonBadge>}</span>
+                </IonButton>
+              )}
+              <IonButton className="cf-icon-btn" onClick={() => navigate('/more')} aria-label="Menu"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
             </IonButtons>
           </IonToolbar>
-          {seg && (
-            <div ref={segRow} role="tablist" onScroll={segCheck} style={segFade} className="cf-seg flex overflow-x-auto no-scrollbar px-1 border-b border-[var(--border-light)]">
-              {seg.g.items.map(([to, label]) => {
-                const on = seg.cur === to
-                return (
-                  <button key={to} type="button" role="tab" aria-selected={on} onClick={() => { if (!on) { tabTap.current = true; navigate(to, { replace: isTabPath(to) }) } }}
-                    className="cf-chip">{label}</button>
-                )
-              })}
-            </div>
-          )}
         </IonHeader>
 
         <IonContent ref={content} className="cf-phone-content">
-          {refreshAll && (
-            <IonRefresher slot="fixed" onIonRefresh={async (e) => { try { await refreshAll() } finally { e.detail.complete() } }}>
+          {refreshData && (
+            <IonRefresher slot="fixed" onIonRefresh={async (e) => { try { await refreshData(true) } finally { e.detail.complete() } }}>
               <IonRefresherContent />
             </IonRefresher>
           )}
@@ -195,6 +154,7 @@ export default function PhoneLayout() {
 
         <IonFooter className="ion-no-border cf-phone-footer">
           {bar?.footer && <div className="cf-footer-actions">{bar.footer}</div>}
+          {showTabs && <InstallStrip />}
           {showTabs && <IonTabBar selectedTab={active} className="cf-tabbar">
             {TABS.map(({ key, label, icon: I }) => (
               <IonTabButton key={key} tab={key} selected={active === key} onClick={(e) => { e.preventDefault(); openTab(TABS.find((t) => t.key === key)) }}>
@@ -207,62 +167,22 @@ export default function PhoneLayout() {
         </IonFooter>
       </div>
 
-      <AccountSheet open={me} onClose={() => setMe(false)} navigate={navigate} />
-      <Modal open={dialog === 'buyopp'} onClose={() => setDialog(null)} title="Funds below their high" wide>{dialog === 'buyopp' && <MFBuyOpportunities />}</Modal>
-      <Modal open={dialog === 'rebalance'} onClose={() => setDialog(null)} title="Rebalance" wide>{dialog === 'rebalance' && <MFRebalanceDialog />}</Modal>
     </IonApp>
   )
 }
 
-function useFamilyInitial() {
-  const { selectedMember, familyMembers = [] } = useFamily()
-  const m = familyMembers.find((x) => x.memberId === selectedMember)
-  return m ? String(m.memberName || '?').charAt(0).toUpperCase() : 'F'
-}
-
-/** Account sheet: whose money you're looking at, mask, theme, settings, sign out. */
-function AccountSheet({ open, onClose, navigate }) {
-  const { selectedMember, setSelectedMember, familyMembers = [] } = useFamily()
-  const { user, signOut } = useAuth()
-  const { masked, toggleMask, mv } = useMask()
-  const { theme, toggle } = useTheme()
-  const go = (p) => { onClose(); setTimeout(() => navigate(p), 150) }
+// install: on every page, just above the bottom bar, until the app is installed. "X" hides it for two weeks.
+const SNOOZE = 'cf-install-snooze'
+function InstallStrip() {
+  const inst = useInstall()
+  const [hidden, setHidden] = useState(() => { try { return Date.now() < Number(localStorage.getItem(SNOOZE) || 0) } catch { return false } })
+  if (inst.installed || hidden || !(inst.canPrompt || inst.ios)) return null
+  const later = () => { try { localStorage.setItem(SNOOZE, String(Date.now() + 14 * 864e5)) } catch { /* private mode */ } setHidden(true) }
   return (
-    <IonModal isOpen={open} onDidDismiss={onClose} breakpoints={[0, 0.75, 1]} initialBreakpoint={0.75} handle className="cf-sheet">
-      <IonContent>
-        <div className="flex items-center justify-between px-4 pt-3">
-          <h2 className="text-[20px] font-bold">Account</h2>
-          <IonButton fill="clear" color="medium" onClick={onClose} aria-label="Close"><X size={22} /></IonButton>
-        </div>
-        <IonList inset lines="none" className="cf-inset">
-          <IonItem>
-            <IonAvatar slot="start" className="flex items-center justify-center bg-violet-500 text-white font-bold">{String(user?.name || user?.email || 'U').charAt(0).toUpperCase()}</IonAvatar>
-            <IonLabel><h2 className="!font-semibold">{user?.name || 'Signed in'}</h2><p>{user?.email}</p></IonLabel>
-          </IonItem>
-        </IonList>
-        <IonListHeader><IonLabel className="cf-group">Viewing as</IonLabel></IonListHeader>
-        <IonList inset lines="inset" className="cf-inset">
-          <IonRadioGroup value={selectedMember} onIonChange={(e) => { setSelectedMember(e.detail.value); onClose() }}>
-            <IonItem><IonRadio value="all" justify="space-between">Everyone<IonNote className="block text-xs">All family members</IonNote></IonRadio></IonItem>
-            {familyMembers.map((m) => (
-              <IonItem key={m.memberId}><IonRadio value={m.memberId} justify="space-between">{mv(m.memberName, 'name')}{m.relationship && <IonNote className="block text-xs">{m.relationship}</IonNote>}</IonRadio></IonItem>
-            ))}
-          </IonRadioGroup>
-        </IonList>
-        <IonList inset lines="inset" className="cf-inset">
-          <IonItem><span slot="start" className="text-violet-400"><Eye size={20} /></span><IonToggle checked={masked} onIonChange={toggleMask}>Mask sensitive data</IonToggle></IonItem>
-          <IonItem button detail onClick={() => go('/settings')}><span slot="start" className="text-violet-400"><Settings size={20} /></span><IonLabel>Settings</IonLabel></IonItem>
-        </IonList>
-        <IonList inset lines="inset" className="cf-inset">
-          <IonItem button detail onClick={() => { onClose(); setTimeout(() => openFeedback('issue'), 250) }}><span slot="start" className="text-rose-400"><CircleAlert size={20} /></span><IonLabel>Report an issue</IonLabel></IonItem>
-          <IonItem button detail onClick={() => { onClose(); setTimeout(() => openFeedback('feature'), 250) }}><span slot="start" className="text-amber-400"><Lightbulb size={20} /></span><IonLabel>Request a feature</IonLabel></IonItem>
-          <IonItem button detail onClick={() => { onClose(); setTimeout(() => openFeedback('rate'), 250) }}><span slot="start" className="text-violet-400"><Smile size={20} /></span><IonLabel>Rate the app</IonLabel></IonItem>
-        </IonList>
-        <IonList inset lines="none" className="cf-inset">
-          <IonItem button onClick={() => { onClose(); signOut() }}><span slot="start" className="text-rose-400"><LogOut size={20} /></span><IonLabel color="danger">Sign out</IonLabel></IonItem>
-        </IonList>
-        <div className="h-8" />
-      </IonContent>
-    </IonModal>
+    <div className="cf-inst">
+      <p><b>Install Capital Friends</b>{inst.canPrompt ? 'Free · No ads · Opens like an app' : 'Tap Share, then Add to Home Screen'}</p>
+      {inst.canPrompt && <button type="button" className="cf-inst-btn" onClick={inst.install}>Install</button>}
+      <button type="button" className="cf-inst-x" aria-label="Not now" onClick={later}><X size={16} /></button>
+    </div>
   )
 }

@@ -1,0 +1,104 @@
+/* Web shell (1024px and wider): the side menu and the top bar. Colours come from the app theme (dark and light),
+   with one green highlight for the page you are on. */
+
+/* ── side menu: always open ── */
+.sm { width: 232px; flex: none; height: 100%; display: flex; flex-direction: column; background: var(--bg-sidebar); border-right: 1px solid var(--border); overflow: hidden }
+.sm.rail { width: 64px }
+.sm-brand { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 18px; flex: none; text-decoration: none; border-bottom: 1px solid var(--border) }
+.sm-brand img { width: 28px; height: 28px; object-fit: contain; flex: none }
+.sm-word { font-family: 'Poppins', sans-serif; font-size: 16px; letter-spacing: -.01em; white-space: nowrap }
+.sm-word b { font-weight: 700; color: var(--text-primary) }
+.sm-word em { font-style: normal; font-weight: 800; color: #10b981 }
+.sm-nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 12px 8px; scrollbar-width: thin }
+.sm-g { margin: 14px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; color: var(--text-dim); white-space: nowrap }
+.sm-grp.adm .sm-g { color: #0ea5e9 }
+.sm-it { display: flex; align-items: center; gap: 12px; width: 100%; height: 34px; margin-top: 2px; padding: 0 10px; border: 0; border-radius: 10px;
+  background: transparent; font: inherit; font-size: 14px; color: var(--text-secondary); text-decoration: none; text-align: left; white-space: nowrap; cursor: pointer }
+.sm-it svg { flex: none; color: var(--text-muted) }
+.sm-it:hover { background: var(--bg-hover); color: var(--text-primary) }
+.sm-it.on { background: rgba(0, 179, 134, .2); color: var(--text-primary); font-weight: 600 }
+.sm-it.on svg { color: #5fe0bd }
+.sm-it.soon { color: var(--text-dim); cursor: default }
+.sm-it.soon:hover { background: transparent; color: var(--text-dim) }
+.sm-it em { margin-left: auto; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; font-style: normal; font-size: 10px; font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--text-dim) }
+.sm-foot { flex: none; padding: 6px 12px 12px; border-top: 1px solid var(--border) }
+.sm.rail .sm-t, .sm.rail .sm-g { display: none }
+.sm.rail .sm-brand { justify-content: center; padding: 0 }
+.sm.rail .sm-it { justify-content: center; padding: 0 }
+[data-theme="light"] .sm-it.on { background: rgba(0, 179, 134, .13) }
+[data-theme="light"] .sm-it.on svg { color: #047857 }
+
+/* ── top bar ── */
+.tb { position: relative; z-index: 30; flex: none; display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 20px 0 24px;
+  background: var(--bg-sidebar); border-bottom: 1px solid var(--border) }
+.tb-title { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: var(--text-primary) }
+.tb-grow { flex: 1 }
+.tb-pop-at { position: relative; flex: none }
+.tb button { font: inherit; cursor: pointer }
+.tb-who { display: inline-flex; align-items: center; gap: 6px; max-width: 210px; height: 34px; padding: 0 10px 0 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg-card); font-size: 13px; font-weight: 500; color: var(--text-secondary) }
+.tb-who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tb-who svg { flex: none; color: var(--text-dim) }
+.tb-inst { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid rgba(251, 191, 36, .4); border-radius: 999px;
+  background: #2a2413; color: #fcd34d; font-size: 12.5px; font-weight: 600; white-space: nowrap }
+.tb-inst small { font-size: 11.5px; font-weight: 400; color: var(--text-secondary) }
+.tb-ib { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 11px; background: transparent; color: var(--text-muted) }
+.tb-ib:hover, .tb-ib.on { background: var(--bg-hover); color: var(--text-primary) }
+.tb-ib b { position: absolute; top: 3px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; display: grid; place-items: center;
+  font-size: 10px; font-weight: 600; color: #fff; background: #f43f5e }
+/* the bell (web and phone): when something has come that you have not seen on the Action Items page, it rings and
+   glows like a torch three times, then stays still with its red count. Never a non-stop flash. */
+.cf-bell { position: relative; display: inline-grid; place-items: center }
+.cf-bell.ring::before { content: ""; position: absolute; inset: -9px; border-radius: 999px; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, rgba(251, 113, 133, .9) 0%, rgba(251, 113, 133, .42) 40%, transparent 70%); animation: cf-glow 1.2s ease-out 3 }
+.cf-bell.ring svg { transform-origin: 50% 12%; animation: cf-swing 1.2s ease-in-out 3 }
+@keyframes cf-glow { 0% { transform: scale(.5); opacity: 0 } 20% { opacity: 1 } 100% { transform: scale(2.1); opacity: 0 } }
+@keyframes cf-swing {
+  0%, 100% { transform: rotate(0); color: #fb7185; filter: drop-shadow(0 0 5px rgba(251, 113, 133, .95)) }
+  10% { transform: rotate(16deg) } 22% { transform: rotate(-14deg) } 34% { transform: rotate(10deg) } 46% { transform: rotate(-6deg) } 60% { transform: rotate(0) }
+}
+@media (prefers-reduced-motion: reduce) { .cf-bell.ring::before, .cf-bell.ring svg { animation: none } }
+.tb-avatar { display: grid; place-items: center; width: 32px; height: 32px; margin-left: 4px; border: 0; border-radius: 999px; background: #8b5cf6; color: #fff; font-size: 13px; font-weight: 600 }
+
+/* pop-ups under the top bar */
+.tb-pop { position: absolute; right: 0; top: calc(100% + 10px); z-index: 50; padding: 8px; border: 1px solid var(--border); border-radius: 16px;
+  background: var(--bg-dropdown, var(--bg-card)); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); text-align: left }
+.tb-pop button { color: inherit; text-align: left; background: transparent; border: 0 }
+.tb-whopop { width: 260px; max-height: 60vh; overflow: auto }
+.tb-bellpop { width: 400px; max-height: 70vh; overflow: auto }
+.tb-mepop { width: 290px }
+.tb-cap { margin: 4px 8px 6px; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--text-dim) }
+.tb-cap2 { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border) }
+.tb-whopop > button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border-radius: 10px }
+.tb-whopop > button:hover { background: var(--bg-hover) }
+.tb-whopop > button.on { background: rgba(0, 179, 134, .14) }
+.tb-whopop > button > span, .tb-me > span { flex: 1; min-width: 0 }
+.tb-whopop b, .tb-me b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--text-primary) }
+.tb-whopop small, .tb-me small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-dim) }
+.tb-whopop svg { flex: none; color: #5fe0bd }
+.tb-av { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 999px; background: #8b5cf6; color: #fff; font-style: normal; font-size: 13px; font-weight: 600 }
+.tb-av.all { background: rgba(139, 92, 246, .16); color: #a78bfa }
+.tb-av.big { width: 38px; height: 38px; font-size: 15px }
+.tb-none { margin: 6px 8px 10px; font-size: 13px; color: var(--text-muted) }
+.tb-act { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; border-radius: 10px }
+.tb-act:hover { background: var(--bg-hover) }
+.tb-act > span { flex: 1; min-width: 0 }
+.tb-act b { display: block; font-size: 13.5px; font-weight: 600; color: var(--text-primary) }
+.tb-act small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted) }
+.tb-act u { flex: none; text-decoration: none; font-size: 12.5px; font-weight: 500; color: #5fe0bd; white-space: nowrap }
+.tb-me { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; padding: 8px 8px 12px; border-bottom: 1px solid var(--border) }
+.tb-pop .tb-mi { display: flex; align-items: center; gap: 12px; width: 100%; height: 42px; padding: 0 8px; border-radius: 10px; font-size: 14px; color: var(--text-primary) }
+.tb-mi:hover { background: var(--bg-hover) }
+.tb-mi svg { flex: none; color: var(--text-muted) }
+.tb-mi > span { flex: 1 }
+.tb-pop .tb-mi.out, .tb-mi.out svg { color: #f08a9b }
+.tb-sw { position: relative; width: 36px; height: 20px; flex: none; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-inset); font-style: normal }
+.tb-sw b { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 999px; background: var(--text-dim); transition: left .15s }
+.tb-mi[aria-checked="true"] .tb-sw { background: #00b386; border-color: #00b386 }
+.tb-mi[aria-checked="true"] .tb-sw b { left: 18px; background: #fff }
+.tb-legal { margin: 10px 0 2px; text-align: center; font-size: 12px; color: var(--text-dim) }
+.tb-legal a, .tb-legal button { padding: 0; color: var(--text-muted); text-decoration: none; font-size: 12px }
+.tb-legal a:hover, .tb-legal button:hover { color: var(--text-primary) }
+[data-theme="light"] .tb-act u { color: #047857 }
+[data-theme="light"] .tb-inst { background: #fff6df; color: #92400e }

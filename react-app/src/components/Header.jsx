@@ -142,20 +142,20 @@ const DIALOG_TITLES = { buyopp: 'Funds below their high', rebalance: 'Rebalance 
 
 // Phone app bar: the page's title, and a back arrow on pages that aren't one of the bottom tabs
 // phone: the pages a bottom tab or a top tab opens (no Back button there)
-const TAB_PATHS = ['/dashboard', '/family', '/accounts/bank', '/accounts/investment', '/insurance', '/liabilities', '/investments/mutual-funds', '/investments/funds', '/investments/stocks', '/investments/other', '/goals', '/reminders', '/more']
+const TAB_PATHS = ['/dashboard', '/investments/mutual-funds', '/investments/funds', '/investments/stocks', '/investments/other', '/goals', '/more']
 const TITLES = [
-  ['/dashboard', 'Dashboard'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
-  ['/accounts/bank', 'Bank Accounts'], ['/accounts/investment', 'Investment Accounts'], ['/goals', 'Goals'], ['/more', 'More'], ['/family', 'Family'],
-  ['/insurance', 'Insurance'], ['/liabilities', 'Liabilities'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/accounts', 'Bank Accounts'],
-  ['/health-check', 'Health Check'], ['/about', 'About'],
+  ['/dashboard', 'Home'], ['/action-items', 'Action Items'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
+  ['/accounts/bank', 'Bank Accounts'], ['/accounts/investment', 'Investment Accounts'], ['/goals', 'Goals'], ['/more', 'Menu'], ['/family', 'Family'],
+  ['/insurance', 'Insurance'], ['/liabilities', 'Loans'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/accounts', 'Bank Accounts'],
+  ['/health-check', 'Financial Checkup'], ['/about', 'About'],
 ]
 export function mobileTitle(pathname) {
   const hit = TITLES.filter(([p]) => pathname === p || pathname.startsWith(p + '/')).sort((a, b) => b[0].length - a[0].length)[0]
   return hit ? hit[1] : ''
 }
 // Web top bar: the page's name (phones use mobileTitle, where the dashboard is 'Home')
-const DESKTOP_TITLES = [['/dashboard', 'Dashboard'], ['/investments/funds', 'Mutual Funds'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/import', 'Import statement']]
-function desktopTitle(pathname) {
+const DESKTOP_TITLES = [['/dashboard', 'Home'], ['/investments/funds', 'Mutual Funds'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/import', 'Import statement']]
+export function desktopTitle(pathname) {
   const hit = DESKTOP_TITLES.find(([p]) => pathname === p || pathname.startsWith(p + '/'))
   return hit ? hit[1] : mobileTitle(pathname)
 }

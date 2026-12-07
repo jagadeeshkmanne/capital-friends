@@ -1,0 +1,34 @@
+/* Action Items rows: the same row on Home (the first three) and on the Action Items page.
+   Its parent box names the width it reads (container hmai): a phone gets a chevron, from 640px a button. */
+.ai-rows { display: grid; gap: 6px }
+.ai-row { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "ic t ch" "ic sz ch";
+  column-gap: 12px; align-items: center; padding: 12px 10px 12px 12px; border-radius: 10px; background: rgba(148, 163, 184, .06);
+  text-align: left; color: var(--text-primary); font-size: 14px; line-height: 1.4 }
+.ai-row:hover { background: rgba(148, 163, 184, .11) }
+.ai-row .n { font-variant-numeric: tabular-nums }
+/* the whole row is one tap; Snooze sits above it */
+.ai-row .ai-open { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit;
+  background: transparent; cursor: pointer }
+.ai-row .ai-open:focus-visible { outline: 2px solid #5fe0bd; outline-offset: 2px }
+.ai-row .ai-snz { grid-area: sz; justify-self: start; position: relative; z-index: 2; margin: 6px 0 0; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text-muted); white-space: nowrap; cursor: pointer }
+.ai-row .ai-snz:hover { color: var(--text-primary) }
+.ai-row .ai-snz:focus-visible { outline: 2px solid #5fe0bd; outline-offset: 2px; border-radius: 6px }
+.ai-ic { grid-area: ic; align-self: start; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
+  color: var(--g); background: color-mix(in srgb, var(--g) 15%, transparent) }
+.ai-ic svg { width: 18px; height: 18px }
+.ai-t { grid-area: t; min-width: 0 }
+.ai-t b { display: block; font-size: 14px; font-weight: 600; color: var(--text-primary); text-wrap: pretty }
+.ai-t small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); text-wrap: pretty }
+.ai-chev { grid-area: ch; font-size: 22px; line-height: 1; color: var(--text-dim) }
+.ai-go { display: none }
+@container hmai (min-width: 640px) {
+  .ai-row { grid-template-columns: 36px minmax(0, 1fr) auto auto; grid-template-areas: "ic t sz go"; min-height: 64px; padding-right: 14px }
+  .ai-row .ai-snz { margin: 0 4px 0 0; height: 34px; padding: 0 10px; border-radius: 9px }
+  .ai-row .ai-snz:hover { background: rgba(148, 163, 184, .12) }
+  .ai-ic { align-self: center }
+  .ai-chev { display: none }
+  .ai-go { grid-area: go; display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border: 1px solid rgba(148, 163, 184, .2); border-radius: 9px;
+    background: var(--bg-card); font-size: 13px; font-weight: 500; color: var(--text-secondary); white-space: nowrap }
+  .ai-row:hover .ai-go { border-color: color-mix(in srgb, #5fe0bd 55%, transparent); color: var(--text-primary) }
+}
