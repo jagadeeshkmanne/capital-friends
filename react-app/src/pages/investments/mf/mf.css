@@ -391,11 +391,23 @@ a.mf-chip, button.mf-chip { cursor: pointer }
 .mf-tact .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mf-blue) } .mf-tact .dot.a { background: var(--mf-amber) }
 .mf-tacts.compact .mf-tact[data-short] { padding: 0 8px } .mf-tacts.compact .mf-tact[data-short] > span { display: none }
 
-/* the tabs themselves: plain words on the page with a line under the open one, no band and no icons; the count small
-   beside the word. (The phone's other pages keep their own tab bar.) */
+/* the tabs themselves: on the page (no band), each an icon, its word and its count in a small pill; the open one in
+   full colour with a green line under it, the others muted and lighter on hover. A phone drops the icons for room. */
 .mf-page .mf-toptabs.cf-top-tabs-wrap { background: var(--bg-base) !important; border-bottom: 1px solid var(--border) }
-.mf-toptabs .mf-tcount { font-style: normal; font-size: 12px; font-weight: 500; margin-left: 5px; color: var(--text-dim) }
-.mf-toptabs ion-segment-button.segment-button-checked .mf-tcount { color: var(--text-muted) }
+.mf-toptabs ion-segment.cf-top-tabs ion-segment-button { --padding-start: 12px; --padding-end: 12px; --indicator-height: 2px; --color: var(--text-muted); --color-checked: var(--text-primary);
+  --background-hover: var(--text-primary); --background-hover-opacity: .05; --border-radius: 8px; min-height: 48px; font-size: 14.5px; font-weight: 600 }
+.mf-toptabs ion-label.mf-tl { display: inline-flex; align-items: center; gap: 8px; margin: 0 }
+.mf-toptabs .mf-ti { flex: none; color: var(--text-dim); transition: color .15s }
+.mf-toptabs ion-segment-button:hover .mf-ti { color: var(--text-muted) }
+.mf-toptabs ion-segment-button.segment-button-checked .mf-ti { color: var(--mf-accent) }
+.mf-toptabs .mf-tcount { font-style: normal; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 7px; border-radius: 10px;
+  font-size: 12px; font-weight: 600; background: var(--mf-chip); color: var(--text-muted) }
+.mf-toptabs ion-segment-button.segment-button-checked .mf-tcount { background: rgba(0, 179, 134, .16); color: var(--mf-accent) }
+@media (max-width: 480px) {
+  .mf-toptabs .mf-ti { display: none }
+  .mf-toptabs ion-label.mf-tl { gap: 5px } .mf-toptabs .mf-tcount { min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px }
+  .mf-toptabs ion-segment.cf-top-tabs ion-segment-button { --padding-start: 7px; --padding-end: 7px; font-size: 14px }
+}
 
 /* ── a sub-page as a window over its page, on a laptop (SubScreen) ── */
 .mf-dlgw { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px }

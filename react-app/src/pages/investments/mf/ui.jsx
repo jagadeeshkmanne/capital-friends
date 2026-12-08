@@ -164,7 +164,11 @@ export function Tabs({ items, cur, onPick, sub, subKey, actions, onInline }) {
       <div className="cf-top-tabs-wrap mf-toptabs mb-1">
         <div ref={row} className="mf-tabrow">
           <IonSegment value={cur} onIonChange={(e) => { const k = String(e.detail.value); if (k !== cur) onPick(k) }} className="cf-top-tabs" scrollable>
-            {items.map(([k, label, n]) => <IonSegmentButton key={k} value={k}><IonLabel>{label}{n != null && <em className="mf-tcount">{n}</em>}</IonLabel></IonSegmentButton>)}
+            {items.map(([k, label, n, I]) => (
+              <IonSegmentButton key={k} value={k}>
+                <IonLabel className="mf-tl">{I && <I size={16} className="mf-ti" aria-hidden="true" />}<span>{label}</span>{n != null && <em className="mf-tcount">{n}</em>}</IonLabel>
+              </IonSegmentButton>
+            ))}
           </IonSegment>
           {!phone && acts1.length > 0 && <div ref={meas} className="mf-tacts measure" aria-hidden="true">{acts1.map((it) => btn(it, true))}</div>}
           {!phone && inline && <div className={`mf-tacts${mode === 'compact' ? ' compact' : ''}`}>{acts1.map((it) => btn(it))}</div>}

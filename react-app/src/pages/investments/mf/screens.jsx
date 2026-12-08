@@ -3,7 +3,7 @@
 // (?p=…, ?p=…&f=…, ?fund=…), so the phone's Back and the app bar's arrow work as before.
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileUp, FolderPlus, Scale, Target, TrendingDown, Ban, ArrowLeftRight, Pencil, Repeat, ChevronRight, MoreVertical, Trash2, PieChart } from 'lucide-react'
+import { FileUp, FolderPlus, Scale, Target, TrendingDown, Ban, ArrowLeftRight, Pencil, Repeat, ChevronRight, MoreVertical, Trash2, PieChart, Briefcase, Layers, ChartColumn, ReceiptText } from 'lucide-react'
 import { Screen, setPhoneBar, Sheet } from '../../../components/native'
 import { useData } from '../../../context/DataContext'
 import { MFTxns, SoldFunds } from './txns'
@@ -49,7 +49,7 @@ export function MFHome({ v, props, open }) {
     <div className="mf-page">
       <Summary o={v.tot} sip={v.tot.sip} />
       {!inl && <Strip items={acts} />}
-      <Tabs items={[['portfolios', 'Portfolios', v.ports.length], ['funds', 'Funds', v.funds.length], ['insights', 'Insights'], ['txns', 'Transactions']]} cur={tab}
+      <Tabs items={[['portfolios', 'Portfolios', v.ports.length, Briefcase], ['funds', 'Funds', v.funds.length, Layers], ['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', null, ReceiptText]]} cur={tab}
         onPick={setTab} sub={tab === 'insights' ? <InsightPills level="mf" /> : null} subKey={sp.get('i')} actions={acts} onInline={setInl} />
       <div className="mf-tabbody">
       {tab === 'insights' ? <MFInsights v={v} props={props} level="mf" txns={allTx} value={v.tot.value} />
@@ -142,7 +142,7 @@ export function MFPortfolio({ q, v, props, open, back }) {
       <div className="mf-page">
         <Summary o={q} sip={q.sip} chips={goalChips} />
         {q.pos.length > 0 && !inl && <Strip items={acts} />}
-        <Tabs items={[['funds', 'Funds', q.pos.length], ['insights', 'Insights'], ['txns', 'Transactions']]} cur={tab}
+        <Tabs items={[['funds', 'Funds', q.pos.length, Layers], ['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', null, ReceiptText]]} cur={tab}
           onPick={setTab} sub={tab === 'insights' ? <InsightPills level="p" /> : null} subKey={sp.get('i')} actions={q.pos.length ? acts : null} onInline={setInl} />
         <div className="mf-tabbody">
         {tab === 'insights' ? <MFInsights v={v} props={props} level="p" pid={q.id} txns={q.p.txns} value={q.value} />
@@ -285,7 +285,7 @@ export function MFFund({ f, pid, v, props, open, back }) {
             </div>
           </div>
         )}
-        <Tabs items={[['insights', 'Insights'], ['txns', 'Transactions', txns.length]]} cur={tab}
+        <Tabs items={[['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', txns.length, ReceiptText]]} cur={tab}
           onPick={setTab} sub={tab === 'insights' ? <InsightPills level="f" /> : null} subKey={sp.get('i')} actions={acts} onInline={setInl} />
         <div className="mf-tabbody">{tab === 'txns' ? <MFTxns raw={txns} v={v} props={props} open={open} scope="f" /> : <MFInsights v={v} props={props} level="f" code={f.code} pid={pid} txns={txns} value={value} />}</div>
       </div>
