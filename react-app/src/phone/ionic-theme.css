@@ -350,19 +350,17 @@ ion-toggle { --track-background-checked: var(--ion-color-primary); --handle-back
 ion-toggle::part(label) { white-space: normal; }
 /* small count pill on a top tab: "Actions (2)" */
 .cf-tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #f59e0b; color: #111827; font-size: 11px; font-weight: 800; vertical-align: 2px; }
-/* four top tabs fit a 390px phone */
-ion-segment.cf-top-tabs ion-segment-button { padding: 0 8px; font-size: 15px; }
-ion-segment.cf-top-tabs ion-segment-button { --padding-start: 6px; --padding-end: 6px; min-width: 0; }
-ion-segment.cf-top-tabs { padding: 0 4px; scrollbar-width: none; }
+/* the tab row under the app bar: plain text tabs, a green line under the open one, pinned while the page scrolls.
+   On a phone they share the width; on a tablet or laptop they sit left at their own width instead of stretching. */
+ion-segment.cf-top-tabs { --background: transparent; padding: 0 6px; gap: 0; justify-content: flex-start; scrollbar-width: none; }
+@media (min-width: 768px) { ion-segment.cf-top-tabs { grid-auto-columns: max-content; } }
 ion-segment.cf-top-tabs::-webkit-scrollbar { display: none; }
-/* the sub-menu as small chips (the filled one is the current view) */
-ion-segment.cf-top-tabs { padding: 8px 16px 10px; gap: 8px; }
-ion-segment.cf-top-tabs ion-segment-button { --indicator-height: 100%; --indicator-color: rgba(var(--ion-color-primary-rgb), .2); --indicator-box-shadow: none; --color: var(--ion-color-medium); --color-checked: var(--ion-text-color); --background-checked: transparent; --border-radius: 999px; --border-width: 1px; --border-style: solid; --border-color: var(--ion-border-color); --padding-start: 12px; --padding-end: 12px; min-height: 32px; padding: 0; margin: 0; font-size: 13.5px; font-weight: 600; }
-ion-segment.cf-top-tabs ion-segment-button::part(indicator-background) { border-radius: 999px; }
-ion-segment.cf-top-tabs ion-segment-button.segment-button-checked { --border-color: rgba(var(--ion-color-primary-rgb), .45); }
+ion-segment.cf-top-tabs ion-segment-button { --border-width: 0; --border-radius: 0; --background-checked: transparent; --background-hover: transparent; --indicator-color: #00b386; --indicator-height: 3px; --indicator-box-shadow: none; --color: var(--ion-color-medium); --color-checked: var(--ion-text-color); --padding-start: 10px; --padding-end: 10px; flex: 0 0 auto; min-width: 0; min-height: 46px; margin: 0; padding: 0; font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+ion-segment.cf-top-tabs ion-segment-button::part(indicator-background) { border-radius: 3px 3px 0 0; }
+@media (max-width: 400px) { ion-segment.cf-top-tabs { padding: 0 2px; } ion-segment.cf-top-tabs ion-segment-button { --padding-start: 7px; --padding-end: 7px; font-size: 14px; } }
 
 /* the sub-menu on pages that draw their own tab buttons (Mutual Funds, All Funds): the same chips as the Ionic tab rows */
-.cf-sub-row { display: flex; gap: 8px; padding: 8px 16px 10px; overflow-x: auto; scrollbar-width: none; background: var(--ion-toolbar-background); border-bottom: 1px solid var(--ion-border-color); }
+.cf-sub-row { display: flex; gap: 4px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; background: var(--ion-toolbar-background); border-bottom: 1px solid var(--ion-border-color); }
 .cf-sub-row::-webkit-scrollbar { display: none; }
-.cf-sub-chip { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--ion-border-color); background: transparent; color: var(--ion-color-medium); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background-color .15s, color .15s, border-color .15s; }
-.cf-sub-chip[aria-selected="true"] { background: rgba(var(--ion-color-primary-rgb), .2); border-color: rgba(var(--ion-color-primary-rgb), .45); color: var(--ion-text-color); }
+.cf-sub-chip { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ion-color-medium); font-size: 14.5px; font-weight: 600; white-space: nowrap; transition: color .15s, border-color .15s; }
+.cf-sub-chip[aria-selected="true"] { background: transparent; border-bottom-color: #00b386; color: var(--ion-text-color); }

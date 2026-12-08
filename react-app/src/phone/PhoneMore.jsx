@@ -1,102 +1,83 @@
-// Menu (your avatar on a phone): everything that is not on the bottom bar, in the same groups as the laptop's side menu.
+// More (the last tab on the bottom bar): every page that is not on the bar, as a grid of icon tiles, four to a row,
+// so the whole app is visible at a glance. The pages come from the laptop's side menu (NAV_GROUPS), so both always
+// list the same pages. App (settings, feedback) and Capital Friends (channel, support, about) are tiles too.
+// Your own things (Viewing as, Hide amounts, Sign out) are on your avatar, not here.
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { IonList, IonItem, IonLabel, IonListHeader, IonToggle, IonModal, IonContent, IonButton, IonRadioGroup, IonRadio, IonNote, IonBadge } from '@ionic/react'
 import './ionic-setup'
-import { Settings, MessageSquareText, Lock, LogOut, X, ChevronDown } from 'lucide-react'
+import { FileUp, Layers, Settings, Info, Heart, Youtube, Instagram, Lock, FileText, CircleAlert, Lightbulb, Smile } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { useFamily } from '../context/FamilyContext'
-import { useMask } from '../context/MaskContext'
 import DonateDialog from '../components/DonateDialog'
 import { openFeedback } from '../components/FeedbackForm'
 import { YOUTUBE_URL, INSTAGRAM_URL } from '../components/FollowCard'
 import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES } from '../components/SideNav'
 
-const Icon = ({ I, c }) => (
-  <span slot="start" className="flex h-9 w-9 items-center justify-center rounded-xl" style={c ? { background: `${c}22`, color: c } : { background: 'rgba(148,163,184,.12)', color: 'var(--ion-color-medium)' }}>
-    <I size={19} />
-  </span>
-)
+// on the bottom bar already
+const ON_BAR = ['/dashboard', '/investments/mutual-funds', '/investments/stocks', '/goals']
+// one or two short words, so every tile is the same height
+const SHORT = {
+  '/investments/other': 'Others', '/health-check': 'Checkup', '/accounts/family': 'Family', '/accounts/bank': 'Bank',
+  '/accounts/investment': 'Investment', '/accounts/insurance': 'Insurance', '/accounts/loans': 'Loans', '/admin/feedback': 'Feedback',
+}
 
-function Group({ title, children }) {
-  return (
+const Tile = ({ label, I, c, onClick, soon, href }) => {
+  const inner = (
     <>
-      <IonListHeader className="!pl-5"><IonLabel className="cf-group">{title}</IonLabel></IonListHeader>
-      <IonList inset lines="inset" className="cf-inset">{children}</IonList>
+      <span className="cf-menu-ic" style={{ background: `${c}22`, color: c }}><I size={18} strokeWidth={1.9} /></span>
+      <span className="cf-menu-lb">{label}{soon && <em>Soon</em>}</span>
     </>
   )
+  // a link that leaves the app (YouTube, Instagram) opens in a new tab
+  if (href) return <a href={href} target="_blank" rel="noopener noreferrer" className="cf-menu-tile">{inner}</a>
+  return <button type="button" onClick={soon ? undefined : onClick} className={`cf-menu-tile${soon ? ' soon' : ''}`} aria-disabled={soon || undefined}>{inner}</button>
 }
+const Head = ({ children }) => <h2 className="cf-menu-head">{children}</h2>
 
 export default function PhoneMore() {
   const navigate = useNavigate()
-  const { user, signOut, isAdmin, isResearch } = useAuth()
-  const { selectedMember, setSelectedMember, familyMembers = [] } = useFamily()
-  const { masked, toggleMask, mv } = useMask()
-  const [who, setWho] = useState(false)
   const [donate, setDonate] = useState(false)
-
-  const group = (key) => NAV_GROUPS.find((g) => g.key === key)?.items || []
-  const sif = group('invest').find((it) => it[5] === 'soon')
+  const { isAdmin, isResearch } = useAuth()
   const admin = isAdmin ? ADMIN_PAGES : isResearch ? RESEARCH_PAGES : []
-  const member = familyMembers.find((m) => m.memberId === selectedMember)
-  const initial = String(user?.name || user?.email || 'Y').charAt(0).toUpperCase()
-  const page = ([to, label, I, c]) => (
-    <IonItem key={to} button detail onClick={() => navigate(to)}><Icon I={I} c={c} /><IonLabel>{label}</IonLabel></IonItem>
-  )
-
+  const tiles = (items) => items.filter(([to]) => !ON_BAR.includes(to)).map(([to, label, I, c, , soon]) => (
+    <Tile key={to} label={SHORT[to] || label} I={I} c={c || '#94a3b8'} soon={soon === 'soon'} onClick={() => navigate(to)} />
+  ))
+  const group = (key) => NAV_GROUPS.find((g) => g.key === key)?.items || []
   return (
-    <div className="-mx-4 pb-6">
-      <IonList inset lines="none" className="cf-inset">
-        <IonItem>
-          <span slot="start" className="flex h-11 w-11 items-center justify-center rounded-full bg-violet-500 text-[17px] font-bold text-white">{initial}</span>
-          <IonLabel>
-            <h2 className="!font-semibold">{user?.name ? mv(user.name, 'name') : 'You'}</h2>
-            <button type="button" onClick={() => setWho(true)} className="mt-0.5 inline-flex items-center gap-1 text-[13px] font-medium text-[var(--ion-color-primary)]">
-              Viewing as {member ? mv(member.memberName, 'name') : 'Everyone'} <ChevronDown size={14} />
-            </button>
-          </IonLabel>
-        </IonItem>
-      </IonList>
+    <div className="cf-menu pb-8">
+      {admin.length > 0 && (<>
+        <Head>{isAdmin ? 'Admin · only you' : 'Research · shared with you'}</Head>
+        <div className="cf-menu-grid">{tiles(admin)}</div>
+      </>)}
+      <Head>Investments</Head>
+      <div className="cf-menu-grid">
+        {tiles(group('invest'))}
+        <Tile label="All funds" I={Layers} c="#34d399" onClick={() => navigate('/investments/funds')} />
+        <Tile label="Import" I={FileUp} c="#a78bfa" onClick={() => navigate('/import')} />
+      </div>
+      <Head>Planning</Head>
+      <div className="cf-menu-grid">{tiles(group('plan'))}</div>
+      <Head>Family &amp; accounts</Head>
+      <div className="cf-menu-grid">{tiles(group('family'))}</div>
 
-      {admin.length > 0 && <Group title={isAdmin ? 'Admin · only you' : 'Research · shared with you'}>{admin.map(page)}</Group>}
-      <Group title="Family & accounts">{group('family').map(page)}</Group>
-      {/* Goals is on the bottom bar */}
-      <Group title="Planning">{group('plan').filter(([to]) => to !== '/goals').map(page)}</Group>
-      <Group title="More">
-        {sif && <IonItem><Icon I={sif[2]} /><IonLabel color="medium">SIF</IonLabel><IonBadge slot="end" color="medium">Soon</IonBadge></IonItem>}
-        {page(['/settings', 'Settings', Settings, '#94a3b8'])}
-        <IonItem button detail onClick={() => openFeedback('rate')}><Icon I={MessageSquareText} c="#a78bfa" /><IonLabel>Help &amp; Feedback</IonLabel></IonItem>
-      </Group>
-      <Group title="You">
-        <IonItem><Icon I={Lock} c="#94a3b8" /><IonToggle checked={masked} onIonChange={toggleMask}>Hide Amounts</IonToggle></IonItem>
-        <IonItem button onClick={signOut}><Icon I={LogOut} c="#f08a9b" /><IonLabel color="danger">Sign Out</IonLabel></IonItem>
-      </Group>
+      <Head>App</Head>
+      <div className="cf-menu-grid">
+        <Tile label="Settings" I={Settings} c="#94a3b8" onClick={() => navigate('/settings')} />
+        <Tile label="Report issue" I={CircleAlert} c="#f87171" onClick={() => openFeedback('issue')} />
+        <Tile label="Request feature" I={Lightbulb} c="#fbbf24" onClick={() => openFeedback('feature')} />
+        <Tile label="Rate app" I={Smile} c="#a78bfa" onClick={() => openFeedback('rate')} />
+      </div>
 
-      <p className="pt-5 text-center text-[12.5px] text-[var(--ion-color-medium)]">
-        <button type="button" onClick={() => navigate('/about')}>About</button> · <button type="button" onClick={() => navigate('/privacy')}>Privacy</button> ·{' '}
-        <button type="button" onClick={() => navigate('/terms')}>Terms</button> · <button type="button" onClick={() => setDonate(true)}>Donate</button>
-      </p>
-      <p className="pt-2 text-center text-[12.5px] text-[var(--ion-color-medium)]">
-        <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer">YouTube</a> · <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">Instagram</a>
-      </p>
-      <p className="pt-3 text-center text-[12px] text-[var(--ion-color-medium)]">Capital Friends v1.0 · Your data, your Drive</p>
+      <Head>Capital Friends</Head>
+      <div className="cf-menu-grid">
+        <Tile label="YouTube" I={Youtube} c="#ef4444" href={YOUTUBE_URL} />
+        <Tile label="Instagram" I={Instagram} c="#ec4899" href={INSTAGRAM_URL} />
+        <Tile label="Support us" I={Heart} c="#f59e0b" onClick={() => setDonate(true)} />
+        <Tile label="About" I={Info} c="#c4b5fd" onClick={() => navigate('/about')} />
+        <Tile label="Privacy" I={Lock} c="#94a3b8" onClick={() => navigate('/privacy')} />
+        <Tile label="Terms" I={FileText} c="#94a3b8" onClick={() => navigate('/terms')} />
+      </div>
 
-      <IonModal isOpen={who} onDidDismiss={() => setWho(false)} breakpoints={[0, 0.6, 1]} initialBreakpoint={0.6} handle className="cf-sheet">
-        <IonContent>
-          <div className="flex items-center justify-between px-4 pt-3">
-            <h2 className="text-[20px] font-bold">Viewing as</h2>
-            <IonButton fill="clear" color="medium" onClick={() => setWho(false)} aria-label="Close"><X size={22} /></IonButton>
-          </div>
-          <IonList inset lines="inset" className="cf-inset">
-            <IonRadioGroup value={selectedMember} onIonChange={(e) => { setSelectedMember(e.detail.value); setWho(false) }}>
-              <IonItem><IonRadio value="all" justify="space-between">Everyone<IonNote className="block text-xs">All family members</IonNote></IonRadio></IonItem>
-              {familyMembers.map((m) => (
-                <IonItem key={m.memberId}><IonRadio value={m.memberId} justify="space-between">{mv(m.memberName, 'name')}{m.relationship && <IonNote className="block text-xs">{m.relationship}</IonNote>}</IonRadio></IonItem>
-              ))}
-            </IonRadioGroup>
-          </IonList>
-        </IonContent>
-      </IonModal>
+      <p className="cf-menu-foot">Capital Friends v1.0 · Your data, your Drive</p>
       <DonateDialog open={donate} onClose={() => setDonate(false)} />
     </div>
   )

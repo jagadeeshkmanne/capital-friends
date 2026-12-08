@@ -2,6 +2,7 @@ import { useState, lazy, Suspense } from 'react'
 import { useIsPhone } from './native'
 const PhoneLayout = lazy(() => import('../phone/PhoneLayout'))
 import { Outlet, useLocation } from 'react-router-dom'
+import { keepsScroll } from '../utils/scrollKeep'
 import { useRef as useRefScroll, useLayoutEffect as useLayoutEffectScroll } from 'react'
 import { useScreenMask } from '../hooks/useScreenMask'
 import { useGoalPoolSync } from '../hooks/useGoalPoolSync'
@@ -27,7 +28,8 @@ export default function Layout() {
   const { pathname, search } = useLocation()
   useScreenMask()
   useGoalPoolSync()
-  useLayoutEffectScroll(() => { if (mainRef.current) mainRef.current.scrollTop = 0; window.scrollTo(0, 0) }, [pathname, search])
+  // (a tab inside a page keeps its place: see utils/scrollKeep)
+  useLayoutEffectScroll(() => { if (keepsScroll(pathname + search)) return; if (mainRef.current) mainRef.current.scrollTop = 0; window.scrollTo(0, 0) }, [pathname, search])
 
   const { loading, error, settling } = useData()
   const phone = useIsPhone()

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useData } from '../../context/DataContext'
 import { FormField, FormInput, FormSelect } from '../Modal'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, ChevronDown } from 'lucide-react'
+import { useIsPhone } from '../native'
 import { useMask } from '../../context/MaskContext'
 import { useMaskText } from '../../hooks/useMaskText'
 
@@ -11,6 +12,7 @@ export default function MFPortfolioForm({ initial, onSave, onDelete, onCancel })
   const [nameFocus, setNameFocus] = useState(false)
   const { activeMembers, activeInvestmentAccounts } = useData()
   const isEdit = !!initial
+  const phone = useIsPhone()
 
   const [form, setForm] = useState({
     portfolioName: (initial?.portfolioName || '').replace(/^PFL-/, ''),
@@ -70,6 +72,11 @@ export default function MFPortfolioForm({ initial, onSave, onDelete, onCancel })
       })
     } finally { setSaving(false) }
   }
+
+  if (phone) return (
+    <PhoneForm {...{ form, set, setOwner, errors, isEdit, onDelete, saving, handleSubmit, mt, nameFocus, setNameFocus, mfAccounts, showDeactivateConfirm, setShowDeactivateConfirm }}
+      members={activeMembers.map((m) => ({ id: m.memberId, name: mv(m.memberName, 'name') }))} />
+  )
 
   return (
     <div className="space-y-5">
@@ -166,6 +173,82 @@ export default function MFPortfolioForm({ initial, onSave, onDelete, onCancel })
             {saving ? 'Saving...' : isEdit ? 'Update' : 'Create Portfolio'}
           </button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Phones: the redesigned form (chips for the owner, one card for the rebalance settings, big button at the bottom) ──
+const ACC = '#00b386', CARD = { background: '#182039', borderColor: '#242d4a' }
+const Lab = ({ children, err }) => <div className="mx-0.5 mt-3.5 mb-1.5 flex justify-between text-[12px] font-semibold text-slate-400"><span>{children}</span>{err && <span className="text-rose-400">{err}</span>}</div>
+const inputCls = 'h-[46px] w-full rounded-[14px] border px-3 text-[14px] text-slate-100 placeholder:text-slate-500 focus:outline-none'
+function PhoneForm({ form, set, setOwner, errors, isEdit, onDelete, saving, handleSubmit, mt, nameFocus, setNameFocus, mfAccounts, showDeactivateConfirm, setShowDeactivateConfirm, members }) {
+  const num = (v) => String(v ?? '').replace(/[^0-9]/g, '')
+  return (
+    <div className="pb-2">
+      <Lab err={errors.portfolioName}>Portfolio name</Lab>
+      <input value={nameFocus ? form.portfolioName : mt(form.portfolioName)} onFocus={() => setNameFocus(true)} onBlur={() => setNameFocus(false)} onChange={(e) => set('portfolioName', e.target.value)}
+        placeholder="e.g., Long Term Wealth" className={inputCls} style={CARD} />
+      <Lab err={errors.ownerId}>Whose is it?</Lab>
+      <div className="flex flex-wrap gap-2">
+        {members.map((m) => {
+          const on = form.ownerId === m.id
+          return (
+            <button key={m.id} type="button" onClick={() => setOwner(m.id)} className="flex h-9 items-center gap-2 rounded-full border pl-1.5 pr-3.5 text-[13px] font-semibold"
+              style={on ? { background: 'rgba(0,179,134,.14)', borderColor: 'rgba(0,179,134,.6)', color: '#f1f5f9' } : { background: '#141b31', borderColor: '#242d4a', color: '#aeb7c7' }}>
+              <span className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold" style={{ background: on ? ACC : '#2a3352', color: '#fff' }}>{String(m.name || '?').charAt(0).toUpperCase()}</span>{m.name}
+            </button>
+          )
+        })}
+      </div>
+      <Lab err={errors.investmentAccountId}>Investment account</Lab>
+      <label className="relative block">
+        <select value={form.investmentAccountId} onChange={(e) => set('investmentAccountId', e.target.value)} className={`${inputCls} appearance-none pr-9`} style={CARD} disabled={!form.ownerId && !mfAccounts.length}>
+          <option value="">{form.ownerId ? (mfAccounts.length ? 'Select account…' : 'No account for this member') : 'Pick whose it is first'}</option>
+          {mfAccounts.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+        </select>
+        <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+      </label>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div><Lab>Monthly SIP target</Lab><input inputMode="numeric" value={form.sipTarget} onChange={(e) => set('sipTarget', num(e.target.value))} placeholder="₹ e.g. 50,000" className={inputCls} style={CARD} /></div>
+        <div><Lab>Lump sum target</Lab><input inputMode="numeric" value={form.lumpsumTarget} onChange={(e) => set('lumpsumTarget', num(e.target.value))} placeholder="₹ e.g. 2,00,000" className={inputCls} style={CARD} /></div>
+      </div>
+      {!isEdit && (<><Lab>Already invested (optional)</Lab><input inputMode="numeric" value={form.initialInvestment || ''} onChange={(e) => set('initialInvestment', num(e.target.value))} placeholder="₹ 0 if you will import later" className={inputCls} style={CARD} /></>)}
+      <div className="mt-4 rounded-[14px] border px-3" style={CARD}>
+        <div className={`flex items-center gap-3 py-3 ${form.skipRebalance ? 'opacity-50' : ''}`}>
+          <div className="flex-1"><div className="text-[14px] font-semibold text-slate-100">Rebalance alert at</div><div className="mt-0.5 text-[11.5px] text-slate-400">Flag a fund when its share moves this far from target</div></div>
+          <div className="flex items-center overflow-hidden rounded-[10px] border" style={{ borderColor: '#2a3456' }}>
+            <button type="button" disabled={form.skipRebalance} onClick={() => set('rebalanceThreshold', Math.max(1, Number(form.rebalanceThreshold || 5) - 1))} className="h-8 w-7 text-slate-300">−</button>
+            <span className="w-9 text-center text-[14px] font-bold tabular-nums text-slate-100">{Number(form.rebalanceThreshold || 0)}%</span>
+            <button type="button" disabled={form.skipRebalance} onClick={() => set('rebalanceThreshold', Math.min(50, Number(form.rebalanceThreshold || 5) + 1))} className="h-8 w-7 text-slate-300">+</button>
+          </div>
+        </div>
+        <button type="button" role="switch" aria-checked={form.skipRebalance} onClick={() => set('skipRebalance', !form.skipRebalance)} className="flex w-full items-center gap-3 border-t py-3 text-left" style={{ borderColor: '#222a44' }}>
+          <div className="flex-1"><div className="text-[14px] font-semibold text-slate-100">Skip rebalance alerts</div><div className="mt-0.5 text-[11.5px] text-slate-400">Never flag this portfolio as drifted</div></div>
+          <span className="relative h-[22px] w-10 shrink-0 rounded-full" style={{ background: form.skipRebalance ? '#f59e0b' : '#2a3456' }}><span className="absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white transition-all" style={{ left: form.skipRebalance ? 20 : 2 }} /></span>
+        </button>
+      </div>
+      {isEdit && onDelete && (
+        <div className="mt-5 rounded-[14px] border px-3 py-3" style={CARD}>
+          {showDeactivateConfirm ? (
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle size={16} className="shrink-0 text-rose-400" />
+              <p className="flex-1 text-[12px] text-rose-300">Deactivate this portfolio and hide it everywhere?</p>
+              <button type="button" onClick={() => setShowDeactivateConfirm(false)} className="px-2 py-1 text-[12.5px] text-slate-300">No</button>
+              <button type="button" onClick={onDelete} className="rounded-lg bg-rose-600 px-2.5 py-1 text-[12.5px] font-semibold text-white">Yes</button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setShowDeactivateConfirm(true)} disabled={saving} className="w-full text-left">
+              <div className="text-[13.5px] font-semibold text-rose-400">Delete portfolio</div>
+              <div className="mt-0.5 text-[11.5px] text-slate-400">Hides it and its funds from the app. Asks to confirm.</div>
+            </button>
+          )}
+        </div>
+      )}
+      <div className="sticky bottom-0 -mx-1 mt-5 bg-[#0d1322] px-1 pt-2 pb-1">
+        <button type="button" onClick={handleSubmit} disabled={saving} className="flex h-[50px] w-full items-center justify-center gap-2 rounded-[14px] text-[15px] font-bold text-white disabled:opacity-60" style={{ background: ACC }}>
+          {saving && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />}{saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create portfolio'}
+        </button>
       </div>
     </div>
   )

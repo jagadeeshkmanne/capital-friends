@@ -3,12 +3,13 @@
 // Desktop never loads this file (Layout lazy-loads it below 1024 px).
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { keepsScroll } from '../utils/scrollKeep'
 import { motion } from 'motion/react'
 import {
   IonApp, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonFooter,
   IonTabBar, IonTabButton, IonLabel, IonBadge, IonRefresher, IonRefresherContent,
 } from '@ionic/react'
-import { Home, PieChart, CandlestickChart, Gem, Target, ChevronLeft, Bell, X } from 'lucide-react'
+import { Home, PieChart, CandlestickChart, LayoutGrid, Target, ChevronLeft, Bell, X } from 'lucide-react'
 import './ionic-setup'
 import { usePhoneBar } from '../components/native'
 import { mobileTitle, isTabPath } from '../components/Header'
@@ -19,21 +20,24 @@ import { useInstall } from '../components/InstallApp'
 import './phone-shell.css'
 import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
 import GoalsReachBanner from '../components/GoalsReachBanner'
+import PhoneProfile from './PhoneProfile'
 
 
-// the bottom bar: Home and the four places used most; everything else is on the Menu page (your avatar)
+// the bottom bar: Home, the three places used most, and More (every other page, as a grid of icon tiles).
+// Your own things (Viewing as, Hide amounts, Sign out) are on your avatar at the top.
 const TABS = [
   { key: 'home', label: 'Home', icon: Home, root: '/dashboard' },
   { key: 'funds', label: 'Funds', icon: PieChart, root: '/investments/mutual-funds', also: ['/investments/funds'] },
   { key: 'stocks', label: 'Stocks', icon: CandlestickChart, root: '/investments/stocks' },
-  { key: 'others', label: 'Others', icon: Gem, root: '/investments/other' },
   { key: 'goals', label: 'Goals', icon: Target, root: '/goals', also: ['/retirement-buckets'] },
+  { key: 'more', label: 'More', icon: LayoutGrid, root: '/more' },
 ]
 const under = (path, p) => path === p || path.startsWith(p + '/')
 // the tabs of one page (Family & accounts: /accounts/bank, /accounts/loans …) change in place, without the page sliding in again
 const pageKey = (path) => (under(path, '/accounts') ? '/accounts' : path)
-const tabOf = (path) => TABS.find((t) => [t.root, ...(t.also || [])].some((p) => under(path, p)))?.key || null
-const tabTop = (path) => TABS.find((t) => t.key === tabOf(path))?.root || '/more'   // a Menu page goes back to the Menu
+// a page opened from More (Others, Family & accounts, Reminders …) keeps More lit
+const tabOf = (path) => TABS.find((t) => [t.root, ...(t.also || [])].some((p) => under(path, p)))?.key || 'more'
+const tabTop = (path) => TABS.find((t) => t.key === tabOf(path))?.root || '/more'   // a page opened from More goes back to More
 
 const LOGO = `${import.meta.env.BASE_URL}logo-new.png`
 // step-by-step screens keep the whole height: no bottom tab bar there
@@ -59,8 +63,8 @@ export default function PhoneLayout() {
   useEffect(() => { prevPath.current = pathname; tabTap.current = false }, [pathname])
   const from = { none: false, fade: { opacity: 0 }, push: { x: '30%', opacity: 0 }, back: { x: '-25%', opacity: 0 } }[kind]
 
-  // every new page (or pushed screen) starts at the top
-  useEffect(() => { content.current?.scrollToTop?.(0) }, [pathname, search])
+  // every new page (or pushed screen) starts at the top; a tab inside a page keeps its place (utils/scrollKeep)
+  useEffect(() => { if (!keepsScroll(pathname + search)) content.current?.scrollToTop?.(0) }, [pathname, search])
 
   const sub = bar?.onBack || !isTabPath(pathname)
   const back = () => (bar?.onBack ? bar.onBack() : window.history.state?.idx > 0 ? navigate(-1) : navigate(tabTop(pathname)))
@@ -90,9 +94,11 @@ export default function PhoneLayout() {
     return () => { window.removeEventListener('touchstart', start); window.removeEventListener('touchend', end) }
   }, [])
   const active = tabOf(pathname)
-  // the bottom tab bar stays on every screen (the right tab lit), except step-by-step screens and pages with their own bottom buttons
-  const showTabs = !bar?.onBack && !bar?.footer && !FOCUS.test(pathname)
+  // the bottom tab bar stays on every screen, pushed ones too (the right tab lit), except step-by-step screens and pages
+  // with their own bottom buttons
+  const showTabs = !bar?.footer && !FOCUS.test(pathname)
   const { user, isAdmin, isResearch } = useAuth()
+  const [me, setMe] = useState(false)   // your avatar: the profile sheet
   const initial = String(user?.name || user?.email || 'Y').charAt(0).toUpperCase()
   const adminTabs = pathname.startsWith('/admin/') ? (isAdmin ? ADMIN_TABS : isResearch ? ADMIN_TABS.slice(0, 2) : []) : []
 
@@ -116,7 +122,7 @@ export default function PhoneLayout() {
                   <span className="relative"><span key={unseen} className={`cf-bell${unseen ? ' ring' : ''}`}><Bell size={21} /></span>{actions.length > 0 && <IonBadge color="danger" className="cf-badge">{actions.length}</IonBadge>}</span>
                 </IonButton>
               )}
-              <IonButton className="cf-icon-btn" onClick={() => navigate('/more')} aria-label="Menu"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
+              <IonButton className="cf-icon-btn" onClick={() => setMe(true)} aria-label="You: viewing as, hide amounts, settings, sign out"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
             </IonButtons>
           </IonToolbar>
         </IonHeader>
@@ -168,7 +174,7 @@ export default function PhoneLayout() {
           {!showTabs && <div style={{ height: 'env(safe-area-inset-bottom)' }} />}
         </IonFooter>
       </div>
-
+      <PhoneProfile open={me} onClose={() => setMe(false)} />
     </IonApp>
   )
 }

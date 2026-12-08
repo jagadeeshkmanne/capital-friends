@@ -1,4 +1,7 @@
 import PhoneSummary from '../../components/PhoneSummary'
+import { lazy as lazyA, Suspense as SuspenseA } from 'react'
+import LaptopFrame from '../../components/LaptopFrame'
+const AllFundsPhone = lazyA(() => import('./AllFundsPhone'))
 import { useMemo, useState, useEffect, useRef, Fragment } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layers, Search, ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown, Eye, EyeOff, Wallet, Check, Info, X, SlidersHorizontal, Presentation, Minimize2, Users, TrendingUp, TrendingDown, Gauge, PiggyBank, ReceiptIndianRupee, Sprout, HandCoins, Percent, History } from 'lucide-react'
@@ -88,11 +91,6 @@ export default function FundsDashboardPage() {
   // phones: the header "+" (New portfolio, Import statement), like the Mutual Funds screen; on a laptop MFTabs has these buttons
   const phone = useIsPhone()
   const [addMenu, setAddMenu] = useState(false)
-  useEffect(() => {
-    if (!phone) return
-    setPhoneBar({ right: <button type="button" aria-label="Add" onClick={() => setAddMenu(true)} className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ion-text-color)] active:bg-[var(--bg-hover)]"><PlusIcon size={24} /></button> })
-    return () => setPhoneBar(null)
-  }, [phone])
 
   // Multi-select filters. An empty set means "all".
   const [memberSel, setMemberSel] = useState(() => new Set(selectedMember && selectedMember !== 'all' ? [selectedMember] : []))
@@ -115,6 +113,12 @@ export default function FundsDashboardPage() {
   useEffect(() => {
     try { localStorage.setItem(PRESENT_KEY, String(present)) } catch {}
   }, [present])
+  // (after `present`: reading it before its line crashed the page)
+  useEffect(() => {
+    if (!phone || !present) return   // the redesigned phone page has its own header (back + filters)
+    setPhoneBar({ right: <button type="button" aria-label="Add" onClick={() => setAddMenu(true)} className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ion-text-color)] active:bg-[var(--bg-hover)]"><PlusIcon size={24} /></button> })
+    return () => setPhoneBar(null)
+  }, [phone, present])
   useSideNavOverride(present ? 'hidden' : null)   // present mode (screen recording): no main menu; otherwise it stays as on every page
   const sz = present
     ? { stat: 'text-lg', row: 'py-3', cell: 'text-sm', num: 'text-sm', name: 'text-base' }
@@ -238,6 +242,28 @@ export default function FundsDashboardPage() {
     activeCount: activeFilterCount,
   }
   const filterPanel = <FilterPanel {...filterProps} />
+
+  // ── The redesigned page, on phones and laptops (same summary card and fund cards as Mutual Funds, a table on a
+  //    laptop; filters in a sheet). Present mode keeps the big-type page for screen recording. ──
+  if (!present) {
+    const Frame = phone ? 'div' : LaptopFrame
+    const openFund = (f, pos) => {
+      const h = (mfHoldings || []).find((x) => x.portfolioId === pos?.portfolioId && String(x.schemeCode || x.fundCode) === String(f.schemeCode))
+      const key = h ? (h.holdingId || `${h.portfolioId}::${h.schemeCode || h.fundCode}`) : null
+      if (pos && key) navigate(`/investments/mutual-funds?p=${encodeURIComponent(pos.portfolioId)}&f=${encodeURIComponent(key)}`, { state: { cfFrom: '' } })
+      else if (pos) navigate(`/investments/mutual-funds?p=${encodeURIComponent(pos.portfolioId)}`, { state: { cfFrom: '' } })
+    }
+    const tabs = [['funds', 'Funds', Layers], model.breakdown.byMember.length > 1 && ['member', 'By member', Users], model.breakdown.byPortfolio.length > 1 && ['portfolio', 'By portfolio', Wallet]].filter(Boolean)
+    return (
+      <SuspenseA fallback={null}><Frame><AllFundsPhone t={t} rows={rows} fundCount={model.funds.length} search={search} setSearch={setSearch}
+        filters={filterProps} activeFilterCount={activeFilterCount}
+        memberLabel={memberLabel} portfolioCount={scopedPortfolios.length} tab={tab} setTab={setTab} tabs={tabs}
+        breakdownView={tab !== 'funds' ? <BreakdownCard mode={tab} rows={tab === 'member' ? model.breakdown.byMember : model.breakdown.byPortfolio} amt={amt} hideAmounts={hideAmounts} sz={sz} /> : null}
+        amt={amt} expanded={expanded} toggleExpand={toggleExpand}
+        renderDetail={(f) => <FundDetail fund={f} amt={amt} hideAmounts={hideAmounts} onOpen={() => navigate('/investments/mutual-funds')} compact />}
+        noSplit={noSplit} openBreakdown={() => navigate('/investments/mutual-funds?v=growth', { state: { cfFrom: '' } })} openFund={openFund} navigate={navigate} /></Frame></SuspenseA>
+    )
+  }
 
   return (
     <div className="min-w-0 max-w-full">

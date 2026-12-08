@@ -286,7 +286,7 @@ function splitText(a) {
 }
 
 /** The funds with their split (the ones the data does not cover first): progress, and Add on those. */
-function FundBreakdownList({ funds, onEdit, wide }) {
+function FundBreakdownList({ funds, onEdit, wide, cols = 1 }) {   // cols 2: the phone list in two columns (laptop)
   const { assetAllocations, assetAllocationsOwn, publishedHoldings } = useData()
   const superseded = useMemo(() => supersededCount(assetAllocationsOwn, publishedHoldings), [assetAllocationsOwn, publishedHoldings])
   const rank = (f) => (!f.done ? 0 : f.stale ? 1 : 2)
@@ -302,7 +302,7 @@ function FundBreakdownList({ funds, onEdit, wide }) {
   )
   return (
     <div className="space-y-4">
-      {list.length > 0 && (
+      {wide && list.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-sm font-semibold text-[var(--text-primary)]">{doneN} of {list.length} funds have their breakdown</p>
@@ -323,7 +323,8 @@ function FundBreakdownList({ funds, onEdit, wide }) {
         </div>
       )}
       {/* only for the few funds the open data does not cover */}
-      {left > 0 && (
+      {left > 0 && !wide && <p className="mx-1 text-[11.5px] leading-snug text-slate-400">{left === 1 ? '1 fund isn’t' : `${left} funds aren’t`} in the open data yet, so the app guesses {left === 1 ? 'its' : 'their'} split from the name. Find {left === 1 ? 'it' : 'them'} on Morningstar › Portfolio and copy the numbers.</p>}
+      {left > 0 && wide && (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {step(1, 'Find the fund', 'on morningstar.in (the link under each fund searches for it)')}
         {step(2, 'Portfolio tab', 'open the fund\'s Portfolio page')}
@@ -336,28 +337,23 @@ function FundBreakdownList({ funds, onEdit, wide }) {
           {!list.length && <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-6 text-sm text-center text-[var(--text-dim)]">No funds yet.</p>}
         </div>
       ) : (
-      <div className="divide-y divide-[var(--border-light)] rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
-        {list.map((f) => {
-          const split = f.done && wide ? splitText((assetAllocations || []).find((a) => String(a.fundCode) === f.fundCode)) : ''
+      <div className={`overflow-hidden rounded-2xl border ${cols === 2 ? 'grid grid-cols-2' : ''}`} style={{ background: '#182039', borderColor: '#242d4a' }}>
+        {list.map((f, i) => {
           return (
-            <div key={f.fundCode} className="flex items-center gap-3 px-3.5 py-3">
+            <div key={f.fundCode} className="flex items-center gap-2.5 px-3 py-2.5" style={{ ...(i >= cols ? { borderTop: '1px solid #222a44' } : {}), ...(cols === 2 && i % 2 ? { borderLeft: '1px solid #222a44' } : {}) }}>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold leading-snug text-[var(--text-primary)] line-clamp-2">{splitFundName(f.fundName).main}</p>
-                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                  <span className={`font-semibold ${f.done ? 'text-emerald-400' : 'text-amber-400'}`}>{f.done ? <><Check size={12} className="inline -mt-0.5" /> {f.source === 'api' ? 'From the data' : 'Added'}</> : 'Missing'}</span>
-                  {split && <><span className="text-[var(--text-dim)]">·</span><span className="text-[var(--text-muted)] tabular-nums">{split}</span></>}
-                  {f.source === 'api' ? (f.asOf ? <><span className="text-[var(--text-dim)]">·</span><span className="text-[var(--text-dim)]">{monthText(f.asOf)} disclosure</span></> : null) : (<>
-                    <span className="text-[var(--text-dim)]">·</span>
-                    <a href={morningstar(f.fundName)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-violet)] hover:underline">
-                      Find on Morningstar <ExternalLink size={11} />
-                    </a>
+                <p className="truncate text-[13px] font-semibold text-slate-100">{splitFundName(f.fundName).main}</p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px]">
+                  <span className={f.done && !f.stale ? 'text-slate-400' : 'text-amber-400'}>{!f.done ? 'Not added yet · guessed from name' : f.stale ? 'Older than 1.5 months' : splitText((assetAllocations || []).find((a) => String(a.fundCode) === f.fundCode)) || (f.source === 'api' ? 'From the data' : 'Added')}</span>
+                  {f.source === 'api' ? (f.asOf ? <><span className="text-slate-500">·</span><span className="text-slate-500">{monthText(f.asOf)} disclosure</span></> : null) : (<>
+                    <span className="text-slate-500">·</span>
+                    <a href={morningstar(f.fundName)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-semibold" style={{ color: '#00b386' }}>Morningstar <ExternalLink size={10} /></a>
                   </>)}
                 </p>
               </div>
               {f.source !== 'api' && (
-                <button type="button" onClick={() => onEdit(f)} className={`shrink-0 justify-center min-w-[72px] ${f.done ? `${BTN} border border-[var(--border)] text-[var(--accent-violet)] hover:bg-[var(--bg-hover)]` : PRIMARY}`}>
-                  {f.done ? 'Edit' : 'Add'} <ChevronRight size={13} />
-                </button>
+                <button type="button" onClick={() => onEdit(f)} className="h-8 shrink-0 rounded-lg px-3 text-[12.5px] font-bold"
+                  style={f.done && !f.stale ? { border: '1px solid #2a3456', color: '#5fe0bd' } : { background: '#00b386', color: '#fff' }}>{f.done ? (f.stale ? 'Update' : 'Edit') : 'Add'}</button>
               )}
             </div>
           )
@@ -454,9 +450,9 @@ function FundBreakdownCard({ f, a, onEdit }) {
 }
 
 /** Laptop: the Fund breakdown tab of Mutual Funds (every fund, Add / Edit). */
-export function FundBreakdownPanel({ funds, wide = true }) {   // wide: laptop cards; phones pass false
+export function FundBreakdownPanel({ funds, wide = true, cols }) {   // wide: laptop cards; phones pass false (cols 2: in two columns)
   const ed = useBreakdownEditor()
-  return (<><FundBreakdownList funds={funds} onEdit={ed.setEdit} wide={wide} />{ed.form}</>)
+  return (<><FundBreakdownList funds={funds} onEdit={ed.setEdit} wide={wide} cols={cols} />{ed.form}</>)
 }
 
 /** Phone (and a quick look from elsewhere): the same list as a sheet / dialog. */

@@ -217,7 +217,8 @@ export default function JourneyChart({ data, txns, height = 240, compact = false
   return (
     <div className="select-none">
       {/* headline: follows the cursor / finger, like broker apps */}
-      <div className={`flex items-end justify-between gap-3 mb-1 overflow-hidden ${compact ? "h-[66px]" : "h-[64px]"}`}>
+      {/* a narrow screen puts the legend under the value instead of cutting the value off */}
+      <div className={`flex items-end justify-between gap-x-3 gap-y-1 mb-1 ${compact ? 'h-[66px] overflow-hidden' : 'flex-wrap min-h-[92px] sm:min-h-[64px]'}`}>
         {h ? (
           <div>
             <p className="text-[11px] text-[var(--text-dim)]">{fmtDay(hover.time)}{h.now ? ' · today' : ''}</p>

@@ -20,6 +20,8 @@ import MFAllocationManager from '../../components/forms/MFAllocationManager'
 import MFRebalanceDialog from '../../components/forms/MFRebalanceDialog'
 import MFBuyOpportunities from '../../components/forms/MFBuyOpportunities'
 import { isClosedPortfolio } from '../../utils/mfClosed'
+import { detectSips } from '../../utils/sipDetect'
+import { sipLine, fundSipLine, posKey } from '../../utils/sipView'
 import FundAllocationForm from '../../components/forms/FundAllocationForm'
 import PageLoading from '../../components/PageLoading'
 import { isBuyOpportunity } from '../../utils/buyOpportunities'
@@ -32,8 +34,9 @@ import { useFundBreakdown, useImportDue, useBreakdownTodo, MFTodoCards, FundBrea
 import { useIsPhone } from '../../components/native'
 import SummaryCards, { toneOf } from '../../components/SummaryCards'
 import { PATH_BAR, PathLinks } from '../../components/PathBar'
-const MutualFundsPhone = lazy(() => import('./MutualFundsPhone'))
+const MutualFundsPhone = lazy(() => import('./mf'))   // the redesigned screens (they fall back to ./MutualFundsPhone for the rest)
 const PhoneTrade = lazy(() => import('../../phone/PhoneTrade'))
+import LaptopFrame from '../../components/LaptopFrame'
 
 // Strip PFL- prefix for display
 const displayName = (name) => name?.replace(/^PFL-/, '') || name
@@ -304,6 +307,7 @@ export default function MutualFundsPage() {
   const [showClosed, setShowClosed] = useState(false)
   const [allView, setAllView] = useState('portfolios')   // all portfolios: the list, the breakdown or the journey chart
   const [txnFundFilter, setTxnFundFilter] = useState('all')
+  const [txnTypeFilter, setTxnTypeFilter] = useState('all')
   const [txnMenuOpen, setTxnMenuOpen] = useState(null) // transactionId of open menu
   const fkey = sp.get('f')
   const setFundDetailHolding = (h) => {
@@ -413,6 +417,26 @@ export default function MutualFundsPage() {
       : mfTransactions.filter((t) => t.portfolioId === selectedPortfolioId)
     return txns.sort((a, b) => (parseDate(b.date) || 0) - (parseDate(a.date) || 0))
   }, [mfTransactions, portfolios, selectedPortfolioId])
+  // SIPs found from the CAMS transactions (amount and how often), the same as on the phone
+  const sips = useMemo(() => detectSips(mfTransactions || []), [mfTransactions])
+  const pfReturns = useMemo(() => {
+    const out = {}
+    for (const p of mfPortfolios || []) {
+      try { out[p.portfolioId] = buildFundsModel({ portfolios: [p], holdings: mfHoldings || [], transactions: mfTransactions || [], withBreakdown: false }).totals } catch { /* extra */ }
+    }
+    return out
+  }, [mfPortfolios, mfHoldings, mfTransactions])
+  const posReturns = useMemo(() => {
+    const out = {}
+    try {
+      const m = buildFundsModel({ portfolios: mfPortfolios || [], holdings: (mfHoldings || []).filter((h) => Number(h.units) > 0), transactions: mfTransactions || [], withBreakdown: false })
+      for (const f of m.funds || []) for (const x of f.positions || []) out[`${x.portfolioId}::${f.schemeCode}`] = x
+    } catch { /* extra */ }
+    return out
+  }, [mfPortfolios, mfHoldings, mfTransactions])
+  const rateCell = (v) => (v == null || !Number.isFinite(v) ? <span className="text-[var(--text-dim)]">—</span>
+    : <span className={v >= 0 ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}>{v >= 0 ? '+' : ''}{(v * 100).toFixed(1)}%</span>)
+  const sipOfPortfolio = (pid) => sipLine(sips, [...new Set((mfTransactions || []).filter((t) => t.portfolioId === pid).map((t) => posKey(t)))])
 
   // Unique fund names for filter
   const txnFundNames = useMemo(() => {
@@ -422,9 +446,9 @@ export default function MutualFundsPage() {
   }, [allFilteredTxns])
 
   const transactions = useMemo(() => {
-    if (txnFundFilter === 'all') return allFilteredTxns
-    return allFilteredTxns.filter((t) => t.fundName === txnFundFilter)
-  }, [allFilteredTxns, txnFundFilter])
+    return allFilteredTxns.filter((t) => (txnFundFilter === 'all' || t.fundName === txnFundFilter) && (txnTypeFilter === 'all' || (t.transactionType || t.type) === txnTypeFilter))
+  }, [allFilteredTxns, txnFundFilter, txnTypeFilter])
+  const txnTypes = useMemo(() => [...new Set(allFilteredTxns.map((t) => t.transactionType || t.type).filter(Boolean))].sort(), [allFilteredTxns])
 
   // Current NAV lookup for unrealized P&L on BUY transactions
   const currentNavMap = useMemo(() => {
@@ -1048,10 +1072,13 @@ export default function MutualFundsPage() {
   </>)
 
   // phones: native-style stack (list → portfolio → fund) with the same data and dialogs
-  if (isPhone && portfolios.length > 0) {
+  // phone and laptop: the same screens (lists as tables on a laptop, in the laptop frame); with no portfolios yet the
+  // first screen shows Import and New portfolio
+  if (mfPortfolios) {
+    const Frame = isPhone ? 'div' : LaptopFrame
     return (
       <>
-        <Suspense fallback={null}><MutualFundsPhone
+        <Suspense fallback={null}><Frame><MutualFundsPhone
           portfolioData={portfolioData} portfolioIndicators={portfolioIndicators} currentIndicators={currentIndicators}
           stats={stats} returns={returns} insights={insights} breakdown={breakdown}
           bdFunds={fundBreakdown.funds} bdMissing={fundBreakdown.missing.length} pfFunds={pfFunds} pfMissing={pfMissing.length}
@@ -1062,7 +1089,7 @@ export default function MutualFundsPage() {
           onToggleLump={handleToggleLumpsumRestricted} onToggleSip={handleToggleSipRestricted} onDeleteFund={handleDeleteFund} onDeleteTxn={handleDeleteTransaction}
           todo={{ importDue: { ...importDue, due: importDue.due && returns?.returnsReason !== 'funds-unreliable' && returns?.returnsReason !== 'no-history' },
             breakdown: breakdownTodo, missingCount: fundBreakdown.missing.length, staleCount: fundBreakdown.stale.length, onBreakdown: openBreakdown }}
-        /></Suspense>
+        /></Frame></Suspense>
         {modals}
         {(() => {
           const t = modal?.invest?.fundCode ? ['invest', modal.invest] : modal?.redeem?.fundCode ? ['redeem', modal.redeem] : null
@@ -1269,6 +1296,14 @@ export default function MutualFundsPage() {
                 { icon: Percent, color: '#818cf8', label: 'CAGR', value: ratePct(r?.cagr), tone: toneOf(r?.cagr),
                   tip: r?.cagr == null ? returnsWhy(r) : 'Average yearly growth of the money invested',
                   sub: r?.cagr == null ? importBtn : 'Average growth per year' },
+                (() => {
+                  const line = fund ? fundSipLine(sips.funds[posKey(fundDetailHolding)])
+                    : sipLine(sips, [...new Set(allFilteredTxns.map((t) => posKey(t)))])
+                  if (!line) return null
+                  return { icon: Repeat, color: '#34d399', label: 'SIP', value: line.on ? (fund ? line.text : formatINR(Math.round(line.total))) : (fund ? 'Stopped' : 'None'),
+                    note: line.on ? (fund ? null : `per month · ${line.count} fund${line.count > 1 ? 's' : ''}`) : line.text,
+                    sub: 'Found from your CAMS transactions: the amount and how often' }
+                })(),
               ]} />
             )
           })()}
@@ -1281,7 +1316,9 @@ export default function MutualFundsPage() {
               <div className="flex items-center gap-1 bg-[var(--bg-inset)] rounded-lg p-0.5 shrink-0">
                 {[['portfolios', <Wallet key="i" size={12} />, `Portfolios (${openData.length})`, true],
                   ['breakdown', <PieChartIcon key="i" size={12} />, 'Portfolio breakdown', !!(breakdown && breakdown.assetList.length > 0)],
-                  ['journey', <LineChart key="i" size={12} />, 'Investment journey', !!(insights && insights.timeline.length >= 2)]].filter((t) => t[3]).map(([key, icon, label]) => (
+                  ['journey', <LineChart key="i" size={12} />, 'Investment journey', !!(insights && insights.timeline.length >= 2)],
+                  ['below', <TrendingDown key="i" size={12} />, `Below high (${insights?.athDeduped?.length || 0})`, !!(insights && insights.athDeduped.length > 0)],
+                  ['transactions', <List key="i" size={12} />, `Transactions (${allFilteredTxns.length})`, allFilteredTxns.length > 0]].filter((t) => t[3]).map(([key, icon, label]) => (
                   <button key={key} type="button" onClick={() => setAllView(key)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${allView === key
                       ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
@@ -1323,6 +1360,8 @@ export default function MutualFundsPage() {
                         <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Unrealized P&L</th>
                         <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Realized P&L</th>
                         <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Total P&L</th>
+                        <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">XIRR / CAGR</th>
+                        <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider" title="Found from your CAMS transactions">SIP / month</th>
                         <th className="py-2 px-2 w-8"></th>
                       </tr>
                     </thead>
@@ -1372,6 +1411,11 @@ export default function MutualFundsPage() {
                                 ({totalPLUp ? '+' : ''}{p.totalPLPct.toFixed(1)}%)
                               </span>
                             </td>
+                            <td className="py-2.5 px-3 text-right text-xs font-semibold tabular-nums whitespace-nowrap">{rateCell(pfReturns[p.portfolioId]?.xirr)}<span className="text-[var(--text-dim)]"> / </span>{rateCell(pfReturns[p.portfolioId]?.cagr)}</td>
+                            {(() => { const sl = sipOfPortfolio(p.portfolioId); return (
+                              <td className="py-2.5 px-3 text-right text-xs tabular-nums">
+                                {sl?.on ? <><span className="font-semibold text-[var(--text-primary)]">{formatINR(Math.round(sl.total))}</span><span className="text-[var(--text-dim)]"> · {sl.count} fund{sl.count > 1 ? 's' : ''}</span></> : <span className="text-[var(--text-dim)]">—</span>}
+                              </td>) })()}
                             <td className="py-2.5 px-2">
                               <button
                                 onClick={(e) => { e.stopPropagation(); setModal({ editPortfolio: p }) }}
@@ -1471,9 +1515,9 @@ export default function MutualFundsPage() {
                       valueStyle={Math.round(h.belowATHPct * 10) / 10 > 0 ? ath : { color: '#34d399' }}
                     />
                   )}
-                  {h.ongoingSIP > 0 && (
-                    <DetailRow label="Monthly SIP" value={formatINR(h.ongoingSIP)} valueClass="text-blue-400" />
-                  )}
+                  {(() => { const fl = fundSipLine(sips.funds[posKey(h)]); return fl
+                    ? <DetailRow label="SIP (from CAMS)" value={fl.text} valueClass={fl.on ? 'text-blue-400' : ''} />
+                    : null })()}
                 </div>
 
                 {/* Investment Journey for this fund */}
@@ -1489,26 +1533,6 @@ export default function MutualFundsPage() {
 
                 {/* Actions — compact inline buttons */}
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setModal({ invest: { portfolioId: h.portfolioId, fundCode: h.schemeCode, fundName: h.fundName } })}
-                    className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors ${h.lumpsumRestricted && h.sipRestricted ? 'text-[var(--text-dim)] cursor-not-allowed opacity-50' : 'text-emerald-400 hover:bg-emerald-500/10'}`}
-                    disabled={h.lumpsumRestricted && h.sipRestricted}
-                    title={h.lumpsumRestricted && h.sipRestricted ? 'New money stopped: both SIP and lump sum' : 'Buy / Invest'}
-                  >
-                    <Plus size={14} /> Invest
-                  </button>
-                  <button
-                    onClick={() => setModal({ redeem: { portfolioId: h.portfolioId, fundCode: h.schemeCode } })}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-400 bg-[var(--bg-card)] border border-[var(--border)] hover:bg-rose-500/10 rounded-lg transition-colors"
-                  >
-                    <Minus size={14} /> Redeem
-                  </button>
-                  <button
-                    onClick={() => setModal({ switchFunds: h.portfolioId })}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-400 bg-[var(--bg-card)] border border-[var(--border)] hover:bg-amber-500/10 rounded-lg transition-colors"
-                  >
-                    <Repeat2 size={14} /> Switch
-                  </button>
                   <button
                     onClick={() => handleDeleteFund(h.portfolioId, h.schemeCode, h.fundName)}
                     className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--text-dim)] bg-[var(--bg-card)] border border-[var(--border)] hover:bg-rose-500/10 hover:text-rose-400 rounded-lg transition-colors ml-auto"
@@ -1580,7 +1604,7 @@ export default function MutualFundsPage() {
                                       txn={t}
                                       isOpen={txnMenuOpen === t.transactionId}
                                       onToggle={() => setTxnMenuOpen(txnMenuOpen === t.transactionId ? null : t.transactionId)}
-                                      onEdit={() => { setTxnMenuOpen(null); setModal({ editTxn: t }) }}
+                                      
                                       onDelete={() => { setTxnMenuOpen(null); handleDeleteTransaction(t.transactionId) }}
                                     />
                                   </td>
@@ -1613,7 +1637,7 @@ export default function MutualFundsPage() {
                                     txn={t}
                                     isOpen={txnMenuOpen === t.transactionId}
                                     onToggle={() => setTxnMenuOpen(txnMenuOpen === t.transactionId ? null : t.transactionId)}
-                                    onEdit={() => { setTxnMenuOpen(null); setModal({ editTxn: t }) }}
+                                    
                                     onDelete={() => { setTxnMenuOpen(null); handleDeleteTransaction(t.transactionId) }}
                                   />
                                 </div>
@@ -1707,26 +1731,6 @@ export default function MutualFundsPage() {
             </div>
             <div className="flex items-center gap-1.5 ml-auto shrink-0">
               <button
-                onClick={() => setModal({ invest: selectedPortfolioId })}
-                className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-emerald-400 hover:text-emerald-300 bg-[var(--bg-card)] border border-[var(--border)] hover:bg-[var(--bg-hover)] rounded-lg transition-colors"
-              >
-                <TrendingUp size={12} /> Invest
-              </button>
-              <button
-                onClick={() => holdings.length > 0 && setModal({ redeem: selectedPortfolioId })}
-                disabled={holdings.length === 0}
-                className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${holdings.length === 0 ? 'border-[var(--border)] text-[var(--text-dim)] cursor-not-allowed opacity-50 bg-[var(--bg-card)]' : 'text-rose-400 hover:text-rose-300 bg-[var(--bg-card)] border-[var(--border)] hover:bg-[var(--bg-hover)]'}`}
-              >
-                <ArrowDownCircle size={12} /> Redeem
-              </button>
-              <button
-                onClick={() => holdings.length > 0 && setModal({ switchFunds: selectedPortfolioId })}
-                disabled={holdings.length === 0}
-                className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${holdings.length === 0 ? 'border-[var(--border)] text-[var(--text-dim)] cursor-not-allowed opacity-50 bg-[var(--bg-card)]' : 'text-amber-400 hover:text-amber-300 bg-[var(--bg-card)] border-[var(--border)] hover:bg-[var(--bg-hover)]'}`}
-              >
-                <Repeat2 size={12} /> Switch
-              </button>
-              <button
                 onClick={() => setModal({ moveFunds: selectedPortfolioId })}
                 title="Move funds from this portfolio to another one"
                 className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-card)] border border-[var(--border)] hover:bg-[var(--bg-hover)] rounded-lg transition-colors"
@@ -1807,6 +1811,14 @@ export default function MutualFundsPage() {
                           <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">
                             <div>P&L</div>
                             <div className="text-xs font-medium text-[var(--text-dim)]">on Holdings</div>
+                          </th>
+                          <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">
+                            <div>XIRR</div>
+                            <div className="text-xs font-medium text-[var(--text-dim)]">CAGR</div>
+                          </th>
+                          <th className="text-right py-2 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider" title="Found from your CAMS transactions">
+                            <div>SIP</div>
+                            <div className="text-xs font-medium text-[var(--text-dim)]">from CAMS</div>
                           </th>
                           <th className="py-2 px-2 w-8"></th>
                         </tr>
@@ -1915,32 +1927,18 @@ export default function MutualFundsPage() {
                                   </>
                                 )}
                               </td>
+                              <td className="py-3.5 px-3 text-right text-xs font-semibold tabular-nums">
+                                <p>{rateCell(posReturns[posKey(h)]?.xirr)}</p>
+                                <p className="mt-0.5">{rateCell(posReturns[posKey(h)]?.cagr)}</p>
+                              </td>
+                              {(() => { const fl = fundSipLine(sips.funds[posKey(h)]); return (
+                                <td className="py-3.5 px-3 text-right text-xs tabular-nums">
+                                  {fl ? <span className={fl.on ? 'font-semibold text-[var(--text-primary)]' : 'text-[var(--text-dim)]'}>{fl.on ? fl.text : 'Stopped'}</span> : <span className="text-[var(--text-dim)]">—</span>}
+                                </td>) })()}
                               <td className="py-3.5 px-2 text-center">
                                 <div className="flex items-center gap-0.5 justify-center">
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); setModal({ invest: { portfolioId: h.portfolioId, fundCode: h.schemeCode, fundName: h.fundName } }) }}
-                                    className={`w-6 h-6 flex items-center justify-center rounded-full transition-colors ${h.lumpsumRestricted && h.sipRestricted ? 'bg-slate-500/15 text-[var(--text-dim)] cursor-not-allowed' : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'}`}
-                                    title={h.lumpsumRestricted && h.sipRestricted ? 'New money stopped: both SIP and lump sum' : 'Buy / Invest'}
-                                    disabled={h.lumpsumRestricted && h.sipRestricted}
-                                  >
-                                    <Plus size={14} strokeWidth={2.5} />
-                                  </button>
                                   {!isPlanned && (
                                     <>
-                                      <button
-                                        onClick={(e) => { e.stopPropagation(); setModal({ redeem: { portfolioId: h.portfolioId, fundCode: h.schemeCode } }) }}
-                                        className="w-6 h-6 flex items-center justify-center rounded-full bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 transition-colors"
-                                        title="Sell / Redeem"
-                                      >
-                                        <Minus size={14} strokeWidth={2.5} />
-                                      </button>
-                                      <button
-                                        onClick={(e) => { e.stopPropagation(); setModal({ switchFunds: h.portfolioId }) }}
-                                        className="w-6 h-6 flex items-center justify-center rounded-full bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 transition-colors"
-                                        title="Switch Fund"
-                                      >
-                                        <Repeat2 size={14} strokeWidth={2.5} />
-                                      </button>
                                       <button
                                         onClick={(e) => { e.stopPropagation(); handleToggleLumpsumRestricted(h) }}
                                         className={`w-6 h-6 flex items-center justify-center rounded-full transition-colors ${h.lumpsumRestricted ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30' : 'bg-[var(--bg-inset)] text-[var(--text-dim)] hover:text-amber-400 hover:bg-amber-500/15'}`}
@@ -1998,13 +1996,6 @@ export default function MutualFundsPage() {
                               <div className="flex items-center gap-2">
                                 {plannedBuy > 0 && <span className="text-xs text-emerald-400 font-semibold">{formatINR(plannedBuy)}</span>}
                                 <button
-                                  onClick={() => setModal({ invest: { portfolioId: h.portfolioId, fundCode: h.schemeCode, fundName: h.fundName } })}
-                                  className={`flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded ${h.lumpsumRestricted && h.sipRestricted ? 'text-[var(--text-dim)] bg-slate-500/10 cursor-not-allowed' : 'text-emerald-400 bg-emerald-500/10'}`}
-                                  disabled={h.lumpsumRestricted && h.sipRestricted}
-                                >
-                                  <Plus size={10} strokeWidth={2.5} /> {h.lumpsumRestricted && h.sipRestricted ? 'Blocked' : 'Buy'}
-                                </button>
-                                <button
                                   onClick={() => handleDeleteFund(h.portfolioId, h.schemeCode, h.fundName)}
                                   className="flex items-center gap-1 text-xs px-1.5 py-0.5 rounded text-[var(--text-dim)] hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
                                   title="Delete fund"
@@ -2050,8 +2041,8 @@ export default function MutualFundsPage() {
                 <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-10 flex flex-col items-center gap-3">
                   <Wallet size={28} className="text-[var(--text-dim)]" />
                   <p className="text-sm text-[var(--text-muted)]">No holdings{selectedPortfolio ? ' in this portfolio' : ''}</p>
-                  <button onClick={() => setModal({ invest: selectedPortfolioId !== 'all' ? selectedPortfolioId : undefined })} className="text-xs font-semibold text-emerald-400 hover:text-emerald-300">
-                    Add your first fund
+                  <button onClick={() => navigate('/import')} className="text-xs font-semibold text-emerald-400 hover:text-emerald-300">
+                    Import your CAMS statement
                   </button>
                 </div>
               )}
@@ -2059,7 +2050,7 @@ export default function MutualFundsPage() {
           )}
 
           {/* ── Buy Opportunities + Rebalance (below holdings) ── */}
-          {selectedPortfolioId !== 'all' && subTab === 'holdings' && insights && (
+          {((selectedPortfolioId !== 'all' && subTab === 'holdings') || (selectedPortfolioId === 'all' && allView === 'below')) && insights && (
             <div className="space-y-3">
               {/* Buy Opportunities */}
               {insights.athDeduped.length > 0 && (
@@ -2222,12 +2213,19 @@ export default function MutualFundsPage() {
           )}
 
           {/* ── Transactions Tab ── */}
-          {selectedPortfolioId !== 'all' && subTab === 'transactions' && (
+          {((selectedPortfolioId !== 'all' && subTab === 'transactions') || (selectedPortfolioId === 'all' && allView === 'transactions')) && (
             <>
-              {/* Fund filter */}
-              {txnFundNames.length > 1 && (
+              {/* Fund and type filters */}
+              {(txnFundNames.length > 1 || txnTypes.length > 1) && (
                 <div className="flex items-center gap-2 px-1">
                   <Filter size={12} className="text-[var(--text-dim)]" />
+                  {txnTypes.length > 1 && (
+                    <select value={txnTypeFilter} onChange={(e) => setTxnTypeFilter(e.target.value)}
+                      className="text-xs bg-[var(--bg-input)] border border-[var(--border-input)] text-[var(--text-primary)] rounded-lg px-3 py-1.5">
+                      <option value="all">All types</option>
+                      {txnTypes.map((x) => <option key={x} value={x}>{x.charAt(0) + x.slice(1).toLowerCase()} ({allFilteredTxns.filter((t) => (t.transactionType || t.type) === x).length})</option>)}
+                    </select>
+                  )}
                   <select
                     value={txnFundFilter}
                     onChange={(e) => setTxnFundFilter(e.target.value)}
@@ -2238,8 +2236,8 @@ export default function MutualFundsPage() {
                       <option key={name} value={name}>{name} ({allFilteredTxns.filter((t) => t.fundName === name).length})</option>
                     ))}
                   </select>
-                  {txnFundFilter !== 'all' && (
-                    <button onClick={() => setTxnFundFilter('all')} className="text-xs text-[var(--text-dim)] hover:text-[var(--text-muted)] underline">Clear</button>
+                  {(txnFundFilter !== 'all' || txnTypeFilter !== 'all') && (
+                    <button onClick={() => { setTxnFundFilter('all'); setTxnTypeFilter('all') }} className="text-xs text-[var(--text-dim)] hover:text-[var(--text-muted)] underline">Clear</button>
                   )}
                 </div>
               )}
@@ -2322,7 +2320,7 @@ export default function MutualFundsPage() {
                                   txn={t}
                                   isOpen={txnMenuOpen === t.transactionId}
                                   onToggle={() => setTxnMenuOpen(txnMenuOpen === t.transactionId ? null : t.transactionId)}
-                                  onEdit={() => { setTxnMenuOpen(null); setModal({ editTxn: t }) }}
+                                  
                                   onDelete={() => { setTxnMenuOpen(null); handleDeleteTransaction(t.transactionId) }}
                                 />
                               </td>
@@ -2359,7 +2357,7 @@ export default function MutualFundsPage() {
                                 txn={t}
                                 isOpen={txnMenuOpen === t.transactionId}
                                 onToggle={() => setTxnMenuOpen(txnMenuOpen === t.transactionId ? null : t.transactionId)}
-                                onEdit={() => { setTxnMenuOpen(null); setModal({ editTxn: t }) }}
+                                
                                 onDelete={() => { setTxnMenuOpen(null); handleDeleteTransaction(t.transactionId) }}
                               />
                             </div>
@@ -2388,14 +2386,14 @@ export default function MutualFundsPage() {
               ) : (
                 <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-10 flex flex-col items-center gap-3">
                   <List size={28} className="text-[var(--text-dim)]" />
-                  <p className="text-sm text-[var(--text-muted)]">{txnFundFilter !== 'all' ? 'No transactions for this fund' : 'No transactions yet'}</p>
-                  {txnFundFilter !== 'all' ? (
-                    <button onClick={() => setTxnFundFilter('all')} className="text-xs font-semibold text-violet-400 hover:text-violet-300">
+                  <p className="text-sm text-[var(--text-muted)]">{txnFundFilter !== 'all' || txnTypeFilter !== 'all' ? 'No transactions match these filters' : 'No transactions yet'}</p>
+                  {txnFundFilter !== 'all' || txnTypeFilter !== 'all' ? (
+                    <button onClick={() => { setTxnFundFilter('all'); setTxnTypeFilter('all') }} className="text-xs font-semibold text-violet-400 hover:text-violet-300">
                       Show all transactions
                     </button>
                   ) : (
-                    <button onClick={() => setModal({ invest: selectedPortfolioId !== 'all' ? selectedPortfolioId : undefined })} className="text-xs font-semibold text-emerald-400 hover:text-emerald-300">
-                      Make your first investment
+                    <button onClick={() => navigate('/import')} className="text-xs font-semibold text-emerald-400 hover:text-emerald-300">
+                      Import your CAMS statement
                     </button>
                   )}
                 </div>
@@ -2488,12 +2486,12 @@ function TxnActionMenu({ txn, isOpen, onToggle, onEdit, onDelete }) {
             style={{ position: 'fixed', top: pos.top, right: pos.right, zIndex: 9999 }}
             className="bg-[var(--bg-dropdown)] border border-white/10 rounded-lg shadow-2xl py-1 min-w-[120px] animate-fade-in"
           >
-            <button
+            {onEdit && <button
               onClick={(e) => { e.stopPropagation(); onEdit() }}
               className="w-full text-left px-3 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] flex items-center gap-2 transition-colors"
             >
               <Pencil size={12} /> Edit
-            </button>
+            </button>}
             <button
               onClick={(e) => { e.stopPropagation(); onDelete() }}
               className="w-full text-left px-3 py-2 text-xs text-[var(--accent-rose)] hover:bg-rose-500/10 flex items-center gap-2 transition-colors"

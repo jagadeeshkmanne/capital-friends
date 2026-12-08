@@ -12,7 +12,8 @@ const pick = (list) => {
 
 export default function SummaryCards({ items, big, className = 'hidden sm:block' }) {
   const { inv, cur, tot, xirr, cost, unr, rea, cagr } = pick(items.filter(Boolean))
-  return <PageSummary className={className} big={big} hero={cur} side={tot} items={[inv, cost, unr, rea, xirr, cagr]} />
+  const sip = items.find((x) => x && x.label === 'SIP')   // optional: the SIP found from CAMS, after CAGR
+  return <PageSummary className={className} big={big} hero={cur} side={tot} items={[inv, cost, unr, rea, xirr, cagr, sip]} />
 }
 
 export { toneOf }

@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react'
 import { splitFundName } from '../../data/familyData'
 import { FormActions } from '../Modal'
 import { foldCaps, CAP_FIELDS } from '../../utils/publishedHoldings'
+import { useIsPhone } from '../native'
 
 const ASSET_FIELDS = ['Equity', 'Debt', 'Cash', 'Commodities', 'Real Estate', 'Other']
 const GEO_FIELDS = ['India', 'Global']
@@ -47,6 +48,7 @@ export default function FundAllocationForm({ fund, initial, onSave, onCancel }) 
   })
 
   const [saving, setSaving] = useState(false)
+  const phone = useIsPhone()
 
   const assetTotal = Object.values(asset).reduce((s, v) => s + v, 0)
   const capTotal = Object.values(cap).reduce((s, v) => s + v, 0)
@@ -98,6 +100,23 @@ export default function FundAllocationForm({ fund, initial, onSave, onCancel }) 
       await onSave(data)
     } finally { setSaving(false) }
   }
+
+  if (phone) return (
+    <div className="pb-2">
+      <p className="mx-1 text-[13px] font-semibold text-slate-100">{splitFundName(fund.fundName).main}</p>
+      <a href={`https://www.google.com/search?q=${encodeURIComponent(`${splitFundName(fund.fundName).main} morningstar.in portfolio`)}`} target="_blank" rel="noopener noreferrer"
+        className="mt-2.5 flex items-center gap-2.5 rounded-[14px] border px-3 py-2.5" style={{ background: '#182039', borderColor: '#242d4a' }}>
+        <span style={{ color: '#00b386' }}>↗</span>
+        <span className="flex-1"><span className="block text-[13px] font-semibold text-slate-100">Find it on Morningstar</span><span className="block text-[11px] text-slate-400">Fund page › Portfolio: copy the numbers here. Each part is scaled to 100% on save.</span></span>
+      </a>
+      <PhoneSection title="Asset class" fields={asset} setFields={setAsset} standardKeys={ASSET_FIELDS} total={assetTotal} />
+      <PhoneSection title="Market cap (equity)" fields={cap} setFields={setCap} standardKeys={CAP_FIELDS} total={capTotal} />
+      <PhoneSection title="Where (equity)" fields={geo} setFields={setGeo} standardKeys={GEO_FIELDS} total={geoTotal} />
+      <div className="sticky bottom-0 -mx-1 mt-4 bg-[#0d1322] px-1 pt-2 pb-1">
+        <button type="button" onClick={handleSave} disabled={!canSave || saving} className="h-[50px] w-full rounded-[14px] text-[15px] font-bold text-white disabled:opacity-60" style={{ background: '#00b386' }}>{saving ? 'Saving…' : 'Save'}</button>
+      </div>
+    </div>
+  )
 
   return (
     <div className="space-y-5">
@@ -284,6 +303,33 @@ function AllocSection({ title, fields, setFields, standardKeys, colors, total, v
             <button onClick={() => { setAdding(false); setNewName(''); setNewValue('') }} className="p-0.5 text-[var(--text-dim)] hover:text-rose-400 shrink-0"><X size={13} /></button>
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+// ── Phones: one card per part, a small % box per row, the total with a tick ──
+function PhoneSection({ title, fields, setFields, standardKeys, total }) {
+  const [adding, setAdding] = useState('')
+  const keys = [...standardKeys, ...Object.keys(fields).filter((k) => !standardKeys.includes(k))]
+  const ok = isClose100(total)
+  const set = (k, v) => setFields((f) => ({ ...f, [k]: Math.max(0, Math.min(100, Number(String(v).replace(/[^0-9.]/g, '')) || 0)) }))
+  return (
+    <div className="mt-2.5 rounded-[14px] border px-3 pb-1.5" style={{ background: '#182039', borderColor: '#242d4a' }}>
+      <div className="flex justify-between pt-2.5 pb-1"><span className="text-[11px] font-semibold tracking-[0.1em] text-slate-400">{title.toUpperCase()}</span>
+        <span className="text-[11.5px] font-bold tabular-nums" style={{ color: total === 0 ? '#8a94a8' : ok ? '#34d399' : '#fbbf24' }}>{total === 0 ? '—' : `${Math.round(total * 10) / 10}%${ok ? ' ✓' : ''}`}</span></div>
+      {keys.map((k) => (
+        <label key={k} className="flex items-center justify-between border-t py-1.5" style={{ borderColor: '#222a44' }}>
+          <span className="text-[13.5px] text-slate-100">{k}</span>
+          <span className="flex h-9 w-[84px] items-center rounded-[10px] border px-2.5" style={{ background: '#141b31', borderColor: '#2a3456' }}>
+            <input inputMode="decimal" value={fields[k] || ''} placeholder="0" onChange={(e) => set(k, e.target.value)} className="w-full bg-transparent text-right text-[14px] font-semibold tabular-nums text-slate-100 placeholder:text-slate-600 focus:outline-none" />
+            <span className="ml-0.5 text-[13px] text-slate-400">%</span>
+          </span>
+        </label>
+      ))}
+      <div className="flex items-center gap-2 border-t py-2" style={{ borderColor: '#222a44' }}>
+        <input value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Other name (optional)" className="h-8 min-w-0 flex-1 bg-transparent text-[12.5px] text-slate-200 placeholder:text-slate-500 focus:outline-none" />
+        <button type="button" disabled={!adding.trim() || keys.includes(adding.trim())} onClick={() => { setFields((f) => ({ ...f, [adding.trim()]: 0 })); setAdding('') }} className="text-[12.5px] font-semibold disabled:opacity-40" style={{ color: '#00b386' }}>+ Add</button>
       </div>
     </div>
   )
