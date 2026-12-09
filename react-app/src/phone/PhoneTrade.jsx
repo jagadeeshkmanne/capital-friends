@@ -6,11 +6,13 @@ import './ionic-setup'
 import { IonModal, IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonContent, IonFooter, IonLabel, IonList, IonItem, IonInput, IonSpinner, IonDatetime, IonDatetimeButton } from '@ionic/react'
 import { ArrowLeft } from 'lucide-react'
 import { formatINR, splitFundName } from '../data/familyData'
+import { useBackClose } from '../utils/backClose'
 
 const today = () => new Date().toISOString().split('T')[0]
 const num = (v) => Number(String(v).replace(/,/g, '')) || 0
 
 export default function PhoneTrade({ open, mode, holding, portfolioName, onSave, onClose }) {
+  useBackClose(!!open, onClose)   // the phone's Back closes it
   const h = holding || {}
   const n = splitFundName(h.fundName || '')
   const nav0 = Number(h.currentNav) || 0

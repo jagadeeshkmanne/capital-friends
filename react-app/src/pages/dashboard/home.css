@@ -206,3 +206,19 @@
 .hm-asof { margin: 2px 0 0; text-align: center; font-size: 11.5px; color: var(--text-dim) }
 .hm-home .hm-asof button { padding: 0; border: 0; background: none; font: inherit; color: var(--hm-accent); cursor: pointer; text-align: center }
 .hm-home .hm-asof button:disabled { color: var(--text-dim); cursor: default }
+
+/* not added yet: the family's income and expenses (amber, like Install app) */
+.hm-budget { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 14px 16px;
+  border: 1px solid rgba(251, 191, 36, .35); border-radius: 16px; background: linear-gradient(90deg, rgba(251, 191, 36, .08), transparent 60%), var(--bg-card) }
+.hm-bi { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #fcd34d; background: rgba(251, 191, 36, .14) }
+.hm-bi svg { width: 20px; height: 20px }
+.hm-bt { min-width: 0 }
+.hm-bt b { display: block; font-size: 15px; font-weight: 600 }
+.hm-bt small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted) }
+.hm-ba { grid-column: 2; display: flex; align-items: center; gap: 14px; margin-top: 6px }
+/* the Home buttons are plain by default (above): give this one its pill back */
+.hm-home .hm-budget .cf-hl { height: 34px; padding: 0 16px; border: 1px solid rgba(251, 191, 36, .4); border-radius: 999px; background: #2a2413; color: #fcd34d; font-weight: 600 }
+.hm-home .hm-budget .cf-hl:hover { background: #352d17 }
+@media (min-width: 1024px) { .hm-budget { grid-template-columns: 40px minmax(0, 1fr) auto } .hm-ba { grid-column: 3; margin-top: 0 } }
+/* Need money: plain card, the amber is only on its button */
+.hm-home .hm-need { border-color: var(--border); background: var(--bg-card) }

@@ -25,6 +25,8 @@ const catBadge = {
   Alternative: 'bg-violet-500/15 text-[var(--accent-violet)]',
 }
 
+import { isStale, monthsOld, agoText } from '../../utils/stale'
+
 export default function OtherInvestmentsTab() {
   const { selectedMember, member } = useFamily()
   const { otherInvList, liabilityList, addOtherInvestment, updateOtherInvestment, deleteOtherInvestment, goalList, goalPortfolioMappings, settings, updateSettings } = useData()
@@ -132,10 +134,17 @@ export default function OtherInvestmentsTab() {
     }
   }
 
+  // values not updated for 3 months: net worth, goals and Need money use them
+  const staleN = filtered.filter((i) => isStale(i)).length
+  const staleNote = staleN > 0 ? (
+    <p className={`${phone ? 'mx-4 mt-3 ' : ''}rounded-xl border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-[12.5px] leading-relaxed text-[var(--text-secondary)]`}>
+      <b className="font-semibold text-amber-400">{staleN === 1 ? '1 value is' : `${staleN} values are`} 3 months old or more.</b> Your net worth, goals and Need money use these values, so keep them close to today's: tap one to update it.
+    </p>
+  ) : null
   return (
     <div className="space-y-4">
       {phone ? <SuspenseP fallback={null}><PhoneList
-        top={hasMetal && metalPrices?.gold24 > 0 ? (
+        top={<>{staleNote}{hasMetal && metalPrices?.gold24 > 0 ? (
           // live gold / silver rates, as on the laptop page
           <div className="mx-4 mt-3 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-[12.5px] leading-relaxed">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -146,7 +155,7 @@ export default function OtherInvestmentsTab() {
             </div>
             <div className="mt-0.5 text-[var(--ion-color-medium)]">Gold & silver entered by weight are valued at today&apos;s rate{metalPrices.stale ? ' (last known rate)' : ''}</div>
           </div>
-        ) : null}
+        ) : null}</>}
         summary={[
           { label: 'Current value', value: formatINR(totalCurrent) },
           { label: 'Invested', value: formatINR(totalInvested) },
@@ -160,7 +169,7 @@ export default function OtherInvestmentsTab() {
           const pl = (i.currentValue || 0) - (i.investedAmount || 0)
           const loans = String(i.linkedLiabilityId || '').split(',').map((x) => liabilityMap[x.trim()]).filter(Boolean)
           return { key: i.investmentId, title: mv(i.investmentName, 'name'), sub: `${i.investmentType} · ${mv(i.familyMemberName, 'name')}`, sub2: `Invested ${formatINR(i.investedAmount)}`,
-            chips: loans.map((l) => ({ text: `${l.liabilityType} ${formatINR(l.outstandingBalance)}`, color: '#fb7185' })),
+            chips: [...loans.map((l) => ({ text: `${l.liabilityType} ${formatINR(l.outstandingBalance)}`, color: '#fb7185' })), ...(isStale(i) ? [{ text: `Updated ${agoText(monthsOld(i))}`, color: '#fbbf24' }] : [])],
             value: formatINR(i.currentValue), note: i.investedAmount > 0 ? `${pl >= 0 ? '+' : ''}${formatINR(pl)}` : null, noteTone: pl >= 0 ? 'text-emerald-400' : 'text-rose-400', lead: { text: i.investmentType },
             ...(canReceive(i) ? { menu: [{ text: 'Edit', handler: () => setModal({ edit: i }) }, { text: 'Mark as received', handler: () => setReceived(i) }] } : { onClick: () => setModal({ edit: i }) }) }
         }) }))} /></SuspenseP> : (<>
@@ -184,6 +193,7 @@ export default function OtherInvestmentsTab() {
             </div>
           )}
 
+          {staleNote}
           {/* the shared summary card: value today big, returns (value minus invested) beside it */}
           <PageSummary
             hero={{ icon: Wallet, color: '#a78bfa', label: 'Current value', sub: 'What these investments are worth today', value: formatINR(totalCurrent) }}
@@ -227,7 +237,7 @@ export default function OtherInvestmentsTab() {
                       <tr key={i.investmentId} className="border-b border-[var(--border-light)] last:border-0 hover:bg-[var(--bg-hover)] transition-colors group">
                         <td className="py-2.5 px-4">
                           <p className="text-sm font-medium text-[var(--text-primary)]">{mv(i.investmentName, 'name')}</p>
-                          <p className="text-xs text-[var(--text-dim)]">{i.investmentType}</p>
+                          <p className="text-xs text-[var(--text-dim)]">{i.investmentType}{isStale(i) && <span className="text-amber-400"> · updated {agoText(monthsOld(i))}</span>}</p>
                         </td>
                         <td className="py-2.5 px-3">
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${catBadge[i.investmentCategory] || 'bg-slate-500/15 text-[var(--text-muted)]'}`}>

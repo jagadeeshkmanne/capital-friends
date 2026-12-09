@@ -40,8 +40,13 @@ export async function getNavHistory(code, { fresh = false } = {}) {
   const stale = fresh && cached && lastNavDay(cached) < lastWeekday() && Date.now() - (cached.at || 0) > 2 * 3600e3
   if (cached && cached.day === today() && !stale) return cached
   try {
-    const r = await fetch(`https://api.mfapi.in/mf/${code}`)
-    if (!r.ok) throw new Error('HTTP ' + r.status)
+    // the free history service sometimes refuses a burst of downloads: try twice more, a little later
+    let r = null
+    for (const wait of [0, 1500, 4000]) {
+      if (wait) await new Promise((res) => setTimeout(res, wait))
+      try { r = await fetch(`https://api.mfapi.in/mf/${code}`); if (r.ok) break } catch { r = null }
+    }
+    if (!r || !r.ok) throw new Error('HTTP ' + (r ? r.status : 'failed'))
     const j = await r.json()
     const rows = (j.data || []).map((x) => {
       const [dd, mm, yy] = String(x.date).split('-').map(Number)
@@ -56,7 +61,7 @@ export async function getNavHistory(code, { fresh = false } = {}) {
 }
 
 /** Load many codes, a few at a time. Returns Map(code -> history). */
-export async function getNavHistories(codes, concurrency = 6, opts = {}) {
+export async function getNavHistories(codes, concurrency = 4, opts = {}) {
   const list = [...new Set((codes || []).map(String))]
   const out = new Map()
   let i = 0

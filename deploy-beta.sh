@@ -1,14 +1,18 @@
 #!/bin/bash
-# Deploy the phone version (branch mobile-ui) as a preview at https://capitalfriends.in/beta/
-# The live app at capitalfriends.in is NOT touched. Same Google sign-in and same data as the live app.
-# Usage: git checkout mobile-ui && ./deploy-beta.sh
+# Deploy whichever branch you are on as a preview at https://capitalfriends.in/beta/
+# The live app at capitalfriends.in is NOT touched: only the react app is built, never the Apps Script side.
+# Same Google sign-in and same data as the live app, so it is the real app on your own figures.
+# Usage: git checkout <the branch to look at> && ./deploy-beta.sh
 set -e
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 BRANCH="$(git -C "$REPO_DIR" rev-parse --abbrev-ref HEAD)"
-if [ "$BRANCH" != "mobile-ui" ]; then echo "❌ Run this from the mobile-ui branch (you are on '$BRANCH')."; exit 1; fi
+if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "gh-pages" ]; then
+  echo "❌ You are on '$BRANCH'. Check out the branch you want to preview first; the live app goes out with ./deploy-all.sh."
+  exit 1
+fi
 DIST_TMP="/tmp/cf-beta-dist"
 
-echo "📦 Building the phone preview for /beta/ ..."
+echo "📦 Building '$BRANCH' as the preview at /beta/ ..."
 cd "$REPO_DIR/react-app"
 rm -rf "$DIST_TMP"
 npx vite build --base /beta/ --outDir "$DIST_TMP" --emptyOutDir
@@ -37,8 +41,8 @@ git add -A beta 404.html
 git commit -m "Beta (phone preview): $(date '+%Y-%m-%d %H:%M')" --allow-empty
 git push origin gh-pages
 
-echo "↩️  Back to mobile-ui..."
-git checkout mobile-ui
+echo "↩️  Back to $BRANCH..."
+git checkout "$BRANCH"
 git stash pop --quiet 2>/dev/null || true
 rm -rf "$DIST_TMP"
-echo "✅ Phone preview: https://capitalfriends.in/beta/  (open it on your phone)"
+echo "✅ Preview of '$BRANCH': https://capitalfriends.in/beta/  (open it on your phone and on your laptop)"

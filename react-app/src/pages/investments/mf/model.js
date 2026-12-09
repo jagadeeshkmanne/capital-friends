@@ -30,6 +30,35 @@ export function profitOf(o) {
   }
 }
 
+// The words a fund's plan and option are written with: "- Direct Plan - Growth", "Growth Option - Direct Plan",
+// "- Regular Plan - Monthly IDCW", "Fund-Direct Plan-Growth".
+const PLAN_WORDS = new Set(['direct', 'dir', 'regular', 'reg', 'plan', 'growth', 'gr', 'option', 'opt', 'idcw', 'dividend', 'div', 'payout', 'pay', 'out',
+  'reinvestment', 'reinvest', 're', 'investment', 'bonus', 'cumulative', 'cum', 'income', 'distribution', 'capital', 'withdrawal',
+  'daily', 'weekly', 'fortnightly', 'monthly', 'quarterly', 'half', 'yearly', 'annual', 'of', 'and', 'transfer'])
+const PLAN_LEAD = /^(direct|dir|regular|reg|growth|gr|idcw|dividend|div|payout|reinvest|reinvestment|bonus|cumulative|daily|weekly|fortnightly|monthly|quarterly|half|annual)$/
+/**
+ * A fund's name up to its plan, exactly as the sheet has it, and the plan in short:
+ * "Parag Parikh Flexi Cap Fund - Direct Plan - Growth" -> { base: 'Parag Parikh Flexi Cap Fund', tag: 'Direct · Growth' }.
+ * The cut is made only where nothing but plan words is left, so "... Fund of Fund - Conservative - Direct Plan - Growth"
+ * keeps "Conservative" and a name with no plan words stays whole (tag '').
+ */
+export function nameParts(full) {
+  const s = String(full || '').trim()
+  const toks = [...s.matchAll(/[A-Za-z0-9]+/g)], low = toks.map((m) => m[0].toLowerCase())
+  let i = toks.length
+  while (i > 0 && PLAN_WORDS.has(low[i - 1])) i--
+  // start at a word that names the plan or option, so a "Plan" or "of" that belongs to the name stays in it
+  while (i < toks.length && !PLAN_LEAD.test(low[i]) && !(low[i] === 'income' && low[i + 1] === 'distribution')) i++
+  if (i >= toks.length || i < 2) return { base: s, tag: '' }
+  const base = s.slice(0, toks[i].index).replace(/[\s\-–—(,:/|]+$/, '').trim()
+  const w = low.slice(i), has = (re) => w.some((x) => re.test(x))
+  const kind = has(/^(direct|dir)$/) ? 'Direct' : has(/^(regular|reg)$/) ? 'Regular' : ''
+  const fq = w.includes('half') ? 'Half-yearly' : (w.find((x) => /^(daily|weekly|fortnightly|monthly|quarterly|annual)$/.test(x)) || '')
+  const opt = has(/^(idcw|dividend|div|payout|reinvest|reinvestment|distribution|withdrawal)$/) ? `${fq ? fq[0].toUpperCase() + fq.slice(1) + ' ' : ''}IDCW`
+    : has(/^(growth|gr|cumulative)$/) ? 'Growth' : has(/^bonus$/) ? 'Bonus' : ''
+  return { base: base || s, tag: [kind, opt].filter(Boolean).join(' · ') }
+}
+
 /** Units still held, first in first out, and how much of them has been held for over a year (by units). */
 export function heldOverYear(txns, today = new Date()) {
   const lots = []
@@ -47,8 +76,8 @@ export function heldOverYear(txns, today = new Date()) {
  * { tot, ports, closed, funds, portBy, fundBy, sips }
  *   port: { id, p, name (raw: show with dn), owner (raw: show with mv), platform, value, moneyIn, cost, realised, realisedPct, xirr, cagr, why, sip, pos, tsum, off, th,
  *           planned (funds with a target, not bought yet), zero (every row with no units: planned and sold) }
- *   pos:  { key, h, pid, code, name, value, cost, realised, moneyIn, units, nav, avgNav, below, ath, now, target, sipStop, lsStop, sip, xirr, cagr, why, since }
- *   fund: { code, name, full, house, cat, plan, value, cost, realised, moneyIn, units, nav, below, ath, xirr, cagr, why, since, pos, asOf, source }
+ *   pos:  { key, h, pid, code, name (the sheet's), base + tag (name up to its plan, and 'Direct · Growth'), dup, value, cost, realised, moneyIn, units, nav, avgNav, below, ath, now, target, sipStop, lsStop, sip, xirr, cagr, why, since }
+ *   fund: { code, name, base, tag, dup, full, house, cat, plan, value, cost, realised, moneyIn, units, nav, below, ath, xirr, cagr, why, since, pos, asOf, source }
  */
 export function useMFView({ portfolioData }) {
   const { mfHoldings, mfTransactions, assetAllocations } = useData()
@@ -56,6 +85,13 @@ export function useMFView({ portfolioData }) {
     const txns = mfTransactions || []
     const sips = detectSips(txns)
     const open = (portfolioData || []).filter((p) => !p.closed), closed = (portfolioData || []).filter((p) => p.closed)
+    // a name two of your funds share (a fund's Direct and Regular plans): rows that show only the name show the plan as well
+    const tagsOf = new Map()
+    const note = (n) => { const { base, tag } = nameParts(n); if (!tagsOf.has(base)) tagsOf.set(base, new Set()); tagsOf.get(base).add(tag) }
+    ;(portfolioData || []).forEach((p) => (p.holdings || []).forEach((h) => note(h.fundName)))
+    txns.forEach((t) => note(t.fundName))
+    const dupBase = new Set([...tagsOf].filter(([, t]) => t.size > 1).map(([b]) => b))
+    const parts = (n) => { const r = nameParts(n); return { ...r, dup: dupBase.has(r.base) } }
     let model = { funds: [], totals: {} }
     try { model = buildFundsModel({ portfolios: open, holdings: mfHoldings || [], transactions: txns, withBreakdown: false }) } catch { /* returns are extra */ }
     const posRet = {}, fundRet = {}
@@ -75,7 +111,7 @@ export function useMFView({ portfolioData }) {
         const code = String(h.schemeCode || h.fundCode || ''), k = `${p.portfolioId}::${code}`, x = posRet[k] || {}
         const hcost = num(h.investment), real = realBy[k] || 0
         return {
-          key: h.holdingId || k, h, pid: p.portfolioId, code, name: String(h.fundName || '').trim(), short: fundTitle(h.fundName), value: num(h.currentValue), cost: hcost,
+          key: h.holdingId || k, h, pid: p.portfolioId, code, name: String(h.fundName || '').trim(), ...parts(h.fundName), short: fundTitle(h.fundName), value: num(h.currentValue), cost: hcost,
           realised: real, moneyIn: hcost - real, units: num(h.units), nav: num(h.currentNav), avgNav: num(h.avgNav) || (num(h.units) ? hcost / num(h.units) : 0),
           below: num(h.belowATHPct), ath: num(h.athNav), navDate: h.navDate, now: value > 0 ? (num(h.currentValue) / value) * 100 : 0,
           target: num(h.targetAllocationPct), sipStop: !!h.sipRestricted, lsStop: !!h.lumpsumRestricted, sip: sips.funds[k],
@@ -86,7 +122,7 @@ export function useMFView({ portfolioData }) {
       const traded = new Set(txns.filter((t) => t.portfolioId === p.portfolioId).map((t) => String(t.fundCode || '')))
       const zero = (p.holdings || []).filter((h) => !(num(h.units) > 0)).map((h) => {
         const code = String(h.schemeCode || h.fundCode || '')
-        return { key: h.holdingId || `${p.portfolioId}::${code}`, h, pid: p.portfolioId, code, name: String(h.fundName || '').trim(), short: fundTitle(h.fundName), target: num(h.targetAllocationPct), sold: traded.has(code) }
+        return { key: h.holdingId || `${p.portfolioId}::${code}`, h, pid: p.portfolioId, code, name: String(h.fundName || '').trim(), ...parts(h.fundName), short: fundTitle(h.fundName), target: num(h.targetAllocationPct), sold: traded.has(code) }
       })
       const planned = zero.filter((y) => !y.sold)
       const tsum = pos.reduce((s, x) => s + x.target, 0) + planned.reduce((s, y) => s + y.target, 0)
@@ -106,7 +142,7 @@ export function useMFView({ portfolioData }) {
       const value = ps.reduce((s, x) => s + x.value, 0), cost = ps.reduce((s, x) => s + x.cost, 0), realised = ps.reduce((s, x) => s + x.realised, 0)
       const units = ps.reduce((s, x) => s + x.units, 0)
       return {
-        code, name: String(h.fundName || '').trim(), short: fundTitle(h.fundName), full: splitFundName(h.fundName || '').main, house: (a && a.fundHouse) || sh.house || '', plan: /regular/i.test(h.fundName) ? 'Regular' : 'Direct',
+        code, name: String(h.fundName || '').trim(), ...parts(h.fundName), short: fundTitle(h.fundName), full: splitFundName(h.fundName || '').main, house: (a && a.fundHouse) || sh.house || '', plan: /regular/i.test(h.fundName) ? 'Regular' : 'Direct',
         cat: h.category || inferCategory(h.fundName), value, cost, realised, moneyIn: cost - realised, units,
         nav: ps[0].nav, navDate: ps[0].navDate, below: Math.max(...ps.map((x) => x.below)), ath: Math.max(...ps.map((x) => x.ath)),
         xirr: fr.xirr ?? null, cagr: fr.cagr ?? null, why: fr.returnsReason || null, since: fr.since || null, pos: ps,
@@ -120,6 +156,6 @@ export function useMFView({ portfolioData }) {
       realised: ports.reduce((s, q) => s + q.realised, 0), xirr: model.totals?.xirr ?? null, cagr: model.totals?.cagr ?? null,
       why: model.totals?.returnsReason || null, sip: sipLine(sips, ports.flatMap((q) => q.pos.map((x) => `${x.pid}::${x.code}`))),
     }
-    return { tot, ports, closed, funds, sips, portBy: (id) => ports.find((q) => q.id === id), fundBy: (c) => funds.find((f) => f.code === String(c)) }
+    return { tot, ports, closed, funds, sips, parts, portBy: (id) => ports.find((q) => q.id === id), fundBy: (c) => funds.find((f) => f.code === String(c)) }
   }, [portfolioData, mfHoldings, mfTransactions, assetAllocations])
 }

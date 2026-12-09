@@ -128,7 +128,8 @@ export function DataProvider({ children }) {
   }, [user?.email])
 
   // ── Load All Data from API ──
-  const refreshData = useCallback(async (background = false) => {
+  // rethrow: the caller wants the error too (pull to refresh says why it could not)
+  const refreshData = useCallback(async (background = false, { rethrow = false } = {}) => {
     try {
       if (background) setIsRefreshing(true)
       else setLoading(true)
@@ -151,7 +152,10 @@ export function DataProvider({ children }) {
       setFreshLoad({ at: Date.now(), errors: (data && data._errors) || [] })
       return data
     } catch (err) {
-      setError(err.message)
+      // a refresh that fails over data already on screen keeps the screen (the caller says why, e.g. pull to refresh);
+      // only when there is nothing to show does the whole app say what went wrong
+      if (!Object.keys(hasData.current).length) setError(err.message)
+      if (rethrow) throw err
     } finally {
       setLoading(false)
       setIsRefreshing(false)

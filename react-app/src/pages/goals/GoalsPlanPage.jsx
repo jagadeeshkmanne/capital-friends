@@ -182,7 +182,7 @@ export default function GoalsPlanPage() {
 
   const modals = (<>
       <Modal open={!!rebal} onClose={() => setRebal(null)} title="Rebalance" wide>{rebal && <MFRebalanceDialog filterPortfolioId={rebal} />}</Modal>
-      <Modal open={moneyOpen} onClose={() => { setMoneyOpen(false); if (sp.get('money')) { sp.delete('money'); setSp(sp, { replace: true }) } }} title="Money for goals" wide>{moneyOpen && <MoneyForGoals pool={pool} onSaved={() => { setMoneyOpen(false); if (sp.get('money')) { sp.delete('money'); setSp(sp, { replace: true }) } }} />}</Modal>
+      <Modal open={moneyOpen} onClose={() => { setMoneyOpen(false); if (sp.get('money')) { sp.delete('money'); setSp(sp, { replace: true }) } }} title="Allocate Money for Goals" wide>{moneyOpen && <MoneyForGoals pool={pool} onSaved={() => { setMoneyOpen(false); if (sp.get('money')) { sp.delete('money'); setSp(sp, { replace: true }) } }} />}</Modal>
       <Modal open={!!form && form !== 'list'} onClose={() => setForm(null)} title={form?.edit ? 'Edit Goal' : 'Add Goal'} wide>
         {form && form !== 'list' && <GoalForm key={form?.edit?.goalId || 'new-' + (form?.type || '')} initial={form?.edit || undefined} live={(() => { const p = form?.edit && plan?.goals?.find((x) => x.goal.goalId === form.edit.goalId); return p ? { has: p.has, sip: p.sip } : undefined })()} defaultType={form?.type} onSave={saveGoal} onDelete={form?.edit ? removeGoal : undefined} onCancel={() => setForm(null)} />}
       </Modal>
@@ -213,7 +213,7 @@ export default function GoalsPlanPage() {
       <style>{GP_CSS}</style>
       {modals}
       {sel && <div className="gp-bar"><div><h1><a className="gp-back" onClick={() => navigate('/goals')}>← All goals</a></h1></div><div className="flex gap-2"><button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors" onClick={() => setForm({ edit: sel.goal })}><Pencil size={14} /> Edit goal</button></div></div>}
-      {sel ? <GoalDetail p={sel} ctx={ctx} todo={todo} /> : <GoalsHome actions={<><button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors" onClick={() => setMoneyOpen(true)}><Wallet size={14} /> Money for goals</button>
+      {sel ? <GoalDetail p={sel} ctx={ctx} todo={todo} /> : <GoalsHome actions={<><button type="button" className="cf-hl" onClick={() => setMoneyOpen(true)}><Wallet size={15} /> Allocate Money for Goals</button>
           <button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors" onClick={() => setForm('add')}><Plus size={14} /> Add Goal</button></>} plan={plan} todo={todo} pool={pool} closed={(goalList || []).filter((g) => g.isActive === false)} plans={shown} mfHoldings={mfHoldings} mfPortfolios={mfPortfolios} ctx={ctx} onMoney={() => setMoneyOpen(true)} />}
       {sel && <p className="gp-note">Steps are calculated from your own funds, your goal's expected return and the app's glide path. No fund recommendations.</p>}
     </div>
@@ -797,8 +797,8 @@ export const GP_CSS = `
 .gp-fv small.gp-fp{color:#c4b5fd}
 .gp-gs{margin-top:10px}.gp-gs-bar{height:6px;border-radius:6px;background:rgba(56,189,248,.7);overflow:hidden}.gp-gs-bar i{display:block;height:100%;background:#34d399}
 .gp-gs-l{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--text-muted)}.gp-gs-l b.g{color:#34d399}.gp-gs-l b.s{color:#38bdf8}
-.gp-next{margin-top:12px;width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(139,92,246,.1);border:0;text-align:left;cursor:pointer;font-size:13px;color:var(--text-primary)}
-.gp-next:hover{background:rgba(139,92,246,.16)}.gp-next-i{color:#a78bfa}.gp-next-t{flex:1;min-width:0}.gp-next-t i{font-style:normal;color:var(--text-muted)}.gp-next-b{white-space:nowrap;font-weight:600;color:#a78bfa}
+.gp-next{margin-top:12px;width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#2a2413;border:1px solid rgba(251,191,36,.4);text-align:left;cursor:pointer;font-size:13px;color:var(--text-primary)}
+.gp-next:hover{background:#352d17}.gp-next-i{color:#fcd34d}.gp-next-t{flex:1;min-width:0}.gp-next-t i{font-style:normal;color:var(--text-muted)}.gp-next-b{white-space:nowrap;font-weight:600;color:#fcd34d}[data-theme="light"] .gp-next{background:#fff6df}[data-theme="light"] .gp-next-i,[data-theme="light"] .gp-next-b{color:#92400e}
 .gp-fn b{display:block;font-size:14px;color:var(--text-primary);font-weight:600}.gp-fn small{display:block;font-size:11.5px;color:var(--text-muted);margin-top:2px}
 .gp-fv{text-align:right}.gp-fv b{display:block;font-size:14.5px;color:var(--text-primary)}.gp-fv small{display:block;font-size:11.5px;color:var(--text-muted);margin-top:2px;white-space:nowrap}
 .gp-note{font-size:11.5px;color:var(--text-muted);text-align:center}

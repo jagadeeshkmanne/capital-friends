@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw, AlertTriangle } from 'lu
 const SCENES = [
   {
     key: 'build',
-    tag: '5 years before retiring',
+    tag: '5 years before retiring', short: '5 yrs before',
     title: '5 years before you retire: build the buckets in small steps',
     text: 'From 5 years before your retirement date, the app moves a small amount from Growth to Stability every quarter, and in the last 2 years to Income too. It only moves in a good market, so nothing is sold in one go or at a low.',
     from: { b1: 0, b2: 25, b3: 100 },
@@ -17,7 +17,7 @@ const SCENES = [
   },
   {
     key: 'monthly',
-    tag: 'Every month',
+    tag: 'Every month', short: 'Every month',
     title: 'Your monthly income comes from the Income bucket',
     text: 'Each month, one month of expenses moves from the Income bucket to your bank account. The other two buckets are not touched. Bucket sizes use this year’s expenses, so they grow with inflation.',
     from: { b1: 100, b2: 100, b3: 80 },
@@ -27,7 +27,7 @@ const SCENES = [
   },
   {
     key: 'good',
-    tag: 'Good year',
+    tag: 'Good year', short: 'Good year',
     title: 'Market near its high: Growth refills Income, and Stability too',
     text: 'Once a year, the app checks your growth funds. If they are within 10% of their all-time high, it sells some growth and fills Income back to 2 years. If Stability is below 5 years, growth tops it up as well. If Stability already has more than 5 years, that extra pays Income first.',
     from: { b1: 50, b2: 85, b3: 80 },
@@ -37,7 +37,7 @@ const SCENES = [
   },
   {
     key: 'down',
-    tag: 'Bad year',
+    tag: 'Bad year', short: 'Bad year',
     title: 'Market down: Stability refills Income',
     text: 'If growth funds are more than 10% below their high, the app does not sell them. Stability fills Income instead. That is exactly why the Stability bucket exists.',
     from: { b1: 50, b2: 100, b3: 55 },
@@ -48,7 +48,7 @@ const SCENES = [
   },
   {
     key: 'recovery',
-    tag: 'Recovery year',
+    tag: 'Recovery year', short: 'Recovery',
     title: 'After a fall, the market is back near its high: Growth refills both',
     text: 'Stability paid Income during the bad years, so it is low now. When growth funds are back near their high, growth fills Income to 2 years and brings Stability back to 5 years.',
     from: { b1: 50, b2: 60, b3: 82 },
@@ -58,7 +58,7 @@ const SCENES = [
   },
   {
     key: 'long',
-    tag: 'Long fall',
+    tag: 'Long fall', short: 'Long fall',
     title: 'Stability never goes below 2 years',
     text: 'In a very long fall, Stability keeps at least 2 years of expenses. If Income still cannot be filled, the app warns you so you can spend a little less for a while.',
     from: { b1: 50, b2: 48, b3: 50 },
@@ -104,14 +104,11 @@ export default function BucketHowItWorks({ compact = false }) {
     <div className="space-y-4">
       <style>{FLOW_CSS}</style>
 
-      {/* Scene tabs */}
-      <div className="flex flex-wrap gap-1.5">
+      {/* Scene tabs: all six at once, three to a row with short names on a phone */}
+      <div className="bh-tabs" role="tablist" aria-label="Situations">
         {SCENES.map((s, i) => (
-          <button key={s.key} type="button" onClick={() => { setPlaying(false); setIndex(i) }}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${i === index
-              ? 'bg-violet-500/15 text-violet-400 border-violet-500/30'
-              : 'text-[var(--text-dim)] border-[var(--border)] hover:text-[var(--text-primary)]'}`}>
-            {s.tag}
+          <button key={s.key} type="button" role="tab" aria-selected={i === index} title={s.tag} onClick={() => { setPlaying(false); setIndex(i) }}>
+            <span className="l">{s.tag}</span><span className="s">{s.short}</span>
           </button>
         ))}
       </div>
@@ -132,7 +129,7 @@ export default function BucketHowItWorks({ compact = false }) {
       <div className="flex items-center justify-between">
         <div className="flex gap-1.5">
           {SCENES.map((s, i) => (
-            <span key={s.key} className={`h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-violet-400' : 'w-1.5 bg-[var(--text-dim)]/40'}`} />
+            <span key={s.key} className={`h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-emerald-400' : 'w-1.5 bg-[var(--text-dim)]/40'}`} />
           ))}
         </div>
         <div className="flex items-center gap-1">
@@ -257,6 +254,18 @@ function IconButton({ label, onClick, children }) {
 }
 
 const FLOW_CSS = `
+.bh-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px }
+.bh-tabs button { min-width: 0; height: 32px; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; background: transparent;
+  color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer }
+.bh-tabs button:hover { color: var(--text-primary) }
+.bh-tabs button[aria-selected="true"] { border-color: rgba(0, 179, 134, .55); background: rgba(0, 179, 134, .14); color: var(--text-primary) }
+.bh-tabs .l { display: none }
+@media (min-width: 640px) {
+  .bh-tabs { display: flex; flex-wrap: wrap }
+  .bh-tabs button { padding: 0 12px; font-size: 12px }
+  .bh-tabs .l { display: inline } .bh-tabs .s { display: none }
+}
+
 @media (prefers-reduced-motion: reduce) { svg animate, svg animateMotion { display: none } }
 @keyframes bucket-flow { 0% { right: 0; opacity: 0 } 15% { opacity: 1 } 85% { opacity: 1 } 100% { right: calc(100% - 8px); opacity: 0 } }
 .bucket-dot, .bucket-dot-long { transform: translateY(-50%); animation: bucket-flow 1.4s linear infinite; }

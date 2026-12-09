@@ -8,6 +8,7 @@ import { useInstall } from './InstallApp'
 import { desktopTitle } from './Header'
 import useActionItems, { useUnseenActions } from '../hooks/useActionItems'
 import DonateDialog from './DonateDialog'
+import FamilyNavPill from './FamilyNavPill'
 import { YOUTUBE_URL, INSTAGRAM_URL } from './FollowCard'
 import './shell.css'
 
@@ -43,6 +44,7 @@ export default function TopBar() {
     <header className="tb">
       <h1 className="tb-title">{desktopTitle(pathname)}</h1>
       <span className="tb-grow" />
+      <FamilyNavPill />
 
       <div className="tb-pop-at">
         <button type="button" className="tb-who" aria-expanded={open === 'who'} onClick={() => toggle('who')} title="Viewing as">

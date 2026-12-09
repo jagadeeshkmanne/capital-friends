@@ -532,6 +532,9 @@ function routeAction(action, params, userRecord) {
       return syncRes;
     }
 
+    case 'familynav:list':       // the family's stocks & gold, a row a day, for the Family NAV (FamilyNav.js)
+      return getFamilyNavRows_();
+
     case 'triggers:status':      // are this user's daily update / email jobs switched on?
       return getMyDailyJobsStatus();
 

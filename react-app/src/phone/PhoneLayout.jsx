@@ -15,19 +15,21 @@ import { usePhoneBar } from '../components/native'
 import { mobileTitle, isTabPath } from '../components/Header'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
+import { useToast } from '../context/ToastContext'
 import useActionItems, { useUnseenActions } from '../hooks/useActionItems'
 import { useInstall } from '../components/InstallApp'
 import './phone-shell.css'
 import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
 import GoalsReachBanner from '../components/GoalsReachBanner'
 import PhoneProfile from './PhoneProfile'
+import FamilyNavPill from '../components/FamilyNavPill'
 
 
 // the bottom bar: Home, the three places used most, and More (every other page, as a grid of icon tiles).
 // Your own things (Viewing as, Hide amounts, Sign out) are on your avatar at the top.
 const TABS = [
   { key: 'home', label: 'Home', icon: Home, root: '/dashboard' },
-  { key: 'funds', label: 'Funds', icon: PieChart, root: '/investments/mutual-funds', also: ['/investments/funds'] },
+  { key: 'funds', label: 'Mutual Funds', icon: PieChart, root: '/investments/mutual-funds', also: ['/investments/funds'] },
   { key: 'stocks', label: 'Stocks', icon: CandlestickChart, root: '/investments/stocks' },
   { key: 'goals', label: 'Goals', icon: Target, root: '/goals', also: ['/retirement-buckets'] },
   { key: 'more', label: 'More', icon: LayoutGrid, root: '/more' },
@@ -51,6 +53,20 @@ export default function PhoneLayout() {
   const bar = usePhoneBar()
   const content = useRef(null)
   const { settling, refreshData } = useData()
+  const { showToast } = useToast()
+  // pull to refresh: the spinner goes after at most 2 s; a longer load carries on with a line at the top, then says
+  // it is done, or why it could not
+  const [pulling, setPulling] = useState(false)
+  const pullRefresh = (e) => {
+    let done = false
+    const finish = () => { if (!done) { done = true; e.detail.complete() } }
+    const slow = setTimeout(finish, 2000)
+    setPulling(true)
+    Promise.resolve(refreshData(true, { rethrow: true }))
+      .then(() => showToast('Your data is up to date'))
+      .catch((err) => showToast(/sign in|authenticat/i.test(err?.message || '') ? 'Your Google sign-in has ended. Sign in again to get the latest data.' : `Could not refresh: ${err?.message || 'try again'}`, 'error'))
+      .finally(() => { clearTimeout(slow); finish(); setPulling(false) })
+  }
   const actions = useActionItems()
   const unseen = useUnseenActions(actions)   // something not yet seen on the Action Items page: the bell rings
 
@@ -117,6 +133,7 @@ export default function PhoneLayout() {
               {bar?.subtitle && <div className="cf-subtitle truncate">{bar.subtitle}</div>}
             </IonTitle>
             <IonButtons slot="end">
+              {pathname === '/dashboard' && !bar?.right && <FamilyNavPill phone />}
               {bar?.right ? bar.right : (
                 <IonButton className="cf-icon-btn" onClick={() => navigate('/action-items')} aria-label={actions.length ? `Action items: ${actions.length}` : 'Action items'}>
                   <span className="relative"><span key={unseen} className={`cf-bell${unseen ? ' ring' : ''}`}><Bell size={21} /></span>{actions.length > 0 && <IonBadge color="danger" className="cf-badge">{actions.length}</IonBadge>}</span>
@@ -129,11 +146,17 @@ export default function PhoneLayout() {
 
         <IonContent ref={content} className="cf-phone-content">
           {refreshData && (
-            <IonRefresher slot="fixed" onIonRefresh={async (e) => { try { await refreshData(true) } finally { e.detail.complete() } }}>
+            <IonRefresher slot="fixed" onIonRefresh={pullRefresh}>
               <IonRefresherContent />
             </IonRefresher>
           )}
           <div className="px-4 pt-2 pb-6">
+            {pulling && !settling && (
+              <div className="mb-3 flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-muted)]">
+                <span className="inline-block h-3 w-3 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
+                Getting your latest data…
+              </div>
+            )}
             {settling && (
               <div className="mb-3 flex items-center gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-xs text-[var(--text-primary)]">
                 <span className="inline-block h-3 w-3 rounded-full border-2 border-violet-400 border-t-transparent animate-spin" />

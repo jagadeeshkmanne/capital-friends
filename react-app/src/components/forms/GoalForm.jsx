@@ -8,6 +8,7 @@ import { getGoalAllocation } from '../../data/glidePath'
 import { useMask } from '../../context/MaskContext'
 import { calculateGoalFundingProjection } from '../../utils/goalProjection'
 import { needTodayN, sipForAmount } from '../../utils/goalPlan'
+import { useBudget, budgetFor } from '../../hooks/useBudget'
 
 const GOAL_TYPES = [
   'Retirement', 'Emergency Fund', 'Child Education', 'Home Purchase',
@@ -109,10 +110,26 @@ function retirementAgeAtDate(dob, targetDate) {
   return age > 0 ? String(age) : ''
 }
 
+// under a goal's monthly expenses: where the number came from, or a link to use the one from Income & expenses
+function BudgetHint({ budget, type, value, onUse }) {
+  if (type !== 'Retirement' && type !== 'Emergency Fund') return null
+  const n = budgetFor(budget, type)
+  const what = type === 'Retirement' ? 'what carries on after you retire' : 'what you spend a month, EMIs and premiums included'
+  const text = (v) => (v < 100000 ? `₹${v.toLocaleString('en-IN')}` : formatINR(v))
+  if (!n) return <p className="text-xs text-[var(--text-dim)] mt-1">Tip: add your income and expenses (Family & accounts) and this fills in by itself.</p>
+  if (String(n) === String(value)) return <p className="text-xs text-[var(--text-muted)] mt-1">From your Income & expenses: {what}. Change it if you like.</p>
+  return (
+    <p className="text-xs text-[var(--text-muted)] mt-1">Your Income & expenses says {text(n)} ({what}).{' '}
+      <button type="button" className="font-semibold text-[#5fe0bd] hover:underline" onClick={() => onUse(String(n))}>Use {text(n)}</button></p>
+  )
+}
+
 export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingContent, defaultType, live, submitLabel }) {
   const { mv } = useMask()
   const isEdit = !!initial
   const { activeMembers, settings } = useData()
+  // Income & expenses: a new retirement or emergency fund goal starts from it (always editable)
+  const budget = useBudget()
   // repeats / paid over years (kept in Settings → GoalExtras, see utils/goalExtras.js)
   const initEx = (initial?.goalId && readGoalExtras(settings)[initial.goalId]) || {}
   const [repeat, setRepeat] = useState(String(initEx.repeat || 0))
@@ -194,7 +211,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
       cagr: '12',
       priority: 'Medium',
       notes: '',
-      monthlyExpenses: '',
+      monthlyExpenses: budgetFor(budget, defaultType) ? String(budgetFor(budget, defaultType)) : '',
       emergencyMonths: '6',
       retirementAge: '60',
       dob: '',
@@ -207,6 +224,16 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
   function set(key, val) {
     setForm((f) => ({ ...f, [key]: val }))
     setErrors((e) => ({ ...e, [key]: undefined }))
+  }
+  // picking the type of a new goal: retirement and emergency fund start their monthly expenses from Income & expenses
+  // (unless something else was typed in)
+  function pickType(v) {
+    setForm((f) => {
+      const was = budgetFor(budget, f.goalType), now = budgetFor(budget, v)
+      const auto = !isEdit && (!f.monthlyExpenses || (was && f.monthlyExpenses === String(was)))
+      return { ...f, goalType: v, monthlyExpenses: auto ? (now ? String(now) : '') : f.monthlyExpenses }
+    })
+    setErrors((e) => ({ ...e, goalType: undefined }))
   }
 
   // "Your age today": keeps an approximate date of birth in step, so everything else works as before
@@ -480,7 +507,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FormField label="Goal Type" required error={errors.goalType}>
-            <FormSelect value={form.goalType} onChange={(v) => set('goalType', v)} options={GOAL_TYPES} placeholder="Select type..." />
+            <FormSelect value={form.goalType} onChange={pickType} options={GOAL_TYPES} placeholder="Select type..." />
           </FormField>
           <FormField label="Goal Name" required error={errors.goalName}>
             <FormInput sensitive value={form.goalName} onChange={(v) => set('goalName', v)} placeholder="e.g., Retirement Fund (2045)" />
@@ -521,6 +548,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
             )}
             <FormField label="Monthly Expenses" required error={errors.monthlyExpenses}>
               <FormInput type="number" value={form.monthlyExpenses} onChange={(v) => set('monthlyExpenses', v)} placeholder="e.g., 50000" />
+              <BudgetHint budget={budget} type={form.goalType} value={form.monthlyExpenses} onUse={(v) => set('monthlyExpenses', v)} />
             </FormField>
             {isEmergency && (
               <FormField label="Emergency Months">
@@ -632,7 +660,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
         <div className="space-y-4">
           <p className="text-xs text-[var(--text-muted)]">Tell us about your financial goal</p>
           <FormField label="Goal Type" required error={errors.goalType}>
-            <FormSelect value={form.goalType} onChange={(v) => set('goalType', v)} options={GOAL_TYPES} placeholder="Select type..." />
+            <FormSelect value={form.goalType} onChange={pickType} options={GOAL_TYPES} placeholder="Select type..." />
           </FormField>
           {form.goalType && (
             <div className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-light)]">
@@ -705,6 +733,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
                   </FormField>
                   <FormField label="Monthly Expenses (Today)" required error={errors.monthlyExpenses}>
                     <FormInput type="number" value={form.monthlyExpenses} onChange={(v) => set('monthlyExpenses', v)} placeholder="e.g., 50000" />
+                    <BudgetHint budget={budget} type={form.goalType} value={form.monthlyExpenses} onUse={(v) => set('monthlyExpenses', v)} />
                   </FormField>
                 </>
               ) : (
@@ -714,6 +743,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
                   </FormField>
                   <FormField label="Monthly Expenses (Today)" required error={errors.monthlyExpenses}>
                     <FormInput type="number" value={form.monthlyExpenses} onChange={(v) => set('monthlyExpenses', v)} placeholder="e.g., 50000" />
+                    <BudgetHint budget={budget} type={form.goalType} value={form.monthlyExpenses} onUse={(v) => set('monthlyExpenses', v)} />
                   </FormField>
                   <FormField label="Emergency Fund (Months)">
                     <FormInput type="number" value={form.emergencyMonths} onChange={(v) => set('emergencyMonths', v)} placeholder="6" />

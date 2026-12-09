@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import '../../phone/ionic-setup'
 import { IonList, IonItem, IonLabel, IonButton, IonActionSheet, IonListHeader, IonRippleEffect } from '@ionic/react'
-import { Plus, MoreVertical, ListChecks, Layers, Wallet, ShieldCheck, CheckCircle2, TrendingUp } from 'lucide-react'
+import { Plus, MoreVertical, ListChecks, Layers, Wallet, ShieldCheck, CheckCircle2, TrendingUp, ChevronRight } from 'lucide-react'
 import { Screen, setPhoneBar } from '../../components/native'
 import { Step, GOALS_HOME_CSS, Buckets, AsideCtx, STARTS } from './GoalsHome'
 import { L, icon, gapTxt, realSteps, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear } from './GoalsPlanPage'
@@ -166,8 +166,14 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       </Card>
       <Rows rows={[
         nToDo > 0 && [ListChecks, `${nToDo} thing${nToDo > 1 ? 's' : ''} to do this month`, [steps.length && 'make goals safer / rebalance', ready.length && 'money ready to withdraw', shortStep && `${L(shortStep.gap)} short`].filter(Boolean).join(' · '), '#f59e0b', () => setTab('steps')],
-        [Wallet, 'Money for goals', 'Which investments count for your goals', '#a78bfa', onMoney],
       ].filter(Boolean)} />
+      {/* the goals' money: which investments count for them (stands out, like Install app) */}
+      <button type="button" onClick={onMoney} className="cf-hl-row ion-activatable relative mt-3 flex w-full items-center gap-3 overflow-hidden px-3.5 py-3 text-left">
+        <Wallet size={20} className="shrink-0" />
+        <span className="min-w-0 flex-1"><b className="block text-[15px] font-semibold">Allocate Money for Goals</b><span className="cf-hl-sub block text-[13px]">Which investments count for your goals</span></span>
+        <ChevronRight size={18} className="shrink-0" />
+        <IonRippleEffect />
+      </button>
       <IonListHeader className="!pl-1"><IonLabel className="cf-group">Your goals</IonLabel></IonListHeader>
       {/* the same goal cards as the laptop, made smaller: a year stop on the road, then the card */}
       <div className="mt-1">
@@ -197,7 +203,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} header="Goals" buttons={[
         { text: 'Add a goal', handler: onAdd },
         { text: 'Edit goals', handler: onEditList },
-        { text: 'Money for goals', handler: onMoney },
+        { text: 'Allocate Money for Goals', handler: onMoney },
         { text: 'Cancel', role: 'cancel' },
       ]} />
     </div>
@@ -356,10 +362,10 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
             </div>
           )}
           {p.isRet && <div className="g2"><style>{GOALS_HOME_CSS}</style><div className="g2-stats mt-2.5"><RetirementActions goal={g} slot="stat" /></div></div>}
-          <button type="button" onClick={() => setSub('plan')} className="ion-activatable relative overflow-hidden mt-3 flex w-full items-center gap-2.5 rounded-xl bg-violet-500/10 px-3 py-2.5 text-left">
-            <ListChecks size={17} className="shrink-0 text-violet-400" />
+          <button type="button" onClick={() => setSub('plan')} className="cf-hl-row ion-activatable relative overflow-hidden mt-3 flex w-full items-center gap-2.5 px-3 py-2.5 text-left">
+            <ListChecks size={17} className="shrink-0" />
             <span className="min-w-0 flex-1 text-[13px] leading-snug text-[var(--ion-text-color)]">{nextMove ? <><span className="text-[var(--ion-color-medium)]">Next · </span>{nextMove}</> : (n > 1 ? `How the money moves and the ${n} payments` : 'How the money moves to safe funds')}</span>
-            <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold text-violet-400">View plan ›</span>
+            <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold">View plan ›</span>
             <IonRippleEffect />
           </button>
         </div>
@@ -414,7 +420,7 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
               })}
             </div>
           )
-        })() : <p className="px-1 py-3 text-[14px] text-[var(--ion-color-medium)]">No investments counted for this goal yet. Map funds to it from Money for goals.</p>}
+        })() : <p className="px-1 py-3 text-[14px] text-[var(--ion-color-medium)]">No investments counted for this goal yet. Map funds to it from Allocate Money for Goals.</p>}
       </div>
       <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} header={mt(g.goalName)} buttons={[
         { text: 'Edit goal', handler: () => onEdit(g) },

@@ -308,3 +308,30 @@ header { padding-top: env(safe-area-inset-top); }        /* under the notch when
   input, select, textarea { font-size: 16px !important; }
   main { -webkit-overflow-scrolling: touch; }
 }
+
+/* A page's main thing to do, made to stand out the way Install app does: amber outline on dark amber.
+   cf-hl is a pill button; cf-hl-row a full-width row (its own classes lay it out). */
+.cf-hl, .cf-hl-row { border: 1px solid rgba(251, 191, 36, .4); background: #2a2413; color: #fcd34d; cursor: pointer }
+.cf-hl { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap }
+.cf-hl-row { border-radius: 12px }
+.cf-hl:hover, .cf-hl-row:hover { background: #352d17 }
+.cf-hl-row .cf-hl-sub { color: var(--text-muted, #94a3b8) }
+[data-theme="light"] .cf-hl, [data-theme="light"] .cf-hl-row { background: #fff6df; color: #92400e }
+
+/* the Family NAV in the header (components/FamilyNavPill.jsx): a small chart, the NAV, the day's change in a chip */
+.cf-navpill { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 36px; padding: 0 5px 0 11px; margin-right: 8px;
+  border: 1px solid rgba(0, 179, 134, .45); border-radius: 999px; background: linear-gradient(90deg, rgba(0, 179, 134, .16), rgba(0, 179, 134, .04));
+  color: var(--text-primary); text-decoration: none; font-variant-numeric: tabular-nums; white-space: nowrap; transition: border-color .15s, background .15s }
+.cf-navpill:hover, .cf-navpill.on { border-color: rgba(0, 179, 134, .8); background: linear-gradient(90deg, rgba(0, 179, 134, .24), rgba(0, 179, 134, .08)) }
+.cf-navpill:focus-visible { outline: 2px solid #5fe0bd; outline-offset: 2px }
+.cf-np-sp { flex: none; display: block }
+.cf-np-v { display: inline-flex; align-items: baseline; gap: 6px }
+.cf-np-v small { font-size: 11px; font-weight: 600; letter-spacing: .3px; color: var(--text-muted) }
+.cf-np-v b { font-size: 14.5px; font-weight: 700 }
+.cf-np-ch { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700 }
+.cf-np-ch.up { color: #5fe0bd; background: rgba(0, 179, 134, .2) } .cf-np-ch.dn { color: #f08a9b; background: rgba(240, 138, 155, .16) }
+:root[data-theme="light"] .cf-np-ch.up { color: #00704f } :root[data-theme="light"] .cf-np-ch.dn { color: #b4233c }
+/* the phone's Home bar: smaller, beside the bell */
+.cf-navpill.ph { height: 30px; gap: 6px; padding: 0 3px 0 9px; margin-right: 2px }
+.cf-navpill.ph .cf-np-v b { font-size: 13.5px } .cf-navpill.ph .cf-np-v small { font-size: 10.5px }
+.cf-navpill.ph .cf-np-ch { height: 22px; padding: 0 6px; font-size: 11px }

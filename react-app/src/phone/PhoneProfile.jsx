@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext'
 import { useFamily } from '../context/FamilyContext'
 import { useMask } from '../context/MaskContext'
 import { openFeedback } from '../components/FeedbackForm'
+import { useBackClose, afterClose } from '../utils/backClose'
 
 const Icon = ({ I, c }) => (
   <span slot="start" className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: `${c}22`, color: c }}><I size={19} /></span>
@@ -22,7 +23,8 @@ export default function PhoneProfile({ open, onClose }) {
   const [who, setWho] = useState(false)
   const member = familyMembers.find((m) => m.memberId === selectedMember)
   const initial = String(user?.name || user?.email || 'Y').charAt(0).toUpperCase()
-  const go = (to) => { onClose(); setTimeout(() => navigate(to), 120) }
+  useBackClose(!!open, onClose)   // the phone's Back closes it
+  const go = (to) => { onClose(); afterClose(() => navigate(to)) }
   return (
     <IonModal isOpen={open} onDidDismiss={onClose} breakpoints={[0, 0.62, 1]} initialBreakpoint={0.62} handle className="cf-sheet">
       <IonContent>
@@ -55,7 +57,7 @@ export default function PhoneProfile({ open, onClose }) {
         <IonList inset lines="inset" className="cf-inset">
           <IonItem><Icon I={Lock} c="#94a3b8" /><IonToggle checked={masked} onIonChange={toggleMask}>Hide Amounts</IonToggle></IonItem>
           <IonItem button detail onClick={() => go('/settings')}><Icon I={Settings} c="#94a3b8" /><IonLabel>Settings</IonLabel></IonItem>
-          <IonItem button detail onClick={() => { onClose(); openFeedback('rate') }}><Icon I={MessageSquareText} c="#a78bfa" /><IonLabel>Help &amp; Feedback</IonLabel></IonItem>
+          <IonItem button detail onClick={() => { onClose(); afterClose(() => openFeedback('rate')) }}><Icon I={MessageSquareText} c="#a78bfa" /><IonLabel>Help &amp; Feedback</IonLabel></IonItem>
           <IonItem button onClick={() => { onClose(); signOut() }}><Icon I={LogOut} c="#f08a9b" /><IonLabel color="danger">Sign Out</IonLabel></IonItem>
         </IonList>
         <p className="pt-4 pb-6 text-center text-[12px] text-[var(--ion-color-medium)]">Capital Friends · Your data, your Drive</p>

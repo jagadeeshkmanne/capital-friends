@@ -182,7 +182,7 @@ function DataLine({ m, props, start }) {
             const d = S[x.code]
             return (
               <div key={x.code} className="mf-row">
-                <span className="nm"><b><i className={`mf-dot ${d ? 'ok' : 'no'}`} />{x.f.name}</b><small>{d ? `${x.f.house} · ${d.w.size} stocks${d.look ? ', looked through' : ''}` : (assetAllocations || []).some((a) => String(a.fundCode) === x.code && a.source !== 'api') ? 'Not in the data yet: using the split you typed in' : 'Not in the data yet: its asset class split is guessed from its category until you add it'}</small></span>
+                <span className="nm"><b><i className={`mf-dot ${d ? 'ok' : 'no'}`} />{x.f.base || x.f.name}</b><small>{d ? `${x.f.house} · ${d.w.size} stocks${d.look ? ', looked through' : ''}` : (assetAllocations || []).some((a) => String(a.fundCode) === x.code && a.source !== 'api') ? 'Not in the data yet: using the split you typed in' : 'Not in the data yet: its asset class split is guessed from its category until you add it'}</small></span>
                 <span className="vl n">{d ? <b style={{ fontSize: 13 }}>{monthName(d.month)}</b> : (() => {
                   // not in the data: the split you typed in (Update) or none yet (Add)
                   const own = (assetAllocations || []).find((a) => String(a.fundCode) === x.code && a.source !== 'api')
@@ -226,7 +226,7 @@ function Stocks({ m, level, code, pname }) {
               {isOpen && (
                 <div className="mf-sdx" onClick={(e) => e.stopPropagation()}>
                   <div className="mut">{level === 'f' ? 'Also in your other funds:' : 'Held through:'}</div>
-                  {via.length ? [...via].sort((a, b) => b[2] - a[2]).map(([c, w, amt]) => <div key={c} className="r n"><span>{m.all.find((f) => f.code === c)?.name || c}</span><span className="mut">{pc(w, 2)} of fund</span><b>{inr(amt)}</b></div>)
+                  {via.length ? [...via].sort((a, b) => b[2] - a[2]).map(([c, w, amt]) => <div key={c} className="r n"><span>{(() => { const f = m.all.find((y) => y.code === c); return f ? f.base || f.name : c })()}</span><span className="mut">{pc(w, 2)} of fund</span><b>{inr(amt)}</b></div>)
                     : <div className="mut">No other fund of yours holds it.</div>}
                 </div>
               )}
@@ -247,7 +247,7 @@ function Overlap({ m, level, code }) {
   const [openKey, setOpenKey] = useState(null)
   if (!m.st) return null
   const S = m.st.funds
-  const name = (c) => m.all.find((f) => f.code === c)?.name || c   // the fund's own name
+  const name = (c) => { const f = m.all.find((y) => y.code === c); return f ? f.base || f.name : c }   // the fund's own name, up to its plan
   const tag = (c) => m.label.get(c) || c   // a short title, for the overlap map's headings only
   const valueOf = (c) => m.funds.find((x) => x.code === c)?.value ?? m.all.find((f) => f.code === c)?.value ?? 0
   const names = (xs, n = 3) => xs.slice(0, n).map(([key]) => m.info.get(key)?.name).filter(Boolean).join(', ')

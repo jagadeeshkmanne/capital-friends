@@ -9,8 +9,9 @@ import { useMask } from '../../../context/MaskContext'
 import { folioOf, maskFolio } from '../../../utils/folio'
 import { splitHouse } from '../../../utils/fundLabel'
 import { parseD, isSell, MONTHS, DAY } from './model'
-import { Screen, useIsPhone } from '../../../components/native'
-import { useFmt, Tap, Pop, pc } from './ui'
+import { Screen } from '../../../components/native'
+import { afterClose } from '../../../utils/backClose'
+import { useFmt, Tap, Pop, pc, FName } from './ui'
 
 const num = (v) => Number(v) || 0
 const SUB = (t) => String(t.transactionType || '').toUpperCase()
@@ -33,7 +34,7 @@ function useTxns(raw, v) {
     const list = (raw || []).map((t, i) => {
       const d = parseD(t.date), code = String(t.fundCode || ''), k = kindOf(t)
       return { t, i, d, day: d ? Math.round(d.getTime() / DAY) : 0, code, pid: t.portfolioId, k, sell: isSell(t), a: num(t.totalAmount), u: num(t.units), nav: num(t.price),
-        gl: num(t.gainLoss), held: held.has(`${t.portfolioId}::${code}`), nowNav: v.fundBy(code)?.nav || 0, name: String(t.fundName || '').trim(), full: false, move: null, initial: SUB(t) === 'INITIAL', swp: /SWP/.test(SUB(t)) }
+        gl: num(t.gainLoss), held: held.has(`${t.portfolioId}::${code}`), nowNav: v.fundBy(code)?.nav || 0, name: String(t.fundName || '').trim(), ...v.parts(t.fundName), full: false, move: null, initial: SUB(t) === 'INITIAL', swp: /SWP/.test(SUB(t)) }
     }).filter((x) => x.d)
     // full exits: run the units of each fund in each portfolio forward in time
     const run = {}
@@ -140,11 +141,11 @@ export function TxnList({ items, scope, pname, ports, openFund, openPort, onDele
                 <Tap key={x.i} className="mf-txr" onClick={() => setSel(x)}>
                   <span className="dt n"><b>{x.d.getDate()}</b>{MONTHS[x.d.getMonth()]}</span>
                   <span className="md">
-                    {showFund && <span className="fn"><span className="t">{x.name}</span>{!x.held && scope !== 'closed' && <span className="mf-sold">sold</span>}</span>}
+                    {showFund && <span className="fn"><span className="t">{x.base}{x.dup && <small className="mf-ptag in">{x.tag}</small>}</span>{!x.held && scope !== 'closed' && <span className="mf-sold">sold</span>}</span>}
                     <span className="sub" style={showFund ? undefined : { marginTop: 0 }}>
                       <span className={`mf-typ ${chipOf(x)}`}>{labelOf(x)}</span>
                       {showPort && <span>{pname(x.pid)}</span>}
-                      {x.move && <span className="mv">{x.sell ? 'to' : 'from'} {x.move.name}</span>}
+                      {x.move && <span className="mv">{x.sell ? 'to' : 'from'} {x.move.base}{x.move.dup ? ` (${x.move.tag})` : ''}</span>}
                       <span className="n un">{x.u.toLocaleString('en-IN', { maximumFractionDigits: 3 })} units @ ₹{x.nav.toFixed(2)}</span>
                     </span>
                   </span>
@@ -175,9 +176,8 @@ export function TxnList({ items, scope, pname, ports, openFund, openPort, onDele
 /** One transaction's details: a bottom sheet on a phone, a small window on a laptop */
 function TxnDetail({ x, onClose, pname, openFund, openPort, onDelete, rs }) {
   const { masked } = useMask()
-  const phone = useIsPhone()
-  // close first; on a phone let the sheet slide away before the next page comes in
-  const then = (fn) => { onClose(); setTimeout(fn, phone ? 180 : 0) }
+  // close first: the next page comes in once the sheet (and its Back entry) is gone
+  const then = (fn) => { onClose(); afterClose(fn) }
   const t = x?.t
   const imp = t ? isImported(t) : false
   const folio = t ? folioOf([t]) : null
@@ -189,7 +189,7 @@ function TxnDetail({ x, onClose, pname, openFund, openPort, onDelete, rs }) {
       {x && (
         <>
           <div className="mf-txd">
-            <div className="h"><b>{t.fundName || x.name}</b><span className={`mf-typ ${chipOf(x)}`}>{labelOf(x)}</span></div>
+            <div className="h"><b>{x.base}{x.tag && <small className="mf-ptag">{x.tag}</small>}</b><span className={`mf-typ ${chipOf(x)}`}>{labelOf(x)}</span></div>
             <div className="g n">
               {k('Portfolio', pname(x.pid))}
               {k('Amount', <span className={x.sell ? 'down' : 'up'}>{x.sell ? '−' : '+'}{rs(x.a)}</span>)}
@@ -197,13 +197,13 @@ function TxnDetail({ x, onClose, pname, openFund, openPort, onDelete, rs }) {
               {k('NAV', `₹${x.nav.toFixed(4).replace(/0{1,2}$/, '')}`)}
               {x.sell && x.gl ? k(x.gl >= 0 ? 'Gain' : 'Loss', <span className={x.gl >= 0 ? 'up' : 'down'}>{rs(Math.abs(x.gl))}</span>) : null}
               {since != null && k('NAV since', <span className={since >= 0 ? 'up' : 'down'}>{since >= 0 ? '▲' : '▼'}{Math.abs(since).toFixed(1)}%</span>)}
-              {x.move && k(x.sell ? 'Went to' : 'Came from', x.move.name)}
+              {x.move && k(x.sell ? 'Went to' : 'Came from', `${x.move.base}${x.move.tag ? ` · ${x.move.tag}` : ''}`)}
               {folio && k('Folio', masked ? maskFolio(folio) : folio)}
             </div>
           </div>
           <p className="mf-txsrc">{imp ? <><Lock size={13} />From your CAMS statement, so it can't be edited. If it looks wrong, check it in CAMS and import again.</> : 'Added by hand. Your next import replaces it with the real entry.'}</p>
           <div className="mf-txacts">
-            {canFund && <button type="button" className="mf-opt" onClick={() => then(() => openFund.go(x))}><span>Open fund</span><small>{x.name}</small><ChevronRight size={16} /></button>}
+            {canFund && <button type="button" className="mf-opt" onClick={() => then(() => openFund.go(x))}><span>Open fund</span><small>{x.base}</small><ChevronRight size={16} /></button>}
             {openPort && openPort.can(x) && <button type="button" className="mf-opt" onClick={() => then(() => openPort.go(x))}><span>Open portfolio</span><small>{pname(x.pid)}</small><ChevronRight size={16} /></button>}
             {!imp && onDelete && t.transactionId && <button type="button" className="mf-opt down" onClick={() => then(() => onDelete(t.transactionId))}><Trash2 size={16} /><span style={{ flex: 1 }}>Delete this transaction</span></button>}
           </div>
@@ -222,9 +222,9 @@ export function MFTxns({ raw, v, props, open, scope }) {
     can: (x) => !!v.fundBy(x.code),
     go: (x) => {
       const f = v.fundBy(x.code), here = f.pos.find((y) => y.pid === x.pid)
-      if (here) open({ p: here.pid, f: here.key })
+      if (here) open({ p: here.pid, f: here.code })
       else if (f.pos.length > 1) open({ fund: f.code })
-      else open({ p: f.pos[0].pid, f: f.pos[0].key })
+      else open({ p: f.pos[0].pid, f: f.pos[0].code })
     },
   }
   const openPort = { can: (x) => !!(v.portBy(x.pid) || closedName(x.pid)), go: (x) => open({ p: x.pid }) }
@@ -268,7 +268,7 @@ function useSold(v, portfolioData) {
       if (!code || held.has(code)) return
       const d = parseD(t.date)
       if (!d) return
-      const o = by.get(code) || { code, name: String(t.fundName || '').trim(), house: splitHouse(t.fundName || '').house || '', full: t.fundName || '', pids: new Set(), first: d, last: d, inn: 0, out: 0, gl: 0, n: 0, txns: [] }
+      const o = by.get(code) || { code, name: String(t.fundName || '').trim(), ...v.parts(t.fundName), house: splitHouse(t.fundName || '').house || '', full: t.fundName || '', pids: new Set(), first: d, last: d, inn: 0, out: 0, gl: 0, n: 0, txns: [] }
       o.pids.add(t.portfolioId); o.n++; o.txns.push(t)
       if (d < o.first) o.first = d
       if (d > o.last) o.last = d
@@ -292,7 +292,7 @@ export function SoldFunds({ v, props, open }) {
       <div className="mf-card mf-list">
         {sold.map((o) => (
           <Tap key={o.code} className="mf-row" onClick={() => open({ sold: o.code })}>
-            <span className="nm"><b>{o.name}</b><small className="n">{[o.house, [...o.pids].map(pname).filter(Boolean).join(', ')].filter(Boolean).join(' · ')} · sold {MONTHS[o.last.getMonth()]} {o.last.getFullYear()}</small></span>
+            <span className="nm"><FName x={o} dense /><small className="n">{[o.house, [...o.pids].map(pname).filter(Boolean).join(', ')].filter(Boolean).join(' · ')} · sold {MONTHS[o.last.getMonth()]} {o.last.getFullYear()}</small></span>
             <span className="vl n"><b className={o.gl >= 0 ? 'up' : 'down'}>{inr(o.gl, 1)}</b><small className="mut">realised</small></span>
           </Tap>
         ))}
@@ -310,7 +310,7 @@ export function MFSold({ code, v, props, open, back }) {
   const yrs = (o.last - o.first) / (365.25 * DAY)
   const k = (a, b) => <div><span>{a}</span><b>{b}</b></div>
   return (
-    <Screen k={'sd' + code} title={o.name} subtitle={[o.house, 'Sold', span(o.first, o.last)].filter(Boolean).join(' · ')} onBack={back}>
+    <Screen k={'sd' + code} title={o.base} subtitle={[o.tag, 'Sold', span(o.first, o.last)].filter(Boolean).join(' · ')} onBack={back}>
       <div className="mf-page">
         <div className="mf-card mf-sum">
           <div className="mf-vb"><span className="mf-lab">Realised profit</span><div className={`mf-big n ${o.gl >= 0 ? 'up' : 'down'}`}>{inr(o.gl, 1)}</div>

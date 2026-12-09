@@ -15,6 +15,11 @@ export default function ProtectedRoute() {
   }
 
   if (!isAuthenticated && !authLoading) {
+    // the sign-in ran out (not a Sign out): signing in again comes back to this page
+    try {
+      const here = location.pathname + location.search
+      if (localStorage.getItem('cf_idb_stale') !== '1' && here !== '/dashboard') sessionStorage.setItem('cf_return_to', here)
+    } catch { /* private mode: back to Home instead */ }
     return <Navigate to="/" replace />
   }
 

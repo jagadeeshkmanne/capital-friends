@@ -1,4 +1,5 @@
-// Family & accounts: one page with a tab for each part: Family, Bank Accounts, Investment Accounts, Insurance, Loans.
+// Family & accounts: one page with a tab for each part: Family, Bank Accounts, Investment Accounts, Insurance, Loans,
+// Income & expenses.
 // Each tab has its own address (/accounts/family … /accounts/loans), so a refresh, a shared link or the menu opens that
 // tab. Changing tabs replaces the address, so Back leaves the page. A phone's tab row slides, the open tab in view.
 import { useLayoutEffect, useRef } from 'react'
@@ -10,9 +11,10 @@ import BankAccountsPage from './BankAccountsPage'
 import InvestmentAccountsPage from './InvestmentAccountsPage'
 import InsurancePage from './InsurancePage'
 import LiabilitiesTab from './LiabilitiesTab'
+import BudgetTab from './BudgetTab'
 import './accounts.css'
 
-const PANELS = { family: Family, bank: BankAccountsPage, investment: InvestmentAccountsPage, insurance: InsurancePage, loans: LiabilitiesTab }
+const PANELS = { family: Family, bank: BankAccountsPage, investment: InvestmentAccountsPage, insurance: InsurancePage, loans: LiabilitiesTab, budget: BudgetTab }
 
 // the fade on the right of a phone's tab row shows there are more tabs; gone once scrolled to the end
 const markEnd = (row) => { if (row.scrollLeft + row.clientWidth >= row.scrollWidth - 2) row.dataset.end = ''; else delete row.dataset.end }

@@ -31,6 +31,8 @@ const PaperBookPage = lazy(() => import('./pages/PaperBookPage'))
 const FoundUsAdminPage = lazy(() => import('./pages/FoundUsAdminPage'))
 const FeedbackAdminPage = lazy(() => import('./pages/FeedbackAdminPage'))
 const FundRulePage = lazy(() => import('./pages/FundRulePage'))
+const NeedMoneyPage = lazy(() => import('./pages/NeedMoneyPage'))
+const FamilyNavPage = lazy(() => import('./pages/FamilyNavPage'))
 // Import stocks (beta): every stock file in one page, open to every signed-in user
 const StockTradesImportPage = lazy(() => import('./pages/investments/StockTradesImportPage'))
 
@@ -75,6 +77,8 @@ export default function App() {
 
           {/* Reports & Tools */}
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="need-money" element={<Suspense fallback={<PageLoading />}><NeedMoneyPage /></Suspense>} />
+          <Route path="family-nav" element={<Suspense fallback={<PageLoading />}><FamilyNavPage /></Suspense>} />
           <Route path="reminders" element={<RemindersPage />} />
           <Route path="health-check" element={<HealthCheckPage />} />
           <Route path="about" element={<AboutPage />} />

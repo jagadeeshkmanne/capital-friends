@@ -145,7 +145,7 @@ const DIALOG_TITLES = { buyopp: 'Funds below their high', rebalance: 'Rebalance 
 const TAB_PATHS = ['/dashboard', '/investments/mutual-funds', '/investments/funds', '/investments/stocks', '/goals', '/more']
 const TITLES = [
   ['/dashboard', 'Home'], ['/action-items', 'Action Items'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
-  ['/accounts', 'Family & accounts'], ['/goals', 'Goals'], ['/more', 'More'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'],
+  ['/accounts', 'Family & accounts'], ['/goals', 'Goals'], ['/more', 'More'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/need-money', 'Need money'], ['/family-nav', 'Family NAV'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'],
   ['/health-check', 'Financial Checkup'], ['/about', 'About'],
 ]
 export function mobileTitle(pathname) {

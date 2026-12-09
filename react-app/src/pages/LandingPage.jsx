@@ -534,7 +534,11 @@ export default function LandingPage() {
   }, [])
 
   useEffect(() => {
-    if (isAuthenticated) navigate('/dashboard', { replace: true })
+    if (!isAuthenticated) return
+    // back to the page you were on when the sign-in ran out, else Home
+    let to = '/dashboard'
+    try { const back = sessionStorage.getItem('cf_return_to'); sessionStorage.removeItem('cf_return_to'); if (back && back.startsWith('/') && !back.startsWith('//')) to = back } catch { /* Home */ }
+    navigate(to, { replace: true })
   }, [isAuthenticated, navigate])
 
   return (

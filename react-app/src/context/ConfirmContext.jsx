@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { useIsPhone } from '../components/native'
+import { useBackClose } from '../utils/backClose'
 const PhoneConfirm = lazy(() => import('../phone/PhoneOverlays').then((m) => ({ default: m.PhoneConfirm })))
 import { AlertTriangle } from 'lucide-react'
 
@@ -28,6 +29,8 @@ export function ConfirmProvider({ children }) {
     resolveRef.current = null
     setDialog(null)
   }
+
+  useBackClose(phone && !!dialog, handleCancel)   // the phone's Back cancels it
 
   return (
     <ConfirmContext.Provider value={{ confirm }}>

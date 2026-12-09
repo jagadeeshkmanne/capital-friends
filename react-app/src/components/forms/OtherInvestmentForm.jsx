@@ -5,6 +5,10 @@ import { FormField, FormInput, FormSelect, FormTextarea, FormActions, DeleteButt
 import { useMask } from '../../context/MaskContext'
 import { useMetalPrices, metalLiveValue } from '../../utils/metals'
 import { CONTRIB_TYPES_RE } from '../../utils/portfolioSip'
+import { OFFICIAL_RATES } from '../../utils/fixedIncome'
+
+// a date from the form (yyyy-mm-dd) or the sheet (dd/mm/yyyy) as yyyy-mm-dd, so two dates compare
+const dayKey = (v) => { const t = String(v || '').trim(), m = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : t.slice(0, 10) }
 
 const INVESTMENT_TYPES = [
   { value: 'Cash / Savings', category: 'Cash' },
@@ -105,6 +109,8 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
   // Metal-specific fields
   const [weightGrams, setWeightGrams] = useState(initDynamic.weightGrams || '')
   const [maturityDate, setMaturityDate] = useState(initDynamic.maturityDate || '')
+  const [startDate, setStartDate] = useState(initDynamic.startDate || '')
+  const [rate, setRate] = useState(initDynamic.interestRate ? String(initDynamic.interestRate) : '')
   const [monthly, setMonthly] = useState(initDynamic.monthlyContribution ? String(initDynamic.monthlyContribution) : '')
   const [purity, setPurity] = useState(initDynamic.purity || '')
   const [calculatedValue, setCalculatedValue] = useState(null)
@@ -155,6 +161,16 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
       e.currentValue = 'Required'
     }
 
+    // gold and silver need their grams: price moves are growth, more grams are new money (the price is kept up to date)
+    if (isMetalType(form.investmentType) && !(Number(weightGrams) > 0)) e.weightGrams = 'Enter the grams'
+    // an FD needs its maturity date: plans use it to know when its money is free (no early-withdrawal penalty)
+    if (/fixed deposit|^fd$/i.test(form.investmentType) && !maturityDate) e.maturityDate = 'Required for an FD'
+    // and its rate and start date: the Family NAV grows it from the start date at its rate until it matures
+    if (/fixed deposit|^fd$/i.test(form.investmentType)) {
+      if (!(Number(rate) > 0 && Number(rate) < 20)) e.rate = 'Enter its rate, e.g., 7.25'
+      if (!startDate) e.startDate = 'Required for an FD'
+      else if (maturityDate && dayKey(startDate) >= dayKey(maturityDate)) e.startDate = 'Before the maturity date'
+    }
     if (showQuickLoan) {
       if (!quickLoan.lenderName.trim()) e.qlLender = 'Required'
       if (!quickLoan.outstandingBalance || Number(quickLoan.outstandingBalance) <= 0) e.qlOutstanding = 'Must be > 0'
@@ -192,8 +208,13 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
     }
     // FD maturity date: the retirement buckets use it ("matures in March, it refills Income")
     if (/fixed deposit|^fd$/i.test(form.investmentType) && maturityDate) data.dynamicFields = { ...(data.dynamicFields || {}), maturityDate }
+    // the Family NAV: an FD's rate and start date; EPF / PPF / RD's rate (blank = the official one)
+    if (/fixed deposit|^fd$/i.test(form.investmentType)) data.dynamicFields = { ...(data.dynamicFields || {}), ...(startDate ? { startDate } : {}), ...(Number(rate) > 0 ? { interestRate: Number(rate) } : {}) }
     // EPF / PPF / NPS / RD: the money that goes in every month counts like a SIP for its goal
-    if (CONTRIB_TYPES_RE.test(form.investmentType || '')) data.dynamicFields = { ...initDynamic, ...(data.dynamicFields || {}), monthlyContribution: Number(monthly) || 0 }
+    if (CONTRIB_TYPES_RE.test(form.investmentType || '')) {
+      const { interestRate: _old, ...keep } = initDynamic   // a rate cleared here goes back to the official one
+      data.dynamicFields = { ...keep, ...(data.dynamicFields || {}), monthlyContribution: Number(monthly) || 0, ...(Number(rate) > 0 ? { interestRate: Number(rate) } : {}) }
+    }
     if (showQuickLoan && quickLoan.lenderName) {
       data.quickLoan = {
         liabilityType: LOAN_SUGGESTIONS[form.investmentType] || 'Personal Loan',
@@ -255,8 +276,27 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
       )}
 
       {/fixed deposit|^fd$/i.test(form.investmentType) && (
-        <FormField label="Maturity date (optional)">
+        <FormField label="Maturity date" required error={errors.maturityDate}>
           <FormDateInput value={maturityDate} onChange={setMaturityDate} />
+          <p className="text-[11px] text-[var(--text-dim)] mt-1">When the FD pays out. Plans use it to know when this money is free without the early-withdrawal penalty.</p>
+        </FormField>
+      )}
+      {/fixed deposit|^fd$/i.test(form.investmentType) && (
+        <div className="grid grid-cols-2 gap-3">
+          <FormField label="Interest rate (% a year)" required error={errors.rate}>
+            <FormInput type="number" inputMode="decimal" value={rate} onChange={setRate} placeholder="e.g., 7.25" />
+          </FormField>
+          <FormField label="Start date" required error={errors.startDate}>
+            <FormDateInput value={startDate} onChange={setStartDate} />
+          </FormField>
+          <p className="col-span-2 -mt-1 text-[11px] text-[var(--text-dim)]">Your Family NAV grows this FD at its rate from the start date until it matures.</p>
+        </div>
+      )}
+      {/^(epf|vpf|ppf|sukanya|ssy|recurring deposit|rd)\b/i.test(form.investmentType || '') && (
+        <FormField label="Interest rate (% a year)">
+          <FormInput type="number" inputMode="decimal" value={rate} onChange={setRate}
+            placeholder={(() => { const k = /^epf|^vpf/i.test(form.investmentType) ? 'EPF' : /^ppf/i.test(form.investmentType) ? 'PPF' : /sukanya|ssy/i.test(form.investmentType) ? 'SSY' : ''; return k ? `${OFFICIAL_RATES[k]} (the official rate)` : 'e.g., 7' })()} />
+          <p className="text-[11px] text-[var(--text-dim)] mt-1">{/^(recurring deposit|rd)\b/i.test(form.investmentType) ? 'Needed to count this RD in your Family NAV.' : 'Leave it blank to use the official rate. Update the balance whenever you like: the Family NAV adds the interest every day and counts a new balance as money in.'}</p>
         </FormField>
       )}
 
@@ -267,7 +307,7 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
             {isGoldType(form.investmentType) ? 'Gold' : 'Silver'} Details
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Weight (grams)">
+            <FormField label="Weight (grams)" required error={errors.weightGrams}>
               <FormInput type="number" value={weightGrams} onChange={setWeightGrams} placeholder="e.g., 50" />
             </FormField>
             <FormField label="Purity">

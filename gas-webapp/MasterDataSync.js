@@ -512,6 +512,8 @@ function dailyUserSync() {
     log('Data sync complete for ' + email + ': ' + JSON.stringify(result));
     recordSyncRun_(true, '');
 
+    // Family NAV: today's stocks & gold row, after the prices above were refreshed (FamilyNav.js)
+    try { fnavRecord_(); } catch (e) { log('fnavRecord_ error: ' + e); }
     // Monthly retirement income: take this month's amount from savings / sweep-in FD (IncomePlan.js)
     try { var inc = applyMonthlyIncome(); if (inc.applied.length) log('Monthly income: ' + JSON.stringify(inc.applied)); } catch (e) { log('applyMonthlyIncome error: ' + e); }
     // Retirement buckets: email the family once when a refill / income action first comes up (IncomePlan.js)

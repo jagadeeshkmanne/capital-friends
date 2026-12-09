@@ -1,4 +1,4 @@
-// Family & accounts: what its five tabs share. The records of each tab, the add / edit / deactivate steps, copy to the
+// Family & accounts: what its six tabs share. The records of each tab, the add / edit / deactivate steps, copy to the
 // clipboard, badge colours, and the sums the cards show (a policy's premium for a year, when a loan ends).
 import { useMemo, useState } from 'react'
 import { useData } from '../../context/DataContext'
@@ -8,7 +8,7 @@ import { useConfirm } from '../../context/ConfirmContext'
 import { formatINR } from '../../data/familyData'
 
 // the tabs in menu order: [address, name]. /accounts/<address> opens a tab.
-export const ACCOUNT_TABS = [['family', 'Family'], ['bank', 'Bank Accounts'], ['investment', 'Investment Accounts'], ['insurance', 'Insurance'], ['loans', 'Loans']]
+export const ACCOUNT_TABS = [['family', 'Family'], ['bank', 'Bank Accounts'], ['investment', 'Investment Accounts'], ['insurance', 'Insurance'], ['loans', 'Loans'], ['budget', 'Income & expenses']]
 
 /** Each tab's records: the active ones, and only that person's while "Viewing as" is one person (Family lists everyone).
     A list is null while it is still loading. */

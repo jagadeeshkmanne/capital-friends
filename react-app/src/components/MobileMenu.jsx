@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Landmark, Briefcase, Shield, Wallet, Layers, BarChart3, Package, CreditCard, Target, Bell,
-  Settings, FileUp, PieChart, Palmtree, Zap, Info, Heart, LogOut, X, ChevronRight, Sun, Moon, Eye, EyeOff,
+  Settings, FileUp, Palmtree, Zap, Info, Heart, LogOut, X, ChevronRight, Sun, Moon, Eye, EyeOff,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
@@ -16,7 +16,6 @@ const GROUPS = [
   { t: 'Overview', items: [
     { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
     { label: 'Family Members', icon: Users, path: '/family' },
-    { label: 'Reports', icon: PieChart, path: '/reports' },
   ] },
   { t: 'Investments', items: [
     { label: 'Mutual Funds', icon: Wallet, path: '/investments/mutual-funds' },

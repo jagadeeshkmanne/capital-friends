@@ -1,14 +1,15 @@
 // Building blocks of the Mutual Funds screens: the summary, the three profits, the action strip, tabs, search + sort,
 // and the portfolio / fund cards. Styles are in mf.css (class names start with mf-).
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams, useLocation } from 'react-router-dom'
 import { keepScroll } from '../../../utils/scrollKeep'
+import { afterClose } from '../../../utils/backClose'
 import { createPortal } from 'react-dom'
 import '../../../phone/ionic-setup'
-import { IonSegment, IonSegmentButton, IonLabel } from '@ionic/react'
-import { Eye, EyeOff, Repeat, Search, X, ArrowUpDown, ChevronRight, Check, Target as TargetIcon } from 'lucide-react'
+import { IonSegment, IonSegmentButton, IonLabel, IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonFooter } from '@ionic/react'
+import { Eye, EyeOff, Repeat, Search, X, ArrowUpDown, ChevronRight, Check, ArrowLeft, Target as TargetIcon } from 'lucide-react'
 import { useMask } from '../../../context/MaskContext'
-import { Sheet, Screen, useIsPhone } from '../../../components/native'
+import { Sheet, useIsPhone } from '../../../components/native'
 import { houseBadge } from '../../../utils/fundLabel'
 import { profitOf } from './model'
 
@@ -58,7 +59,7 @@ export function Trio({ o, sm }) {
 }
 
 /** The summary at the top of every page: current value (with SIP), the three profits, then invested · cost · XIRR · CAGR */
-export function Summary({ o, sip, chips }) {
+export function Summary({ o, sip, chips, asOf, asOfOld }) {
   const { inr, masked } = useFmt()
   const { toggleMask } = useMask()
   const xi = rate(o.xirr), cg = rate(o.cagr)
@@ -66,7 +67,7 @@ export function Summary({ o, sip, chips }) {
   return (
     <div className="mf-card mf-sum">
       <div className="mf-vb">
-        <span className="mf-lab">Current value<button type="button" onClick={toggleMask} aria-label={masked ? 'Show amounts' : 'Hide amounts'}>{masked ? <EyeOff size={13} /> : <Eye size={13} />}</button></span>
+        <span className="mf-lab">Current value{asOf && <em className={asOfOld ? 'amb' : ''} title={asOfOld ? 'Not updated for a few days: Settings → Refresh Market Data' : 'The NAV this value is worked out from'}>· {asOf}</em>}<button type="button" onClick={toggleMask} aria-label={masked ? 'Show amounts' : 'Hide amounts'}>{masked ? <EyeOff size={13} /> : <Eye size={13} />}</button></span>
         <div className="mf-big n">{inr(o.value)}</div>
         {(sip?.on || chips) && (
           <div className="mf-chips">
@@ -378,15 +379,30 @@ export function Pop({ open, onClose, title, children, width = 380 }) {
  * phone; on a laptop a window over the page it came from, like the app's other dialogs (Esc, ✕ or a click outside
  * closes it). footer: buttons kept in view at the bottom (Targets' Save).
  */
-export function SubScreen({ k, title, subtitle, onBack, footer, width = 880, children }) {
+export const SubState = createContext({ closing: false, gone: null })
+export function SubScreen({ title, subtitle, onBack, footer, width = 880, children }) {
   const phone = useIsPhone()
+  const { closing, gone } = useContext(SubState)
   useEffect(() => {
     if (phone) return undefined
     const on = (e) => { if (e.key === 'Escape') onBack() }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [phone, onBack])
-  if (phone) return <Screen k={k} title={title} subtitle={subtitle} onBack={onBack} footer={footer}>{children}</Screen>
+  // a phone: a page that slides up over the one it came from, with a back arrow, the way Add family opens.
+  // Back (the arrow or the phone's gesture) changes the URL; the router keeps this on the page while it slides away.
+  if (phone) return (
+    <IonModal isOpen={!closing} onDidDismiss={() => (closing ? gone?.() : onBack())} className="cf-page-modal mf-subm">
+      <IonHeader className="ion-no-border">
+        <IonToolbar>
+          <IonButtons slot="start"><IonButton onClick={onBack} className="cf-icon-btn" aria-label="Back"><ArrowLeft size={24} /></IonButton></IonButtons>
+          <IonTitle className="cf-title mf-subt"><span>{title}</span>{subtitle && <small>{subtitle}</small>}</IonTitle>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent className="mf-subc">{children}<div style={{ height: 'calc(env(safe-area-inset-bottom) + 16px)' }} /></IonContent>
+      {footer && <IonFooter className="mf-subf"><div className="mf-page">{footer}</div></IonFooter>}
+    </IonModal>
+  )
   return createPortal(
     <div className="mf-dlgw">
       <div className="mf-scrim dim" onClick={onBack} />
@@ -407,7 +423,7 @@ export function PickList({ open, onClose, title, items }) {
       {items.map((it) => {
         const I = it.icon
         return (
-          <button key={it.key || it.label} type="button" className={`mf-opt${it.danger ? ' down' : ''}`} onClick={() => { onClose(); it.onClick() }}>
+          <button key={it.key || it.label} type="button" className={`mf-opt${it.danger ? ' down' : ''}`} onClick={() => { onClose(); afterClose(it.onClick) }}>
             {I && <I size={18} />}<span style={{ flex: 1 }}>{it.label}</span>{it.right}
           </button>
         )
@@ -458,7 +474,7 @@ const rateOf = (o, k) => {
 function useVia({ q, terms, name, owner, fundText }) {
   const own = `${name} ${owner} ${q.platform}`.toLowerCase()
   const via = terms.length && !terms.every((t) => own.includes(t)) ? q.pos.filter((x) => terms.some((t) => fundText(x).toLowerCase().includes(t))) : []
-  return via.map((x) => <span key={x.code} className="mf-chip c-blue">Has <Hl text={x.name} terms={terms} /></span>)
+  return via.map((x) => <span key={x.code} className="mf-chip c-blue">Has <Hl text={x.base || x.name} terms={terms} /></span>)
 }
 
 /** A portfolio as a card: its name (the avatar is its owner), value, money in, the three profits, then cost · XIRR · CAGR · SIP */
@@ -502,8 +518,8 @@ export function FundCard({ f, x, terms = [], onOpen }) {
   const { inr } = useFmt()
   const o = x || f
   return (
-    <Tap className="mf-card mf-pc" onClick={onOpen} title={f.full}>
-      <div className="mf-pch"><Badge house={f.house} name={f.full} /><span className="t"><b><Hl text={f.name} terms={terms} /></b></span><ChevronRight size={16} /></div>
+    <Tap className="mf-card mf-pc" onClick={onOpen} title={f.name}>
+      <div className="mf-pch"><Badge house={f.house} name={f.full} /><span className="t"><FName x={f} terms={terms} /></span><ChevronRight size={16} /></div>
       <div className="mf-pcv n"><b>{inr(o.value)}</b><span>invested {inr(o.moneyIn)}</span></div>
       <Trio o={o} sm />
       <div className="mf-kp k4 n">
@@ -515,11 +531,20 @@ export function FundCard({ f, x, terms = [], onOpen }) {
     </Tap>
   )
 }
+/**
+ * A fund's name up to its plan ("Parag Parikh Flexi Cap Fund", as the sheet writes it) with its plan small under it
+ * ("Direct · Growth"). dense: rows that already carry a line of numbers show the plan only when another of your funds
+ * has the same name (its Direct and Regular plans), so the two can be told apart.
+ */
+export function FName({ x, terms = [], dense, inline }) {
+  const tag = x?.tag && (!dense || x.dup) ? x.tag : ''
+  return <><b><Hl text={x?.base || x?.name || ''} terms={terms} /></b>{tag ? <small className={`mf-ptag${inline ? ' in' : ''}`}>{tag}</small> : null}</>
+}
 /** The name cell of a fund's row in the laptop table: the badge (its fund house) and its name */
 export function FundName({ f, terms = [] }) {
   return (
-    <div className="mf-tn2" title={f.full}><Badge house={f.house} name={f.full} />
-      <span className="t"><b><Hl text={f.name} terms={terms} /></b></span>
+    <div className="mf-tn2" title={f.name}><Badge house={f.house} name={f.full} />
+      <span className="t"><FName x={f} terms={terms} /></span>
     </div>
   )
 }

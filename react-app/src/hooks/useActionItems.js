@@ -1,5 +1,6 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { Bell, ShieldCheck, ClipboardCheck, Target, PieChart } from 'lucide-react'
+import { Bell, ShieldCheck, ClipboardCheck, Target, PieChart, Gem } from 'lucide-react'
+import { isStale, NUDGE_MONTHS } from '../utils/stale'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
 import { formatINR } from '../data/familyData'
@@ -22,6 +23,7 @@ export const ACTION_GROUPS = [
   { key: 'checkup', title: 'Financial Checkup', icon: ClipboardCheck, color: '#34d399', to: '/health-check' },
   { key: 'goals', title: 'Goals', icon: Target, color: '#f472b6', to: '/goals' },
   { key: 'funds', title: 'Mutual Funds', icon: PieChart, color: '#8b5cf6', to: '/investments/mutual-funds' },
+  { key: 'other', title: 'Other Investments', icon: Gem, color: '#2dd4bf', to: '/investments/other' },
 ]
 const GROUP_AT = Object.fromEntries(ACTION_GROUPS.map((g, i) => [g.key, i]))
 
@@ -156,6 +158,12 @@ function useComputeActionItems() {
       }
     })
 
+    // ── Other Investments not updated for 6 months: net worth, goals and Need money use their values ──
+    const old = (otherInvList || []).filter((i) => isStale(i, NUDGE_MONTHS))
+    if (old.length) add('other', 'todo', 4, 'oi:stale', {
+      title: old.length === 1 ? `Update ${old[0].investmentName || old[0].investmentType}` : `Update ${old.length} investments`,
+      description: `${old.length === 1 ? 'Not' : 'They have not been'} updated for 6 months or more. Your net worth, goals and Need money use these values, so keep them close to today's.`,
+      action: 'Open', to: '/investments/other' })
     // most important first; on a tie a to-do before an alert, then the groups' order, then as listed (the sort is stable)
     return out
       .sort((a, b) => a.r - b.r || (a.kind === b.kind ? 0 : a.kind === 'todo' ? -1 : 1) || GROUP_AT[a.group] - GROUP_AT[b.group])

@@ -11,6 +11,7 @@ import DonateDialog from '../components/DonateDialog'
 import { openFeedback } from '../components/FeedbackForm'
 import { YOUTUBE_URL, INSTAGRAM_URL } from '../components/FollowCard'
 import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES } from '../components/SideNav'
+import { useCanTakeOut, useHasMarketMoney } from '../hooks/useBudget'
 
 // on the bottom bar already
 const ON_BAR = ['/dashboard', '/investments/mutual-funds', '/investments/stocks', '/goals']
@@ -37,8 +38,10 @@ export default function PhoneMore() {
   const navigate = useNavigate()
   const [donate, setDonate] = useState(false)
   const { isAdmin, isResearch } = useAuth()
+  const canTake = useCanTakeOut()          // Need money: only with money that can be taken out quickly
+  const hasMarket = useHasMarketMoney()    // Family NAV: funds, stocks or gold to follow
   const admin = isAdmin ? ADMIN_PAGES : isResearch ? RESEARCH_PAGES : []
-  const tiles = (items) => items.filter(([to]) => !ON_BAR.includes(to)).map(([to, label, I, c, , soon]) => (
+  const tiles = (items) => items.filter(([to]) => !ON_BAR.includes(to) && (canTake || to !== '/need-money') && (hasMarket || to !== '/family-nav')).map(([to, label, I, c, , soon]) => (
     <Tile key={to} label={SHORT[to] || label} I={I} c={c || '#94a3b8'} soon={soon === 'soon'} onClick={() => navigate(to)} />
   ))
   const group = (key) => NAV_GROUPS.find((g) => g.key === key)?.items || []

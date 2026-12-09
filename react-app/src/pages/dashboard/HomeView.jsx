@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Wallet, Bell, ChartColumn, ChartNoAxesColumnIncreasing, Target } from 'lucide-react'
+import { Wallet, Bell, ChartColumn, ChartNoAxesColumnIncreasing, Target, HandCoins, Banknote } from 'lucide-react'
+import { useData } from '../../context/DataContext'
+import { readBudget } from '../../utils/budget'
+import { useHasInvestments, useCanTakeOut } from '../../hooks/useBudget'
 import { formatINR } from '../../data/familyData'
 import { splitHouse, fundTitle, houseBadge } from '../../utils/fundLabel'
 import { goalIcon, goalStatus } from '../../utils/goalStatus'
@@ -344,7 +347,38 @@ function AsOf({ asOf, onRefresh, refreshing }) {
   )
 }
 
+/** Not added yet: a card asking for the family's monthly income and expenses, and why (Family & accounts › Income & expenses).
+    Once there are investments to plan with, it stays until they are added. */
+function BudgetCard({ navigate }) {
+  return (
+    <section className="hm-budget" aria-label="Add income and expenses">
+      <span className="hm-bi"><HandCoins /></span>
+      <span className="hm-bt"><b>Add your monthly income & expenses</b>
+        <small>See your emergency fund, what you will spend after retiring and what is left each month, from your real numbers. EMIs, premiums and SIPs are already filled in.</small></span>
+      <span className="hm-ba">
+        <button type="button" className="cf-hl" onClick={() => navigate('/accounts/budget')}>Add now</button>
+      </span>
+    </section>
+  )
+}
+
+/** Need money: a slim row once there are investments (the page lists what to take out first and what it costs) */
+function NeedMoneyCard({ navigate }) {
+  return (
+    <section className="hm-budget hm-need" aria-label="Need money">
+      <span className="hm-bi"><Banknote /></span>
+      <span className="hm-bt"><b>Need money urgently?</b><small>See what to take out first, what it costs and when it reaches your bank. Or borrow against your funds instead.</small></span>
+      <span className="hm-ba"><button type="button" className="cf-hl" onClick={() => navigate('/need-money')}>Need money now</button></span>
+    </section>
+  )
+}
+
 export default function HomeView({ data, mfXirr, actions, goals, steps, reminders, navigate, onDialog, asOf, onRefresh, refreshing }) {
+  const { settings } = useData()
+  const hasMoney = useHasInvestments()
+  const canTake = useCanTakeOut()   // Need money: only when something can be taken out quickly
+  const budget = readBudget(settings)
+  const askBudget = !!settings && hasMoney && !budget.income.length && !budget.expenses.length
   const open = (it) => (it.dialog ? onDialog?.(it.dialog) : it.to && navigate(it.to))
   const below = data.buyOpportunities || []
   const near = data.nearATHFunds || []
@@ -362,6 +396,8 @@ export default function HomeView({ data, mfXirr, actions, goals, steps, reminder
     <div className="hm-wrap">
       <div className="hm-home">
         <NetWorthCard data={data} mfXirr={mfXirr} navigate={navigate} />
+        {canTake && <NeedMoneyCard navigate={navigate} />}
+        {askBudget && <BudgetCard navigate={navigate} />}
         <ActionCard items={actions || []} navigate={navigate} onOpen={open} />
         {cards.map((c, i) => (
           // two to a row on a wide screen; an odd one out takes the whole row

@@ -145,7 +145,7 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
 
       {/* 1. All goals together: the shared summary card (money for goals big, the gap beside it) */}
       <PageSummary
-        hero={{ icon: Wallet, color: '#a78bfa', label: 'Have today', sub: 'In Money for goals', value: L(has) }}
+        hero={{ icon: Wallet, color: '#a78bfa', label: 'Have today', sub: 'Allocated to goals', value: L(has) }}
         side={{ icon: Flag, color: short > 1000 ? '#fbbf24' : '#34d399', label: 'Gap', sub: short > 1000 ? 'What the goals need today beyond what they have: see Close the gap' : 'Nothing to add',
           value: short > 1000 ? `${L(short)} short` : 'On track', tone: short > 1000 ? 'warn' : 'up' }}
         items={[

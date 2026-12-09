@@ -3,8 +3,10 @@
 import { IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent } from '@ionic/react'
 import './ionic-setup'
 import { X, ArrowLeft } from 'lucide-react'
+import { useBackClose } from '../utils/backClose'
 
 export default function PhoneSheet({ open, onClose, title, children, full }) {
+  useBackClose(!!open, onClose)   // the phone's Back closes it
   if (full) {
     return (
       <IonModal isOpen={!!open} onDidDismiss={onClose} className="cf-page-modal">

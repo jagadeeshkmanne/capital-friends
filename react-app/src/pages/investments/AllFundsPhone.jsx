@@ -8,11 +8,13 @@ import { IonModal } from '@ionic/react'
 import { SlidersHorizontal, Search, X } from 'lucide-react'
 import '../../phone/ionic-setup'
 import { Screen, useIsPhone } from '../../components/native'
+import { useBackClose } from '../../utils/backClose'
 import { SummaryCard, FundCard, Card, C, LaptopTable, ValuePct, MoneyPl, RateTd, FundTile } from './mfPhoneUI'
 
 export default function AllFundsPhone({ t, rows, fundCount, search, setSearch, filters: fp, activeFilterCount, memberLabel, portfolioCount,
   tab, setTab, tabs, breakdownView, amt, expanded, toggleExpand, renderDetail, noSplit, openBreakdown, openFund, navigate }) {
   const [sheet, setSheet] = useState(false)
+  useBackClose(sheet, () => setSheet(false))   // the phone's Back closes the filters
   const wide = !useIsPhone()   // laptop: the funds as a table
   // SIP running in the funds shown (found from the CAMS transactions), like the Mutual Funds summary
   const { mfTransactions } = useData()

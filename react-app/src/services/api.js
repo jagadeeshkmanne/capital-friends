@@ -78,6 +78,14 @@ export function setReauthHandler(fn) {
   _reauthHandler = fn
 }
 
+// ── Sign-in ended (set by AuthContext) ──
+// Google's sign-in lasts about an hour. When it has run out and cannot be renewed quietly, a call waits while the app
+// asks the user to sign in again (a button: browsers open Google's window only from a click), then carries on.
+let _sessionEndedHandler = null
+export function setSessionEndedHandler(fn) {
+  _sessionEndedHandler = fn
+}
+
 export function setFilePickerHandler(fn) {
   _filePickerHandler = fn
 }
@@ -94,8 +102,22 @@ function missingScopeIn(msg) {
   const m = /Required permissions?:\s*(https:\/\/www\.googleapis\.com\/auth\/[\w.]+)/i.exec(String(msg || ''))
   return m ? m[1] : (/do not have permission to call/i.test(String(msg || '')) ? 'https://www.googleapis.com/auth/script.external_request' : null)
 }
+// a renewal that never answers (Google's window blocked) gives up after 30 s instead of keeping the call waiting
+const inTime = (p, ms = 30000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('Sign-in took too long')), ms))])
+
 export async function callAPI(action, params = {}, retry = true, pickerTried = false, consentTried = false) {
-  const token = getStoredToken()
+  let token = getStoredToken()
+  // The sign-in lasts about an hour. When it has run out and this call comes from a tap or a pull to refresh, renew it
+  // now (a browser lets Google's sign-in window open only then); otherwise say so as before.
+  if (!token && _refreshTokenFn && typeof navigator !== 'undefined' && navigator.userActivation?.isActive) {
+    try { await inTime(_refreshTokenFn()) } catch { /* still signed out */ }
+    token = getStoredToken()
+  }
+  // still none: the window asking to sign in again, over the page; the call carries on once signed in
+  if (!token && _sessionEndedHandler) {
+    try { await _sessionEndedHandler() } catch { /* they signed out instead */ }
+    token = getStoredToken()
+  }
   if (!token) {
     throw new Error('Not authenticated. Please sign in.')
   }
@@ -129,13 +151,17 @@ export async function callAPI(action, params = {}, retry = true, pickerTried = f
         data.error.status === 'UNAUTHENTICATED' || data.error.status === 'PERMISSION_DENIED')) {
       if (_refreshTokenFn) {
         try {
-          await _refreshTokenFn()
+          await inTime(_refreshTokenFn())
           return callAPI(action, params, false, pickerTried) // retry once
         } catch {
-          // Silent refresh failed (e.g. a new permission needs the user's OK)
-          if (_reauthHandler) {
+          // Silent refresh failed: the sign-in has ended (401): ask to sign in again; otherwise a new permission may
+          // need the user's OK (403)
+          const ended = data.error.code === 401 || data.error.status === 'UNAUTHENTICATED'
+          const ask = ended && _sessionEndedHandler ? _sessionEndedHandler : _reauthHandler
+          if (ask) {
             try {
-              await _reauthHandler()
+              if (ended) clearToken()
+              await ask()
               return callAPI(action, params, false, pickerTried)
             } catch {
               // user closed it — fall through to throw
@@ -375,6 +401,8 @@ if (typeof window !== 'undefined') {
 
 // Market Data
 export const getMarketData = () => callAPI('data:market')
+// the family's stocks and gold, one row a day, for the Family NAV (gas-webapp FamilyNav.js); also keeps today's row
+export const getFamilyNav = () => callAPI('familynav:list')
 
 // Hidden admin page: private paper-trading book
 export const getPaperBook = () => callAPI('admin:paper-book')

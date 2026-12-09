@@ -683,8 +683,8 @@ export default function GoalsPage() {
                   {/* ── Action Footer ── */}
                   <div className="mt-auto border-t border-[var(--border)] px-4 py-2 flex items-center gap-1">
                     {/* goals take their money from the shared pool (Money for goals on the goals page): no linking here */}
-                    <button onClick={(e) => { e.stopPropagation(); navigate('/goals?money=1') }} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg text-violet-400 hover:bg-violet-500/10" title="This goal's money comes from Money for goals">
-                      <Link2 size={11} /> {linkedCount > 0 ? `${linkedCount} investments · auto` : 'Money for goals'}
+                    <button onClick={(e) => { e.stopPropagation(); navigate('/goals?money=1') }} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg text-violet-400 hover:bg-violet-500/10" title="This goal's money comes from Allocate Money for Goals">
+                      <Link2 size={11} /> {linkedCount > 0 ? `${linkedCount} investments · auto` : 'Allocate Money for Goals'}
                     </button>
                     {g.status === 'Achieved' && g.goalType !== 'Retirement' && (
                       <button onClick={() => setWithdrawalGoal(g)} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[var(--text-dim)] hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors">

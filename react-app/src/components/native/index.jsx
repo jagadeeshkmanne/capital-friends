@@ -10,6 +10,7 @@
 //   Money           ₹ value with + / − colour
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Drawer } from 'vaul'
+import { useBackClose, afterClose } from '../../utils/backClose'
 import { motion } from 'motion/react'
 import { ChevronRight } from 'lucide-react'
 
@@ -51,6 +52,7 @@ export function FadeIn({ k, children }) {
 }
 
 export function Sheet({ open, onClose, title, children, full, footer }) {
+  useBackClose(!!open, onClose)   // the phone's Back closes it
   return (
     <Drawer.Root open={open} onOpenChange={(o) => { if (!o) onClose?.() }} repositionInputs={false}>
       <Drawer.Portal>
@@ -76,7 +78,7 @@ export function ActionSheet({ open, onClose, title, items = [] }) {
         {items.filter(Boolean).map((it, i) => {
           const I = it.icon
           return (
-            <button key={it.label} type="button" onClick={() => { onClose?.(); setTimeout(() => it.onClick?.(), 180) }}
+            <button key={it.label} type="button" onClick={() => { onClose?.(); afterClose(() => it.onClick?.()) }}
               className={`w-full flex items-center gap-3 px-4 min-h-[52px] text-left active:bg-[var(--bg-hover)] ${i ? 'border-t border-[var(--border-light)]' : ''} ${it.danger ? 'text-rose-400' : 'text-[var(--text-primary)]'}`}>
               {I && <I size={19} className={it.danger ? '' : 'text-violet-400'} />}
               <span className="flex-1 text-[15px]">{it.label}{it.hint && <span className="block text-xs text-[var(--text-dim)]">{it.hint}</span>}</span>

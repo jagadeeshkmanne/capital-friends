@@ -70,6 +70,8 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(!cachedUser) // false if cache hit
   const [error, setError] = useState(null)
   const tokenClientRef = useRef(null)
+  const refreshWait = useRef(null)   // a silent renewal waiting for Google's answer
+  const againWait = useRef(null)     // "Sign in again" waiting for Google's window
 
   // Wrap setUser to also persist to cache
   function setUserAndCache(u) {
@@ -97,11 +99,19 @@ export function AuthProvider({ children }) {
         client_id: GOOGLE_CLIENT_ID,
         scope: SCOPES,
         callback: handleTokenResponse,
+        // Google's window could not open or was closed: a renewal waiting on it gives up instead of waiting for ever
+        error_callback: (err) => {
+          const p = refreshWait.current
+          if (p) { refreshWait.current = null; p.reject(new Error(err?.type || 'popup_closed')) }
+          const a = againWait.current
+          if (a) { againWait.current = null; a(err?.type || 'popup_closed') }
+        },
       })
 
       // Register token refresh function with api module
       api.setTokenRefreshFn(silentRefresh)
       api.setReauthHandler(askForConsent)
+      api.setSessionEndedHandler(askToSignInAgain)
 
       const explicitLogout = localStorage.getItem('cf_idb_stale') === '1'
 
@@ -221,8 +231,10 @@ export function AuthProvider({ children }) {
       // Temporarily override callback for this refresh
       const client = tokenClientRef.current
       const originalCallback = client.callback
+      refreshWait.current = { reject: (e) => { client.callback = originalCallback; reject(e) } }
       client.callback = (response) => {
         client.callback = originalCallback // restore
+        refreshWait.current = null
         if (response.error) {
           reject(new Error(response.error))
         } else {
@@ -293,6 +305,74 @@ export function AuthProvider({ children }) {
     client.requestAccessToken({ prompt: 'consent' })
   }
 
+  // The sign-in ended (Google's lasts about an hour) while the app was open: a window over the page asks to sign in
+  // again, so nothing on the page is lost, and every call waiting on it carries on once signed in. Sign out instead
+  // goes to the home page as usual.
+  const [sessionEnded, setSessionEnded] = useState(null)   // null | { error, busy }
+  const sessionPending = useRef(null)
+  const userRef = useRef(user)
+  useEffect(() => { userRef.current = user }, [user])
+  function askToSignInAgain() {
+    if (sessionPending.current) return sessionPending.current.promise
+    let resolve, reject
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+    sessionPending.current = { promise, resolve, reject }
+    setSessionEnded({ error: '', busy: false })
+    return promise
+  }
+  function finishSession(ok) {
+    const p = sessionPending.current
+    sessionPending.current = null
+    againWait.current = null
+    setSessionEnded(null)
+    if (p) { if (ok) p.resolve(); else p.reject(new Error('Signed out')) }
+  }
+  // from the button (a real click, so Google's window may open): the same account, quietly if Google still knows it
+  function signInAgain() {
+    const client = tokenClientRef.current
+    if (!client) return
+    const email = userRef.current?.email || ''
+    const originalCallback = client.callback
+    const fail = (type, text) => {
+      client.callback = originalCallback
+      againWait.current = null
+      setSessionEnded({ busy: false, error: text || (type === 'popup_failed_to_open'
+        ? 'Your browser blocked Google\'s sign-in window. Allow pop-ups for this site, then try again.'
+        : type === 'popup_closed' ? '' : 'Could not sign in. Try again.') })
+    }
+    const answer = async (response) => {
+      if (response.error === 'interaction_required' || response.error === 'login_required' || response.error === 'consent_required') {
+        // Google needs you to pick the account (or sign in to Google first)
+        client.requestAccessToken({ prompt: 'select_account', ...(email ? { login_hint: email } : {}) })
+        return
+      }
+      client.callback = originalCallback
+      againWait.current = null
+      if (response.error) return fail('', response.error_description || 'Could not sign in. Try again.')
+      api.storeToken(response.access_token, response.expires_in, response.scope)
+      // another Google account was picked: start again as that account (its own sheet and data)
+      try {
+        const profile = await fetchUserProfile(response.access_token)
+        if (email && profile.email && profile.email.toLowerCase() !== email.toLowerCase()) { window.location.reload(); return }
+      } catch { /* keep going: the next call checks the sign-in anyway */ }
+      finishSession(true)
+    }
+    client.callback = answer
+    againWait.current = (type) => fail(type)
+    setSessionEnded({ busy: true, error: '' })
+    client.requestAccessToken({ prompt: '', ...(email ? { login_hint: email } : {}) })
+  }
+  // the app was left open, or in the background, past the hour: ask as soon as it is looked at again, not at the
+  // next failed save
+  useEffect(() => {
+    if (!user) return undefined
+    const check = () => { if (!document.hidden && !api.isTokenValid() && tokenClientRef.current) askToSignInAgain().catch(() => {}) }
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    const t = setInterval(check, 60000)
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); clearInterval(t) }
+  }, [user])
+
   // Manual sign-in trigger.
   // After explicit logout → show account picker so user can switch accounts.
   // Otherwise → try silent first (no screen), fall back to account picker only if needed.
@@ -328,6 +408,9 @@ export function AuthProvider({ children }) {
     clearCachedUser()
     try { localStorage.setItem('cf_idb_stale', '1') } catch {}
     setUser(null)
+    // a window asking to sign in again: closed, and whatever waited on it stops
+    const p = sessionPending.current
+    if (p) { sessionPending.current = null; setSessionEnded(null); p.reject(new Error('Signed out')) }
   }, [])
 
   const value = {
@@ -345,6 +428,34 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={value}>
       {children}
+      {sessionEnded && user && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="cf-again-t">
+          <div className="fixed inset-0 bg-[#020617]/75 backdrop-blur-[2px]" />
+          <div className="relative w-full max-w-[400px] bg-[var(--bg-card)] border border-white/[.08] rounded-[20px] shadow-[0_30px_60px_-20px_rgba(0,0,0,.7)] overflow-hidden text-sm text-[var(--text-muted)] leading-relaxed">
+            <div className="flex items-start gap-3.5 px-6 pt-6">
+              <div className="flex-none w-11 h-11 rounded-xl grid place-items-center bg-gradient-to-br from-emerald-500/25 to-emerald-500/5 shadow-[inset_0_0_0_1px_rgba(52,211,153,.35)]">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+              </div>
+              <div className="min-w-0">
+                <h2 id="cf-again-t" className="text-[17px] font-bold text-[var(--text-primary)] tracking-tight mb-1">Your session has ended</h2>
+                <p>Google signs you out of Capital Friends about an hour after you sign in. Sign in again to carry on where you were.</p>
+              </div>
+            </div>
+            {sessionEnded.error && <p className="mx-6 mt-3 text-xs text-rose-400">{sessionEnded.error}</p>}
+            <div className="flex gap-2 px-6 pt-[18px] pb-6">
+              <button onClick={signInAgain} disabled={sessionEnded.busy} className="flex-1 flex items-center justify-center gap-2 px-4 py-[11px] rounded-[10px] bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-sm font-semibold shadow-[0_8px_20px_-8px_rgba(16,185,129,.6)]">
+                {sessionEnded.busy ? <span className="inline-block h-4 w-4 rounded-full border-2 border-white border-t-transparent animate-spin" /> : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4c-.2 1.2-.9 2.3-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4z" /><path fill="#fff" opacity=".8" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6C4.8 19.8 8.2 22 12 22z" /><path fill="#fff" opacity=".6" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1C2.4 8.8 2 10.4 2 12s.4 3.2 1.1 4.6L6.4 14z" /><path fill="#fff" opacity=".9" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9C17 2.9 14.7 2 12 2 8.2 2 4.8 4.2 3.1 7.4L6.4 10c.8-2.3 3-4.1 5.6-4.1z" /></svg>
+                )}
+                Sign in again
+              </button>
+              <button onClick={() => { finishSession(false); signOut() }} className="px-4 py-[11px] rounded-[10px] shadow-[inset_0_0_0_1px_rgba(255,255,255,.08)] text-sm text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {consentAsk && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center px-4">
           <div className="fixed inset-0 bg-[#020617]/70 backdrop-blur-[2px]" />

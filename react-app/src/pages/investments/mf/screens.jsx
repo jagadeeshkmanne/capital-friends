@@ -8,7 +8,7 @@ import { Screen, setPhoneBar, Sheet } from '../../../components/native'
 import { useData } from '../../../context/DataContext'
 import { MFTxns, SoldFunds } from './txns'
 import { MFInsights, InsightPills } from './insights'
-import { Summary, Strip, Tabs, useUrlTab, ListTools, PickList, PortCard, FundCard, PortName, FundName, Trio, Badge, StopSwitches, Tap, useFmt, pc, rate, sipText, TCOLS, COL, Below, SubScreen } from './ui'
+import { Summary, Strip, Tabs, useUrlTab, ListTools, PickList, PortCard, FundCard, PortName, FundName, FName, Trio, Badge, StopSwitches, Tap, useFmt, pc, rate, sipText, TCOLS, COL, Below, SubScreen } from './ui'
 import { useMask } from '../../../context/MaskContext'
 import { folioOf, maskFolio } from '../../../utils/folio'
 import { sipLine } from '../../../utils/sipView'
@@ -68,8 +68,8 @@ export function MFHome({ v, props, open }) {
           <ListTools key="funds" group="funds" items={v.funds.map((f) => ({ ...f, sortName: f.name }))} sorts={['value', 'profit', 'profitPct', 'xirr', 'invested', 'below', 'name']}
             ph="Search fund, fund house or portfolio" noun={['fund', 'funds']}
             text={(f) => `${fundText(f)} ${f.pos.map((x) => `${props.dn(v.portBy(x.pid)?.name || '')} ${props.mv(v.portBy(x.pid)?.owner || '', 'name')}`).join(' ')}`}
-            render={(f, terms) => <FundCard key={f.code} f={f} terms={terms} onOpen={() => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].key }))} />}
-            table={{ key: (f) => f.code, open: (f) => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].key })), cols: [...TCOLS, COL.below], name: (f, terms) => <FundName f={f} terms={terms} /> }} />
+            render={(f, terms) => <FundCard key={f.code} f={f} terms={terms} onOpen={() => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code }))} />}
+            table={{ key: (f) => f.code, open: (f) => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code })), cols: [...TCOLS, COL.below], name: (f, terms) => <FundName f={f} terms={terms} /> }} />
           {v.funds.some((f) => f.pos.length > 1) && <p className="mf-note">A fund in more than one portfolio shows once here; open it to see each portfolio.</p>}
           <SoldFunds v={v} props={props} open={open} />
         </>
@@ -149,8 +149,8 @@ export function MFPortfolio({ q, v, props, open, back }) {
           : tab === 'txns' ? <MFTxns raw={q.p.txns} v={v} props={props} open={open} scope="p" /> : q.pos.length ? (
           <ListTools key={'pf' + q.id + sp.get('p')} group="pfunds" items={funds} sorts={['value', 'profit', 'profitPct', 'xirr', 'invested', ...(q.tsum ? ['gap'] : []), 'below', 'name']}
             ph="Search fund in this portfolio" noun={['fund', 'funds']} text={(x) => fundText(x)}
-            render={(x, terms) => <FundCard key={x.key} f={v.fundBy(x.code)} x={x} terms={terms} onOpen={() => open({ p: q.id, f: x.key })} />}
-            table={{ key: (x) => x.key, open: (x) => open({ p: q.id, f: x.key }), cols: [...TCOLS, COL.gap, COL.below], name: (x, terms) => <FundName f={v.fundBy(x.code)} terms={terms} /> }} />
+            render={(x, terms) => <FundCard key={x.key} f={v.fundBy(x.code)} x={x} terms={terms} onOpen={() => open({ p: q.id, f: x.code })} />}
+            table={{ key: (x) => x.key, open: (x) => open({ p: q.id, f: x.code }), cols: [...TCOLS, COL.gap, COL.below], name: (x, terms) => <FundName f={v.fundBy(x.code)} terms={terms} /> }} />
         ) : (
           <div className="mf-card mf-empty"><span>No funds in this portfolio yet. They come in with your CAMS import, or move them here from another portfolio.</span>
             <button type="button" className="mf-btn pri" onClick={() => props.navigate('/import')}><FileUp size={16} />Import CAMS statement</button></div>
@@ -161,7 +161,7 @@ export function MFPortfolio({ q, v, props, open, back }) {
             <div className="mf-card mf-list">
               {q.planned.map((y) => (
                 <Tap key={y.key} className="mf-row" onClick={() => setPlan(y)}>
-                  <span className="nm"><b>{y.name}</b><small className="n">{[splitHouse(y.h.fundName).house, y.target ? `target ${pc(y.target, 0)}${q.value > 0 ? ` = ${inrP(q.value * y.target / 100)} of this portfolio today` : ''}` : 'no target'].filter(Boolean).join(' · ')}</small></span>
+                  <span className="nm"><FName x={y} dense /><small className="n">{[splitHouse(y.h.fundName).house, y.target ? `target ${pc(y.target, 0)}${q.value > 0 ? ` = ${inrP(q.value * y.target / 100)} of this portfolio today` : ''}` : 'no target'].filter(Boolean).join(' · ')}</small></span>
                   <span className="vl"><span className="mf-chip c-violet">Planned</span></span>
                 </Tap>
               ))}
@@ -170,7 +170,7 @@ export function MFPortfolio({ q, v, props, open, back }) {
         )}
         </div>
       </div>
-      <PickList open={!!plan} onClose={() => setPlan(null)} title={plan ? `${plan.name} · planned` : ''} items={plan ? [
+      <PickList open={!!plan} onClose={() => setPlan(null)} title={plan ? `${plan.base} · planned` : ''} items={plan ? [
         { key: 't', icon: Target, label: 'Change targets', onClick: () => open({ p: q.id, v: 'targets' }) },
         { key: 'd', icon: Trash2, label: 'Take it out of this portfolio', danger: true, onClick: () => props.onDeleteFund(q.id, plan.h.schemeCode || plan.code, plan.h.fundName) },
       ] : []} />
@@ -179,7 +179,7 @@ export function MFPortfolio({ q, v, props, open, back }) {
 }
 
 // ── one fund (in one portfolio, or across all of them) ──
-export function MFFund({ f, pid, v, props, open, back }) {
+export function MFFund({ f, pid, v, props, open, swap = open, back }) {
   const { inr } = useFmt()
   const { mfTransactions } = useData()
   const [sp, setT] = useUrlTab()
@@ -211,15 +211,15 @@ export function MFFund({ f, pid, v, props, open, back }) {
   ) : null), [one?.key])   // eslint-disable-line react-hooks/exhaustive-deps
   const head = (
     <div className="mf-card mf-fh">
-      <div className="mf-fht"><Badge house={f.house} name={f.full} /><span style={{ minWidth: 0 }}><b>{f.name}</b>
-        <small>{[f.house, f.cat, `${f.plan} plan`, since ? `since ${MONTHS[since.getMonth()]} ${since.getFullYear()}` : ''].filter(Boolean).join(' · ')}</small></span></div>
+      <div className="mf-fht" title={f.name}><Badge house={f.house} name={f.full} /><span style={{ minWidth: 0 }}><b>{f.base}</b>
+        <small>{[f.tag, f.cat, since ? `since ${MONTHS[since.getMonth()]} ${since.getFullYear()}` : ''].filter(Boolean).join(' · ')}</small></span></div>
       {(f.source === 'api' || f.pos.length > 1) && (
         <div className="mf-chips">
           {f.source === 'api' && f.asOf && <span className="mf-chip c-up" title="From the fund house's monthly portfolio disclosure">● Portfolio as of {MONTHS[(+f.asOf.slice(5, 7) || 1) - 1]} {f.asOf.slice(0, 4)}{f.house ? ` · ${f.house}` : ''}</span>}
           {f.pos.length > 1 && (
             <>
-              <button type="button" className={`mf-chip${pid ? '' : ' c-up'}`} onClick={() => open({ fund: f.code })}>All {f.pos.length} portfolios · {inr(f.value)}</button>
-              {f.pos.map((x) => <button key={x.pid} type="button" className={`mf-chip${x.pid === pid ? ' c-up' : ''}`} onClick={() => open({ p: x.pid, f: x.key })}>{pname(x.pid)} · {inr(x.value)}</button>)}
+              <button type="button" className={`mf-chip${pid ? '' : ' c-up'}`} onClick={() => swap({ fund: f.code })}>All {f.pos.length} portfolios · {inr(f.value)}</button>
+              {f.pos.map((x) => <button key={x.pid} type="button" className={`mf-chip${x.pid === pid ? ' c-up' : ''}`} onClick={() => swap({ p: x.pid, f: x.code })}>{pname(x.pid)} · {inr(x.value)}</button>)}
             </>
           )}
         </div>
@@ -232,17 +232,19 @@ export function MFFund({ f, pid, v, props, open, back }) {
   const gain = avgNav > 0 ? ((nav - avgNav) / avgNav) * 100 : 0
   const lo = Math.min(avgNav || nav, nav) * 0.9, hi = Math.max(high, nav) * 1.02, X = (val) => (hi > lo ? ((val - lo) / (hi - lo)) * 100 : 50)
   const navDate = parseD(one?.navDate || pos[0]?.navDate)
+  const [today] = useState(() => Date.now())
+  const navOld = !!navDate && (today - navDate.getTime()) / 864e5 > 4   // weekends and holidays have no new NAV
   const [inl, setInl] = useState(false)   // the actions sit beside the tabs (laptop) instead of in the strip
   const stopped = [sS && 'SIPs', sL && 'lump sums'].filter(Boolean).join(' & ')
   const acts = [
     one ? { icon: Target, label: `Target · now ${pc(one.now, 0)}`, n: tsumOf(one) ? pc(one.target || 0, 0) : 'Set', tone: tOffOf(one) || !tsumOf(one) ? 'amb' : '',
-      inline: tsumOf(one) ? `Target ${pc(one.target || 0, 0)} · now ${pc(one.now, 0)}` : `Set a target · now ${pc(one.now, 0)}`, onClick: () => open({ p: one.pid, f: one.key, v: 'targets' }) }
+      inline: tsumOf(one) ? `Target ${pc(one.target || 0, 0)} · now ${pc(one.now, 0)}` : `Set a target · now ${pc(one.now, 0)}`, onClick: () => open({ p: one.pid, f: one.code, v: 'targets' }) }
       : { icon: Target, label: 'Targets', n: pos.filter(tOffOf).length || '', tone: 'amb', onClick: () => setPick('tgt') },
     { icon: Ban, label: stopped ? `Fund house stopped ${stopped}` : 'Fund house stops', inline: stopped ? `Stopped ${stopped}` : null, dot: stopped ? 'amb' : null, onClick: () => setStopOpen(true) },
     { icon: ArrowLeftRight, label: 'Move to portfolio', short: true, onClick: () => (one ? props.setModal({ moveFunds: one.pid }) : setPick('move')) },
   ]
   return (
-    <Screen k={'f' + f.code + (pid || '')} title={f.name} subtitle={pid ? pname(pid) : `${f.pos.length} portfolio${f.pos.length > 1 ? 's' : ''}`} onBack={back} right={right}>
+    <Screen k={'f' + f.code + (pid || '')} title={f.base} subtitle={pid ? `In ${pname(pid)}` : `In ${f.pos.length > 1 ? `all ${f.pos.length} portfolios` : pname(f.pos[0]?.pid)}`} onBack={back} right={right}>
       <div className="mf-page">
         {head}
         <div className="mf-fgrid">
@@ -259,7 +261,8 @@ export function MFFund({ f, pid, v, props, open, back }) {
           </div>
           <div className="mf-nlab n">
             <div><span><i style={{ background: 'var(--mf-violet)' }} />Your avg cost</span><b>₹{avgNav.toFixed(2)}</b></div>
-            <div><span><i style={{ background: gain >= 0 ? 'var(--mf-up)' : 'var(--mf-down)' }} />NAV{navDate ? ` · ${navDate.getDate()} ${MONTHS[navDate.getMonth()]}` : ''}</span><b className={gain >= 0 ? 'up' : 'down'}>₹{nav.toFixed(4)}</b></div>
+            <div><span><i style={{ background: gain >= 0 ? 'var(--mf-up)' : 'var(--mf-down)' }} />NAV</span><b className={gain >= 0 ? 'up' : 'down'}>₹{nav.toFixed(4)}</b>
+              <small className={navOld ? 'amb' : 'mut'} title={navOld ? 'Not updated for a few days: Settings → Refresh Market Data' : 'The date of this NAV'}>{navDate ? `on ${navDate.getDate()} ${MONTHS[navDate.getMonth()]} ${navDate.getFullYear()}` : 'date not known'}</small></div>
             <div><span><i style={{ background: 'var(--text-primary)' }} />All-time high</span><b>₹{high.toFixed(2)}</b><small className={f.below >= 5 ? 'amb' : 'dim'}>{f.below < 0.5 ? 'At its high' : `${pc(f.below)} below`}</small></div>
           </div>
           {(held || folio) && (
@@ -276,7 +279,7 @@ export function MFFund({ f, pid, v, props, open, back }) {
             <div className="mf-sech"><h3>In your portfolios</h3></div>
             <div className="mf-card mf-list">
               {pos.map((x) => (
-                <Tap key={x.pid} className="mf-cr" onClick={() => open({ p: x.pid, f: x.key })}>
+                <Tap key={x.pid} className="mf-cr" onClick={() => swap({ p: x.pid, f: x.code })}>
                   <span style={{ minWidth: 0 }}><b>{pname(x.pid)}</b><small className="n">{inr(x.value)} · XIRR {rate(x.xirr) == null ? 'too new' : pc(rate(x.xirr))} · {tsumOf(x) ? `${pc(x.now, 0)} now · target ${pc(x.target || 0, 0)}` : `${pc(x.now, 0)} of portfolio · no targets set`}{x.sip?.running ? ` · ${sipText(x.sip, inr)}` : ''}</small></span>
                   <ChevronRight size={16} />
                   <div style={{ gridColumn: '1 / -1' }}><Trio o={x} sm /></div>
@@ -291,17 +294,17 @@ export function MFFund({ f, pid, v, props, open, back }) {
       </div>
       <Sheet open={stopOpen} onClose={() => setStopOpen(false)} title="Stopped by fund house">
         <div className="mf-page mf-sheet">
-          <p className="mf-note" style={{ margin: '0 2px 4px' }}>Mark it only when {f.house || 'the fund house'} stops taking new money in {f.name}. Plans then skip it.{f.pos.length > 1 ? ` Applies in all ${f.pos.length} portfolios.` : ''}</p>
+          <p className="mf-note" style={{ margin: '0 2px 4px' }}>Mark it only when {f.house || 'the fund house'} stops taking new money in {f.base}. Plans then skip it.{f.pos.length > 1 ? ` Applies in all ${f.pos.length} portfolios.` : ''}</p>
           <StopSwitches sipStop={sS} lsStop={sL} onSip={() => toggle('sip')} onLump={() => toggle('ls')} />
           {sipPos && <p className={`mf-cams${sS ? ' amb' : ''}`} style={{ marginTop: 4 }}><Repeat size={14} /><span>CAMS: your {sipText(sipPos.sip, inr)} is still going in{lastSip?.d ? `, last on ${lastSip.d.getDate()} ${MONTHS[lastSip.d.getMonth()]}` : ''}.{sS ? ' Often only new SIPs are stopped and running ones carry on.' : ''}</span></p>}
         </div>
       </Sheet>
-      <PickList open={pick === 'more'} onClose={() => setPick(null)} title={f.name} items={one ? [
+      <PickList open={pick === 'more'} onClose={() => setPick(null)} title={f.base} items={one ? [
         { key: 'del', icon: Trash2, label: `Delete it from ${pname(one.pid)}`, danger: true, onClick: () => props.onDeleteFund(one.pid, one.h.schemeCode || one.code, one.h.fundName) },
       ] : []} />
-      <PickList open={!!pick && pick !== 'more'} onClose={() => setPick(null)} title={pick === 'move' ? 'Move from which portfolio?' : `Targets for ${f.name}`}
+      <PickList open={!!pick && pick !== 'more'} onClose={() => setPick(null)} title={pick === 'move' ? 'Move from which portfolio?' : `Targets for ${f.base}`}
         items={pos.map((x) => ({ key: x.pid, icon: pick === 'move' ? ArrowLeftRight : Target, label: pname(x.pid),
-          onClick: () => (pick === 'move' ? props.setModal({ moveFunds: x.pid }) : open(pid ? { p: x.pid, f: x.key, v: 'targets' } : { fund: f.code, p: x.pid, v: 'targets' })),
+          onClick: () => (pick === 'move' ? props.setModal({ moveFunds: x.pid }) : open(pid ? { p: x.pid, f: x.code, v: 'targets' } : { fund: f.code, p: x.pid, v: 'targets' })),
           right: pick === 'move' ? <small className="mut">{inr(x.value)}</small> : tsumOf(x) ? <small className={tOffOf(x) ? 'amb' : 'up'}>{pc(x.now, 0)} → {pc(x.target || 0, 0)}</small> : <small className="amb">Not set</small> }))} />
     </Screen>
   )
@@ -310,15 +313,15 @@ export function MFFund({ f, pid, v, props, open, back }) {
 // ── below high: each fund's NAV against the highest NAV it has had (information, not a buy or sell call) ──
 export function MFBelow({ q, v, props, open, back }) {
   // each fund once: every fund at home, the portfolio's own funds in a portfolio
-  const rows = (q ? q.pos.map((x) => ({ key: x.key, name: x.name, f: v.fundBy(x.code), nav: x.nav, ath: x.ath, below: x.below, go: () => open({ p: q.id, f: x.key }) }))
-    : v.funds.map((f) => ({ key: f.code, name: f.name, f, nav: f.nav, ath: f.ath, below: f.below, go: () => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].key })) })))
+  const rows = (q ? q.pos.map((x) => ({ key: x.key, x, f: v.fundBy(x.code), nav: x.nav, ath: x.ath, below: x.below, go: () => open({ p: q.id, f: x.code }) }))
+    : v.funds.map((f) => ({ key: f.code, x: f, f, nav: f.nav, ath: f.ath, below: f.below, go: () => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code })) })))
     .filter((r) => r.ath > 0 && r.nav > 0).sort((a, b) => b.below - a.below)
   const far = rows.filter((r) => r.below >= 5), near = rows.filter((r) => r.below < 5)
   const nav = (n) => `₹${Number(n).toFixed(2)}`
   const nf = (n) => `${n} fund${n === 1 ? '' : 's'}`
   const row = (r) => (
-    <Tap key={r.key} className="mf-bhr" onClick={r.go} title={r.f?.full}>
-      <span className="nm"><Badge house={r.f?.house} name={r.f?.full} /><span className="t"><b>{r.name}</b><small className="n">NAV {nav(r.nav)} · high {nav(r.ath)}</small></span></span>
+    <Tap key={r.key} className="mf-bhr" onClick={r.go} title={r.x.name}>
+      <span className="nm"><Badge house={r.f?.house} name={r.f?.full} /><span className="t"><FName x={r.x} dense /><small className="n">NAV {nav(r.nav)} · high {nav(r.ath)}</small></span></span>
       <span className="c n">{nav(r.nav)}</span><span className="c n">{nav(r.ath)}</span>
       <span className="b n"><Below v={r.below} /></span>
     </Tap>
@@ -326,7 +329,7 @@ export function MFBelow({ q, v, props, open, back }) {
   const group = (title, rs) => rs.length > 0 && <div className="mf-bhg"><b>{title}</b><span className="n">{nf(rs.length)}</span></div>
   // one list, the funds furthest below first: on a laptop a table across the page (fund, NAV, all-time high, how far below)
   return (
-    <SubScreen k={'bh' + (q?.id || '')} width={900} title="Below high" subtitle={q ? props.dn(q.name) : `${nf(far.length)} 5% or more below`} onBack={back}>
+    <SubScreen width={900} title="Below high" subtitle={q ? props.dn(q.name) : `${nf(far.length)} 5% or more below`} onBack={back}>
       <div className="mf-page">
         {rows.length ? (
           <div className="mf-card mf-list mf-bht" style={{ marginTop: 4 }}>
@@ -347,7 +350,7 @@ export function MFStops({ q, v, props, back }) {
   const { mfTransactions } = useData()
   const pname = (id) => props.dn(v.portBy(id)?.name || '')
   return (
-    <SubScreen k={'st' + q.id} width={760} title="Stopped by fund house" subtitle={props.dn(q.name)} onBack={back}>
+    <SubScreen width={760} title="Stopped by fund house" subtitle={props.dn(q.name)} onBack={back}>
       <div className="mf-page mf-narrow">
         <div className="mf-card mf-info"><b>Only for limits the fund house sets</b>
           <p>Sometimes a fund house stops taking new SIPs or lump sums in a fund, mostly funds that invest abroad. It says so on its website. Mark it here and the rebalance, SIP and goal plans skip that fund. Clear it when the fund house opens it again.</p></div>
@@ -359,7 +362,7 @@ export function MFStops({ q, v, props, back }) {
             return (
               <div key={x.key} className="mf-srow">
                 <Badge house={f?.house} name={f?.full} />
-                <span className="mf-tn"><b>{x.name}</b><small>{[f?.cat, inr(x.value)].filter(Boolean).join(' · ')}</small></span>
+                <span className="mf-tn"><FName x={x} dense /><small>{[f?.cat, inr(x.value)].filter(Boolean).join(' · ')}</small></span>
                 <div className="mf-stg"><span>Fund house has stopped</span>
                   <button type="button" className={`mf-tchip${x.sipStop ? ' on' : ''}`} aria-pressed={x.sipStop} onClick={() => props.onToggleSip(x.h)}>✓ New SIPs</button>
                   <button type="button" className={`mf-tchip${x.lsStop ? ' on' : ''}`} aria-pressed={x.lsStop} onClick={() => props.onToggleLump(x.h)}>✓ Lump sums</button>
