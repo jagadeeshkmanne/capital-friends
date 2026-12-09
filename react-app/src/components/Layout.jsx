@@ -17,6 +17,7 @@ import FeedbackHost from './FeedbackForm'
 import FeedbackAsk from './FeedbackAsk'
 import FeedbackTip from './FeedbackTip'
 import SideNav from './SideNav'
+import AdminTabs from './AdminTabs'
 import DailyUpdatesBanner from './DailyUpdatesBanner'
 import GoalsReachBanner from './GoalsReachBanner'
 import { useData } from '../context/DataContext'
@@ -86,6 +87,7 @@ export default function Layout() {
           )}
           <DailyUpdatesBanner />
           <GoalsReachBanner />
+          {pathname.startsWith('/admin/') && <AdminTabs />}
           <Outlet />
         </div>
 
