@@ -27,6 +27,8 @@ describe('paid over several years', () => {
   it("on the date: this year's part + the later parts discounted", () => {
     expect(needTodayN({ target: 400, years: 0, annualReturn: 0, sip: 0, payYears: 4 })).toBe(400)
     expect(needTodayN({ target: 400, years: 0, annualReturn: 0.1, sip: 0, payYears: 4 })).toBeLessThan(400)
+    // fees rise every year: with 8% inflation the 4 payments are 100, 108, 116.6, 126 (in first-year prices 400)
+    expect(needTodayN({ target: 400, years: 0, annualReturn: 0, sip: 0, payYears: 4, inflation: 0.08 })).toBeCloseTo(100 * (1 + 1.08 + 1.08 ** 2 + 1.08 ** 3), 6)
   })
   it('needs less today than all at once, and the same for 1 year', () => {
     const a = { target: 2000000, years: 10, annualReturn: 0.1, sip: 0 }

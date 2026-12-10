@@ -16,7 +16,7 @@ import { useData } from '../../context/DataContext'
 import * as api from '../../services/api'
 import { classifyRetirementHolding, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
 import { outsideSales } from '../../utils/goalOutsideSales'
-import { roadGrid, lockedShare, partsOf, BIG_MOVE } from '../../utils/familyRoad'
+import { goalToday } from '../../utils/familyRoad'
 
 const L = (v) => formatINR(Math.round(v || 0))
 const U = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -145,8 +145,8 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
         { label: 'Set aside for goals', value: L(has), note: short > 1000 ? `of ${L(need)} needed today` : 'all they need today' },
         { label: 'Gap', value: short > 1000 ? `${L(short)} short` : 'On track', note: short > 1000 ? 'see Close the gap' : 'nothing to add', tone: short > 1000 ? 'warn' : 'ok' },
         { label: 'SIPs a month', value: L(todo.runningSip), note: todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)} into EPF / PPF / NPS` : 'all portfolios' },
-        famMix && { label: famMix.g > 0 ? 'Equity + gold / debt' : 'Equity / debt', value: `${mixEq}% / ${famMix.d}%`,
-          note: mixPlan != null ? `plan ${mixPlan}% / ${Math.max(0, 100 - mixPlan)}%` : undefined, tone: fam?.status === 'steps' ? 'warn' : '' },
+        famMix && { label: 'Equity · debt now', value: `${mixEq}% · ${famMix.d}%`,
+          note: mixPlan != null ? `should be ${mixPlan}% · ${Math.max(0, 100 - mixPlan)}%` : undefined, tone: fam?.status === 'steps' ? 'warn' : '' },
         extra > 1000 && { label: 'Free money', value: L(extra), note: `${extraEq}% equity · not needed yet` },
       ]} />
 
@@ -154,10 +154,8 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
       <ThisMonth steps={steps} shortStep={shortStep} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
 
       {/* 3. One row per goal, nearest first: a click opens it */}
-      <GoalsTable rows={groups.flatMap((x) => x.ps)} mt={mt} navigate={navigate} shortN={shortN} />
+      <GoalsTable rows={groups.flatMap((x) => x.ps)} mt={mt} navigate={navigate} shortN={shortN} fam={fam} />
 
-      {/* 4. The road for all goals, year by year */}
-      <GoalRoad plans={live} fam={fam} mt={mt} onOpen={(g) => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} />
       {closed.length > 0 && (
         <div className="g2-card">
           <div className="g2-lbl"><span>Completed goals</span><span>{closed.length}</span></div>
@@ -325,7 +323,7 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
       {retired && refilled && <p className="g2-hint">✓ Last refill marked done on {refilled.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. The jars show it after your next CAS import.</p>}
       {locked.length > 0 && <p className="g2-hint">🔒 EPF / PPF / NPS ({L(locked.reduce((t, it) => t + it.value, 0))}) count in Stability but are never switched and never pay your income: they stay where they are, earning interest, until you withdraw them by their own rules (EPF at retirement or later, PPF at maturity). When you do, put the money in a liquid or debt fund.</p>}
       <div className="g2-flow"><div>→ refills Stability after good years</div><div>→ refills Income once a year</div><div>↓ pays your monthly income</div></div>
-      <p className="g2-hint">{retired ? 'You spend only from Income. Once a year a Refill plan shows on this card (sell units from Stability → into your savings account or liquid fund). After a market fall it says: don\'t sell Growth this year.' : p.bucketMode ? 'In the last 5 years the app fills Income and Stability step by step (one step a year, shown on this card).' : `Until ${yearOf(p.goal) - 5} everything grows together; then the app starts filling the jars.`}</p>
+      <p className="g2-hint">{retired ? 'You spend only from Income. Once a year a Refill plan shows on this card (sell units from Stability → into your savings account or liquid fund). After a market fall it says: don\'t sell Growth this year.' : p.bucketMode ? 'In the last 5 years the app fills Stability first, then Income in the last 2 years: a little each quarter, only when the market is good (the step shows on this card).' : `Until ${yearOf(p.goal) - 5} everything grows together; then the app starts filling the jars.`}</p>
     </div>
   )
 }
@@ -407,34 +405,82 @@ export function GoalsStrip({ cells }) {
 }
 
 /** The goals as one table, nearest first. A row opens the goal's details; what needs doing shows under its row. */
-function GoalsTable({ rows, mt, navigate, shortN }) {
+/**
+ * Today for all the money for goals: what it should hold and holds, in three parts — equity, debt that any goal can
+ * use, and EPF / PPF / NPS (retirement only, never sold) — plus retirement's buckets when it follows them.
+ * The steps in This month only move between the first two.
+ */
+export function TodayAll({ fam }) {
+  const s = fam?.split
+  if (!s || !(fam.P > 0 || s.buckets > 0)) return null
+  const all = fam.P, pc = (x) => (all > 0 ? `${Math.round((x / all) * 100)}%` : '')   // of all the money in the check, EPF included
+  const off = fam.status === 'steps'
   return (
-    <div className="gl-tbl">
+    <div className="ta-t">
+      <span className="ta-hd" /><span className="ta-hd">Should be</span><span className="ta-hd">Now</span>
+      <span className="ta-l"><b className="e">Equity</b><small>equity funds and stocks</small></span>
+      <span className="ta-v"><b>{L(s.eqNeed)}</b><small>{pc(s.eqNeed)}</small></span><span className={`ta-v${off ? ' off' : ''}`}><b>{L(s.eqHave)}</b><small>{pc(s.eqHave)}</small></span>
+      <span className="ta-l"><b className="d">Debt you can use</b><small>debt and liquid funds, FDs, cash</small></span>
+      <span className="ta-v"><b>{L(s.debtNeed)}</b><small>{pc(s.debtNeed)}</small></span><span className={`ta-v${off ? ' off' : ''}`}><b>{L(s.debtHave)}</b><small>{pc(s.debtHave)}</small></span>
+      {s.locked > 1 && <>
+        <span className="ta-l"><b className="k">EPF / PPF / NPS</b><small>retirement only · counted as debt · never sold</small></span>
+        <span className="ta-v"><b>{L(s.locked)}</b><small>{pc(s.locked)}</small></span><span className="ta-v"><b>{L(s.locked)}</b><small>{pc(s.locked)}</small></span>
+      </>}
+      {s.buckets > 1 && <>
+        <span className="ta-l"><b className="k">Retirement buckets</b><small>follows its own 3 buckets: see the goal</small></span>
+        <span className="ta-v"><b>{L(s.buckets)}</b></span><span className="ta-v"><b>{L(s.buckets)}</b></span>
+      </>}
+    </div>
+  )
+}
+
+function GoalsTable({ rows, mt, navigate, shortN, fam }) {
+  const sp = fam?.split
+  return (
+    <div className="gl-tbl gl-tbl2">
       <div className="gl-h">
-        <span>Goals · {rows.length}{shortN ? ` · ${shortN} short` : ''}</span><span>Goal amount</span><span>Set aside today</span><span>Status</span><span />
+        <span>Goals · {rows.length}{shortN ? ` · ${shortN} short` : ''}</span><span>Set aside today</span><span>Equity it needs</span><span>Debt it needs</span><span>Status</span><span />
       </div>
       {rows.map((p) => <GoalRow key={p.goal.goalId} p={p} mt={mt} navigate={navigate} />)}
+      {sp && fam.P > 0 && (
+        <div className="gl-row gl-tot">
+          <div className="gl-main">
+            <span className="gl-g"><span className="gl-ic">Σ</span><span className="gl-nm"><b>All goals</b><small>{sp.buckets > 1 ? `plus retirement's buckets ${L(sp.buckets)}` : 'what the money should hold today'}</small></span></span>
+            <span className="gl-c"><b>{L(fam.P)}</b></span>
+            <span className="gl-c gl-n e"><b>{L(sp.eqNeed)}</b></span>
+            <span className="gl-c gl-n d"><b>{L(sp.debtNeed + sp.locked)}</b>{sp.locked > 1 && <small>incl. EPF / PPF / NPS {L(sp.locked)}</small>}</span>
+            <span className="gl-c"><small>see This month above</small></span>
+            <span />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
 function GoalRow({ p, mt, navigate }) {
   const g = p.goal, gs = goalStatus(p), due = gs.due
-  const pct = p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0
-  // retirement: what the goal pays each month (your expenses then, or 4% a year of the goal amount)
+  const t = goalToday(p)
   const exp = Number(g.monthlyExpenses) || 0
   const income = !p.isRet ? null : gs.retired ? `about ${L((p.has * 0.04) / 12)} a month` : `${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month from ${yearOf(g)}`
-  const when = p.isRet ? income : g.payYears > 1 ? `over ${g.payYears} years from ${yearOf(g)}` : `in ${yearOf(g)}`
+  const goalLine = p.isRet ? `${monthYear(g)} · ${gs.when} · ${income}` : `${monthYear(g)} · ${gs.when} · goal ${L(p.target)}${g.payYears > 1 ? ` over ${g.payYears} yrs` : ''}`
   const shortNow = p.state === 'short' && p.years > 0
+  const ep = t.has > 0 && t.needEq != null ? Math.round((t.needEq / t.has) * 100) : null
+  const b = t.buckets
   return (
     <div id={`goal-${g.goalId}`} className={`gl-row ${gs.tone}`}>
-      <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} title={`${g.goalName}: ${gs.badge}. Open it`}>
+      <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} title={`${g.goalName}: open it`}>
         <span className="gl-g"><span className="gl-ic">{icon(g)}</span>
-          <span className="gl-nm"><b>{mt(g.goalName)}</b><small>{monthYear(g)} · {gs.when}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
-        <span className="gl-c"><b>{L(p.target)}</b><small>{when}{g.repeatYears ? ` · every ${g.repeatYears > 1 ? `${g.repeatYears} years` : 'year'}` : ''}</small></span>
-        <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><span className="gl-bar" title={`${pct}% of the goal amount`}><i style={{ width: `${pct}%` }} /></span>
-          <small>{shortNow ? `of ${L(p.need)} needed` : due ? 'kept for its date' : p.sip > 0 ? `all it needs · SIP ${L(p.sip)}/mo` : 'all it needs today'}</small></span>
-        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{shortNow ? (p.has < 1 ? 'higher-priority goals come first' : 'see Close the gap above') : due ? 'see Withdraw above' : gs.gapNote}</small></span>
+          <span className="gl-nm"><b>{mt(g.goalName)}</b><small>{goalLine}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
+        <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><small>{shortNow ? `of ${L(p.need)} needed` : due ? 'kept for its date' : 'all it needs today'}</small></span>
+        {b ? <>
+          <span className="gl-c gl-n e"><b>{b.monthly > 0 ? L(b.growth) : '—'}</b><small>Growth bucket</small></span>
+          <span className="gl-c gl-n d"><b>{b.monthly > 0 ? L(b.income + b.stability) : '—'}</b><small>{b.monthly > 0 ? `Income ${L(b.income)} · Stability ${L(b.stability)}` : 'add monthly expenses to the goal'}</small></span>
+        </> : <>
+          <span className="gl-c gl-n e">{ep != null ? <><b>{L(t.needEq)}</b><small>{ep}%{t.capped ? ' · the most it can hold' : ''}</small></> : <small>—</small>}</span>
+          <span className="gl-c gl-n d">{ep != null ? <><b>{L(t.needDebt)}</b><small>{100 - ep}%{t.locked > 1 ? ` · incl. EPF / PPF ${L(t.locked)}` : ''}</small></> : <small>—</small>}</span>
+        </>}
+        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{shortNow ? (p.has < 1 ? 'higher-priority goals come first' : 'see Close the gap above') : due ? 'see Withdraw above' : b ? 'follows its 3 buckets' : gs.gapNote}</small></span>
         <ChevronRight size={16} className="gl-go" />
       </button>
     </div>
@@ -447,14 +493,14 @@ function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, closeGoal,
   const due = live.filter((p) => { const gs = goalStatus(p); return gs.due && (readyOf[p.goal.goalId] || gs.short > 0) })
   const rets = live.filter((p) => p.isRet)
   const P = fam?.P || 0
-  const needE = P * (fam?.needEq || 0) / 100, haveE = P * (fam?.haveEq || 0) / 100
   const nothing = !steps.length && !shortStep && !due.length
   return (
     <div className="g2-card g2-month">
       <div className="g2-mh">
         <b>This month · all goals</b>
-        {P > 0 && <span>Needed today: <em>{L(needE)}</em> in equity and <em>{L(P - needE)}</em> in safe funds · they hold {L(haveE)} and {L(P - haveE)}</span>}
+        <span>All the money for goals is checked together: what it should hold in equity and debt today, and what it holds.</span>
       </div>
+      <TodayAll fam={fam} />
       {steps.length > 0 && (
         <TodoLine tone="amber" icon={ArrowLeftRight} title={`Rebalance: move ${moveText(steps)}`}
           text={[...new Set([...steps.map((x) => x.goal && mt(x.goal.goalName)), ...steps.flatMap((x) => (x.helps || []).map((g) => mt(g.goalName)))].filter(Boolean))].join(', ')} action="See steps">
@@ -500,136 +546,6 @@ export function Split({ v, eq }) {
       <span className="sp-l d"><i>Debt</i><b>{d}%</b><small>{L(v * d / 100)}</small></span>
       <span className="sp-bar"><i style={{ width: `${e}%` }} /></span>
     </span>
-  )
-}
-
-/** One goal in one year of the road: its equity · debt, and what happens to it that year. */
-function RoadCell({ c }) {
-  if (!c || c.k === 'done') return <div className="gr-c dim"><small>—</small></div>
-  const big = c.drop >= BIG_MOVE
-  const tags = []
-  if (c.k === 'pay') tags.push(<em key="p" className="pd">✓ {c.due ? 'Withdraw now' : c.of > 1 ? `Paid part ${c.part} of ${c.of}` : 'Paid'} · {L(c.pay)}</em>)
-  if (c.payThisYear) tags.push(<em key="t" className="pd">pays {L(c.payThisYear)} this year</em>)
-  if (big) tags.push(<em key="m" className="mv">↓ {L(c.move)} to debt</em>)
-  if (c.k === 'retire') tags.push(<em key="r" className="rt">Retire{c.income > 0 ? ` · ${L(c.income)}/mo` : ''}</em>)
-  if (c.k === 'retired' && c.income > 0) tags.push(<em key="s" className="dim">spends {L(c.income)}/mo</em>)
-  return (
-    <div className={`gr-c ${c.k}${big ? ' mv' : ''}`}>
-      {c.eq != null && c.v > 0 && <Split v={c.v} eq={c.eq} />}
-      {tags}
-    </div>
-  )
-}
-
-/** What happens to one goal in a year, in a few words (phone road). */
-function roadEvents(c) {
-  const out = []
-  if (!c) return out
-  if (c.k === 'pay') out.push(['pd', `✓ ${c.due ? 'Withdraw now' : c.of > 1 ? `Paid part ${c.part} of ${c.of}` : 'Paid'} · ${L(c.pay)}`])
-  if (c.payThisYear) out.push(['pd', `pays ${L(c.payThisYear)} this year`])
-  if (c.drop >= BIG_MOVE) out.push(['mv', `↓ ${L(c.move)} to debt`])
-  if (c.k === 'retire') out.push(['rt', `Retire${c.income > 0 ? ` · ${L(c.income)}/mo` : ''}`])
-  return out
-}
-
-/** Phone: pick All goals or one goal, then one row per year (no sideways scrolling). */
-function RoadPhone({ cols, rows, now, mt, onOpen, holdEq, when }) {
-  const [sel, setSel] = useState('all')
-  const j = sel === 'all' ? -1 : cols.findIndex((p) => p.goal.goalId === sel)
-  const g = j >= 0 ? cols[j] : null
-  const list = rows.filter((r) => j < 0 || (r.cells[j] && r.cells[j].k !== 'done'))
-  return (
-    <>
-      <div className="grp-chips">
-        <button type="button" className={j < 0 ? 'on' : ''} onClick={() => setSel('all')}>All goals</button>
-        {cols.map((p) => <button key={p.goal.goalId} type="button" className={sel === p.goal.goalId ? 'on' : ''} onClick={() => setSel(p.goal.goalId)}>{icon(p.goal)} {mt(p.goal.goalName)}</button>)}
-      </div>
-      {g ? <div className="grp-g"><span>{when(g)}{g.goal.goalType === 'Emergency Fund' ? '' : ` · ${L(g.target)}`}{g.isRet && lockedShare(g) > 0.02 ? ' · EPF / PPF count as debt' : ''}</span><button type="button" onClick={() => onOpen?.(g.goal)}>Its plan ›</button></div>
-        : <div className="grp-g"><span>All your goals added up. Tap a goal above to see its own years.</span></div>}
-      <div className="grp-list">
-        {list.map((r) => {
-          const t = r.eq + r.debt
-          const c = g ? r.cells[j] : null
-          const ev = g ? roadEvents(c) : r.cells.flatMap((x, k) => roadEvents(x).map(([cls, txt]) => [cls, `${icon(cols[k].goal)} ${mt(cols[k].goal.goalName)}: ${txt}`]))
-          const mv = g ? c?.drop >= BIG_MOVE : false
-          return (
-            <div key={r.y} className={`grp-r${r.today ? ' now' : ''}${mv ? ' mv' : ''}`}>
-              <span className="gr-y2"><b>{r.y}</b><small>{r.today ? 'today' : `in ${r.y - now} yr${r.y - now === 1 ? '' : 's'}`}</small></span>
-              <span className="grp-c">
-                {g ? (c && c.eq != null && c.v > 0 && <Split v={c.v} eq={c.eq} />) : (t > 0 ? <Split v={t} eq={(r.eq / t) * 100} /> : <small>—</small>)}
-                {ev.map(([cls, txt], k) => <em key={k} className={cls}>{txt}</em>)}
-                {!g && r.today && holdEq != null && t > 0 && Math.abs(holdEq - Math.round((r.eq / t) * 100)) >= 5 && <em className="dim">they hold {holdEq}% · {100 - holdEq}% now</em>}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-    </>
-  )
-}
-
-/**
- * The Goal road: every year until the last goal, each goal's equity · debt (its glide path, capped by EPF / PPF),
- * what moves or is paid that year, and all goals added up. Today = the family plan's "Needed today".
- * phone: chips to pick All goals or one goal, then one row per year.
- */
-export function GoalRoad({ plans, mt, onOpen, fam, phone = false }) {
-  const now = new Date().getFullYear()
-  const { cols, rows } = roadGrid(plans, now)
-  if (!cols.length || rows.length < 2) return null
-  const holdEq = fam?.P > 0 ? Math.round(fam.haveEq) : null
-  const when = (p) => {
-    const y = new Date(p.goal.targetDate).getFullYear(), n = partsOf(p), y0 = Math.max(y, now)
-    if (p.goal.goalType === 'Emergency Fund') return 'always in debt'
-    if (p.isRet) return `retires ${y}`
-    return n > 1 ? `${y0}–${y0 + n - 1} (${n} parts)` : `${y}`
-  }
-  const names = (xs) => xs.map((x) => mt(x.p.goal.goalName)).join(', ')
-  return (
-    <div className="gr">
-      <div className="gr-hd">
-        <b>Goal road</b>
-        <span>Every year until your last goal: how much of each goal's money should be in equity and how much in debt, and all goals added up. As a goal comes near, its money moves to debt, so it is ready when you need it.</span>
-      </div>
-      <div className="gr-key"><span><b className="e">Equity</b>: equity funds and stocks</span><span><b className="d">Debt</b>: debt and liquid funds, FDs, EPF / PPF</span><span className="mv">↓ moves to debt that year</span><span className="pd">✓ paid that year</span></div>
-      {phone ? <RoadPhone cols={cols} rows={rows} now={now} mt={mt} onOpen={onOpen} holdEq={holdEq} when={when} /> : (
-      <div className="gr-sc">
-        <div className="gr-grid" style={{ '--n': cols.length }}>
-          <div className="gr-row gr-hr">
-            <div className="gr-y"><small>Year</small></div>
-            {cols.map((p) => (
-              <div key={p.goal.goalId} className="gr-c gr-gh">
-                <button type="button" onClick={() => onOpen?.(p.goal)}>{icon(p.goal)} {mt(p.goal.goalName)}</button>
-                <small>{when(p)}{p.goal.goalType === 'Emergency Fund' ? '' : ` · ${L(p.target)}`}</small>
-                {p.isRet && lockedShare(p) > 0.02 && <small>EPF / PPF count as debt</small>}
-              </div>
-            ))}
-            <div className="gr-c gr-tot gr-gh"><b>All goals</b><small>added up</small></div>
-          </div>
-          {rows.map((r) => {
-            const t = r.eq + r.debt, pct = t > 0 ? Math.round((r.eq / t) * 100) : 0
-            const due = r.today ? r.paid : [], paid = r.today ? [] : r.paid
-            return (
-              <div key={r.y} className={`gr-row${r.today ? ' now' : ''}`}>
-                <div className="gr-y"><b>{r.y}</b><small>{r.today ? 'today' : `in ${r.y - now} yr${r.y - now === 1 ? '' : 's'}`}</small></div>
-                {r.cells.map((c, j) => <RoadCell key={cols[j].goal.goalId} c={c} />)}
-                <div className="gr-c gr-tot">
-                  {t > 0 ? <Split v={t} eq={pct} /> : <small>—</small>}
-                  {paid.length > 0 && <em className="pd">after paying {names(paid)}</em>}
-                  {due.length > 0 && <em className="dim">not counting {names(due)}: ready to withdraw</em>}
-                  {r.today && holdEq != null && t > 0 && Math.abs(holdEq - pct) >= 5 && <em className="dim">they hold {holdEq}% · {100 - holdEq}% now</em>}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>)}
-      <ul className="gr-foot">
-        <li><b>Each goal</b>: 85% in equity while more than 10 years away, then 75 · 65 · 50 · 30 · 10% at 10 · 7 · 5 · 3 · 1 years left, and paid on its date.</li>
-        <li><b>Retirement</b>: eases to 75% by 5 years before, then 7 years of expenses move to debt by the time you retire. EPF / PPF / NPS count as debt.</li>
-        <li>Amounts are estimates (your SIPs and expected returns). Small steps happen through new SIPs. When a year comes, This month lists the exact funds and units for all goals together.</li>
-      </ul>
-    </div>
   )
 }
 
@@ -801,13 +717,12 @@ function WhyGoals({ s, mt }) {
 function moveText(steps) {
   const safe = steps.filter((x) => (x.t === 'switch' && x.toSafe) || x.t === 'protect' || x.t === 'warn').reduce((t, x) => t + (Number(x.total) || 0), 0)
   const eq = steps.filter((x) => (x.t === 'switch' && !x.toSafe) || x.t === 'cash').reduce((t, x) => t + (Number(x.total) || 0), 0)
-  return [safe >= 1000 && `${L(safe)} to safe funds`, eq >= 1000 && `${L(eq)} into equity`].filter(Boolean).join(' and ') || `${steps.length} step${steps.length > 1 ? 's' : ''}`
+  return [safe >= 1000 && `${L(safe)} from equity to debt`, eq >= 1000 && `${L(eq)} from debt to equity`].filter(Boolean).join(' and ') || `${steps.length} step${steps.length > 1 ? 's' : ''}`
 }
 const Row = ({ chip, k, a, b, v }) => <div className="g2-row"><span className={`g2-chip ${chip}`}>{k}</span><div><b>{a}</b><small>{b}</small></div><span className="g2-v">{v}</span></div>
 
 /** Equity · debt cells (Goal road and a goal's Plan by year). */
 export const SPLIT_CSS = `
-.gr,.pby{--sp-e:#34d399;--sp-d:#60a5fa;--sp-pd:#4ade80}
 [data-theme="light"] .gr,[data-theme="light"] .pby{--sp-e:#059669;--sp-d:#2563eb;--sp-pd:#15803d}
 .sp{display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
 .sp-l{display:grid;grid-template-columns:44px 42px auto;align-items:baseline;column-gap:4px}
@@ -830,46 +745,20 @@ export const GOALS_HOME_CSS = `
 .g2-mh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px}
 .g2-mh>b{font-size:15px;font-weight:700;color:var(--text-primary)}
 .g2-mh>span{font-size:12.5px;color:var(--text-muted)}.g2-mh em{font-style:normal;font-weight:600;color:var(--text-primary)}
-.gr{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
 ${SPLIT_CSS}
-.gr-hd{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}.gr-hd b{font-size:15px;font-weight:700;color:var(--text-primary)}
-.gr-hd span{font-size:12.5px;color:var(--text-muted)}
-.gr-key{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 10px;font-size:12px;color:var(--text-dim)}
-.gr-key b{font-weight:700}.gr-key b.e{color:var(--sp-e)}.gr-key b.d{color:var(--sp-d)}.gr-key .mv{color:#f59e0b}.gr-key .pd{color:var(--sp-pd)}
-.gr-sc{overflow:auto;max-height:min(74vh,920px);-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;border:1px solid var(--border);border-radius:10px}
-.gr-grid{min-width:calc(70px + var(--n) * 160px + 176px)}
-.gr-row{display:grid;grid-template-columns:70px repeat(var(--n),minmax(160px,1fr)) minmax(176px,1.1fr);border-bottom:1px solid var(--border)}
-.gr-row:last-child{border-bottom:0}
-.gr-y{position:sticky;left:0;z-index:1;background:var(--bg-card);padding:10px 10px;display:flex;flex-direction:column;gap:1px;border-right:1px solid var(--border)}
-.gr-y b{font-size:14px;color:var(--text-primary);font-variant-numeric:tabular-nums}.gr-y small{font-size:11px;color:var(--text-dim)}
-.gr-row.now .gr-y,.gr-row.now .gr-c{background:var(--bg-inset)}
-.gr-c{padding:10px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
-.gr-c.mv{background:rgba(245,158,11,.08)}.gr-row.now .gr-c.mv{background:rgba(245,158,11,.12)}
-.gr-tot{border-left:1px solid var(--border)}
-.gr-hr{position:sticky;top:0;z-index:3}.gr-hr .gr-y{z-index:4}
-.gr-hr .gr-y,.gr-hr .gr-c{padding-top:8px;padding-bottom:8px;background:var(--bg-inset)}
-.gr-gh{gap:1px}.gr-gh button{all:unset;cursor:pointer;font-size:13px;font-weight:700;color:var(--text-primary);line-height:1.3}
-.gr-gh button:hover{text-decoration:underline;text-underline-offset:3px}.gr-gh b{font-size:13px;font-weight:700;color:var(--text-primary)}
-.gr-gh small,.gr-hr .gr-y small{font-size:11px;color:var(--text-dim)}
-.gr-c em{font-style:normal;font-size:11.5px;font-weight:600;line-height:1.3}
-.gr-c em.mv{color:#f59e0b}.gr-c em.pd{color:var(--sp-pd)}.gr-c em.rt{color:#2dd4bf}.gr-c em.dim{color:var(--text-dim);font-weight:500}
-.gr-c.dim small{color:var(--text-dim)}
-.gr-foot{margin:10px 0 0;padding-left:16px;font-size:11.5px;color:var(--text-dim);line-height:1.55}.gr-foot b{color:var(--text-muted);font-weight:600}
-.grp-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.grp-chips::-webkit-scrollbar{display:none}
-.grp-chips button{flex:none;cursor:pointer;padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:transparent;font:inherit;font-size:12.5px;font-weight:600;color:var(--text-muted);white-space:nowrap}
-.grp-chips button.on{border-color:var(--sp-e);color:var(--text-primary);background:rgba(52,211,153,.12)}
-.grp-g{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px;color:var(--text-dim);margin:0 2px 8px}
-.grp-g button{flex:none;border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--sp-e);cursor:pointer}
-.grp-list{border:1px solid var(--border);border-radius:10px;overflow:hidden}
-.grp-r{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;padding:10px;border-bottom:1px solid var(--border)}
-.grp-r:last-child{border-bottom:0}.grp-r.now{background:var(--bg-inset)}.grp-r.mv{background:rgba(245,158,11,.08)}
-.gr-y2{display:flex;flex-direction:column}.gr-y2 b{font-size:14px;color:var(--text-primary);font-variant-numeric:tabular-nums}.gr-y2 small{font-size:11px;color:var(--text-dim);white-space:nowrap}
-.grp-c{display:flex;flex-direction:column;gap:4px;min-width:0}
-.grp-c em{font-style:normal;font-size:12px;font-weight:600;line-height:1.35}
-.grp-c em.mv{color:#f59e0b}.grp-c em.pd{color:var(--sp-pd)}.grp-c em.rt{color:#2dd4bf}.grp-c em.dim{color:var(--text-dim);font-weight:500}
-@media (max-width:720px){.gr{padding:12px}.gr-sc{max-height:70vh}.gr-grid{min-width:calc(62px + 172px + var(--n) * 168px)}
- .gr-row{grid-template-columns:62px 172px repeat(var(--n),168px)}.gr-y small{font-size:10.5px;white-space:nowrap}.gr-tot{order:1;border-left:0;border-right:1px solid var(--border)}.gr-c:not(.gr-tot){order:2}
- .gr-y{padding:9px 6px}.gr-c{padding:9px 7px}}
+.gl-tbl2 .gl-h,.gl-tbl2 .gl-main{grid-template-columns:minmax(0,1.6fr) 120px minmax(130px,1fr) minmax(130px,1fr) minmax(130px,1fr) 18px}
+.gl-n small{font-size:11.5px}.gl-n.e small{color:var(--sp-e)}.gl-n.d small{color:var(--sp-d)}
+.ta-t{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);border:1px solid var(--border);border-radius:10px;overflow:hidden;--sp-e:#34d399;--sp-d:#60a5fa}
+[data-theme="light"] .ta-t{--sp-e:#059669;--sp-d:#2563eb}
+.ta-t>span{padding:8px 14px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;min-width:0}.ta-t>span:nth-last-child(-n+3){border-bottom:0}
+.ta-hd{font-size:11.5px;font-weight:700;color:var(--text-dim);background:var(--bg-inset)}
+.ta-l{display:flex;flex-direction:column;gap:1px}.ta-l b{font-size:13px;font-weight:700;color:var(--text-primary)}.ta-l b.e{color:var(--sp-e)}.ta-l b.d{color:var(--sp-d)}.ta-l b.k{color:var(--text-muted)}
+.ta-l small{font-size:11px;color:var(--text-dim)}
+.ta-v{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.ta-v b{font-size:15px;font-weight:700;color:var(--text-primary)}.ta-v small{font-size:12px;color:var(--text-dim)}
+.ta-v.off b{color:#f59e0b}
+.gl-tbl2{--sp-e:#34d399;--sp-d:#60a5fa;--sp-pd:#4ade80}[data-theme="light"] .gl-tbl2{--sp-e:#059669;--sp-d:#2563eb;--sp-pd:#15803d}
+.gl-tot{background:var(--bg-inset)}.gl-tot .gl-main{cursor:default}.gl-tot .gl-ic{font-weight:700;color:var(--text-muted)}
+.gl-lk{font-size:10.5px;color:var(--text-dim)}
 .g2-why{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border);display:flex;flex-direction:column;gap:2px}
 .g2-why>b{font-size:12.5px;font-weight:600;color:var(--text-muted);margin-bottom:4px}
 .g2-wr{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 0}

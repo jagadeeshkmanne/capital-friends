@@ -7,8 +7,9 @@ import '../../phone/ionic-setup'
 import { IonList, IonItem, IonLabel, IonButton, IonActionSheet, IonListHeader, IonRippleEffect } from '@ionic/react'
 import { Plus, MoreVertical, ListChecks, Layers, Wallet, ShieldCheck, CheckCircle2, TrendingUp, ChevronRight } from 'lucide-react'
 import { Screen, setPhoneBar } from '../../components/native'
-import { Step, GOALS_HOME_CSS, Buckets, AsideCtx, STARTS, GoalRoad } from './GoalsHome'
-import { L, icon, gapTxt, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear, GoalTabs } from './GoalsPlanPage'
+import { goalToday } from '../../utils/familyRoad'
+import { Step, GOALS_HOME_CSS, Buckets, AsideCtx, STARTS, TodayAll } from './GoalsHome'
+import { L, icon, gapTxt, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear, More, PayPlan } from './GoalsPlanPage'
 import { goalStatus } from '../../utils/goalStatus'
 
 import { RetirementActions } from './RetirementBucketsPage'
@@ -134,6 +135,8 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       <PhoneTabs value={tab} onChange={setTab} options={[['goals', `Goals (${live.length})`], ['steps', 'This month', nToDo]]} />
       {tab === 'steps' && (
         <div className="g2 pt-2"><style>{GOALS_HOME_CSS}</style>
+          <p className="text-[13px] text-[var(--ion-color-medium)] pb-2">All the money for goals is checked together: what it should hold in equity and debt today, and what it holds.</p>
+          <div className="pb-3"><TodayAll fam={fam} /></div>
           <p className="text-[13px] text-[var(--ion-color-medium)] pb-3">Do these in order. Before you start, import your latest CAS if you bought or sold since, so the units and amounts are today's.</p>
           {monthSteps.length ? monthSteps.map((s, i) => <div key={i} className="mb-3"><Step s={s} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} /></div>)
             : <p className="py-10 text-center text-[var(--ion-color-medium)]">✓ Nothing to do this month. Keep your SIPs running.</p>}
@@ -153,7 +156,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <Tile k="SIPs a month" v={L(todo.runningSip)} sub={todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)} EPF / PPF / NPS` : 'running now'} />
-          {famMix && <Tile k="Equity / debt" v={`${mixEq}% / ${famMix.d}%`} cls={fam?.status === 'steps' ? 'text-amber-400' : ''} sub={mixPlan != null ? `plan ${mixPlan}% / ${Math.max(0, 100 - mixPlan)}%` : ''} />}
+          {famMix && <Tile k="Equity · debt now" v={`${mixEq}% · ${famMix.d}%`} cls={fam?.status === 'steps' ? 'text-amber-400' : ''} sub={mixPlan != null ? `should be ${mixPlan}% · ${Math.max(0, 100 - mixPlan)}%` : ''} />}
           {extra > 1000 && <Tile k="Free money" v={L(extra)} sub={`${extraEq}% equity`} />}
           {ctx.netWorth > 0 && <Tile k="Net worth" v={L(ctx.netWorth)} sub={`${L(Math.max(0, ctx.netWorth - has - Math.max(0, extra)))} not for goals`} />}
         </div>
@@ -174,8 +177,6 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       <div className="mt-1 overflow-hidden rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] divide-y divide-[var(--ion-border-color)]">
         {sorted.map((p) => <GoalCard key={p.goal.goalId} p={p} mt={mt} onOpen={() => navigate(`/goals/plan/${encodeURIComponent(p.goal.goalId)}`)} />)}
       </div>
-      {/* the road for all goals, year by year */}
-      <div className="g2 mt-4"><style>{GOALS_HOME_CSS}</style><GoalRoad plans={live} fam={fam} mt={mt} phone onOpen={(g) => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} /></div>
       {closed.length > 0 && <>
         <IonListHeader className="!pl-1 mt-2"><IonLabel className="cf-group">Completed · {closed.length}</IonLabel></IonListHeader>
         <IonList lines="full" className="cf-flat -mx-4">
@@ -271,8 +272,6 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
   const g = p.goal
   const [menu, setMenu] = useState(false)
   const [bk, setBk] = useState(false)
-  const [tab, setTab] = useState('plan')
-  const tb = tab === 'bk' && !p.isRet ? 'plan' : tab
   const gs = goalStatus(p)
   const [t, c] = tone(p)
   const retired = p.isRet && p.years <= 0
@@ -283,7 +282,6 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
   const n = Math.max(1, Number(g.payYears) || 1)
   const short = p.state === 'short' && p.years > 0
   const pct = p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0
-  const off = !p.bucketMode && p.eqNow != null && p.eqTarget != null && Math.abs(p.eqNow - p.eqTarget) > 10
 
   return (
     <Screen k={g.goalId} title={`${icon(g)} ${mt(g.goalName)}`} subtitle={`${due.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · ${left(p)}${g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}`} onBack={() => navigate('/goals')} right={right}>
@@ -304,7 +302,10 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--ion-border-color)]"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: c }} /></div>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Tile k="Status" wrap={short} v={<span className={gs.gap[0] === 'warn' ? 'text-amber-400' : 'text-emerald-400'}>{gs.gap[1]}</span>} sub={short ? 'part of the gap for all goals: see This month' : p.sip > 0 ? `SIP ${L(p.sip)}/mo running` : 'no SIP running'} />
-            <Tile k="Equity / debt" v={p.eqNow != null ? <span style={{ color: off ? 'var(--accent-amber)' : undefined }}>{p.eqNow}% / {100 - p.eqNow}%</span> : '—'} sub={p.bucketMode ? 'follows the 3 buckets' : p.eqTarget != null ? `plan ${p.eqTarget}% / ${100 - p.eqTarget}%` : ''} />
+            {(() => { const t = goalToday(p)
+              if (t.buckets) return <Tile k="Follows 3 buckets" v={t.buckets.monthly > 0 ? L(t.buckets.income + t.buckets.stability) : '—'} sub={t.buckets.monthly > 0 ? `Income + Stability · Growth ${L(t.buckets.growth)}` : 'add monthly expenses'} />
+              const ep = t.has > 0 ? Math.round((t.needEq / t.has) * 100) : null
+              return <Tile k="It needs today" v={ep != null ? `Equity ${ep}%` : '—'} sub={ep == null ? '' : `Debt ${100 - ep}%${t.locked > 1 ? ' · incl. EPF / PPF' : ''}`} /> })()}
           </div>
           {retired && <div className="g2"><style>{GOALS_HOME_CSS}</style><div className="g2-stats mt-2.5"><RetirementActions goal={g} slot="stat" /></div></div>}
         </div>
@@ -313,11 +314,13 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
         {nAct > 0 && <IonListHeader className="!pl-1 mt-1"><IonLabel className="cf-group">Action required · {nAct}</IonLabel></IonListHeader>}
         <GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={onEdit} />
 
-        {/* its plan year by year; retirement also its buckets */}
-        {p.isRet && <div className="gp mt-2"><style>{GP_CSS}</style><GoalTabs value={tb} onChange={setTab} options={[['plan', 'Plan by year'], ['bk', 'Buckets']]} /></div>}
-        {tb === 'plan' && <div className="gp mt-2"><style>{GP_CSS}</style><div className="gp-panel">{!p.isRet && <div className="gp-ph"><h2>Plan by year</h2></div>}<PlanByYear p={p} todo={todo} bare /></div>
-          {!p.isRet && n === 1 && <p className="px-1 text-[13px] text-[var(--ion-color-medium)]">Paid over several years (like college fees)? Edit the goal and set Withdraw to "Over 4 years": each year's part then gets its own glide path.</p>}</div>}
-        {tb === 'bk' && <BucketsGlance retired={retired} goal={g} onOpen={() => setBk(true)} />}
+        {/* paid over several years: each year's payment; then its year by year (folded) and retirement's buckets */}
+        <div className="gp mt-2"><style>{GP_CSS}</style>
+          <PayPlan p={p} />
+          <More title="Year by year" sub={p.isRet ? 'Equity and debt until 5 years before retiring, then building the 3 buckets.' : "How this goal's money moves from equity to debt as its date comes near."}><PlanByYear p={p} todo={todo} bare />
+            {!p.isRet && n === 1 && <p className="px-1 pt-2 text-[13px] text-[var(--ion-color-medium)]">Paid over several years (like college fees)? Edit the goal and set Withdraw to "Over 4 years": each year's payment then gets its own glide path.</p>}</More>
+          {p.isRet && <More title="Buckets" sub={p.bucketMode ? 'What each bucket holds now, and the steps to fill or refill it.' : 'How the 3 buckets work, and what they will need when you retire.'} open={!!p.bucketMode}><BucketsGlance retired={retired} goal={g} onOpen={() => setBk(true)} /></More>}
+        </div>
       </div>
       <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} header={mt(g.goalName)} buttons={[
         { text: 'Edit goal', handler: () => onEdit(g) },

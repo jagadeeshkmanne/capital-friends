@@ -380,8 +380,8 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
     if (live && isEdit && !isEmergency) {
       const n = isRetirement ? 1 : Math.max(1, Number(payYears) || 1)
       const has = Math.max(0, Number(live.has) || 0), sipNow = Math.max(0, Number(live.sip) || 0)
-      const need0 = needTodayN({ target: inflatedTarget, years: yearsToGo, annualReturn: cagrRate, sip: 0, payYears: n })
-      const needWithSip = needTodayN({ target: inflatedTarget, years: yearsToGo, annualReturn: cagrRate, sip: sipNow, payYears: n })
+      const need0 = needTodayN({ target: inflatedTarget, years: yearsToGo, annualReturn: cagrRate, sip: 0, payYears: n, inflation: inflationRate })
+      const needWithSip = needTodayN({ target: inflatedTarget, years: yearsToGo, annualReturn: cagrRate, sip: sipNow, payYears: n, inflation: inflationRate })
       const tol = Math.max(1000, 0.02 * needWithSip) // the goal page's "on plan" band: a few rupees short is on plan
       const short = needWithSip - has > tol
       requiredSIP = short ? Math.max(0, sipForAmount({ amountToday: Math.max(0, need0 - has), years: yearsToGo, annualReturn: cagrRate }) - sipNow) : 0
@@ -588,7 +588,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
           <MissingFieldsHint form={form} isRetirement={isRetirement} isEmergency={isEmergency} calc={calc} />
         )}
         {calc.hasTarget && calc.yearsToGo > 0 && form.goalType && (
-          <GlidePathRecommendation goalType={form.goalType} yearsLeft={calc.yearsToGo} payYears={Number(payYears) || 1} cagr={(Number(form.cagr) || 12) / 100} />
+          <GlidePathRecommendation goalType={form.goalType} yearsLeft={calc.yearsToGo} payYears={Number(payYears) || 1} cagr={(Number(form.cagr) || 12) / 100} inflation={(Number(form.inflation) || 0) / 100} />
         )}
 
         {/* Linking section (passed from GoalsPage) */}
@@ -606,7 +606,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
             </FormField>
             <FormField label="Withdraw">
               <FormSelect value={payYears} onChange={setPayYears} options={PAY_OPTIONS} />
-              <p className="text-[11px] text-[var(--text-dim)] mt-1">College fees over 4 years: the money is taken out in equal parts from the goal date. Each year's part gets its own safe / growth mix, so later years stay in growth longer and the goal needs less today.</p>
+              <p className="text-[11px] text-[var(--text-dim)] mt-1">College fees over 4 years: one payment a year from the goal date, each a little more than the last (fees rise with inflation). Each year's part gets its own safe / growth mix, so later years stay in growth longer and the goal needs less today.</p>
             </FormField>
           </div>
         )}
@@ -692,7 +692,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
               </FormField>
               <FormField label="Withdraw">
                 <FormSelect value={payYears} onChange={setPayYears} options={PAY_OPTIONS} />
-                <p className="text-[11px] text-[var(--text-dim)] mt-1">College fees over 4 years: the money is taken out in equal parts from the goal date. Each year's part gets its own safe / growth mix, so later years stay in growth longer and the goal needs less today.</p>
+                <p className="text-[11px] text-[var(--text-dim)] mt-1">College fees over 4 years: one payment a year from the goal date, each a little more than the last (fees rise with inflation). Each year's part gets its own safe / growth mix, so later years stay in growth longer and the goal needs less today.</p>
               </FormField>
             </div>
           )}
@@ -794,7 +794,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
 
           {/* Glide Path Recommendation */}
           {calc.hasTarget && calc.yearsToGo > 0 && form.goalType && (
-            <GlidePathRecommendation goalType={form.goalType} yearsLeft={calc.yearsToGo} payYears={Number(payYears) || 1} cagr={(Number(form.cagr) || 12) / 100} />
+            <GlidePathRecommendation goalType={form.goalType} yearsLeft={calc.yearsToGo} payYears={Number(payYears) || 1} cagr={(Number(form.cagr) || 12) / 100} inflation={(Number(form.inflation) || 0) / 100} />
           )}
 
           <FormField label="Notes">
@@ -856,7 +856,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
 
           {/* Glide Path on review */}
           {calc.hasTarget && calc.yearsToGo > 0 && form.goalType && (
-            <GlidePathRecommendation goalType={form.goalType} yearsLeft={calc.yearsToGo} payYears={Number(payYears) || 1} cagr={(Number(form.cagr) || 12) / 100} />
+            <GlidePathRecommendation goalType={form.goalType} yearsLeft={calc.yearsToGo} payYears={Number(payYears) || 1} cagr={(Number(form.cagr) || 12) / 100} inflation={(Number(form.inflation) || 0) / 100} />
           )}
         </div>
       )}
@@ -1230,8 +1230,8 @@ function SWRPanel({ swr, postRetYears }) {
   )
 }
 
-function GlidePathRecommendation({ goalType, yearsLeft, payYears = 1, cagr }) {
-  const rec = getGoalAllocation({ goalType, payYears, expectedCAGR: cagr }, yearsLeft)
+function GlidePathRecommendation({ goalType, yearsLeft, payYears = 1, cagr, inflation = 0 }) {
+  const rec = getGoalAllocation({ goalType, payYears, expectedCAGR: cagr, expectedInflation: inflation }, yearsLeft)
   const labelColor = rec.label === 'Short-term' ? '#60a5fa'
     : rec.label === 'Medium-term' ? '#fbbf24'
     : rec.label === 'Long-term' ? '#34d399' : '#94a3b8'

@@ -96,4 +96,21 @@ describe('family plan', () => {
     }
     expect(r.steps.some((s) => s.portfolioId === 'JEPF' || s.portfolioId === 'VEPF')).toBe(false) // EPF never sold
   })
+
+  it('retirement in its last 5 years follows its 3 buckets: left out of the equity / debt check', () => {
+    // hybrid funds in Stability hold equity: the check must not ask to sell them
+    const ret = { has: 5000000, eqTarget: 75, bucketMode: true, isRet: true, goal: { goalId: 'r' }, att: { equity: 4200000, items } }
+    const r = familyPlan({ plans: [...plan(77), ret], mfHoldings: H, included: new Set(['P']), eqOf })
+    expect(r.status).toBe('ok')
+    expect(r.P).toBe(1000000)
+    expect(r.split.buckets).toBe(5000000)
+  })
+  it('three parts: equity, debt any goal can use, and EPF / PPF / NPS (retirement only)', () => {
+    const epf = { kind: 'other', portfolioId: 'EPF1', value: 300000, holding: { investmentType: 'EPF' } }
+    const r = familyPlan({ plans: [{ has: 1000000, eqTarget: 84, att: { equity: 600000, items: [...items.slice(0, 2).map((x) => ({ ...x, value: 300000 })), epf] } }], mfHoldings: H, included: new Set(['P']), eqOf, lockedIds: new Set(['EPF1']) })
+    expect(r.split.locked).toBe(300000)
+    expect(r.split.eqNeed).toBe(700000)       // 84% wanted, but only 70% can move: EPF is debt
+    expect(r.split.debtNeed).toBe(0)          // all its debt is the EPF
+    expect(r.split.eqHave + r.split.debtHave + r.split.locked).toBe(1000000)
+  })
 })

@@ -15,7 +15,7 @@ import { itemsMonthly } from './portfolioSip'
  *                 sell units (known, the user holds them) -> buy a ₹ amount (units depend on that day's NAV)
  */
 import { getGoalAllocation, followsBucketPlan, spendsOverYears } from '../data/glidePath'
-import { getRetirementExpenseBasis, retirementSafeShare } from './retirementBuckets'
+import { getRetirementExpenseBasis } from './retirementBuckets'
 
 export const BAND = 5                     // percentage points of equity before a switch is shown
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
@@ -35,16 +35,17 @@ export function needToday({ target, years, annualReturn, sip }) {
 }
 
 /**
- * Same as needToday, for an amount paid over several years (payYears equal parts, the first on the goal date):
- * each part needs less today because it is spent later. payYears 1 = needToday exactly.
+ * Same as needToday, for an amount paid over several years (one part a year, the first on the goal date): the
+ * amount is in first-year prices, each later part grows with `inflation` (fees rise every year) and needs less
+ * today because it is spent later. payYears 1 = needToday exactly.
  */
-export function needTodayN({ target, years, annualReturn, sip, payYears = 1 }) {
+export function needTodayN({ target, years, annualReturn, sip, payYears = 1, inflation = 0 }) {
   const n = Math.max(1, Math.round(Number(payYears) || 1))
   if (n === 1) return needToday({ target, years, annualReturn, sip })
   const y = Math.max(0, years || 0)   // on the date: this year's part now, the later parts still need less today
-  const part = target / n
+  const part = target / n, i = Math.max(0, Number(inflation) || 0)
   let pvTarget = 0
-  for (let k = 0; k < n; k++) pvTarget += part / Math.pow(1 + annualReturn, y + k)
+  for (let k = 0; k < n; k++) pvTarget += (part * Math.pow(1 + i, k)) / Math.pow(1 + annualReturn, y + k)
   if (!(y > 0)) return pvTarget
   const rm = monthlyRate(annualReturn), m = Math.round(years * 12)
   const pvSip = rm > 0 ? sip * (1 - Math.pow(1 + rm, -m)) / rm : sip * m
@@ -176,12 +177,10 @@ export function buildGoalPlan({ goals, attribution, mfHoldings, mappings, eqOf, 
     const has = att.total > 0 || pool ? att.total : (Number(g.currentValue) || 0)
     const isRet = g.goalType === 'Retirement'
     const rec = { ...(years > 0 || isRet || spendsOverYears(g) ? getGoalAllocation(g, years) : { equity: 0 }) }
-    // retirement in its last 5 years and after: the safe part is the Income + Stability buckets in rupees
-    if (isRet) { const s = retirementSafeShare(g, years, has, now); if (s != null) rec.equity = Math.round(100 * (1 - s)) }
     const bucketMode = isRet && followsBucketPlan(g.goalType, years)
     const eqNow = att.total > 0 ? Math.round(att.equity / att.total * 100) : null
     // the emergency fund is needed in full today (pool mode); other goals can grow towards their date
-    const need = pool && g.goalType === 'Emergency Fund' ? target : needTodayN({ target, years, annualReturn: r, sip, payYears: g.payYears })
+    const need = pool && g.goalType === 'Emergency Fund' ? target : needTodayN({ target, years, annualReturn: r, sip, payYears: g.payYears, inflation: g.expectedInflation })
     const gap = has - need
     const tol = Math.max(1000, 0.02 * need)
     // pool mode: a goal that already holds its full amount before its date is "achieved" (covered). Its mix still
@@ -208,7 +207,7 @@ export function buildGoalPlan({ goals, attribution, mfHoldings, mappings, eqOf, 
       steps.push({ t: 'sip', amount: addSip, lump: -gap, sipFrom: sip, sipTo: sip + addSip, fund: sipFund, wantEq, split })
     }
     // the monthly SIP this goal needs from today, given what it already holds (0 when it is already covered)
-    const sipNeeded = years > 0 ? sipForAmount({ amountToday: Math.max(0, needTodayN({ target, years, annualReturn: r, sip: 0, payYears: g.payYears }) - has), years, annualReturn: r }) : 0
+    const sipNeeded = years > 0 ? sipForAmount({ amountToday: Math.max(0, needTodayN({ target, years, annualReturn: r, sip: 0, payYears: g.payYears, inflation: g.expectedInflation }) - has), years, annualReturn: r }) : 0
     return { goal: g, plannedSip, sipNeeded, years, yearsLeft: Math.ceil(years - 1e-9), r, sip, target, has, need, gap, state, eqNow, eqTarget: rec.equity, bucketMode, isRet, steps, addSip, lumpToday: state === 'short' ? -gap : 0, att }
   })
   // extra in one goal can pay for another goal's SIP: suggest moving SIP, never more than the goal's own SIP

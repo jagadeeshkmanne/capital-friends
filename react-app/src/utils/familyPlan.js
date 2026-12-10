@@ -24,7 +24,10 @@ const navOf = (h) => Number(h.currentNav) || ((Number(h.currentValue) || 0) / (N
  * @param eqOf        holding => equity share 0..1
  */
 export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, lockedIds = new Set() }) {
-  const live = (plans || []).filter((p) => p.has > 0)
+  // retirement in its last 5 years and after follows its own 3 buckets (Income, Stability in hybrid / debt funds,
+  // Growth): its money is not part of this equity / debt check, so the two never ask for opposite moves
+  const buckets = (plans || []).filter((p) => p.has > 0 && p.bucketMode)
+  const live = (plans || []).filter((p) => p.has > 0 && !p.bucketMode)
   // per goal: the equity it should hold — but locked money (EPF, PPF, NPS) cannot move, so the equity a goal
   // asks for is capped at what it can actually move. A goal with lots of EPF just keeps the rest in equity.
   const per = live.map((p) => {
@@ -32,12 +35,17 @@ export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, 
     const locked = items.filter((it) => lockedIds.has(it.portfolioId)).reduce((t, it) => t + it.value, 0)
     const want = Math.min(p.has - locked, p.has * (p.eqTarget || 0) / 100)
     const have = p.att?.equity || 0
-    return { p, items, gap: have - want }
+    return { p, items, gap: have - want, locked, want, have }
   })
   const P = live.reduce((t, p) => t + p.has, 0)
   const haveE = live.reduce((t, p) => t + (p.att?.equity || 0), 0)
   const gapAll = per.reduce((t, x) => t + x.gap, 0)
-  const out = { P, haveEq: P ? haveE / P * 100 : 0, needEq: P ? (haveE - gapAll) / P * 100 : 0, gap: gapAll, steps: [] }
+  // what the money should hold and holds, in three parts: equity, debt that can be used for any goal, and
+  // EPF / PPF / NPS (retirement only, never sold); plus retirement's 3 buckets when it follows them
+  const locked = per.reduce((t, x) => t + x.locked, 0)
+  const split = { eqNeed: haveE - gapAll, eqHave: haveE, locked, debtNeed: P - locked - (haveE - gapAll), debtHave: P - locked - haveE,
+    buckets: buckets.reduce((t, p) => t + p.has, 0), bucketGoals: buckets.map((p) => p.goal) }
+  const out = { P, haveEq: P ? haveE / P * 100 : 0, needEq: P ? (haveE - gapAll) / P * 100 : 0, gap: gapAll, steps: [], split }
   if (!(P > 0) || Math.abs(gapAll) / P * 100 < FAMILY_BAND) { out.status = 'ok'; return out }
   const tooMuchEq = gapAll > 0
   // only goals that are off in this direction give money; never another goal's money (e.g. the emergency fund)

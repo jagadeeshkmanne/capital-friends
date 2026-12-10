@@ -33,23 +33,37 @@ export function followsBucketPlan(goalType, yearsLeft) {
   return goalType === 'Retirement' && Number(yearsLeft) <= BUCKET_BUILD_YEARS
 }
 
+/**
+ * The amounts of a goal paid over several years (college fees over 4 years): the goal amount is in first-year
+ * prices, so the first part is amount / n and each later part grows with the goal's inflation (fees rise every
+ * year). One-time goals: [amount].
+ */
+export function payParts(goal, amount = Number(goal?.targetAmount) || 0) {
+  const n = Math.max(1, Math.round(Number(goal?.payYears) || 1))
+  if (n === 1 || goal?.goalType === 'Retirement' || goal?.goalType === 'Emergency Fund') return [amount]
+  const i = Math.max(0, Number(goal?.expectedInflation) || 0)
+  return Array.from({ length: n }, (_, k) => (amount / n) * Math.pow(1 + i, k))
+}
+
 // A goal paid over several years (college fees over 4 years, see utils/goalExtras.js): each year's part follows
 // its own glide path, so the 4th year's fees can stay in growth longer than the 1st year's. The goal's equity
-// target is the mix of its parts, each part weighted by the money it needs today (later parts need less).
-// Parts already due (0 years left) are fully safe. One-time goals, retirement and the emergency fund: unchanged.
+// target is the mix of its parts, each part weighted by the money it needs today (later parts are bigger, as fees
+// rise, but are spent later). Parts already due (0 years left) are fully safe. One-time goals, retirement and the
+// emergency fund: unchanged.
 export function getGoalAllocation(goal, yearsLeft) {
   const type = goal?.goalType
   const n = Math.max(1, Math.round(Number(goal?.payYears) || 1))
   if (n === 1 || type === 'Retirement' || type === 'Emergency Fund') return getRecommendedAllocation(type, yearsLeft)
   const y = Number(yearsLeft) || 0
   const r = Number(goal?.expectedCAGR) > 0 ? Number(goal.expectedCAGR) : 0.12
+  const i = Math.max(0, Number(goal?.expectedInflation) || 0)
   let w = 0, eq = 0
   const parts = []
   for (let k = 0; k < n; k++) {
     const yk = y + k
     const e = yk > 0 ? getRecommendedAllocation(type, yk).equity : 0
-    const wk = 1 / Math.pow(1 + r, Math.max(0, yk))
-    parts.push({ part: k + 1, yearsLeft: yk, equity: e })
+    const wk = Math.pow(1 + i, k) / Math.pow(1 + r, Math.max(0, yk))
+    parts.push({ part: k + 1, yearsLeft: yk, equity: e, weight: wk })
     w += wk; eq += wk * e
   }
   const equity = Math.round(eq / w)
