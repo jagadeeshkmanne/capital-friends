@@ -53,12 +53,19 @@ export function heldOver(txns, days, now = new Date()) {
   return lots.filter((l) => (now - l.d) / DAY >= days).reduce((s, l) => s + l.u, 0) / all
 }
 
-/** "good" when the equity funds are within 10% of their all-time high (weighted by value), else "down" */
+/**
+ * "good" when the equity funds are within 10% of their all-time high (weighted by value), else "down".
+ * "unknown" when less than half of the equity (funds and stocks) has an all-time high on record: missing data never
+ * counts as a good market, and the careful (market down) order is used. "none" when there is no equity at all.
+ */
 export function marketOf(equityFunds) {
-  const w = equityFunds.filter((f) => f.value > 0 && f.below != null)
+  const all = equityFunds.filter((f) => f.value > 0)
+  const totAll = all.reduce((s, f) => s + f.value, 0)
+  if (!totAll) return { state: 'none', below: null }
+  const w = all.filter((f) => f.below != null)
   const tot = w.reduce((s, f) => s + f.value, 0)
-  if (!tot) return { state: 'good', below: null }
-  const below = w.reduce((s, f) => s + f.value * f.below, 0) / tot
+  const below = tot ? w.reduce((s, f) => s + f.value * f.below, 0) / tot : null
+  if (tot < totAll / 2) return { state: 'unknown', below }
   return { state: below <= GOOD_MARKET_BELOW ? 'good' : 'down', below }
 }
 
@@ -101,7 +108,8 @@ export function moneySources({ mfHoldings, mfPortfolios, mfTransactions, stockHo
     const target = num(h.targetAllocationPct), pv = portValue[h.portfolioId] || 0
     const over = target > 0 && pv > 0 ? Math.max(0, value - (pv * target) / 100) : 0
     sources.push({ key, kind: 'mf', cls, name, sub, value: avail, gain: (value - cost) * (avail / (value || 1)), gainPct: cost > 0 ? ((value - cost) / cost) * 100 : null,
-      below: h.belowATHPct != null && h.belowATHPct !== '' ? num(h.belowATHPct) : null, over: Math.min(over, avail), lt: lt ?? 0,
+      // no all-time high on record (the server then sends 0% below) is not known, not "at its high"
+      below: ('athNav' in h && !(num(h.athNav) > 0)) || h.belowATHPct == null || h.belowATHPct === '' ? null : num(h.belowATHPct), over: Math.min(over, avail), lt: lt ?? 0,
       reach: cls === 'liquid' ? 'next working day' : cls === 'equity' ? 'in 2 to 3 working days' : 'in 1 to 2 working days' })
   }
 
@@ -163,14 +171,15 @@ export function rankSources({ sources, skipped }, market) {
     const over = inProfit.filter((s) => s.kind === 'mf' && s.over > 0 && s.lt >= 0.99).sort(by((s) => -s.over))
     // the part above its target first; the rest of the fund waits with the other equity
     over.forEach((s) => out.push({ ...s, value: s.over, gain: (s.gain * s.over) / s.value, key: s.key + ':over', why: 'Above its target and held over a year: long-term gains, and it brings the portfolio back to its target' }))
-    add(inProfit.map((s) => (over.includes(s) ? { ...s, value: s.value - s.over, gain: (s.gain * (s.value - s.over)) / s.value } : s)).filter((s) => s.value > 1).sort(by((s) => s.below ?? 0)),
+    // nearest their high first; one with no high on record (a stock, or no data) last
+    add(inProfit.map((s) => (over.includes(s) ? { ...s, value: s.value - s.over, gain: (s.gain * (s.value - s.over)) / s.value } : s)).filter((s) => s.value > 1).sort(by((s) => s.below ?? 100)),
       (s) => `${s.kind === 'stock' ? 'Stock' : 'Equity fund'} in profit${belowText(s.below)}: good market`)
     add(stable, stableWhy)
     add(breakFd, fdWhy)
   } else {
     add(stable, stableWhy)
     add(breakFd, fdWhy)
-    add(inProfit.sort(by((s) => s.below ?? 0)), (s) => `In profit${belowText(s.below, 'only ')}: used only because the safer money is not enough`)
+    add(inProfit.sort(by((s) => s.below ?? 100)), (s) => `In profit${belowText(s.below, 'only ')}: used only because the safer money is not enough`)
   }
   return { order: out.map((s, i) => ({ ...s, step: i + 1 })), skipped: skip }
 }

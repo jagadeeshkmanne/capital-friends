@@ -103,11 +103,13 @@ export function useGoalPoolSync() {
     try { if (sessionStorage.getItem('cf-record') === '1') return } catch { /* ignore */ }
     const once = (key) => { try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, '1') } catch { /* ignore */ } return true }
     busy.current = true
+    let did = false        // something was written: look again once the data has it (never loop when nothing was)
     ;(async () => {
       // the earlier approach changed portfolio targets for goals: give people their own targets back
       for (const pid of work.restores) {
         if (typeof restoreOriginalTargets !== 'function' || !once(`cf-pool-restore:${pid}`)) continue
         try {
+          did = true
           await restoreOriginalTargets(pid)
           const name = (mfPortfolios || []).find((p) => p.portfolioId === pid)?.portfolioName || 'a portfolio'
           showToast(`${name}: your own target allocation is back.`, 'success', 5000)
@@ -116,6 +118,7 @@ export function useGoalPoolSync() {
       if (work.changed && typeof updateGoalMappings === 'function') {
         const sig = work.next.map((m) => `${m.goalId}:${m.portfolioId}:${Math.round(m.allocationPct)}`).sort().join('|')
         if (once(`cf-pool-links:${sig}`)) {
+          did = true
           try {
             // keep a copy of the old hand-made links once, so they can be brought back
             if (!settings?.GoalLinksBackup && typeof updateSettings === 'function') await updateSettings({ GoalLinksBackup: JSON.stringify(goalPortfolioMappings || []) })
@@ -129,10 +132,11 @@ export function useGoalPoolSync() {
         }
       }
       if (work.setAside && typeof updateSettings === 'function' && once(`cf-setaside:${JSON.stringify(work.setAside).length}:${Object.keys(work.setAside).sort().join(',')}`)) {
+        did = true
         try { await updateSettings({ GoalSetAside: JSON.stringify(work.setAside) }) } catch (e) { showToast(`Could not set the goal money aside: ${e.message}`, 'error') }
       }
       busy.current = false
-      setPass((n) => n + 1)
+      if (did) setPass((n) => n + 1)
     })()
   }, [work, goalPortfolioMappings, settings, updateGoalMappings, updateManyGoalMappings, updateSettings, restoreOriginalTargets, mfPortfolios, showToast])
 }

@@ -7,6 +7,7 @@ import WithdrawPanel from './WithdrawPanel'
 import { Step, GOALS_HOME_CSS, AsideCtx } from './GoalsHome'
 import { L, StepRow, GP_CSS, realSteps } from './GoalsPlanPage'
 import { RetirementActions, useRetirementDue } from './RetirementBucketsPage'
+import { switchCovers } from '../../utils/goalTodo'
 
 export function ActionCard({ icon: I, color, title, why, button, onClick, children }) {
   return (
@@ -27,7 +28,7 @@ export function ActionCard({ icon: I, color, title, why, button, onClick, childr
 
 /** the family plan's steps that belong to this goal, and the goal's own steps (never the same one twice) */
 export function goalActions(p, todo) {
-  const own = (todo?.steps || []).filter((x) => (x.t === 'protect' || x.t === 'ready') && x.goal?.goalId === p.goal.goalId)
+  const own = (todo?.steps || []).filter((x) => (x.t === 'protect' || x.t === 'warn' || x.t === 'ready') && x.goal?.goalId === p.goal.goalId)
   const st = realSteps(p).filter((x) => !own.some((o) => o.t === x.t))
   return { own, st }
 }
@@ -42,7 +43,9 @@ export function GoalActionCards({ p, todo, ctx, onMoreTime, aside }) {
   const retired = p.isRet && p.years <= 0
   const n = Math.max(1, Number(g.payYears) || 1)
   const left = p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} months` : `${Math.round(p.years * 2) / 2} years`
-  const count = own.length + st.length + (refillDue ? 1 : 0)
+  // this month's family switch makes the goal safer (it has no step of its own then)
+  const cover = own.some((o) => o.t === 'protect' || o.t === 'warn') ? 0 : switchCovers(todo, p)
+  const count = own.length + st.length + (refillDue ? 1 : 0) + (cover ? 1 : 0)
   const due = new Date(g.targetDate)
   return (
     <AsideCtx.Provider value={aside || ctx.aside || {}}>
@@ -52,7 +55,12 @@ export function GoalActionCards({ p, todo, ctx, onMoreTime, aside }) {
           <div className="g2 mt-3"><style>{GOALS_HOME_CSS}</style><RetirementActions goal={g} slot="alert" /></div>
         </ActionCard>
       )}
+      {cover > 0 && (
+        <ActionCard icon={ShieldCheck} color="#f59e0b" title={`Make it safer: about ${L(cover)} with this month's switch`}
+          why={`only ${left} to go and ${p.eqNow}% is in equity; the plan for now is ${p.eqTarget}%. The switch in this month's steps on the Goals page moves safe money to this goal, so it needs no switch of its own.`} />
+      )}
       {[...own, ...st].map((s, i) => {
+        if (s.t === 'warn') return <ActionCard key={i} icon={ShieldCheck} color="#f59e0b" title={`Make it safer: move about ${L(s.total)} yourself`} why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. This money is in shares, ELSS or hybrid funds, so the app can't list the units: sell about ${L(s.total)} of them and put it in a liquid or short-term debt fund.`} />
         if (s.t === 'protect') return <ActionCard key={i} icon={ShieldCheck} color="#f59e0b" title={`Make it safer: move ${L(s.total)}`} why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. A market fall now could cut the money you need, so move this part to a safe fund.`} button="See the steps" onClick={() => setDetail(s)} />
         if (s.t === 'ready') return <ActionCard key={i} icon={CheckCircle2} color="#3b82f6" title={n > 1 ? `Withdraw this year's part: ${L(Math.min(p.has, p.target / n))}` : `Withdraw ${L(p.has)}`} why={n > 1 ? `the payment year has come. Take out this year's part; the other ${n - 1} stay invested.` : 'the goal date has come. Take the money out when you need it; until then it is set aside, safe, and still in your net worth.'} button="Withdraw" onClick={() => setDetail({ ...s, withdraw: true })} />
         if (s.t === 'sip') return <ActionCard key={i} icon={TrendingUp} color="#8b5cf6" title={`Add ${L(s.amount)} a month`} why={`at today's pace the goal is ${L(s.lump)} short. A bigger SIP (or ${L(s.lump)} once) closes the gap by ${due.getFullYear()}.`} button="See the steps" onClick={() => setDetail(s)} />
@@ -80,5 +88,6 @@ export function GoalActionCards({ p, todo, ctx, onMoreTime, aside }) {
 export function useGoalActionCount(p, todo) {
   const { own, st } = goalActions(p, todo)
   const refillDue = useRetirementDue(p?.isRet ? p.goal : null)
-  return own.length + st.length + (refillDue ? 1 : 0)
+  const cover = own.some((o) => o.t === 'protect' || o.t === 'warn') ? 0 : switchCovers(todo, p)
+  return own.length + st.length + (refillDue ? 1 : 0) + (cover ? 1 : 0)
 }

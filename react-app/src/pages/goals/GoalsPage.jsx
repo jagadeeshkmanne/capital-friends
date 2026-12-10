@@ -75,7 +75,7 @@ export default function GoalsPage() {
   const allActiveGoals = useMemo(() => (withGoalExtras(goalList, settings) || []).filter(g => g.isActive !== false), [goalList, settings])
 
   const filtered = useMemo(() => {
-    return selectedMember === 'all' ? allActiveGoals : allActiveGoals.filter((g) => g.familyMemberId === selectedMember)
+    return selectedMember === 'all' ? allActiveGoals : allActiveGoals.filter((g) => !g.familyMemberId || g.familyMemberId === selectedMember)
   }, [allActiveGoals, selectedMember])
 
   function memberLabel(g) {

@@ -34,6 +34,34 @@ function portfolioFor(p, { mfHoldings, poolItems, mfPortfolios }) {
   return (own || mf.sort((a, b) => b.value - a.value)[0])?.id || null
 }
 
+/**
+ * How much of each goal's extra equity this month's family switches to safe funds already fix (₹ per goalId):
+ * the new safe money goes to the Emergency Fund first, then to the nearest goals, each up to its extra equity.
+ */
+export function coveredBySwitches(plans, steps) {
+  let left = (steps || []).filter((x) => x.t === 'switch' && x.toSafe).reduce((t, x) => t + (Number(x.total) || 0), 0)
+  const out = {}
+  if (!(left > 0)) return out
+  const isEF = (p) => p.goal?.goalType === 'Emergency Fund'
+  const order = (plans || []).filter((p) => p.has > 0 && p.eqNow != null && p.state !== 'due')
+    .sort((a, b) => (isEF(b) - isEF(a)) || ((a.years ?? 99) - (b.years ?? 99)))
+  for (const p of order) {
+    if (left <= 0) break
+    const extra = Math.max(0, ((p.eqNow - (p.eqTarget || 0)) / 100) * p.has)
+    const c = Math.min(left, extra)
+    if (c > 0) { out[p.goal.goalId] = c; left -= c }
+  }
+  return out
+}
+
+/** ₹ of a goal's extra equity that this month's family switch already moves to safe money (0 when there is none, or
+ *  it is under ₹25,000). Used to say "the switch makes this goal safer" where its own step would have been. */
+export function switchCovers(todo, p) {
+  if (!p?.goal || p.isRet || p.state === 'due' || !(p.years > 0)) return 0
+  const c = Number(todo?.covered?.[p.goal.goalId]) || 0
+  return c >= 25000 ? c : 0
+}
+
 export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPortfolios = [], otherInvList = [] }) {
   const steps = []
   const included = new Set(poolItems.filter((i) => i.included).map((i) => i.id))
@@ -91,11 +119,18 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
   for (const st of steps.filter((x) => x.t === 'switch')) for (const r of st.sells) sold[fkey(r.fund)] = (sold[fkey(r.fund)] || 0) + (r.value || 0)
 
   // 5. a goal within 5 years holding far more equity than its glide path wants (the family total can look fine
-  //    while one near goal sits in equity): move that part to safe money, inside the same portfolio
+  //    while one near goal sits in equity): move that part to safe money, inside the same portfolio.
+  //    This month's family switches to safe funds already make the nearest goals safer: the pool gives new safe money
+  //    to the Emergency Fund first, then to the nearest goals (goalPool.js, step A). So "Make it safer" only covers
+  //    what those switches leave, and the same extra equity is never sold twice.
+  const coveredOf = coveredBySwitches(plans, steps)
+  const helped = (plans || []).filter((p) => switchCovers({ covered: coveredOf }, p) > 0).map((p) => p.goal)
+  for (const st of steps) if (st.t === 'switch' && st.toSafe && helped.length) st.helps = helped
   for (const p of plans || []) {
     if (p.isRet || p.state === 'due' || !(p.years > 0) || p.years > 5 || p.eqNow == null) continue
-    const over = p.eqNow - p.eqTarget
-    const amount = Math.round(((over / 100) * p.has) / 1000) * 1000
+    const extra = ((p.eqNow - p.eqTarget) / 100) * p.has - (coveredOf[p.goal.goalId] || 0)
+    const over = p.has > 0 ? (extra / p.has) * 100 : 0
+    const amount = Math.round(extra / 1000) * 1000
     if (over <= 20 || amount < 25000) continue
     // never ELSS (locked 3 years), and never units another step on this page already sells
     const eqMf = (p.att?.items || []).filter((it) => it.kind === 'mf' && it.eq >= 0.65 && it.value > 0.5 && !isLocked(it.holding)).sort((a, b) => b.value - a.value)
@@ -111,7 +146,12 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
       sells.push({ fund: it.holding, portfolioId: it.portfolioId, value: v, units: nav ? v / nav : null, all: v >= (Number(it.holding.currentValue) || 0) - 1 })
       left -= v
     }
-    if (!sells.length) continue
+    if (!sells.length) {
+      // nothing the app can switch for it (its equity is in shares, ELSS or hybrid funds): never stay silent,
+      // say how much should move to safe money
+      steps.push({ t: 'warn', goal: p.goal, eqNow: p.eqNow, eqTarget: p.eqTarget, years: p.years, total: amount })
+      continue
+    }
     // buy: a debt fund already in that portfolio (from any goal's money), else one of your choice
     const pid = sells[0].portfolioId
     const debt = (plans || []).flatMap((q) => q.att?.items || []).filter((it) => it.kind === 'mf' && it.portfolioId === pid && it.eq < 0.2 && !it.holding?.lumpsumRestricted).sort((a, b) => b.value - a.value)[0]
@@ -124,5 +164,5 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
   const banner = short.length && extraSip >= Math.max(5000, runningSip * 0.25) ? { runningSip, extraSip, needSip: runningSip + extraSip, shortBy: short.reduce((t, p) => t - p.gap, 0) } : null
   // monthly contributions to EPF / PPF / NPS / RD that are in Money for goals (shown next to the SIPs)
   const runningContrib = Math.round((otherInvList || []).filter((i) => included.has(i.investmentId)).reduce((t, i) => t + monthlyContribution(i), 0))
-  return { steps, banner, runningSip, runningContrib }
+  return { steps, banner, runningSip, runningContrib, covered: coveredOf }
 }

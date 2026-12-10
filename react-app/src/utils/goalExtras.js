@@ -21,6 +21,26 @@ export function withGoalExtras(goalList, settings) {
   })
 }
 
+/**
+ * Goals keep only the member's name in the sheet (the backend sends familyMemberId: ''): fill in the member's id from
+ * the name, so "Viewing as <person>" shows that person's goals. "Self" is the member whose relationship is Self. A goal
+ * for the whole family ("Family", or a name that is not in the family) keeps no id and shows in every view.
+ */
+export function withGoalMembers(goalList, members) {
+  if (!Array.isArray(goalList)) return goalList
+  const byName = {}
+  for (const m of members || []) {
+    const n = String(m.memberName || '').trim().toLowerCase()
+    if (n && m.memberId) byName[n] = m.memberId
+    if (String(m.relationship || '').toLowerCase() === 'self' && m.memberId && !byName.self) byName.self = m.memberId
+  }
+  return goalList.map((g) => {
+    if (g.familyMemberId) return g
+    const id = byName[String(g.familyMemberName || '').trim().toLowerCase()]
+    return id ? { ...g, familyMemberId: id } : g
+  })
+}
+
 export const REPEAT_OPTIONS = [
   { value: '0', label: 'Only once' }, { value: '1', label: 'Every year' }, { value: '2', label: 'Every 2 years' },
   { value: '3', label: 'Every 3 years' }, { value: '5', label: 'Every 5 years' },

@@ -492,10 +492,10 @@ function sendCasReminder_(today) {
 // ============================================================================
 // GOAL DE-RISK ALERT (Settings > Alerts & reminders: "Goal de-risk alerts", on by default)
 // ============================================================================
-// The family report shows each goal's glide path (recommended vs actual equity) for information only. When a goal
-// holds clearly more equity than its glide path (more than 15 points), send a short separate email, once a day at
-// most, and a reminder every 14 days until it is back in line. A new glide step (e.g. 3 years left) is a new alert.
-var GOAL_DERISK_GAP_ = 15, GOAL_DERISK_REMIND_DAYS_ = 14;
+// The same steps as the app's Goals page (GoalAttribution.js goalMoves_): a goal within 5 years more than 20 points
+// over its glide path, or all goals together 10 points off. A short separate email, once a day at most, and a reminder
+// every 14 days until it is back in line. A new glide step (e.g. 3 years left) is a new alert.
+var GOAL_DERISK_REMIND_DAYS_ = 14;
 
 function sendGoalDeriskAlerts_(today) {
   today = today || new Date();

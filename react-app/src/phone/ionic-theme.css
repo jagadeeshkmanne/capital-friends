@@ -4,12 +4,12 @@
 @import "@ionic/react/css/padding.css";
 
 :root, [data-theme="dark"] {
-  --ion-color-primary: #8b5cf6;
-  --ion-color-primary-rgb: 139, 92, 246;
+  --ion-color-primary: #00b386;
+  --ion-color-primary-rgb: 0, 179, 134;
   --ion-color-primary-contrast: #ffffff;
   --ion-color-primary-contrast-rgb: 255, 255, 255;
-  --ion-color-primary-shade: #7a51d8;
-  --ion-color-primary-tint: #976cf7;
+  --ion-color-primary-shade: #009e76;
+  --ion-color-primary-tint: #1abb92;
   --ion-color-secondary: #10b981;
   --ion-color-secondary-rgb: 16, 185, 129;
   --ion-color-secondary-contrast: #ffffff;
@@ -122,12 +122,12 @@
 }
 
 [data-theme="light"] {
-  --ion-color-primary: #7c3aed;
-  --ion-color-primary-rgb: 124, 58, 237;
+  --ion-color-primary: #047857;
+  --ion-color-primary-rgb: 4, 120, 87;
   --ion-color-primary-contrast: #ffffff;
   --ion-color-primary-contrast-rgb: 255, 255, 255;
-  --ion-color-primary-shade: #6d33d1;
-  --ion-color-primary-tint: #894eef;
+  --ion-color-primary-shade: #046a4d;
+  --ion-color-primary-tint: #1d8568;
   --ion-color-secondary: #10b981;
   --ion-color-secondary-rgb: 16, 185, 129;
   --ion-color-secondary-contrast: #ffffff;

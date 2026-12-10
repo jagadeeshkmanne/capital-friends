@@ -464,7 +464,7 @@ export default function Dashboard() {
 
   // Home: goals, with the same plan and steps as the Goals page
   const { plan: goalsPlan, todo: goalsTodo } = useGoalsPlan()
-  const goalCards = useMemo(() => (goalsPlan?.goals || []).filter((p) => selectedMember === 'all' || p.goal.familyMemberId === selectedMember), [goalsPlan, selectedMember])
+  const goalCards = useMemo(() => (goalsPlan?.goals || []).filter((p) => selectedMember === 'all' || !p.goal.familyMemberId || p.goal.familyMemberId === selectedMember), [goalsPlan, selectedMember])
 
   // Home: reminders due in the next 30 days, soonest first (overdue ones are in Action Items)
   const upcomingReminders = useMemo(() => {

@@ -71,7 +71,7 @@ export default function GoalsPlanPage() {
   const phone = useIsPhone()
 
   if (!plan) return <PageLoading title="Loading goals" />
-  const shown = plan.goals.filter((p) => selectedMember === 'all' || p.goal.familyMemberId === selectedMember)
+  const shown = plan.goals.filter((p) => selectedMember === 'all' || !p.goal.familyMemberId || p.goal.familyMemberId === selectedMember)
   const pname = (pid) => mt(((mfPortfolios || []).find((x) => x.portfolioId === pid)?.portfolioName || '').replace(/^PFL-/, ''))
   const closeGoal = async (g0, how, opts = {}) => {
     // withdrawn / not needed: the goal stops taking money from the pool (its money goes back to the other goals)
@@ -189,13 +189,13 @@ export default function GoalsPlanPage() {
       <Modal open={form === 'list'} onClose={() => setForm(null)} title="Edit goals">
         <div className="space-y-2">
           {(goalList || []).filter((g) => g.isActive !== false).map((g) => (
-            <button key={g.goalId} onClick={() => setForm({ edit: g })} className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] hover:border-violet-400 text-left">
+            <button key={g.goalId} onClick={() => setForm({ edit: g })} className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] hover:border-emerald-500/60 text-left">
               <span className="min-w-0"><span className="block text-sm font-semibold text-[var(--text-primary)] truncate">{icon(g)} {g.goalName}</span><span className="block text-xs text-[var(--text-muted)]">{g.familyMemberName || 'Family'} · {g.priority || 'Medium'} priority{g.targetDate ? ` · ${new Date(g.targetDate).getFullYear()}` : ''}</span></span>
-              <Pencil size={14} className="shrink-0 text-violet-400" />
+              <Pencil size={14} className="shrink-0 text-emerald-400" />
             </button>
           ))}
           {!active.length && <p className="text-sm text-[var(--text-muted)]">No goals yet.</p>}
-          <button onClick={() => setForm('add')} className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-violet-400 border border-dashed border-[var(--border)] rounded-lg"><Plus size={14} /> Add Goal</button>
+          <button onClick={() => setForm('add')} className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-emerald-400 border border-dashed border-[var(--border)] rounded-lg"><Plus size={14} /> Add Goal</button>
         </div>
       </Modal>
   </>)
@@ -212,9 +212,9 @@ export default function GoalsPlanPage() {
     <div className="gp space-y-4">
       <style>{GP_CSS}</style>
       {modals}
-      {sel && <div className="gp-bar"><div><h1><a className="gp-back" onClick={() => navigate('/goals')}>← All goals</a></h1></div><div className="flex gap-2"><button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors" onClick={() => setForm({ edit: sel.goal })}><Pencil size={14} /> Edit goal</button></div></div>}
+      {sel && <div className="gp-bar"><div><h1><a className="gp-back" onClick={() => navigate('/goals')}>← All goals</a></h1></div><div className="flex gap-2"><button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-[var(--bg-card)] border border-[var(--border)] hover:border-emerald-500/50 rounded-lg transition-colors" onClick={() => setForm({ edit: sel.goal })}><Pencil size={14} /> Edit goal</button></div></div>}
       {sel ? <GoalDetail p={sel} ctx={ctx} todo={todo} /> : <GoalsHome actions={<><button type="button" className="cf-hl" onClick={() => setMoneyOpen(true)}><Wallet size={15} /> Allocate Money for Goals</button>
-          <button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors" onClick={() => setForm('add')}><Plus size={14} /> Add Goal</button></>} plan={plan} todo={todo} pool={pool} closed={(goalList || []).filter((g) => g.isActive === false)} plans={shown} mfHoldings={mfHoldings} mfPortfolios={mfPortfolios} ctx={ctx} onMoney={() => setMoneyOpen(true)} />}
+          <button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-[var(--bg-card)] border border-[var(--border)] hover:border-emerald-500/50 rounded-lg transition-colors" onClick={() => setForm('add')}><Plus size={14} /> Add Goal</button></>} plan={plan} todo={todo} pool={pool} closed={(goalList || []).filter((g) => g.isActive === false)} plans={shown} mfHoldings={mfHoldings} mfPortfolios={mfPortfolios} ctx={ctx} onMoney={() => setMoneyOpen(true)} />}
       {sel && <p className="gp-note">Steps are calculated from your own funds, your goal's expected return and the app's glide path. No fund recommendations.</p>}
     </div>
   )
@@ -515,7 +515,7 @@ function GoalDetail({ p, ctx, todo }) {
   const [stt, sc] = /short/.test(gp[0]) && p.status === 'good' ? ['Short', 'var(--accent-rose)'] : STATUS[p.status]
   let n = 0
   // the family plan's steps that belong to this goal (make it safer, money ready) — the same as on the phone
-  const own = (todo?.steps || []).filter((x) => (x.t === 'protect' || x.t === 'ready') && x.goal?.goalId === g.goalId)
+  const own = (todo?.steps || []).filter((x) => (x.t === 'protect' || x.t === 'warn' || x.t === 'ready') && x.goal?.goalId === g.goalId)
   const st = realSteps(p).filter((x) => !own.some((o) => o.t === x.t))
   const after = {}
   st.filter((s) => s.t === 'switch').forEach((s) => {

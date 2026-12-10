@@ -4,6 +4,7 @@ import * as idb from '../services/idb'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
 import { loadPublishedHoldings, mergeAllocations } from '../utils/publishedHoldings'
 import { useAuth } from './AuthContext'
+import { withGoalMembers } from '../utils/goalExtras'
 
 const DataContext = createContext()
 
@@ -839,6 +840,10 @@ export function DataProvider({ children }) {
 
   // ── Filtered helpers ──
   const activeMembers = (members || []).filter((m) => m.status === 'Active')
+  // Goals keep only the member's name in the sheet (the backend sends familyMemberId: ''): the id is found here once,
+  // so "Viewing as <person>" shows that person's goals. A goal for the whole family ("Family", or a name that is not in
+  // the family) has no id and shows in every view. "Self" is the member whose relationship is Self.
+  const goalListWithMember = useMemo(() => withGoalMembers(goalList, members), [goalList, members])
   // MF portfolios carry no owner of their own (the backend sends ownerId: ''): the owner is the investment account's
   // member. Resolved once here so "Viewing as <person>" works everywhere (dashboard, header pill, alerts, forms, reports).
   const mfPortfoliosOwned = useMemo(() => {
@@ -877,7 +882,7 @@ export function DataProvider({ children }) {
       // Other Investments CRUD
       addOtherInvestment, updateOtherInvestment, deleteOtherInvestment,
       // Goals
-      goalList, addGoal, updateGoal, deleteGoal,
+      goalList: goalListWithMember, addGoal, updateGoal, deleteGoal,
       // Reminders
       reminderList, addReminder, updateReminder, deleteReminder,
       // Goal-Portfolio Mappings

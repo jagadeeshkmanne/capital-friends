@@ -65,7 +65,7 @@ export default function useAlerts() {
     }
 
     // Emergency fund (its share of Money for goals, as on the Goals page)
-    const efPlans = (goalsPlan?.goals || []).filter((p) => p.goal.goalType === 'Emergency Fund' && (selectedMember === 'all' || p.goal.familyMemberId === selectedMember))
+    const efPlans = (goalsPlan?.goals || []).filter((p) => p.goal.goalType === 'Emergency Fund' && (selectedMember === 'all' || !p.goal.familyMemberId || p.goal.familyMemberId === selectedMember))
     efPlans.forEach((p) => {
       const pct = p.target > 0 ? (p.has / p.target) * 100 : 0
       if (pct < 98) {
@@ -86,7 +86,7 @@ export default function useAlerts() {
     })
 
     // Goals that are short or whose date has come (same states as the Goals page)
-    ;(goalsPlan?.goals || []).filter((p) => p.goal.goalType !== 'Emergency Fund' && (selectedMember === 'all' || p.goal.familyMemberId === selectedMember)).forEach((p) => {
+    ;(goalsPlan?.goals || []).filter((p) => p.goal.goalType !== 'Emergency Fund' && (selectedMember === 'all' || !p.goal.familyMemberId || p.goal.familyMemberId === selectedMember)).forEach((p) => {
       if (p.state === 'short') items.push({ type: 'warning', title: `${p.goal.goalName} is short`, badge: formatINR(Math.round(-p.gap)), navigateTo: '/goals' })
       else if (p.state === 'due' && !p.isRet) items.push({ type: 'info', title: `${p.goal.goalName}: date reached`, badge: 'Withdraw plan', navigateTo: '/goals' })
     })

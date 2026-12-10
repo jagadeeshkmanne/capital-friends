@@ -200,11 +200,20 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
     if (multi) meta[g.goalId].want = Math.max(0, meta[g.goalId].want - gone) // what was already paid out is not refilled
   }
   for (const g of live.filter(past)) {
-    if (kept.has(g.goalId)) continue
+    // a goal set aside already holds its set-aside; a goal paid over several years takes its later parts from the
+    // pool below (its saved links would add the same money again, and it would grow on every load)
+    if (kept.has(g.goalId) || aside[g.goalId]) continue
     const ms = (reserved || []).filter((m) => m.goalId === g.goalId && Number(m.allocationPct) > 0)
     if (!ms.length) continue
     kept.add(g.goalId)
-    for (const m of ms) for (const it of its.filter((i) => i.parent === m.portfolioId)) give(g, it, Math.min(it.left, it.value * Number(m.allocationPct) / 100))
+    // its share of each portfolio, from that portfolio's safest funds first: the pool gave a near goal its safe money
+    // first, so this is what it held the day before (not the same % of every fund, which would swap its liquid
+    // fund for equity on the day it is needed)
+    for (const m of ms) {
+      const subs = its.filter((i) => i.parent === m.portfolioId).sort((x, y) => x.eq - y.eq)
+      let need = subs.reduce((t, it) => t + it.value, 0) * Number(m.allocationPct) / 100
+      for (const it of subs) { if (need <= 0.5) break; need -= give(g, it, Math.min(it.left, need)) }
+    }
   }
   const open = (g) => !kept.has(g.goalId)
 

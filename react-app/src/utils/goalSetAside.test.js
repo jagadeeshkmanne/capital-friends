@@ -49,6 +49,34 @@ describe('money set aside on the goal date (exact units)', () => {
   })
 })
 
+describe('the goal date: the right money, and no growing share', () => {
+  it('a due goal keeps its saved share from the safest funds first (not the same % of every fund)', () => {
+    // one portfolio, liquid ₹10 L + equity ₹1 Cr; the day before its date the car held ₹4.5 L of the liquid fund
+    const items = poolItems({ mfPortfolios: P, mfHoldings: H(10000, 100, 50000, 200), eqOf })
+    const reserved = [{ goalId: 'CAR', portfolioId: 'PF', allocationPct: 4.09 }]
+    const r = sharePool({ goals: [car, ret], items, now, reserved })
+    const liq = r.bySub.CAR.find((x) => x.id === 'PF::LIQ')?.value || 0
+    const eq = r.bySub.CAR.find((x) => x.id === 'PF::EQ')?.value || 0
+    expect(liq).toBeGreaterThan(440000)
+    expect(eq).toBe(0)
+    // so the set-aside on its date is the liquid fund
+    const sa = nextSetAside({ current: {}, goals: [car, ret], bySub: r.bySub, now }).next
+    expect(sa.CAR.items.map((x) => x.id)).toEqual(['PF::LIQ'])
+  })
+  it('a goal paid over several years does not take more of a shared portfolio on every load', () => {
+    const edu = { goalId: 'EDU', goalName: 'College', goalType: 'Education', targetDate: inY(-0.02), targetAmount: 2000000, payYears: 4, expectedCAGR: 0.1, isActive: true }
+    const items = poolItems({ mfPortfolios: P, mfHoldings: H(10000, 100, 50000, 200), eqOf })
+    let r = sharePool({ goals: [edu, ret], items, now })
+    const sa = nextSetAside({ current: {}, goals: [edu, ret], bySub: r.bySub, now }).next
+    const got = []
+    for (let k = 0; k < 4; k++) {   // each app load saves the links, and the next load reads them back
+      r = sharePool({ goals: [edu, ret], items, now, setAside: sa, reserved: r.mappings })
+      got.push(Math.round(r.byGoal.EDU.got))
+    }
+    expect(Math.max(...got) - Math.min(...got)).toBeLessThan(1000)
+  })
+})
+
 describe('soldSinceOf', () => {
   it('counts only sales of the set-aside funds on or after its date (dd/MM/yyyy dates), not switches', () => {
     const sa = { CAR: { date: '2026-10-14', items: [{ id: 'PF::LIQ', units: 10 }] } }

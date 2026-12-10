@@ -490,7 +490,7 @@ function AlertsCard() {
         </div>
         <div className="space-y-1">
           <Row label="Goal de-risk alerts"><Toggle on={goalsAl} set={setGoalsAl} /></Row>
-          <p className="text-[11px] text-[var(--text-dim)]">When a goal holds clearly more equity than its glide path (more than 15 points), for example as it gets close. Reminder every 14 days until it's back in line.</p>
+          <p className="text-[11px] text-[var(--text-dim)]">When a goal within 5 years holds more than 20 points more equity than its glide path, or all goals together are 10 points off. Reminder every 14 days until it's back in line.</p>
         </div>
         <div className="space-y-1">
           <Row label="Monthly CAS import reminder"><Toggle on={cas} set={setCas} /></Row>

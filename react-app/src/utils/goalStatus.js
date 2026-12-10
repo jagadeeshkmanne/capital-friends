@@ -49,7 +49,7 @@ export function goalStatus(p, now = new Date()) {
   }
   const when = retired ? (past >= 12 ? `retired ${Math.floor(past / 12)} yr${past >= 24 ? 's' : ''} ago` : 'retired')
     : due ? `date reached ${agoText(past)}`
-    : p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} months left` : `${Math.round(p.years * 2) / 2} years left`
+    : p.years < 1 ? ((m) => `${m} month${m > 1 ? 's' : ''} left`)(Math.max(1, Math.round(p.years * 12))) : ((y) => `${y} year${y > 1 ? 's' : ''} left`)(Math.round(p.years * 2) / 2)
   const ef = g.goalType === 'Emergency Fund'
   const needNote = due ? 'the goal amount' : ef ? 'all of it, today' : (p.sip || 0) > 0 ? `with your SIP ${L(p.sip)}/mo` : 'no SIP running'
   return { tone, badge, gap, gapNote, short, due, retired, overdue: due && past >= 1 ? past : 0, when, needNote }

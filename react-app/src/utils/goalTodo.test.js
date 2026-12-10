@@ -91,4 +91,34 @@ describe('to do this month', () => {
     expect(st.sells.every((r) => r.fund.schemeCode !== 'X1')).toBe(true)
     expect(st.total).toBe(100000) // only the ₹1 L of Flexi Cap the switch does not already sell
   })
+
+  it('a near goal too heavy in equity that the app cannot switch (shares, ELSS, hybrids) still gets a warning with the amount', () => {
+    const stock = { symbol: 'TCS', quantity: 100, currentValue: 900000, portfolioId: 'S1' }
+    const home = { goal: { goalId: 'G1', goalName: 'Home' }, state: 'ok', years: 2.5, eqNow: 90, eqTarget: 30, has: 1000000, gap: 0,
+      att: { items: [{ kind: 'stock', portfolioId: 'S1', holding: stock, value: 900000, eq: 1 }] } }
+    const st = goalTodo({ plans: [home] }).steps.find((x) => x.goal?.goalId === 'G1')
+    expect(st).toMatchObject({ t: 'warn', eqNow: 90, eqTarget: 30, total: 600000 })
+  })
+
+  it('the same extra equity is never moved twice: "Make it safer" covers only what the family switch leaves', () => {
+    const eqF = { fundName: 'Flexi Cap', schemeCode: 'E1', units: 1000, currentValue: 1000000, currentNav: 1000, portfolioId: 'P1' }
+    const home = { goal: { goalId: 'G1', goalName: 'Home' }, state: 'ok', years: 4, eqNow: 100, eqTarget: 50, has: 1000000, gap: 0,
+      att: { items: [{ kind: 'mf', portfolioId: 'P1', holding: eqF, value: 1000000, eq: 1 }] } }
+    // the family switch moves the whole ₹5 L to safe money: the pool gives it to Home, nothing more to do
+    const sw = { status: 'steps', steps: [{ t: 'sell', portfolioId: 'P1', fund: eqF, value: 500000 }, { t: 'buy', portfolioId: 'P1', fund: null, value: 500000, wantSafe: true }] }
+    const r = goalTodo({ plans: [home], family: sw })
+    expect(r.steps.map((x) => x.t)).toEqual(['switch'])
+    expect(r.covered.G1).toBe(500000)
+    expect(r.steps[0].helps.map((g) => g.goalId)).toEqual(['G1'])
+    // a smaller switch (₹1 L) leaves ₹4 L: "Make it safer" moves only that
+    const small = { status: 'steps', steps: [{ t: 'sell', portfolioId: 'P1', fund: eqF, value: 100000 }, { t: 'buy', portfolioId: 'P1', fund: null, value: 100000, wantSafe: true }] }
+    const r2 = goalTodo({ plans: [home], family: small })
+    expect(r2.steps.find((x) => x.t === 'protect').total).toBe(400000)
+    // the switch goes to the nearest goal first: a goal due sooner is covered before Home
+    const car = { goal: { goalId: 'G0', goalName: 'Car' }, state: 'ok', years: 0.8, eqNow: 60, eqTarget: 10, has: 600000, gap: 0,
+      att: { items: [{ kind: 'mf', portfolioId: 'P1', holding: eqF, value: 360000, eq: 1 }] } }
+    const r3 = goalTodo({ plans: [home, car], family: sw })
+    expect(r3.covered).toEqual({ G0: 300000, G1: 200000 })
+    expect(r3.steps.find((x) => x.t === 'protect' && x.goal.goalId === 'G1').total).toBe(300000)
+  })
 })

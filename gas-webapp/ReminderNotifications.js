@@ -24,6 +24,18 @@ function checkAndSendReminders() {
   try {
     Logger.log('=== REMINDER CHECK STARTED at ' + new Date().toLocaleTimeString('en-IN') + ' ===');
 
+    // The daily trigger runs without the user's spreadsheet: find it the way the other background jobs do
+    // (dailyUserSync, sendScheduledDailyEmail). From the app the spreadsheet is already set.
+    if (!_currentUserSpreadsheetId) {
+      var me = Session.getEffectiveUser().getEmail();
+      var userRecord = me ? findUserByEmail(me) : null;
+      if (!userRecord || userRecord.status !== 'Active') {
+        Logger.log('checkAndSendReminders: user not found or not active: ' + me);
+        return;
+      }
+      _currentUserSpreadsheetId = userRecord.spreadsheetId;
+    }
+
     var sheet = getSheet(CONFIG.remindersSheet);
     if (!sheet) {
       Logger.log('Reminders sheet not found, skipping');
@@ -153,7 +165,10 @@ function checkAndSendReminders() {
       } catch (e) {}
     }
 
-    if (!recipients || recipients.length === 0) {
+    // getEmailRecipients() gives { name, email } objects; the fallback gives plain addresses
+    var toList = (recipients || []).map(function (r) { return String(typeof r === 'string' ? r : (r && r.email) || '').trim(); })
+      .filter(function (e, i, a) { return e.indexOf('@') > 0 && a.indexOf(e) === i; });
+    if (!toList.length) {
       Logger.log('No email recipients found for reminder notifications');
       return;
     }
@@ -170,7 +185,7 @@ function checkAndSendReminders() {
     var fromEmail = getFromEmailAddress();
 
     GmailApp.sendEmail(
-      recipients.join(','),
+      toList.join(','),
       subject,
       'You have ' + dueReminders.length + ' reminder(s) that need attention. Please enable HTML to view.',
       {
@@ -180,7 +195,7 @@ function checkAndSendReminders() {
       }
     );
 
-    Logger.log('Reminder email sent to: ' + recipients.join(', '));
+    Logger.log('Reminder email sent to: ' + toList.join(', '));
 
     // Update Last Sent Date in sheet
     for (var j = 0; j < dueReminders.length; j++) {

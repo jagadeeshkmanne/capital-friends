@@ -132,6 +132,47 @@ function attributeGoals_(goals, mappings, mfHoldings, stockHoldings, otherInvLis
 }
 
 // ══════════════════════════════════════════════════════════════════════
+// GOAL STATUS — same rule as the app (react-app/src/utils/goalPlan.js: needToday, needTodayN, sipForAmount;
+// utils/portfolioSip.js: itemsMonthly). Keep in step.
+// ══════════════════════════════════════════════════════════════════════
+function goalMonthlyRate_(r) { return Math.pow(1 + Math.max(0, r), 1 / 12) - 1; }
+
+/** What a goal should hold today so that it plus its running SIP reaches the amount; a goal paid over several years
+ *  (payYears equal parts, the first on the goal date) needs less today because the later parts are spent later. */
+function goalNeedToday_(target, years, r, sip, payYears) {
+  var n = Math.max(1, Math.round(Number(payYears) || 1)), y = Math.max(0, years || 0), pvTarget = 0;
+  if (n === 1) { if (!(years > 0)) return target; pvTarget = target / Math.pow(1 + r, years); }
+  else { for (var k = 0; k < n; k++) pvTarget += (target / n) / Math.pow(1 + r, y + k); if (!(y > 0)) return pvTarget; }
+  var rm = goalMonthlyRate_(r), m = Math.round(years * 12);
+  var pvSip = rm > 0 ? sip * (1 - Math.pow(1 + rm, -m)) / rm : sip * m;
+  return Math.max(0, pvTarget - pvSip);
+}
+
+/** The monthly SIP that grows `amountToday` by the goal date (rounded up to ₹500). */
+function goalSipFor_(amountToday, years, r) {
+  if (!(amountToday > 0) || !(years > 0)) return 0;
+  var rm = goalMonthlyRate_(r), n = Math.round(years * 12);
+  var factor = rm > 0 ? (Math.pow(1 + rm, n) - 1) / rm : n;
+  return Math.ceil(amountToday * Math.pow(1 + r, years) / factor / 500) * 500;
+}
+
+/** A goal's running SIP: its share of the ongoing SIPs of the funds it holds, plus its share of the monthly
+ *  contributions to EPF / PPF / NPS / RD (dynamicFields.monthlyContribution). */
+function goalRunningSip_(att) {
+  return ((att && att.items) || []).reduce(function (t, it) {
+    if (it.kind === 'mf') return t + (Number(it.holding && it.holding.ongoingSIP) || 0) * (it.fraction || 0);
+    if (it.kind !== 'other') return t;
+    var d = it.holding && it.holding.dynamicFields;
+    if (typeof d === 'string') { try { d = JSON.parse(d || '{}'); } catch (e) { d = {}; } }
+    var c = Number(d && d.monthlyContribution) || 0;
+    if (!(c > 0)) return t;
+    var cur = Number(it.holding && it.holding.currentValue) || 0;
+    var f = it.fraction != null ? it.fraction : (cur > 0 ? Math.min(1, (Number(it.value) || 0) / cur) : 1);
+    return t + c * f;
+  }, 0);
+}
+
+// ══════════════════════════════════════════════════════════════════════
 // FAMILY PLAN — the exact switches the app's Goals page shows under "To do this month"
 // (react-app/src/utils/familyPlan.js + the 'switch' and 'protect' steps of utils/goalTodo.js). Keep in step.
 // ══════════════════════════════════════════════════════════════════════
@@ -239,6 +280,25 @@ function familyPlan_(plans, mfHoldings, included, cashItems, eqOf, lockedIds) {
   return out;
 }
 
+/** ₹ of each goal's extra equity that this month's switches to safe funds already fix: Emergency Fund first, then the
+ *  nearest goals, each up to its extra equity (the app's coveredBySwitches() in utils/goalTodo.js). */
+function goalCoveredBySwitches_(plans, steps) {
+  var left = (steps || []).filter(function (x) { return x.t === 'switch' && x.toSafe; }).reduce(function (t, x) { return t + (Number(x.total) || 0); }, 0);
+  var out = {};
+  if (!(left > 0)) return out;
+  var isEF = function (p) { return p.goal && p.goal.goalType === 'Emergency Fund' ? 1 : 0; };
+  var yrs = function (p) { return p.years == null ? 99 : p.years; };
+  var order = (plans || []).filter(function (p) { return p.has > 0 && p.eqNow != null && p.state !== 'due'; })
+    .sort(function (a, b) { return (isEF(b) - isEF(a)) || (yrs(a) - yrs(b)); });
+  for (var i = 0; i < order.length && left > 0; i++) {
+    var p = order[i];
+    var extra = Math.max(0, ((p.eqNow - (p.eqTarget || 0)) / 100) * p.has);
+    var c = Math.min(left, extra);
+    if (c > 0) { out[p.goal.goalId] = c; left -= c; }
+  }
+  return out;
+}
+
 /** The 'switch' and 'protect' steps of the app's goalTodo(): exact funds, units to sell and the fund to buy. */
 function goalSwitchSteps_(plans, family) {
   var steps = [];
@@ -258,10 +318,15 @@ function goalSwitchSteps_(plans, family) {
   }
   var sold = {};
   steps.forEach(function (st) { st.sells.forEach(function (r) { sold[fkey(r.fund)] = (sold[fkey(r.fund)] || 0) + (r.value || 0); }); });
+  // This month's switches to safe funds already make the nearest goals safer (the pool gives new safe money to the
+  // Emergency Fund first, then to the nearest goals), so "Make it safer" only covers what they leave — never the
+  // same extra equity twice. Same as the app's coveredBySwitches() in utils/goalTodo.js.
+  var coveredOf = goalCoveredBySwitches_(plans, steps);
   (plans || []).forEach(function (p) {
     if (p.isRet || p.state === 'due' || !(p.years > 0) || p.years > 5 || p.eqNow == null) return;
-    var over = p.eqNow - p.eqTarget;
-    var amount = Math.round(((over / 100) * p.has) / 1000) * 1000;
+    var extra = ((p.eqNow - p.eqTarget) / 100) * p.has - (coveredOf[p.goal.goalId] || 0);
+    var over = p.has > 0 ? (extra / p.has) * 100 : 0;
+    var amount = Math.round(extra / 1000) * 1000;
     if (over <= 20 || amount < 25000) return;
     var eqMf = ((p.att && p.att.items) || []).filter(function (it) { return it.kind === 'mf' && it.eq >= 0.65 && it.value > 0.5 && !goalIsElss_(it.holding); }).sort(function (a, b) { return b.value - a.value; });
     var left = amount, sells = [];

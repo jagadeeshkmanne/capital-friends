@@ -2,6 +2,7 @@
 // timeline (nearest first) → a compact card per goal in the same order, 2 per row.
 // Numbers come from the goals pool (Money for goals), buildGoalPlan (pool mode), familyPlan and goalTodo.
 import { goalStatus, goalIcon, monthsPast, agoText } from '../../utils/goalStatus'
+import { switchCovers } from '../../utils/goalTodo'
 import WithdrawPanel from './WithdrawPanel'
 import { useState, useRef, useLayoutEffect, useEffect, createContext, useContext } from 'react'
 import { formatINR, splitFundName } from '../../data/familyData'
@@ -24,6 +25,7 @@ const icon = goalIcon
 const yearOf = (g) => new Date(g.targetDate).getFullYear()
 const monthYear = (g) => new Date(g.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
 const isGold = (h) => /gold|silver/i.test(`${h?.category || ''} ${h?.fundName || ''} ${h?.investmentType || ''} ${h?.investmentCategory || ''}`)
+const tagOf = (it) => (isGold(it.holding) ? ['g', 'Gold'] : it.kind === 'other' && /epf|ppf|nps|vpf|sukanya/i.test(it.holding?.investmentType || '') ? ['l', it.holding.investmentType] : it.kind === 'mf' && /hybrid|balanced|multi.?asset|asset allocation|equity savings|dynamic/i.test(`${it.holding?.category || ''} ${it.holding?.fundName || ''}`) ? ['e', 'Hybrid'] : it.eq >= 0.65 ? ['e', 'Equity'] : it.eq >= 0.2 ? ['e', 'Hybrid'] : ['d', 'Debt'])
 
 /** equity / debt / gold of a goal's money (gold shown on its own, never as "safe") */
 function mixOf(items) {
@@ -32,7 +34,6 @@ function mixOf(items) {
   const t = e + d + gd
   return t > 0 ? { e: Math.round((e / t) * 100), g: Math.round((gd / t) * 100), d: 100 - Math.round((e / t) * 100) - Math.round((gd / t) * 100) } : null
 }
-const tagOf = (it) => (isGold(it.holding) ? ['g', 'Gold'] : it.kind === 'other' && /epf|ppf|nps|vpf|sukanya/i.test(it.holding?.investmentType || '') ? ['l', it.holding.investmentType] : it.kind === 'mf' && /hybrid|balanced|multi.?asset|asset allocation|equity savings|dynamic/i.test(`${it.holding?.category || ''} ${it.holding?.fundName || ''}`) ? ['e', 'Hybrid'] : it.eq >= 0.65 ? ['e', 'Equity'] : it.eq >= 0.2 ? ['e', 'Hybrid'] : ['d', 'Debt'])
 
 /** equity / debt: now vs target, one calm line of text */
 function Mix({ m, plan, note, soft }) {
@@ -107,13 +108,15 @@ function useApplyIncomeOnce() {
 // money set aside for goals whose date has come (utils/goalSetAside.js), per goal: { was, now, goneShare, date }
 export const AsideCtx = createContext({})
 
-export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [], mfHoldings, mfPortfolios, ctx, renderBuckets, onMoney }) {
+export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [], mfHoldings, mfPortfolios, ctx, onMoney }) {
   useApplyIncomeOnce()
   const { mt, navigate, pname, closeGoal } = ctx
-  const steps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect')
-  const protectOf = Object.fromEntries(todo.steps.filter((x) => x.t === 'protect').map((x) => [x.goal.goalId, x]))
+  const steps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect' || x.t === 'warn')
+  const protectOf = Object.fromEntries(todo.steps.filter((x) => x.t === 'protect' || x.t === 'warn').map((x) => [x.goal.goalId, x]))
   const shortStep = todo.steps.find((x) => x.t === 'short')
   const readyOf = Object.fromEntries(todo.steps.filter((x) => x.t === 'ready').map((x) => [x.goal.goalId, x]))
+  // near goals that this month's family switch makes safer (no step of their own, so the switch is named for them)
+  const coverOf = Object.fromEntries((plan.goals || []).map((p) => [p.goal.goalId, switchCovers(todo, p)]).filter(([, v]) => v > 0))
   const live = plans
   const has = live.reduce((t, p) => t + p.has, 0), need = live.reduce((t, p) => t + (p.state === 'due' ? p.has : p.need), 0)
   const amounts = live.reduce((t, p) => t + p.target, 0)
@@ -128,7 +131,6 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
   const shortN = live.filter((p) => goalStatus(p).tone === 'warn').length
   // equity + gold against the plan, as the goal cards' mix line counts it
   const mixEq = famMix ? famMix.e + (famMix.g || 0) : 0, mixPlan = fam && fam.P > 0 ? Math.round(fam.needEq) : null
-  const card = (p) => <GoalCard key={p.goal.goalId} p={p} mt={mt} pname={pname} renderBuckets={renderBuckets} ready={readyOf[p.goal.goalId]} protect={protectOf[p.goal.goalId]} familyOk={fam?.status !== 'steps'} closeGoal={closeGoal} navigate={navigate} />
 
   return (
     <AsideCtx.Provider value={pool?.aside || {}}><div className="g2">
@@ -143,26 +145,23 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
         <div className="g2-acts2">{actions}</div>
       </div>
 
-      {/* 1. All goals together: the shared summary card (money for goals big, the gap beside it) */}
-      <PageSummary
-        hero={{ icon: Wallet, color: '#a78bfa', label: 'Have today', sub: 'Allocated to goals', value: L(has) }}
-        side={{ icon: Flag, color: short > 1000 ? '#fbbf24' : '#34d399', label: 'Gap', sub: short > 1000 ? 'What the goals need today beyond what they have: see Close the gap' : 'Nothing to add',
-          value: short > 1000 ? `${L(short)} short` : 'On track', tone: short > 1000 ? 'warn' : 'up' }}
-        items={[
-          { icon: Target, color: '#38bdf8', label: 'Need today', sub: 'What the goals need today, with your SIPs', value: L(need) },
-          { icon: Repeat, color: '#a78bfa', label: 'SIPs running', value: `${L(todo.runningSip)}/mo`, note: todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)}/mo into EPF / PPF / NPS` : 'all portfolios' },
-          { icon: Flag, color: '#34d399', label: 'Goals', value: live.length, note: `${live.length - shortN} on track${shortN ? ` · ${shortN} short` : ''}`, tone: undefined },
-          famMix && { icon: Scale, color: '#94a3b8', label: famMix.g > 0 ? 'Equity + gold / debt' : 'Equity / debt', sub: 'All goals together, against their plan', value: `${mixEq}% / ${famMix.d}%`,
-            note: fam?.status === 'steps' ? 'over 10 points off: see Rebalance' : mixPlan != null ? `plan ${mixPlan}% / ${Math.max(0, 100 - mixPlan)}%${Math.abs(mixEq - mixPlan) <= 10 ? ' · on target' : ''}` : undefined, tone: fam?.status === 'steps' ? 'warn' : undefined },
-          extra > 1000 && { icon: PiggyBank, color: '#34d399', label: 'Free money', sub: 'Liquid, and no goal needs it yet', value: L(extra), note: `${extraEq}% equity` },
-        ]} />
+      {/* 1. All goals together on one slim line */}
+      <GoalsStrip cells={[
+        { label: 'Have today', value: L(has), note: 'set aside for goals' },
+        { label: 'Need today', value: L(need), note: 'with your SIPs running' },
+        { label: 'Gap', value: short > 1000 ? `${L(short)} short` : 'On track', note: short > 1000 ? 'see Close the gap' : 'nothing to add', tone: short > 1000 ? 'warn' : 'ok' },
+        { label: 'SIPs a month', value: L(todo.runningSip), note: todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)} into EPF / PPF / NPS` : 'all portfolios' },
+        famMix && { label: famMix.g > 0 ? 'Equity + gold / debt' : 'Equity / debt', value: `${mixEq}% / ${famMix.d}%`,
+          note: mixPlan != null ? `plan ${mixPlan}% / ${Math.max(0, 100 - mixPlan)}%` : undefined, tone: fam?.status === 'steps' ? 'warn' : '' },
+        extra > 1000 && { label: 'Free money', value: L(extra), note: `${extraEq}% equity · not needed yet` },
+      ]} />
 
       {/* 2. To do: a quiet line each; its details open in place */}
       {(steps.length > 0 || shortStep) && (
         <div className="flex flex-col gap-1.5">
           {steps.length > 0 && (
             <TodoLine tone="amber" icon={ArrowLeftRight} title={`Rebalance this month · ${steps.length} step${steps.length > 1 ? 's' : ''}`}
-              text={[...new Set(steps.map((x) => x.goal && mt(x.goal.goalName)).filter(Boolean))].join(', ')} action="See steps">
+              text={[...new Set([...steps.map((x) => x.goal && mt(x.goal.goalName)), ...steps.flatMap((x) => (x.helps || []).map((g) => mt(g.goalName)))].filter(Boolean))].join(', ')} action="See steps">
               <div className="g2-card g2-todo g2-in">
                 <p className="g2-hint" style={{ margin: '10px 0 0' }}>Before you act: import your latest CAS if you bought or sold since, so the units and amounts are today's. Do the steps in order.</p>
                 {steps.map((x, i) => <Step key={i} s={x} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />)}
@@ -180,8 +179,8 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
       {/* 3. The goals on a timeline, nearest first: a click goes to the goal's card */}
       <GoalTimeline groups={groups} nPast={nPast} mt={mt} />
 
-      {/* 4. A compact card per goal, in the same order, 2 per row */}
-      <div className="g2-grid">{groups.map(({ ps }) => ps.map(card))}</div>
+      {/* 4. One row per goal, in the same order: a click opens its details */}
+      <GoalsTable rows={groups.flatMap((x) => x.ps)} mt={mt} pname={pname} readyOf={readyOf} protectOf={protectOf} coverOf={coverOf} closeGoal={closeGoal} navigate={navigate} shortN={shortN} />
       {closed.length > 0 && (
         <div className="g2-card">
           <div className="g2-lbl"><span>Completed goals</span><span>{closed.length}</span></div>
@@ -443,61 +442,81 @@ function GoalTimeline({ groups, nPast, mt }) {
   )
 }
 
-function GoalCard({ p, mt, pname, renderBuckets, ready, protect, familyOk, closeGoal, navigate }) {
-  const [show, setShow] = useState(null)
-  const g = p.goal
-  const gs = goalStatus(p)
-  const retired = gs.retired
-  const due = gs.due
-  const pct = p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0
-  const st = [gs.tone, gs.badge]
-  const gap = gs.gap
-  const yrs = gs.when
-  const items = (p.att?.items || []).filter((it) => it.value > 0.5).sort((a, b) => b.value - a.value)
+/** The totals of all goals on one slim line. */
+function GoalsStrip({ cells }) {
   return (
-    <div id={`goal-${g.goalId}`} className={`g2-card g2-goal ${st[0]}`}>
-      <div className="g2-gh">
-        <div className={`g2-gi ${st[0]}`}>{icon(g)}</div>
-        <div className="g2-gt"><h3>{mt(g.goalName)}</h3><p>{monthYear(g)} · {yrs}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</p><span className={`g2-badge ${st[0]}`}>{st[1]}</span>{g.priority && <span className={`g2-prio ${g.priority}`}>{g.priority} priority</span>}</div>
-        <Ring pct={pct} cls={st[0]} />
+    <div className="gl-strip">
+      {cells.filter(Boolean).map((c) => (
+        <div key={c.label} className={`gl-sc ${c.tone || ''}`}><span>{c.label}</span><b>{c.value}</b>{c.note && <small>{c.note}</small>}</div>
+      ))}
+    </div>
+  )
+}
+
+/** The goals as one table, nearest first. A row opens the goal's details; what needs doing shows under its row. */
+function GoalsTable({ rows, mt, pname, readyOf, protectOf, coverOf = {}, closeGoal, navigate, shortN }) {
+  return (
+    <div className="gl-tbl">
+      <div className="gl-h">
+        <span>Goals · {rows.length}{shortN ? ` · ${shortN} short` : ''}</span><span>Goal amount</span><span>Have today</span><span>Need today</span><span>Status</span><span />
       </div>
-      <div className={`g2-stats ${p.isRet ? 'g2-st5' : ''}`}>
-        <div className="hv"><span><i>₹</i>Have today</span><b>{L(p.has)}</b><small>from the pool</small></div>
-        <div className="nd"><span><i>◎</i>Need today</span><b>{L(due && !(g.payYears > 1) ? p.target : p.need)}</b><small>{gs.needNote}</small></div>
-        <div className={`gp ${gap[0]}`}><span><i>{gap[0] === 'ok' ? '✓' : '!'}</i>Gap</span><b className={gap[0]}>{gap[1]}</b><small>{gs.gapNote}</small></div>
-        <div className="tg"><span><i>⚑</i>Goal amount</span><b>{L(p.target)}</b><small>{g.payYears > 1 ? `over ${g.payYears} years from ${yearOf(g)}` : `in ${yearOf(g)}`}{g.repeatYears ? ` · repeats every ${g.repeatYears > 1 ? `${g.repeatYears} years` : 'year'}` : ''}</small></div>
-        {p.isRet && <RetirementActions goal={p.goal} slot="stat" fallback={<RetMonthly p={p} retired={retired} />} />}
+      {rows.map((p) => <GoalRow key={p.goal.goalId} p={p} mt={mt} pname={pname} ready={readyOf[p.goal.goalId]} protect={protectOf[p.goal.goalId]} cover={coverOf[p.goal.goalId]} closeGoal={closeGoal} navigate={navigate} />)}
+    </div>
+  )
+}
+
+function GoalRow({ p, mt, pname, ready, protect, cover, closeGoal, navigate }) {
+  const [show, setShow] = useState(null)   // 'inv' | 'bk': the goal's investments or its buckets, in a window
+  const g = p.goal, gs = goalStatus(p), due = gs.due
+  const pct = p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0
+  const items = (p.att?.items || []).filter((it) => it.value > 0.5)
+  const retOnly = items.filter((it) => it.kind === 'other' && /epf|ppf|nps|vpf/i.test(it.holding?.investmentType || '')).reduce((t, it) => t + it.value, 0)
+  const mostlyRet = p.isRet && p.has > 0 && retOnly / p.has >= 0.5
+  const leftTxt = p.years < 1 ? 'a few months' : `${Math.round(p.years * 2) / 2} years`
+  const note = protect ? `Too much equity for ${leftTxt} left: see Rebalance at the top.`
+    : cover ? `Too much equity for ${leftTxt} left: the switch under Rebalance at the top moves about ${L(cover)} of safe money to it.`
+    : mostlyRet ? `Mostly EPF / PPF / NPS (${L(retOnly)}), which count as debt and stay for retirement.` : null
+  // retirement: what the goal pays each month (your expenses then, or 4% a year of the goal amount)
+  let income = null
+  if (p.isRet) {
+    const exp = Number(g.monthlyExpenses) || 0, infl = Number(g.expectedInflation) || 0.06
+    income = gs.retired ? `Income about ${L((p.has * 0.04) / 12)} a month` : `Income ${L(exp > 0 ? exp * Math.pow(1 + infl, Math.max(0, p.years)) : (p.target * 0.04) / 12)} a month from ${yearOf(g)}`
+  }
+  const when = g.payYears > 1 ? `over ${g.payYears} years from ${yearOf(g)}` : `in ${yearOf(g)}`
+  return (
+    <div id={`goal-${g.goalId}`} className={`gl-row ${gs.tone}`}>
+      <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} title={`${g.goalName}: ${gs.badge}. Open its plan`}>
+        <span className="gl-g"><span className="gl-ic">{icon(g)}</span>
+          <span className="gl-nm"><b>{mt(g.goalName)}</b><small>{monthYear(g)} · {gs.when}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
+        <span className="gl-c"><b>{L(p.target)}</b><small>{when}{g.repeatYears ? ` · every ${g.repeatYears > 1 ? `${g.repeatYears} years` : 'year'}` : ''}</small></span>
+        <span className="gl-c"><b>{L(p.has)}</b><span className="gl-bar" title={`${pct}% of the goal amount`}><i style={{ width: `${pct}%` }} /></span></span>
+        <span className="gl-c"><b>{L(due && !(g.payYears > 1) ? p.target : p.need)}</b><small>{gs.needNote}</small></span>
+        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{gs.gapNote}</small></span>
+        <ChevronRight size={16} className="gl-go" />
+      </button>
+      {(income || note) && <p className={`gl-note${protect ? ' warn' : ''}`}>{[income, note].filter(Boolean).join(' · ')}</p>}
+      <div className="gl-links">
+        {p.isRet && <button type="button" onClick={() => setShow('bk')}><Layers size={13} /> Buckets today</button>}
+        {p.isRet && <RetirementActions goal={p.goal} slot="pills" />}
+        {p.isRet && <RetirementActions goal={p.goal} slot="stat" />}
+        {items.length > 0 && <button type="button" onClick={() => setShow('inv')}><List size={13} /> Investments ({items.length})</button>}
+        <button type="button" onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)}><Pencil size={12} /> Edit goal</button>
       </div>
-      {(() => {
-        const retOnly = items.filter((it) => it.kind === 'other' && /epf|ppf|nps|vpf/i.test(it.holding?.investmentType || '')).reduce((t, it) => t + it.value, 0)
-        const mostlyRet = p.isRet && p.has > 0 && retOnly / p.has >= 0.5
-        // the equity / debt mix is on View details; the card keeps only its warning
-        const note = protect ? `⚠ Too much equity for ${p.years < 1 ? 'a few months' : `${Math.round(p.years * 2) / 2} years`} left: see Rebalance at the top.` : mostlyRet ? `Mostly EPF / PPF / NPS (${L(retOnly)}), which count as debt and stay for retirement.` : null
-        return note ? <p className={`g2-cnote ${protect ? 'warn' : ''}`}>{note}</p> : null
-      })()}
-      {due && ready && <ReadyStep s={ready} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />}
+      {due && ready && <div className="gl-sub"><ReadyStep s={ready} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} /></div>}
       {due && gs.short > 0 && (
-        <div className="g2-rdy" style={{ marginTop: ready ? 8 : 12 }}>
+        <div className="gl-sub"><div className="g2-rdy" style={{ marginTop: ready ? 8 : 0 }}>
           <div><b>{p.has >= 1 ? `Only ${L(p.has)} of ${L(p.target)} is set aside` : 'Nothing is set aside for it'}</b><span>{p.has >= 1 ? 'Use what is there, or give it more time.' : 'Move the date, lower the amount, or mark it not needed.'}</span></div>
           <button onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)} className="px-4 py-2.5 text-sm font-semibold rounded-lg border border-[var(--border-light)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors">Edit goal ›</button>
-        </div>
+        </div></div>
       )}
-      {p.isRet && <RetirementActions goal={p.goal} slot="alert" />}
-      {/* one row of small buttons (like the app's other buttons); the lists open below */}
-      {p.has < 1 && p.state === 'short' && <p className="g2-hint" style={{ marginTop: 10 }}>Nothing set aside yet: your money isn't enough for every goal today, and goals with a higher priority get it first. Want this one funded too? Give it the same priority as them in Edit goals, and they'll share the money.</p>}
-      {<div className="g2-pills">
-        <button type="button" className="g2-pill" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)}>View details <ChevronRight size={14} /></button>
-        <button type="button" className="g2-pill" onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)}><Pencil size={13} /> Edit goal</button>
-        {items.length > 0 && <button type="button" className="g2-pill" onClick={() => setShow('inv')}><List size={14} /> Investments ({items.length})</button>}
-        {p.isRet && <button type="button" className="g2-pill" onClick={() => setShow('bk')}><Layers size={14} /> Buckets today</button>}
-        {p.isRet && <RetirementActions goal={p.goal} slot="pills" />}
-      </div>}
+      {p.isRet && <div className="gl-sub gl-ret"><RetirementActions goal={p.goal} slot="alert" /></div>}
       {show === 'inv' && createPortal(<Modal open onClose={() => setShow(null)} title={`${mt(g.goalName)} · investments (${items.length})`} wide maxHeight="max-h-[90vh]"><div className="g2 g2-dlg">
         {items.map((it, i) => { const t = tagOf(it); return (
           <div key={i} className="g2-fd"><b>{it.kind === 'mf' ? fname(it.holding) : it.kind === 'stock' ? (it.holding.symbol || it.holding.stockName) : mt(it.holding?.investmentName || it.holding?.investmentType || 'Investment')}<span className={`g2-tag ${t[0]}`}>{t[1]}</span></b><span className="v">{L(it.value)}</span>
             <small>{it.kind === 'other' ? (/epf|ppf|nps|vpf|sukanya/i.test(it.holding?.investmentType || '') ? 'retirement only · never sold' : 'other investments') : pname(it.portfolioId)}{it.fraction != null && it.fraction < 0.999 ? ` · ${Math.round(it.fraction * 100)}% of it for this goal` : ''}</small></div>) })}
       </div></Modal>, document.body)}
-      {show === 'bk' && createPortal(<Modal open onClose={() => setShow(null)} title={`Your buckets today · ${retired ? 'living from them' : p.bucketMode ? 'filling now' : `filling starts in ${yearOf(g) - 5}`}`} maxWidth="max-w-5xl" maxHeight="max-h-[90vh]"><div className="g2 g2-dlg"><Buckets p={p} items={items} retired={retired} mt={mt} pname={pname} /></div></Modal>, document.body)}
+      {show === 'bk' && createPortal(<Modal open onClose={() => setShow(null)} title={`Your buckets today · ${gs.retired ? 'living from them' : p.bucketMode ? 'filling now' : `filling starts in ${yearOf(g) - 5}`}`} maxWidth="max-w-5xl" maxHeight="max-h-[90vh]"><div className="g2 g2-dlg"><Buckets p={p} items={items} retired={gs.retired} mt={mt} pname={pname} /></div></Modal>, document.body)}
+      {p.has < 1 && p.state === 'short' && <p className="gl-note">Nothing set aside yet: your money isn't enough for every goal today, and goals with a higher priority get it first. Want this one funded too? Give it the same priority as them in Edit goals, and they'll share the money.</p>}
     </div>
   )
 }
@@ -576,6 +595,16 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
       {s.rows.map((r, i) => <Row key={i} chip="buy" k="BUY" a={r.fund ? fname(r.fund) : 'An equity fund of your choice'} b={r.fund ? pname(r.portfolioId) : 'any equity fund'} v={L(r.amount)} />)}
     </div>
   )
+  if (s.t === 'warn') {
+    // too much equity, but in shares, ELSS or hybrid funds: no units to list, so the amount and what to do by hand
+    const left = s.years < 1 ? `${Math.max(1, Math.round(s.years * 12))} months` : `${Math.round(s.years * 2) / 2} years`
+    return (
+      <div className="g2-step">
+        <div className="g2-sh"><span className="g2-n">{n}</span><div><small>⚠ {mt(s.goal.goalName)} · {left} left</small><b>Too much equity: move about {L(s.total)} to safe funds yourself</b>
+          <p>{s.eqNow}% is in equity; with {left} left its plan is {s.eqTarget}%. This money is in shares, ELSS or hybrid funds, so the app can't list the units for you. Sell about {L(s.total)} of them and put it in a liquid or short-term debt fund.</p></div></div>
+      </div>
+    )
+  }
   if (s.t === 'switch' || s.t === 'protect') {
     const prot = s.t === 'protect'
     const buys = prot ? [{ fund: s.buy, value: s.total, wantSafe: true }] : s.buys
@@ -584,7 +613,7 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
       <div className="g2-mv">
         <div className="g2-mvh">
           <div className="g2-mvi">{prot ? icon(s.goal) : '🔁'}</div>
-          <div className="g2-mvt"><small>{prot ? `${mt(s.goal.goalName)} · ${left} left` : 'All goals · mix more than 10 points off'}</small>
+          <div className="g2-mvt"><small>{prot ? `${mt(s.goal.goalName)} · ${left} left` : s.helps?.length ? `Makes ${s.helps.map((g) => mt(g.goalName)).join(', ')} safer · all goals' mix more than 10 points off` : 'All goals · mix more than 10 points off'}</small>
             <b>{prot ? 'Make it safer' : s.toSafe ? 'Move some equity to safe funds' : 'Move some safe money to equity'}</b>
             <span>{prot ? `${s.eqNow}% is in equity; with ${left} left its plan is ${s.eqTarget}%.` : `In ${pname(s.portfolioId)}, only between your own funds.`}</span></div>
           <div className="g2-mva"><b>{L(s.total)}</b><small>to move</small></div>
@@ -609,15 +638,50 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
 const Row = ({ chip, k, a, b, v }) => <div className="g2-row"><span className={`g2-chip ${chip}`}>{k}</span><div><b>{a}</b><small>{b}</small></div><span className="g2-v">{v}</span></div>
 
 export const GOALS_HOME_CSS = `
+.gl-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.gl-sc{display:flex;flex-direction:column;gap:2px;min-width:0;padding:12px 16px;border-left:1px solid var(--border)}
+.gl-sc:first-child{border-left:0}
+.gl-sc span{font-size:11.5px;font-weight:600;color:var(--text-muted)}
+.gl-sc b{font-size:18px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gl-sc small{font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl-sc.ok b{color:var(--ok)}.gl-sc.warn b{color:var(--warn)}
+.gl-tbl{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.gl-h,.gl-main{display:grid;grid-template-columns:minmax(0,2.3fr) repeat(3,minmax(0,1fr)) minmax(0,1.25fr) 16px;align-items:center;gap:14px;padding:0 16px}
+.gl-h{height:38px;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}
+.gl-h span:first-child{color:var(--text-muted)}.gl-h span:not(:first-child){text-align:right}
+.gl-row+.gl-row{border-top:1px solid var(--border)}
+.gl-main{width:100%;min-height:60px;padding-top:9px;padding-bottom:9px;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background .12s}
+.gl-main:hover{background:var(--bg-hover)}.gl-main:focus-visible{outline:2px solid #5fe0bd;outline-offset:-2px}
+.gl-g{display:flex;align-items:center;gap:11px;min-width:0}
+.gl-ic{width:34px;height:34px;flex:none;display:grid;place-items:center;font-size:17px;border-radius:10px;background:var(--bg-inset)}
+.gl-nm{display:flex;flex-direction:column;min-width:0}
+.gl-nm b{font-size:14px;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl-nm small,.gl-c small{font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.gl-c{display:flex;flex-direction:column;align-items:flex-end;min-width:0;text-align:right}
+.gl-c b{font-size:14px;font-weight:600;color:var(--text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gl-bar{width:70px;height:4px;margin-top:6px;border-radius:2px;background:var(--bg-inset);overflow:hidden}
+.gl-bar i{display:block;height:100%;border-radius:2px;background:var(--ok)}
+.gl-row.warn .gl-bar i{background:var(--warn)}.gl-row.due .gl-bar i{background:var(--due)}
+.gl-st.ok b{color:var(--ok)}.gl-st.warn b{color:var(--warn)}
+.gl-go{color:var(--text-dim)}
+.gl-links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:-6px 16px 10px 61px}
+.gl-links>button,.gl-links .g2-pill,.gl-links .inc{display:inline-flex;align-items:center;gap:5px;padding:2px 0;border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--text-muted);cursor:pointer}
+.gl-links>button:hover,.gl-links .g2-pill:hover,.gl-links .inc:hover{color:#5fe0bd}
+.gl-links .inc span,.gl-links .inc small{font-size:12px;font-weight:600;color:inherit}.gl-links .inc b{font-size:12px;color:var(--text-primary)}
+.gl-note{margin:-6px 16px 8px 61px;font-size:12px;line-height:1.45;color:var(--text-muted)}
+.gl-note.warn{color:var(--warn)}
+.gl-sub{padding:0 16px 12px 61px}.gl-ret:empty{display:none}
+@media (max-width:1180px){.gl-h,.gl-main{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) minmax(0,1.15fr) 16px;gap:10px}}
+
 .g2-empty{padding:22px}.g2-emh{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
 .g2-emh h2{font-size:18px;font-weight:700;color:var(--text-primary);margin:0 0 6px}.g2-emh p{font-size:13px;line-height:1.55;color:var(--text-muted);max-width:620px;margin:0}
 .g2-ema{display:flex;gap:8px;flex-wrap:wrap}
 .g2-ems{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 14px}
 @media (max-width:900px){.g2-ems{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .g2-emc{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--bg-inset);cursor:pointer;transition:border-color .15s,transform .15s}
-.g2-emc:hover{border-color:#8b5cf6;transform:translateY(-1px)}
+.g2-emc:hover{border-color:#00b386;transform:translateY(-1px)}
 .g2-emi{font-size:22px;line-height:1;margin-bottom:6px}.g2-emc b{font-size:14px;color:var(--text-primary)}.g2-emc small{font-size:12px;color:var(--text-muted);line-height:1.4}
-.g2-emc em{font-style:normal;font-size:12px;font-weight:600;color:var(--accent-violet,#8b5cf6);margin-top:6px}
+.g2-emc em{font-style:normal;font-size:12px;font-weight:600;color:#5fe0bd;margin-top:6px}
 [data-theme="light"] .g2-jar.inc .nm{color:#047857}[data-theme="light"] .g2-jar.stb .nm{color:#b45309}[data-theme="light"] .g2-jar.gro .nm{color:#6d28d9}
 [data-theme="light"] .g2{--e:#6d28d9;--dt:#2563eb;--gd:#b45309;--ok:#047857;--warn:#b45309;--due:#1d4ed8;--sell:#be123c}
 .g2{--e:#a78bfa;--dt:#60a5fa;--gd:#fbbf24;--ok:#34d399;--warn:#fbbf24;--due:#60a5fa;--sell:#fb7185;display:flex;flex-direction:column;gap:16px;width:100%}
@@ -626,8 +690,8 @@ export const GOALS_HOME_CSS = `
 .g2-lbl>span:first-child{display:flex;align-items:center;gap:8px}.g2-lbl>span:first-child:before{content:"";width:3px;height:14px;border-radius:2px;background:currentColor;opacity:.6}
 .g2 .ok{color:var(--ok)}.g2 .warn{color:var(--warn)}
 .g2-hint{font-size:12.5px;color:var(--text-muted);margin:8px 0 0;line-height:1.45}
-.g2-link{color:var(--accent-violet);cursor:pointer}
-.g2-btn{margin-top:12px;font-size:12px;font-weight:600;color:var(--accent-violet);background:none;border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer}
+.g2-link{color:#5fe0bd;cursor:pointer}
+.g2-btn{margin-top:12px;font-size:12px;font-weight:600;color:#5fe0bd;background:none;border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer}
 .g2-banner{border-radius:16px;padding:14px 16px;background:color-mix(in srgb,var(--warn) 10%,var(--bg-card));border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:var(--text-secondary);line-height:1.5}
 .g2-banner>b{color:var(--warn);font-size:14.5px}.g2-banner span b{color:var(--text-primary)}
 .g2-ok{font-size:14px;font-weight:600;color:var(--ok);padding:4px 0}
@@ -661,7 +725,7 @@ export const GOALS_HOME_CSS = `
 .g2-flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px;font-size:11.5px;color:var(--text-muted);text-align:center}
 .g2-chip.sip{color:var(--e);background:color-mix(in srgb,var(--e) 14%,transparent)}
 .g2-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0 4px 36px}.g2-ask>span{font-size:13.5px;font-weight:600;color:var(--text-primary)}
-.g2-yes{font-size:13px;font-weight:600;border:0;border-radius:8px;padding:8px 14px;background:#7c3aed;color:#fff;cursor:pointer}
+.g2-yes{font-size:13px;font-weight:600;border:0;border-radius:8px;padding:8px 14px;background:#00b386;color:#fff;cursor:pointer}
 .g2-lnk{font-size:13px;font-weight:600;border:1px solid var(--border);border-radius:10px;padding:7px 11px;background:transparent;color:var(--text-secondary);cursor:pointer}
 .g2-ready{padding-bottom:10px}
 .g2-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:12px}.g2-acts>span{font-size:12.5px;color:var(--text-muted);margin-right:4px}
@@ -826,7 +890,7 @@ div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2du
 .g2-tl-stop>b{font-size:13px;font-weight:700;color:var(--text-secondary)}
 .g2-tl-dot{position:relative;z-index:1;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:16px;background:var(--bg-card);border:2px solid #34d399}
 .g2-tl-stop.warn .g2-tl-dot{border-color:#fbbf24}.g2-tl-stop.due .g2-tl-dot{border-color:#38bdf8}
-.g2-tl-stop.now{cursor:default}.g2-tl-stop.now .g2-tl-dot{border-color:var(--accent-violet);border-style:dashed}.g2-tl-stop.now>b{color:var(--accent-violet)}
+.g2-tl-stop.now{cursor:default}.g2-tl-stop.now .g2-tl-dot{border-color:#00b386;border-style:dashed}.g2-tl-stop.now>b{color:#5fe0bd}
 .g2-tl-name{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600}
 .g2-tl-stop small{font-size:11px;color:var(--text-dim)}.g2-tl-stop.warn small{color:#fbbf24}
 .g2-tl-stop:not(.now):hover .g2-tl-name{text-decoration:underline;text-underline-offset:3px}

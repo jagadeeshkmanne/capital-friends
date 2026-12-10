@@ -1213,18 +1213,20 @@ function buildDashboardReportData() {
       var actualEq = att.total > 0 ? Math.round(att.equity / att.total * 100) : null;
       var mismatch = !bucketMode && actualEq !== null ? Math.round(actualEq - rec.equity) : null;
 
-      // Live SIP/lumpsum needed
+      // On track or short: the app's rule (GoalAttribution.js goalNeedToday_). What the goal should hold today counts the
+      // SIP already running into its funds; the emergency fund is needed in full today; a goal paid over several years
+      // needs less today. The gap is in today's money, and the SIP shown is the extra one on top of the running SIP.
       var gTarget = parseFloat(g.targetAmount) || 0;
-      var gCurrent = parseFloat(g.currentValue) || 0;
       var cagr = parseFloat(g.expectedCAGR) || 0.12;
-      var monthlyRate = Math.pow(1 + cagr, 1 / 12) - 1;
-      var months = Math.max(0, Math.round(yearsLeft * 12));
-      var fvCurrent = gCurrent * (months > 0 ? Math.pow(1 + monthlyRate, months) : 1);
-      var gapAtMat = Math.max(0, gTarget - fvCurrent);
-      var liveLumpsum = gapAtMat > 0 && months > 0 ? Math.round(gapAtMat / Math.pow(1 + monthlyRate, months)) : 0;
-      var liveSIP = gapAtMat > 0 && months > 0
-        ? (monthlyRate > 0 ? Math.ceil(gapAtMat / ((Math.pow(1 + monthlyRate, months) - 1) / monthlyRate)) : Math.ceil(gapAtMat / months))
-        : 0;
+      var hasNow = att.total > 0 ? att.total : (parseFloat(g.currentValue) || 0);
+      var runSip = Math.round(goalRunningSip_(att));
+      var isEF = g.goalType === 'Emergency Fund';
+      var needNow = isEF ? gTarget : goalNeedToday_(gTarget, yearsLeft, cagr, runSip, g.payYears);
+      var gapNow = hasNow - needNow, tol = Math.max(1000, 0.02 * needNow);
+      var achieved = gTarget > 0 && hasNow >= gTarget * 0.98;
+      var isShort = !achieved && gapNow < -tol;
+      var liveLumpsum = isShort ? Math.round(-gapNow) : 0;
+      var liveSIP = isShort && !isEF ? goalSipFor_(-gapNow, yearsLeft, cagr) : 0;
 
 
       goalHealth[g.goalId] = {
@@ -1232,7 +1234,11 @@ function buildDashboardReportData() {
         recommendedEquity: rec.equity, recommendedDebt: 100 - rec.equity,
         actualEquity: actualEq, isMapped: maps.length > 0, value: Math.round(att.total), bucketMode: bucketMode,
         mismatch: mismatch, needsAttention: mismatch !== null && Math.abs(mismatch) > 10,   // the app shows "On target" within 10 points
-        liveSIP: liveSIP, liveLumpsum: liveLumpsum
+        // the app's own "make it safer" rule (a goal within 5 years, more than 20 points over its plan)
+        tooRisky: !bucketMode && g.goalType !== 'Retirement' && mismatch !== null && mismatch > 20 && yearsLeft <= 5,
+        liveSIP: liveSIP, liveLumpsum: liveLumpsum,
+        has: Math.round(hasNow), need: Math.round(needNow), runSip: runSip,
+        status: achieved ? 'ACHIEVED' : isShort ? 'BEHIND' : 'ON TRACK', gap: isShort ? Math.round(-gapNow) : 0
       };
     });
 

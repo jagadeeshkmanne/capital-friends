@@ -809,13 +809,16 @@ function buildDashboardPDFHTML(data) {
     for (var gi = 0; gi < activeGoals.length; gi++) {
       var g = activeGoals[gi];
       var gTarget = parseFloat(g.targetAmount) || 0;
-      var gCurrent = parseFloat(g.currentValue) || 0;
-      var gProgress = g.fixedProgressPercent !== undefined ? Math.min(100, g.fixedProgressPercent) : (gTarget > 0 ? Math.min(100, (gCurrent / gTarget) * 100) : 0);
-      var gLabel = g.computedStatus || (gProgress >= 100 ? 'ACHIEVED' : gProgress >= 75 ? 'ALMOST' : gProgress >= 40 ? 'ON TRACK' : 'BEHIND');
-      var gColor = gLabel === 'ACHIEVED' ? '#059669' : gLabel === 'ON TRACK' ? '#059669' : gLabel === 'ALMOST' ? '#d97706' : '#ea580c';
       var gh = goalHealth[g.goalId];
+      // the app's numbers when the report has them (goalHealth): what the goal holds, on track counting its running
+      // SIP, and the gap in today's money
+      var gCurrent = gh && gh.has != null ? gh.has : (parseFloat(g.currentValue) || 0);
+      var gProgress = gh && gh.has != null ? (gTarget > 0 ? Math.min(100, (gCurrent / gTarget) * 100) : 0)
+        : g.fixedProgressPercent !== undefined ? Math.min(100, g.fixedProgressPercent) : (gTarget > 0 ? Math.min(100, (gCurrent / gTarget) * 100) : 0);
+      var gLabel = (gh && gh.status) || g.computedStatus || (gProgress >= 100 ? 'ACHIEVED' : gProgress >= 75 ? 'ALMOST' : gProgress >= 40 ? 'ON TRACK' : 'BEHIND');
+      var gColor = gLabel === 'ACHIEVED' ? '#059669' : gLabel === 'ON TRACK' ? '#059669' : gLabel === 'ALMOST' ? '#d97706' : '#ea580c';
       var labelColor = gh ? (gh.label === 'Short-term' ? '#3b82f6' : gh.label === 'Medium-term' ? '#d97706' : gh.label === 'Long-term' ? '#059669' : '#64748b') : '#64748b';
-      var gap = Math.max(0, gTarget - gCurrent);
+      var gap = gh && gh.gap != null ? gh.gap : Math.max(0, gTarget - gCurrent);
 
       h += '<div style="border:1px solid #e2e8f0;border-radius:8px;padding:14px;' + (gi < activeGoals.length - 1 ? 'margin-bottom:12px' : '') + '">';
 
@@ -859,8 +862,9 @@ function buildDashboardPDFHTML(data) {
           h += '</div>';
           h += '<span style="font-size:11px;font-weight:600;color:' + (gh.needsAttention ? '#d97706' : '#64748b') + '">' + gh.actualEquity + '% Equity</span>';
           h += '</div>';
-          if (gh.needsAttention && gh.mismatch > 0) {
-            h += '<div style="font-size:11px;color:#d97706;margin-top:4px">&#9888; ' + gh.mismatch + '% over recommended equity — consider shifting to debt</div>';
+          if (gh.tooRisky) {
+            // only when the app also asks to make it safer (the de-risk email and the Goals page list the switch)
+            h += '<div style="font-size:11px;color:#d97706;margin-top:4px">&#9888; ' + gh.mismatch + ' points more equity than its plan for the time left. The Goals page in the app lists the switch.</div>';
           }
           if (gh.needsAttention && gh.mismatch < 0) {
             h += '<div style="font-size:11px;color:#3b82f6;margin-top:4px">&#8505; ' + Math.abs(gh.mismatch) + '% under equity — room for more growth</div>';
@@ -875,8 +879,8 @@ function buildDashboardPDFHTML(data) {
         if (gap > 0 && gh.liveSIP > 0) {
           h += '<div style="background:#f5f3ff;border-radius:6px;padding:8px 10px">';
           h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
-          h += '<tr><td style="font-size:11px;color:#64748b">SIP Needed</td><td style="font-size:12px;font-weight:700;color:#7c3aed;text-align:right">' + _fmtCur(gh.liveSIP) + '/mo</td></tr>';
-          h += '<tr><td style="font-size:11px;color:#64748b">Or Lumpsum Today</td><td style="font-size:12px;font-weight:700;color:#7c3aed;text-align:right">' + _fmtCur(gh.liveLumpsum) + '</td></tr>';
+          h += '<tr><td style="font-size:11px;color:#64748b">' + (gh.runSip > 0 ? 'Extra SIP needed (on top of ' + _fmtCur(gh.runSip) + '/mo)' : 'SIP needed') + '</td><td style="font-size:12px;font-weight:700;color:#7c3aed;text-align:right">' + _fmtCur(gh.liveSIP) + '/mo</td></tr>';
+          h += '<tr><td style="font-size:11px;color:#64748b">Or one-time today</td><td style="font-size:12px;font-weight:700;color:#7c3aed;text-align:right">' + _fmtCur(gh.liveLumpsum) + '</td></tr>';
           h += '</tbody></table>';
           var cagr = parseFloat(g.expectedCAGR) || 0.12;
           h += '<div style="font-size:10px;color:#94a3b8;margin-top:2px">at ' + (cagr * 100).toFixed(0) + '% expected return</div>';

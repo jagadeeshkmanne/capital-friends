@@ -7,7 +7,7 @@
 // A plan only: nothing is changed. Funds update from the next CAMS statement, FDs on Other Investments.
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { TrendingUp, TrendingDown, HandCoins, Info } from 'lucide-react'
+import { TrendingUp, TrendingDown, HandCoins, Info, HelpCircle } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
 import { useMask } from '../context/MaskContext'
@@ -78,7 +78,8 @@ export default function NeedMoneyPage() {
     return moneySources({ mfHoldings, mfPortfolios: resolvePortfolioOwners(mfPortfolios, investmentAccounts, members), mfTransactions, stockHoldings,
       stockPortfolios, otherInvList, member: selectedMember, needBy, now })
   }, [mfHoldings, mfPortfolios, mfTransactions, stockHoldings, stockPortfolios, otherInvList, investmentAccounts, members, selectedMember, needBy, now])
-  const market = useMemo(() => (src ? marketOf(src.sources.filter((s) => s.cls === 'equity')) : null), [src])
+  // equity funds and stocks: a family with only stocks (no high on record) gets "Market not known", never "good"
+  const market = useMemo(() => (src ? marketOf(src.sources.filter((s) => s.cls === 'equity' || s.cls === 'stock')) : null), [src])
   const ranked = useMemo(() => (src ? rankSources(src, market.state) : null), [src, market])
   const need = num(amount)
   const plan = useMemo(() => (ranked ? takeMoney(ranked.order, need, { set }) : null), [ranked, need, set])
@@ -115,12 +116,16 @@ export default function NeedMoneyPage() {
         <p className="nd-who">{who ? `${who}'s money only` : "Everyone's money"} · change it with the family picker at the top</p>
       </div>
 
-      <div className={`nd-market ${market.state}`}>
-        {market.state === 'good' ? <TrendingUp /> : <TrendingDown />}
-        <p><b>{market.state === 'good' ? 'Good market' : 'Market is down'}</b>
-          {market.below != null ? `: your equity funds are ${market.below.toFixed(1)}% below their high on average (within ${GOOD_MARKET_BELOW}% counts as good). ` : '. '}
-          {market.state === 'good' ? 'Safe money first, then equity funds in profit, starting with ones above their target.' : 'Safe money and FDs first; equity only if that is not enough, never one in a loss.'}</p>
-      </div>
+      {market.state !== 'none' && (
+        <div className={`nd-market ${market.state}`}>
+          {market.state === 'good' ? <TrendingUp /> : market.state === 'down' ? <TrendingDown /> : <HelpCircle />}
+          {market.state === 'unknown'
+            ? <p><b>Market not known</b>: most of your equity has no all-time high on record yet, so the careful order is used. Safe money and FDs first; equity only if that is not enough, never one in a loss.</p>
+            : <p><b>{market.state === 'good' ? 'Good market' : 'Market is down'}</b>
+              {market.below != null ? `: your equity funds are ${market.below.toFixed(1)}% below their high on average (within ${GOOD_MARKET_BELOW}% counts as good). ` : '. '}
+              {market.state === 'good' ? 'Safe money first, then equity funds in profit, starting with ones above their target.' : 'Safe money and FDs first; equity only if that is not enough, never one in a loss.'}</p>}
+        </div>
+      )}
 
       {canBorrow && (
         <div className="nd-ways" role="tablist" aria-label="Two ways to get the money">

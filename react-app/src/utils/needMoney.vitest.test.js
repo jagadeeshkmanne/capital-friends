@@ -31,7 +31,13 @@ describe('Need money', () => {
   })
   it('reads the market from the equity funds', () => {
     expect(marketOf([{ value: 100, below: 4 }, { value: 100, below: 12 }]).state).toBe('good')    // 8% on average
+    const noAth = moneySources({ mfHoldings: [{ ...h('X', 'No ATH Flexi Cap', 'Equity', 800000, 500000, 0), athNav: 0 }], mfPortfolios: [{ portfolioId: 'p1', portfolioName: 'Core', status: 'Active' }] })
+    expect(noAth.sources[0].below).toBe(null)
     expect(marketOf([{ value: 100, below: 20 }]).state).toBe('down')
+    // missing data is never a good market: most of the equity with no high on record (or only stocks) -> not known
+    expect(marketOf([{ value: 800, below: null }, { value: 200, below: 25 }]).state).toBe('unknown')
+    expect(marketOf([{ value: 500, below: null }]).state).toBe('unknown')
+    expect(marketOf([]).state).toBe('none')
   })
   it('leaves out lock-ins and equity in a loss, and takes safe money first', () => {
     const src = moneySources(data)

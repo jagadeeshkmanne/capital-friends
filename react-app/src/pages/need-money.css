@@ -26,6 +26,7 @@
 .nd-market svg { width: 17px; height: 17px; margin-top: 1px }
 .nd-market.good svg, .nd-market.good b { color: var(--nd-accent) }
 .nd-market.down { border-color: rgba(251, 191, 36, .35) } .nd-market.down svg, .nd-market.down b { color: var(--nd-amber) }
+.nd-market.unknown svg, .nd-market.unknown b { color: var(--text-primary) }
 .nd-market p { margin: 0; font-size: 13px; color: var(--text-muted) }
 .nd-market b { font-weight: 600 }
 

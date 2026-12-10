@@ -9,6 +9,7 @@ import { useMaskText } from './useMaskText'
 import { useBucketActions } from '../pages/goals/useBucketActions'
 import { openPortfolios } from '../utils/mfClosed'
 import { shortFund } from '../utils/fundLabel'
+import { switchCovers } from '../utils/goalTodo'
 
 const DAY = 24 * 60 * 60 * 1000
 const SNOOZE_KEY = 'ActionSnooze'    // Settings: { itemKey: until (ms) }, so a snooze holds on every device and for the family
@@ -65,6 +66,8 @@ function useComputeActionItems() {
 
   return useMemo(() => {
     const mine = (items, key) => (selectedMember === 'all' ? items : items.filter((i) => i[key] === selectedMember))
+    // a goal shows for its own member; a goal for the whole family (no member) shows in every member's view
+    const forMember = (g) => selectedMember === 'all' || !g?.familyMemberId || g.familyMemberId === selectedMember
     const now = new Date()
     const out = []
     const add = (group, kind, r, key, it) => out.push({ group, kind, r, key, ...it })
@@ -112,7 +115,7 @@ function useComputeActionItems() {
     // retirement buckets: a refill, the quarter's step and the monthly income (the same steps as the Goals page and the email)
     const goalOf = (id) => (goalList || []).find((g) => g.goalId === id)
     for (const b of bucketItems || []) {
-      if (selectedMember !== 'all' && goalOf(b.goalId)?.familyMemberId !== selectedMember) continue
+      if (!forMember(goalOf(b.goalId))) continue
       const what = String(b.description || '').split('. Open Goals')[0]
       // the key leaves out the amounts (they move with prices), so a snooze holds; a step that turns critical shows again
       const key = b.code === 'refill' || b.code === 'build' ? `ret:${b.code}:${b.goalId}:${b.type}` : `ret:${b.code}:${b.goalId}:${b.type}:${stableText(what)}`
@@ -121,10 +124,18 @@ function useComputeActionItems() {
     }
     // a goal's date has come; a goal's money heavy in equity for the time left (the glide path); goal money in cash
     for (const st of goalsTodo?.steps || []) {
-      if (selectedMember !== 'all' && st.goal?.familyMemberId !== selectedMember) continue
+      if (st.goal && !forMember(st.goal)) continue
       if (st.t === 'ready') add('goals', 'todo', 1, `goal:ready:${st.goal.goalId}`, { title: `${st.goal.goalName}: date reached`, description: 'Its target date has come. Open Goals to see the money kept for it.', action: 'Open', to: '/goals' })
       else if (st.t === 'protect') add('goals', 'alert', 2, `goal:protect:${st.goal.goalId}`, { title: `${st.goal.goalName}: high equity for the time left`, description: `${st.eqNow}% is in equity. Your plan moves a goal to safer funds as its date comes near.`, action: 'View goal', to: '/goals' })
+      else if (st.t === 'warn') add('goals', 'alert', 2, `goal:protect:${st.goal.goalId}`, { title: `${st.goal.goalName}: high equity for the time left`, description: `${st.eqNow}% is in equity (plan ${st.eqTarget}%). Move about ${formatINR(Math.round(st.total))} to safe funds yourself: it is in shares, ELSS or hybrid funds.`, action: 'View goal', to: '/goals' })
       else if (st.t === 'cash' && selectedMember === 'all') add('goals', 'alert', 3, 'goal:cash', { title: 'Goal money in cash', description: `${formatINR(Math.round(st.total))} kept for your goals is not invested.`, action: 'View', to: '/goals' })
+    }
+    // a near goal that this month's family switch makes safer has no step of its own: the same alert (same key, so a snooze holds)
+    for (const p of goalsPlan?.goals || []) {
+      const c = switchCovers(goalsTodo, p)
+      if (!c || out.some((it) => it.key === `goal:protect:${p.goal.goalId}`)) continue
+      if (!forMember(p.goal)) continue
+      add('goals', 'alert', 2, `goal:protect:${p.goal.goalId}`, { title: `${p.goal.goalName}: high equity for the time left`, description: `${p.eqNow}% is in equity. This month's switch on the Goals page moves about ${formatINR(Math.round(c))} of safe money to it.`, action: 'View goal', to: '/goals' })
     }
     // the goals' money as a whole: equity vs the plan, listed once it is more than 10 points off (the Goals page's own band)
     const fam = goalsPlan?.family
@@ -132,7 +143,7 @@ function useComputeActionItems() {
       add('goals', 'alert', 3, 'goal:split', { title: 'Goal money is off its planned split', description: `Equity ${Math.round(fam.haveEq)}% (plan ${Math.round(fam.needEq)}%), more than 10 points off.`, action: 'View', to: '/goals' })
     }
     for (const p of goalsPlan?.goals || []) {
-      if (selectedMember !== 'all' && p.goal.familyMemberId !== selectedMember) continue
+      if (!forMember(p.goal)) continue
       if (p.goal.goalType === 'Emergency Fund') {
         const pct = p.target > 0 ? (p.has / p.target) * 100 : 100
         if (pct < 98) add('goals', 'alert', 3, `goal:ef:${p.goal.goalId}`, { title: `Emergency fund at ${Math.round(pct)}%`, description: `${formatINR(Math.round(p.target - p.has))} more reaches its target of ${formatINR(Math.round(p.target))}.`, action: 'View goal', to: '/goals' })
