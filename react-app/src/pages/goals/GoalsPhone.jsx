@@ -23,12 +23,12 @@ const left = (p) => (p.isRet && p.years <= 0 ? 'retired' : p.years <= 0 ? 'date 
 const tone = (p) => { const g = gapTxt(p); return p.state === 'due' && !p.isRet ? ['Ready', '#60a5fa'] : /short/.test(g[0]) ? [g[0], '#f59e0b'] : ['On track', '#34d399'] } // same words as the goal page
 
 /** One small number tile: a label, the value, a short note. */
-function Tile({ k, v, sub, cls = '' }) {
+function Tile({ k, v, sub, cls = '', wrap }) {
   return (
     <div className="min-w-0 rounded-xl border border-[var(--ion-border-color)] bg-[var(--ion-background-color)] px-3 py-2.5">
       <div className="text-[12px] text-[var(--ion-color-medium)]">{k}</div>
       <div className={`mt-0.5 truncate text-[17px] font-bold tabular-nums ${cls || 'text-[var(--ion-text-color)]'}`}>{v}</div>
-      {sub && <div className="truncate text-[11.5px] text-[var(--ion-color-medium)]">{sub}</div>}
+      {sub && <div className={`${wrap ? 'leading-snug' : 'truncate'} text-[11.5px] text-[var(--ion-color-medium)]`}>{sub}</div>}
     </div>
   )
 }
@@ -218,12 +218,12 @@ function GoalCard({ p, mt, onOpen, nTodo = 0 }) {
         <span className="block truncate text-[15px] font-semibold text-[var(--ion-text-color)]">{mt(g.goalName)}</span>
         <span className="block truncate text-[12.5px] text-[var(--ion-color-medium)]">{due.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {left(p)}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</span>
         <span className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-[var(--ion-border-color)]"><span className="block h-full rounded-full" style={{ width: `${pct}%`, background: c }} /></span>
+        {p.state === 'short' && p.years > 0 && <span className="mt-1 block text-[11.5px] tabular-nums text-amber-400/90">add {L(p.addSip)}/mo or {L(p.lumpToday)} once</span>}
       </span>
       <span className="shrink-0 text-right">
-        <span className="block text-[15px] font-semibold tabular-nums text-[var(--ion-text-color)]">{L(p.has)}</span>
+        <span className="block text-[15px] font-semibold tabular-nums text-[var(--ion-text-color)]">{p.has > 0.5 ? L(p.has) : '₹0'}</span>
         <span className="block text-[12px] tabular-nums text-[var(--ion-color-medium)]">of {L(p.target)}</span>
         <span className="block text-[12px] font-semibold" style={{ color: c }}>{status}{n > 0 && <span className="text-amber-400"> · {n} step{n > 1 ? 's' : ''}</span>}</span>
-        {p.state === 'short' && p.years > 0 && <span className="block text-[11.5px] tabular-nums text-amber-400/90">add {L(p.addSip)}/mo or {L(p.lumpToday)} once</span>}
       </span>
       <IonRippleEffect />
     </button>
@@ -304,7 +304,7 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
           </div>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--ion-border-color)]"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: c }} /></div>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <Tile k="Status" v={<span className={gs.gap[0] === 'warn' ? 'text-amber-400' : 'text-emerald-400'}>{gs.gap[1]}</span>} sub={short ? `add ${L(p.addSip)}/mo or ${L(p.lumpToday)} once` : p.sip > 0 ? `SIP ${L(p.sip)}/mo running` : 'no SIP running'} />
+            <Tile k="Status" wrap={short} v={<span className={gs.gap[0] === 'warn' ? 'text-amber-400' : 'text-emerald-400'}>{gs.gap[1]}</span>} sub={short ? `add ${L(p.addSip)}/mo or ${L(p.lumpToday)} once` : p.sip > 0 ? `SIP ${L(p.sip)}/mo running` : 'no SIP running'} />
             <Tile k="Equity / debt" v={p.eqNow != null ? <span style={{ color: off ? 'var(--accent-amber)' : undefined }}>{p.eqNow}% / {100 - p.eqNow}%</span> : '—'} sub={p.bucketMode ? 'follows the 3 buckets' : p.eqTarget != null ? `plan ${p.eqTarget}% / ${100 - p.eqTarget}%` : ''} />
           </div>
           {retired && <div className="g2"><style>{GOALS_HOME_CSS}</style><div className="g2-stats mt-2.5"><RetirementActions goal={g} slot="stat" /></div></div>}

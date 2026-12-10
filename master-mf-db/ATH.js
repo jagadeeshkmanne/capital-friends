@@ -294,6 +294,9 @@ function promptAddFundToATH() {
  */
 function dailyATHUpdate() {
   Logger.log('Starting daily ATH update...');
+  // Apps Script stops a run at 6 minutes: start no new fetch after 4.5
+  const started = Date.now();
+  const MAX_RUNTIME_MS = 4.5 * 60 * 1000;
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const athSheet = ss.getSheetByName(ATH_CONFIG.athSheet);
@@ -332,6 +335,11 @@ function dailyATHUpdate() {
   let updated = 0;
   let checked = 0;
   const today = new Date();
+  const todayText = Utilities.formatDate(today, Session.getScriptTimeZone(), 'dd-MM-yyyy');
+  // ATH NAV, ATH date, last checked (C:E) of every row: changed here and written back in ONE call.
+  // Writing cell by cell made the sheet recalculate its ARRAYFORMULA columns after every write,
+  // so a day with many new highs ran past the 6-minute limit.
+  const block = athData.map(function(r) { return [r[2], r[3], r[4]]; });
 
   for (let i = 0; i < athData.length; i++) {
     const schemeCode = String(athData[i][0]).trim();
@@ -346,15 +354,14 @@ function dailyATHUpdate() {
 
     // Only update if current NAV exceeds stored ATH (new all-time high!)
     if (currentNav > storedATH) {
-      const rowNum = i + 2;
-      athSheet.getRange(rowNum, ATH_CONFIG.columns.athNav).setValue(currentNav);
-      athSheet.getRange(rowNum, ATH_CONFIG.columns.athDate).setValue(
-        Utilities.formatDate(today, Session.getScriptTimeZone(), 'dd-MM-yyyy')
-      );
-      athSheet.getRange(rowNum, ATH_CONFIG.columns.lastChecked).setValue(today);
+      block[i] = [currentNav, todayText, today];
       updated++;
-      Logger.log('New ATH for ' + schemeCode + ': ' + storedATH + ' → ' + currentNav);
+      if (updated <= 20) Logger.log('New ATH for ' + schemeCode + ': ' + storedATH + ' → ' + currentNav);
     }
+  }
+  if (updated > 0) {
+    athSheet.getRange(2, ATH_CONFIG.columns.athNav, block.length, 3).setValues(block);
+    SpreadsheetApp.flush();
   }
 
   // Current NAV (col F) and % Below ATH (col G) auto-update via ARRAYFORMULA
@@ -401,6 +408,10 @@ function dailyATHUpdate() {
     const batchLimit = Math.min(newCodes.length, 50);
 
     for (let i = 0; i < batchLimit; i++) {
+      if (Date.now() - started > MAX_RUNTIME_MS) {
+        Logger.log('Near the time limit: stopped after ' + i + ' new funds; the rest are fetched in the next run');
+        break;
+      }
       const result = fetchATHForFund(newCodes[i]);
 
       if (result && result.athNav > 0) {

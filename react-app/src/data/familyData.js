@@ -14,8 +14,9 @@ export function splitFundName(name) {
 export function formatINR(num) {
   if (num == null || num === '') return '₹0'   // a blank amount reads as nothing, like the sheet's 0
   if (num < 0) return `-${formatINR(-num)}`
-  if (num >= 10000000) return `₹${(num / 10000000).toFixed(2)} Cr`
-  if (num >= 100000) return `₹${(num / 100000).toFixed(2)} L`
+  // ₹99,500+ would round to "₹100K" and ₹99.995 L+ to "₹100.00 L": show those as lakh / crore instead
+  if (num >= 9999500) return `₹${(Math.round(num / 100000) / 100).toFixed(2)} Cr`
+  if (num >= 99500) return `₹${(Math.round(num / 1000) / 100).toFixed(2)} L`
   if (num >= 1000) return `₹${(num / 1000).toFixed(0)}K`
   return `₹${num.toLocaleString('en-IN')}`
 }
