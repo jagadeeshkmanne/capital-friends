@@ -15,15 +15,14 @@ import PageLoading from '../../components/PageLoading'
 import { useGoalPool } from '../../hooks/useGoalPoolSync'
 import { useGoalsPlan } from '../../hooks/useGoalsPlan'
 import MoneyForGoals from './MoneyForGoals'
-import GoalsHome, { Step, GOALS_HOME_CSS, AsideCtx, Buckets, GoalsStrip } from './GoalsHome'
+import GoalsHome, { Step, GOALS_HOME_CSS, AsideCtx, Buckets, GoalsStrip, Split, SPLIT_CSS } from './GoalsHome'
+import { goalYears, lockedShare, BIG_MOVE } from '../../utils/familyRoad'
 import { GoalActionCards, useGoalActionCount } from './GoalActions'
 import Modal from '../../components/Modal'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import MFRebalanceDialog from '../../components/forms/MFRebalanceDialog'
 import GoalForm from '../../components/forms/GoalForm'
-import { goalRoad } from '../../utils/goalPlan'
-import { getGoalAllocation } from '../../data/glidePath'
 import { switchCovers } from '../../utils/goalTodo'
 
 export const L = (v) => (v ? formatINR(Math.round(v)) : '—')
@@ -571,74 +570,55 @@ export function GoalTabs({ value, onChange, options }) {
 
 /** Plan by year: the coming moves of this goal's glide path (one short line each), then the goal year(s). */
 /** The year-by-year plan of a goal as plain items: what happens, when, and the equity before → after. */
-export function planRows(p) {
-  const g = p.goal, n = Math.max(1, Number(g.payYears) || 1)
-  const stops = goalRoad(p).filter((r) => !['today', 'quiet'].includes(r.k))
-  const rows = []
-  const yl = (x) => (x > 0 ? `${x} yr${x > 1 ? 's' : ''} left` : '')
-  const push = (r) => {
-    if (r.k === 'safer') rows.push({ y: r.y, sub: yl(r.yl), kind: 'safer', title: `Move about ${L(r.amount)} to safe funds`, act: 'Move to safe funds', amount: r.amount, line: 'As the goal comes closer, part of its equity moves to debt / liquid funds.', eq0: r.eq0, eq: r.eq })
-    else if (r.k === 'ease') rows.push({ y: r.y, sub: yl(r.yl), kind: 'ease', title: 'Equity eases slowly', act: 'Equity eases slowly', line: 'About 2 points a year, from 85% to 75% by 5 years left.', eq: 85 })
-    else if (r.k === 'bucket') rows.push({ y: `${r.y0}–${r.y}`, sub: 'last 5 years', kind: 'bucket', title: 'Fill the 3 buckets', line: 'Each quarter, move money from Growth into Income and Stability.' })
-    else if (r.k === 'goal') {
-      if (p.isRet) rows.push({ y: r.y, sub: 'retire', kind: 'goal', title: r.bucket?.monthly ? `Income starts: ${L(r.bucket.monthly)} a month` : 'Monthly income starts', act: 'Monthly income starts', amount: r.bucket?.monthly || null, per: '/mo', line: 'Paid from the Income bucket; refill it from Stability, and Stability from Growth.' })
-      else rows.push({ y: r.y, sub: 'goal year', kind: 'goal', title: `Withdraw ${L(p.target)}`, act: 'Withdraw', amount: p.target, line: 'The Withdraw button lists each step.', eq: 0 })
-    }
-  }
-  if (!p.isRet && n > 1) {
-    const y0 = new Date(g.targetDate).getFullYear(), part = p.target / n
-    for (const r of stops) if (r.k !== 'goal' && r.y < y0) push(r)
-    for (let k = 0; k < n; k++) {
-      const rest = n - k - 1
-      const eqRest = rest ? getGoalAllocation({ ...g, payYears: rest }, 1).equity : 0
-      rows.push({ y: y0 + k, sub: k === 0 ? 'goal year' : `payment ${k + 1} of ${n}`, kind: rest ? 'pay' : 'goal', title: `Withdraw about ${L(part)}`, act: `Withdraw part ${k + 1} of ${n}`, amount: part, eq: eqRest,
-        line: rest ? `The other ${rest} part${rest === 1 ? '' : 's'} stay${rest === 1 ? 's' : ''} invested at about ${eqRest}% equity.` : `The last part. The goal is complete.` })
-    }
-    return rows
-  }
-  for (const r of stops) push(r)
-  return rows
-}
-
-const PBY_COLOR = { safer: '#f59e0b', ease: '#2dd4bf', bucket: '#14b8a6', pay: '#3b82f6', goal: '#22c55e', today: 'var(--text-primary)' }
-/** Plan by year as one table (laptop and phone): each year, the equity and debt the goal holds then, what happens,
- *  and how much. Today first: what it holds now and this month's step, if any. */
+/**
+ * Plan by year for one goal (laptop and phone): every year until its date, how much of its money should be in equity
+ * and in debt, and what happens that year. The same numbers as its column in the Goal road.
+ */
 export function PlanByYear({ p, todo, bare }) {
-  const rows = planRows(p)
-  if (!rows.length) return null
   const now = new Date().getFullYear()
+  const cells = goalYears(p, now).filter((c) => c.k !== 'done')
+  if (!cells.length) return null
   const own = (todo?.steps || []).find((x) => (x.t === 'protect' || x.t === 'warn') && x.goal?.goalId === p.goal.goalId)
   const cover = own ? 0 : switchCovers(todo, p)
-  const offNow = !p.bucketMode && p.eqNow != null && p.eqTarget != null && p.eqNow - p.eqTarget > 10
-  const underNow = !p.bucketMode && p.eqNow != null && p.eqTarget != null && p.eqTarget - p.eqNow > 10
-  const locked = (p.att?.items || []).filter((it) => it.kind === 'other' && /epf|ppf|nps|vpf/i.test(it.holding?.investmentType || '')).reduce((t, it) => t + it.value, 0)
-  const today = {
-    y: now, sub: 'today', kind: own || cover ? 'safer' : 'today', eq: p.eqNow, amount: own ? own.total : cover || null,
-    act: own ? (own.t === 'warn' ? 'Move to safe funds yourself' : 'Move to safe funds') : cover ? "This month's switch makes it safer" : p.eqNow == null ? 'Nothing set aside yet' : offNow ? `More equity than its plan (${p.eqTarget}%)` : underNow ? `Less equity than its plan (${p.eqTarget}%)` : 'On plan',
-    line: own ? 'The steps are under Action required.' : cover ? 'The switch is in this month’s steps on the Goals page.' : offNow ? 'No switch yet: the app asks once a goal is within 5 years and more than 20 points over.' : underNow && p.has > 0 && locked / p.has >= 0.5 ? `Mostly EPF / PPF / NPS (${L(locked)}), which count as debt.` : `${L(p.has)} set aside today.`,
+  const lock = lockedShare(p), end = new Date(p.goal.targetDate).getFullYear()
+  const epf = (c) => (c.capped ? ` EPF / PPF (${L(p.has * lock)}) count as debt, so ${100 - Math.round(lock * 100)}% is the most it can hold in equity.` : '')
+  const what = (c, i) => {
+    const yl = end - c.y, left = yl > 0 ? `${yl} year${yl === 1 ? '' : 's'} left` : ''
+    if (c.k === 'pay') return c.due ? { t: `Date reached: withdraw ${L(c.pay)}`, s: 'The Withdraw step is in This month on the Goals page.', tone: 'pd' }
+      : c.of > 1 ? { t: `Pay part ${c.part} of ${c.of}: ${L(c.pay)}`, s: c.v > 0 ? `The rest, ${L(c.v)}, stays invested.` : 'The last part: the goal is done.', tone: 'pd' }
+      : { t: `Pay ${L(c.pay)}`, s: 'The goal is done.', tone: 'pd' }
+    if (c.k === 'retire') return { t: c.income > 0 ? `Retire: ${L(c.income)} a month starts` : 'Retire', s: c.income > 0 ? `7 years of expenses (${L(c.income * 84)}) are in debt: the Income and Stability buckets.${epf(c)}` : 'Add your monthly expenses to the goal to see the buckets.', tone: 'rt' }
+    if (c.k === 'retired') return { t: `Retired: spends ${L(c.income)} a month`, s: `7 years of expenses stay in debt, the rest in equity.${epf(c)}`, tone: 'rt' }
+    if (i === 0) {
+      if (own) return { t: `This month: move ${L(own.total)} to debt`, s: 'The steps are in This month on the Goals page.', tone: 'mv' }
+      if (cover) return { t: `This month's switch moves ${L(cover)} of it to debt`, s: 'The steps are in This month on the Goals page.', tone: 'mv' }
+      const eqNow = p.eqNow
+      if (eqNow != null && Math.abs(eqNow - c.eq) >= 10) return { t: `Holds ${Math.round(eqNow)}% in equity now`, s: (eqNow > c.eq ? 'More than its plan. This month moves money once all goals together are 10 points off.' : 'Less than its plan. That is fine for now: new SIPs follow the plan.') + epf(c), tone: '' }
+      return { t: c.payThisYear ? `Pay ${L(c.payThisYear)} this year` : 'On plan', s: `${L(c.v)} set aside today.${epf(c)}`, tone: c.payThisYear ? 'pd' : '' }
+    }
+    if (c.drop >= BIG_MOVE) return { t: `Move ${L(c.move)} to debt`, s: `${left}: ${c.eq + c.drop}% → ${c.eq}% equity${p.isRet && yl <= 5 ? ', building 7 years of expenses in debt' : ''}.`, tone: 'mv' }
+    if (c.drop > 0) return { t: 'A little safer', s: `${left}: ${c.eq + c.drop}% → ${c.eq}% equity. New SIPs do it.`, tone: '' }
+    if (c.rise > 0) return { t: 'More in equity', s: `${left}: ${c.eq - c.rise}% → ${c.eq}%. New SIPs go to equity funds${c.capped ? ', EPF / PPF stay in debt' : ''}.`, tone: '' }
+    return { t: 'No change', s: `${left}${c.capped ? '. EPF / PPF keep it at this.' : ''}`, tone: 'q' }
   }
-  const all = [today, ...rows.map((r) => ({ ...r, act: r.act || r.title }))]
-  const hint = "How much is in equity and in debt each year, and what happens that year. Amounts are estimates; the exact units show in that year's steps."
+  const hint = "How much of this goal's money should be in equity and how much in debt each year, and what happens that year. Amounts are estimates."
   return (
     <div className={bare ? '' : 'gp-panel'}>
       {bare ? <p className="gd-tn">{hint}</p> : <div className="gp-ph"><h2>Plan by year</h2><span className="gp-hs">{hint}</span></div>}
-      <div className="pt">
-        <div className="pt-h"><span>Year</span><span>Equity · debt</span><span>What happens</span><span>Amount</span></div>
-        {all.map((r, i) => {
-          const c = PBY_COLOR[r.kind] || 'var(--text-primary)'
+      <div className="pby">
+        <div className="pby-h"><span>Year</span><span>Equity and debt</span><span>What happens</span></div>
+        {cells.map((c, i) => {
+          const w = what(c, i)
           return (
-            <div key={i} className={`pt-r${i === 0 ? ' now' : ''}`}>
-              <span className="pt-y"><b>{r.y}</b><small>{r.sub}</small></span>
-              <span className="pt-m">{r.eq == null ? <small>{r.kind === 'bucket' ? 'the 3 buckets' : '—'}</small> : <>
-                <span><b>{r.eq}%</b> · {100 - r.eq}%{r.eq0 != null && r.eq0 !== r.eq ? <small> (from {r.eq0}%)</small> : null}</span>
-                <span className="pt-bar" title={`${r.eq}% equity, ${100 - r.eq}% debt`}><i style={{ width: `${r.eq}%` }} /></span></>}
-              </span>
-              <span className="pt-w"><b style={{ color: c }}>{r.act}</b>{r.line ? <small>{r.line}</small> : null}</span>
-              <span className="pt-a">{r.amount ? `${L(r.amount)}${r.per ? r.per : ''}` : '—'}</span>
+            <div key={c.y} className={`pby-r ${i === 0 ? 'now' : ''} ${w.tone}`}>
+              <span className="pby-y"><b>{c.y}</b><small>{i === 0 ? 'today' : `in ${c.y - now} yr${c.y - now === 1 ? '' : 's'}`}</small></span>
+              <span className="pby-m">{c.eq != null && c.v > 0 ? <Split v={c.v} eq={c.eq} /> : <small className="pby-0">{c.k === 'pay' ? 'paid out' : '—'}</small>}</span>
+              <span className="pby-w"><b>{w.t}</b>{w.s && <small>{w.s}</small>}</span>
             </div>
           )
         })}
       </div>
+      <p className="pby-foot">When a year comes, This month on the Goals page lists the exact funds and units, for all goals together.</p>
     </div>
   )
 }
@@ -705,6 +685,19 @@ export function Road({ items }) {
 }
 
 export const GP_CSS = `
+${SPLIT_CSS}
+.pby{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.pby-h,.pby-r{display:grid;grid-template-columns:74px 178px minmax(0,1fr);gap:14px;align-items:start}
+.pby-h{padding:7px 12px;font-size:11.5px;font-weight:600;color:var(--text-dim);background:var(--bg-inset);border-bottom:1px solid var(--border)}
+.pby-r{padding:10px 12px;border-bottom:1px solid var(--border)}.pby-r:last-child{border-bottom:0}
+.pby-r.now{background:var(--bg-inset)}.pby-r.mv{background:rgba(245,158,11,.08)}
+.pby-y{display:flex;flex-direction:column}.pby-y b{font-size:14px;color:var(--text-primary);font-variant-numeric:tabular-nums}.pby-y small{font-size:11px;color:var(--text-dim)}
+.pby-w{display:flex;flex-direction:column;gap:2px;min-width:0}.pby-w b{font-size:13.5px;font-weight:600;color:var(--text-primary)}.pby-w small{font-size:12px;color:var(--text-muted);line-height:1.45}
+.pby-r.mv .pby-w b{color:#f59e0b}.pby-r.pd .pby-w b{color:var(--sp-pd)}.pby-r.rt .pby-w b{color:#2dd4bf}.pby-r.q .pby-w b{color:var(--text-dim);font-weight:500}
+.pby-0{font-size:11.5px;color:var(--text-dim)}
+.pby-foot{margin:8px 2px 0;font-size:11.5px;color:var(--text-dim)}
+@media (max-width:640px){.pby-h{display:none}.pby-r{grid-template-columns:56px minmax(0,1fr);gap:6px 10px;padding:10px}.pby-m,.pby-w{grid-column:2}}
+
 .gd-head{display:flex;align-items:center;gap:12px}
 .gd-panel{padding:14px 20px 20px}
 .gd-ed{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);font:inherit;font-size:12.5px;font-weight:600;color:#5fe0bd;cursor:pointer}.gd-ed:hover{border-color:#5fe0bd}

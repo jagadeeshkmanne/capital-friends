@@ -175,7 +175,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
         {sorted.map((p) => <GoalCard key={p.goal.goalId} p={p} mt={mt} onOpen={() => navigate(`/goals/plan/${encodeURIComponent(p.goal.goalId)}`)} />)}
       </div>
       {/* the road for all goals, year by year */}
-      <div className="g2 mt-4"><style>{GOALS_HOME_CSS}</style><GoalRoad plans={live} fam={fam} mt={mt} todayText="in the This month tab, for all goals" onOpen={(g) => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} /></div>
+      <div className="g2 mt-4"><style>{GOALS_HOME_CSS}</style><GoalRoad plans={live} fam={fam} mt={mt} phone onOpen={(g) => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} /></div>
       {closed.length > 0 && <>
         <IonListHeader className="!pl-1 mt-2"><IonLabel className="cf-group">Completed · {closed.length}</IonLabel></IonListHeader>
         <IonList lines="full" className="cf-flat -mx-4">

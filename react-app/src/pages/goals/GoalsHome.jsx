@@ -16,7 +16,7 @@ import { useData } from '../../context/DataContext'
 import * as api from '../../services/api'
 import { classifyRetirementHolding, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
 import { outsideSales } from '../../utils/goalOutsideSales'
-import { familyRoad } from '../../utils/familyRoad'
+import { roadGrid, lockedShare, partsOf, BIG_MOVE } from '../../utils/familyRoad'
 
 const L = (v) => formatINR(Math.round(v || 0))
 const U = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -491,47 +491,144 @@ function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, closeGoal,
   )
 }
 
-/** The road for all goals: year by year until the last goal and retirement's income, with what all goals should hold. */
-export function GoalRoad({ plans, mt, onOpen, fam, todayText = 'the steps above, for all goals' }) {
-  const P = fam?.P || 0
-  const rows = familyRoad(plans, new Date().getFullYear(), P > 0 ? { eq: P * (fam.needEq || 0) / 100, safe: P * (1 - (fam.needEq || 0) / 100) } : null)
-  if (rows.length < 2) return null
-  const now = new Date().getFullYear()
-  const line = (i) => {
-    const nm = <button type="button" className="gr-g" onClick={() => onOpen?.(i.goal)}>{icon(i.goal)} {mt(i.goal.goalName)}</button>
-    const left = i.y - now
-    if (i.k === 'safer') return { t: <>{nm}: move to safe funds</>, s: `${(yearOf(i.goal) - i.y)} year${yearOf(i.goal) - i.y === 1 ? '' : 's'} left · ${i.eq0}% → ${i.eq}% equity`, a: i.amount, c: 'mv' }
-    if (i.k === 'ease') return { t: <>{nm}: equity eases slowly</>, s: 'about 2 points a year, 85% → 75% by 5 years left', c: 'ez' }
-    if (i.k === 'bucket') return { t: <>{nm}: fill the 3 buckets{i.of ? ` · year ${i.of[0]} of ${i.of[1]}` : ''}</>, s: 'each quarter, Growth → Income and Stability', c: 'bk' }
-    if (i.k === 'goal' && i.goal.goalType === 'Retirement') return { t: <>{nm}: monthly income starts</>, s: 'paid from the Income bucket', a: i.bucket?.monthly || null, per: '/mo', c: 'go' }
-    if (i.k === 'goal') { const p = plans.find((x) => x.goal.goalId === i.goal.goalId); const gs = p ? goalStatus(p) : null
-      return { t: <>{nm}: {Number(i.goal.payYears) > 1 ? 'first payment' : 'paid'}</>, s: gs ? `${gs.gap[1]}${left > 0 ? ` · in ${left} year${left === 1 ? '' : 's'}` : ''}` : '', a: i.amount, c: gs?.tone === 'warn' ? 'wn' : 'go' } }
-    if (i.k === 'spend') return { t: <>{nm}: every year after</>, s: 'refill Income from Stability; Stability from Growth after good years', c: 'ez' }
-    return null
-  }
+/** How an amount is split: "Equity 30% ₹6.39 L" and "Debt 70% ₹14.92 L", each named, with a bar. */
+export function Split({ v, eq }) {
+  const e = Math.max(0, Math.min(100, Math.round(eq || 0))), d = 100 - e
   return (
-    <div className="gr">
-      <div className="gr-hd"><b>Goal road</b><span>Year by year for all goals: what happens, and how much of their money should be in equity and in safe funds that year. Amounts are estimates.</span></div>
-      <div className="gr-t">
-        <div className="gr-th"><span>Year</span><span>All goals · equity · safe</span><span>What happens</span></div>
-        {rows.map((r) => {
-          const tot = r.eq + r.safe, e = tot > 0 ? Math.round((r.eq / tot) * 100) : 0
+    <span className="sp">
+      <span className="sp-l e"><i>Equity</i><b>{e}%</b><small>{L(v * e / 100)}</small></span>
+      <span className="sp-l d"><i>Debt</i><b>{d}%</b><small>{L(v * d / 100)}</small></span>
+      <span className="sp-bar"><i style={{ width: `${e}%` }} /></span>
+    </span>
+  )
+}
+
+/** One goal in one year of the road: its equity · debt, and what happens to it that year. */
+function RoadCell({ c }) {
+  if (!c || c.k === 'done') return <div className="gr-c dim"><small>—</small></div>
+  const big = c.drop >= BIG_MOVE
+  const tags = []
+  if (c.k === 'pay') tags.push(<em key="p" className="pd">✓ {c.due ? 'Withdraw now' : c.of > 1 ? `Paid part ${c.part} of ${c.of}` : 'Paid'} · {L(c.pay)}</em>)
+  if (c.payThisYear) tags.push(<em key="t" className="pd">pays {L(c.payThisYear)} this year</em>)
+  if (big) tags.push(<em key="m" className="mv">↓ {L(c.move)} to debt</em>)
+  if (c.k === 'retire') tags.push(<em key="r" className="rt">Retire{c.income > 0 ? ` · ${L(c.income)}/mo` : ''}</em>)
+  if (c.k === 'retired' && c.income > 0) tags.push(<em key="s" className="dim">spends {L(c.income)}/mo</em>)
+  return (
+    <div className={`gr-c ${c.k}${big ? ' mv' : ''}`}>
+      {c.eq != null && c.v > 0 && <Split v={c.v} eq={c.eq} />}
+      {tags}
+    </div>
+  )
+}
+
+/** What happens to one goal in a year, in a few words (phone road). */
+function roadEvents(c) {
+  const out = []
+  if (!c) return out
+  if (c.k === 'pay') out.push(['pd', `✓ ${c.due ? 'Withdraw now' : c.of > 1 ? `Paid part ${c.part} of ${c.of}` : 'Paid'} · ${L(c.pay)}`])
+  if (c.payThisYear) out.push(['pd', `pays ${L(c.payThisYear)} this year`])
+  if (c.drop >= BIG_MOVE) out.push(['mv', `↓ ${L(c.move)} to debt`])
+  if (c.k === 'retire') out.push(['rt', `Retire${c.income > 0 ? ` · ${L(c.income)}/mo` : ''}`])
+  return out
+}
+
+/** Phone: pick All goals or one goal, then one row per year (no sideways scrolling). */
+function RoadPhone({ cols, rows, now, mt, onOpen, holdEq, when }) {
+  const [sel, setSel] = useState('all')
+  const j = sel === 'all' ? -1 : cols.findIndex((p) => p.goal.goalId === sel)
+  const g = j >= 0 ? cols[j] : null
+  const list = rows.filter((r) => j < 0 || (r.cells[j] && r.cells[j].k !== 'done'))
+  return (
+    <>
+      <div className="grp-chips">
+        <button type="button" className={j < 0 ? 'on' : ''} onClick={() => setSel('all')}>All goals</button>
+        {cols.map((p) => <button key={p.goal.goalId} type="button" className={sel === p.goal.goalId ? 'on' : ''} onClick={() => setSel(p.goal.goalId)}>{icon(p.goal)} {mt(p.goal.goalName)}</button>)}
+      </div>
+      {g ? <div className="grp-g"><span>{when(g)}{g.goal.goalType === 'Emergency Fund' ? '' : ` · ${L(g.target)}`}{g.isRet && lockedShare(g) > 0.02 ? ' · EPF / PPF count as debt' : ''}</span><button type="button" onClick={() => onOpen?.(g.goal)}>Its plan ›</button></div>
+        : <div className="grp-g"><span>All your goals added up. Tap a goal above to see its own years.</span></div>}
+      <div className="grp-list">
+        {list.map((r) => {
+          const t = r.eq + r.debt
+          const c = g ? r.cells[j] : null
+          const ev = g ? roadEvents(c) : r.cells.flatMap((x, k) => roadEvents(x).map(([cls, txt]) => [cls, `${icon(cols[k].goal)} ${mt(cols[k].goal.goalName)}: ${txt}`]))
+          const mv = g ? c?.drop >= BIG_MOVE : false
           return (
-            <div key={`${r.y}-${r.y1 || ''}`} className={`gr-r${r.today ? ' now' : ''}${r.quiet ? ' q' : ''}`}>
-              <span className="gr-y"><b>{r.y1 ? `${r.y}–${r.y1}` : r.y}</b><small>{r.today ? 'today' : `in ${r.y - now} yr${r.y - now === 1 ? '' : 's'}`}</small></span>
-              {tot > 0 ? <span className="gr-m"><span><b>{e}%</b> · {100 - e}%</span><span className="pt-bar"><i style={{ width: `${e}%` }} /></span><small>{L(r.eq)} · {L(r.safe)}</small></span>
-                : <span className="gr-m"><small>from the 3 buckets</small></span>}
-              <span className="gr-w">
-                {r.today && <span className="gr-l"><span><b>This month</b><small>{todayText}</small></span><span /></span>}
-                {r.quiet && <span className="gr-l"><span><small>No moves this year: SIPs keep going</small></span><span /></span>}
-                {r.items.map((i, k) => { const x = line(i); return x && (
-                  <span key={k} className={`gr-l ${x.c}`}><span><b>{x.t}</b><small>{x.s}</small></span><span className="gr-a">{x.a ? `${L(x.a)}${x.per || ''}` : ''}</span></span>
-                ) })}
+            <div key={r.y} className={`grp-r${r.today ? ' now' : ''}${mv ? ' mv' : ''}`}>
+              <span className="gr-y2"><b>{r.y}</b><small>{r.today ? 'today' : `in ${r.y - now} yr${r.y - now === 1 ? '' : 's'}`}</small></span>
+              <span className="grp-c">
+                {g ? (c && c.eq != null && c.v > 0 && <Split v={c.v} eq={c.eq} />) : (t > 0 ? <Split v={t} eq={(r.eq / t) * 100} /> : <small>—</small>)}
+                {ev.map(([cls, txt], k) => <em key={k} className={cls}>{txt}</em>)}
+                {!g && r.today && holdEq != null && t > 0 && Math.abs(holdEq - Math.round((r.eq / t) * 100)) >= 5 && <em className="dim">they hold {holdEq}% · {100 - holdEq}% now</em>}
               </span>
             </div>
           )
         })}
       </div>
+    </>
+  )
+}
+
+/**
+ * The Goal road: every year until the last goal, each goal's equity · debt (its glide path, capped by EPF / PPF),
+ * what moves or is paid that year, and all goals added up. Today = the family plan's "Needed today".
+ * phone: chips to pick All goals or one goal, then one row per year.
+ */
+export function GoalRoad({ plans, mt, onOpen, fam, phone = false }) {
+  const now = new Date().getFullYear()
+  const { cols, rows } = roadGrid(plans, now)
+  if (!cols.length || rows.length < 2) return null
+  const holdEq = fam?.P > 0 ? Math.round(fam.haveEq) : null
+  const when = (p) => {
+    const y = new Date(p.goal.targetDate).getFullYear(), n = partsOf(p), y0 = Math.max(y, now)
+    if (p.goal.goalType === 'Emergency Fund') return 'always in debt'
+    if (p.isRet) return `retires ${y}`
+    return n > 1 ? `${y0}–${y0 + n - 1} (${n} parts)` : `${y}`
+  }
+  const names = (xs) => xs.map((x) => mt(x.p.goal.goalName)).join(', ')
+  return (
+    <div className="gr">
+      <div className="gr-hd">
+        <b>Goal road</b>
+        <span>Every year until your last goal: how much of each goal's money should be in equity and how much in debt, and all goals added up. As a goal comes near, its money moves to debt, so it is ready when you need it.</span>
+      </div>
+      <div className="gr-key"><span><b className="e">Equity</b>: equity funds and stocks</span><span><b className="d">Debt</b>: debt and liquid funds, FDs, EPF / PPF</span><span className="mv">↓ moves to debt that year</span><span className="pd">✓ paid that year</span></div>
+      {phone ? <RoadPhone cols={cols} rows={rows} now={now} mt={mt} onOpen={onOpen} holdEq={holdEq} when={when} /> : (
+      <div className="gr-sc">
+        <div className="gr-grid" style={{ '--n': cols.length }}>
+          <div className="gr-row gr-hr">
+            <div className="gr-y"><small>Year</small></div>
+            {cols.map((p) => (
+              <div key={p.goal.goalId} className="gr-c gr-gh">
+                <button type="button" onClick={() => onOpen?.(p.goal)}>{icon(p.goal)} {mt(p.goal.goalName)}</button>
+                <small>{when(p)}{p.goal.goalType === 'Emergency Fund' ? '' : ` · ${L(p.target)}`}</small>
+                {p.isRet && lockedShare(p) > 0.02 && <small>EPF / PPF count as debt</small>}
+              </div>
+            ))}
+            <div className="gr-c gr-tot gr-gh"><b>All goals</b><small>added up</small></div>
+          </div>
+          {rows.map((r) => {
+            const t = r.eq + r.debt, pct = t > 0 ? Math.round((r.eq / t) * 100) : 0
+            const due = r.today ? r.paid : [], paid = r.today ? [] : r.paid
+            return (
+              <div key={r.y} className={`gr-row${r.today ? ' now' : ''}`}>
+                <div className="gr-y"><b>{r.y}</b><small>{r.today ? 'today' : `in ${r.y - now} yr${r.y - now === 1 ? '' : 's'}`}</small></div>
+                {r.cells.map((c, j) => <RoadCell key={cols[j].goal.goalId} c={c} />)}
+                <div className="gr-c gr-tot">
+                  {t > 0 ? <Split v={t} eq={pct} /> : <small>—</small>}
+                  {paid.length > 0 && <em className="pd">after paying {names(paid)}</em>}
+                  {due.length > 0 && <em className="dim">not counting {names(due)}: ready to withdraw</em>}
+                  {r.today && holdEq != null && t > 0 && Math.abs(holdEq - pct) >= 5 && <em className="dim">they hold {holdEq}% · {100 - holdEq}% now</em>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>)}
+      <ul className="gr-foot">
+        <li><b>Each goal</b>: 85% in equity while more than 10 years away, then 75 · 65 · 50 · 30 · 10% at 10 · 7 · 5 · 3 · 1 years left, and paid on its date.</li>
+        <li><b>Retirement</b>: eases to 75% by 5 years before, then 7 years of expenses move to debt by the time you retire. EPF / PPF / NPS count as debt.</li>
+        <li>Amounts are estimates (your SIPs and expected returns). Small steps happen through new SIPs. When a year comes, This month lists the exact funds and units for all goals together.</li>
+      </ul>
     </div>
   )
 }
@@ -708,6 +805,18 @@ function moveText(steps) {
 }
 const Row = ({ chip, k, a, b, v }) => <div className="g2-row"><span className={`g2-chip ${chip}`}>{k}</span><div><b>{a}</b><small>{b}</small></div><span className="g2-v">{v}</span></div>
 
+/** Equity · debt cells (Goal road and a goal's Plan by year). */
+export const SPLIT_CSS = `
+.gr,.pby{--sp-e:#34d399;--sp-d:#60a5fa;--sp-pd:#4ade80}
+[data-theme="light"] .gr,[data-theme="light"] .pby{--sp-e:#059669;--sp-d:#2563eb;--sp-pd:#15803d}
+.sp{display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
+.sp-l{display:grid;grid-template-columns:44px 42px auto;align-items:baseline;column-gap:4px}
+.sp-l i{font-style:normal;font-size:11px;font-weight:600}.sp-l b{font-size:13px;font-weight:700;text-align:right;white-space:nowrap}
+.sp-l.e i,.sp-l.e b{color:var(--sp-e)}.sp-l.d i,.sp-l.d b{color:var(--sp-d)}
+.sp-l small{font-size:11px;color:var(--text-dim);white-space:nowrap;padding-left:4px}
+.sp-bar{display:block;height:4px;width:100%;max-width:136px;margin-top:4px;border-radius:3px;background:var(--sp-d);overflow:hidden}.sp-bar i{display:block;height:100%;background:var(--sp-e)}
+`
+
 export const GOALS_HOME_CSS = `
 .gl-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
 .gl-sc{display:flex;flex-direction:column;gap:2px;min-width:0;padding:12px 16px;border-left:1px solid var(--border)}
@@ -722,25 +831,45 @@ export const GOALS_HOME_CSS = `
 .g2-mh>b{font-size:15px;font-weight:700;color:var(--text-primary)}
 .g2-mh>span{font-size:12.5px;color:var(--text-muted)}.g2-mh em{font-style:normal;font-weight:600;color:var(--text-primary)}
 .gr{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+${SPLIT_CSS}
 .gr-hd{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}.gr-hd b{font-size:15px;font-weight:700;color:var(--text-primary)}
 .gr-hd span{font-size:12.5px;color:var(--text-muted)}
-.gr-th,.gr-r{display:grid;grid-template-columns:92px 170px minmax(0,1fr);gap:16px;align-items:start}
-.gr-th{padding:6px 8px;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}
-.gr-r{padding:10px 8px;border-bottom:1px solid var(--border)}.gr-r:last-child{border-bottom:0}
-.gr-r.now{background:var(--bg-inset);border-radius:10px;border-bottom-color:transparent}
-.gr-r.q{padding-top:6px;padding-bottom:6px}.gr-r.q .gr-y b{font-size:13px;color:var(--text-muted)}.gr-r.q .gr-m small{display:none}
-.gr-y{display:flex;flex-direction:column}.gr-y b{font-size:14px;color:var(--text-primary)}.gr-y small{font-size:11.5px;color:var(--text-dim)}
-.gr-m{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
-.gr-m b{color:var(--text-primary)}.gr-m small{font-size:11px;color:var(--text-dim)}
-.gr-m .pt-bar{display:block;height:5px;width:120px;border-radius:3px;background:#3b82f6;overflow:hidden}.gr-m .pt-bar i{display:block;height:100%;background:#34d399}
-.gr-w{display:flex;flex-direction:column;gap:6px;min-width:0}
-.gr-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline}
-.gr-l>span:first-child{display:flex;flex-direction:column;min-width:0}
-.gr-l b{font-size:13.5px;font-weight:600;color:var(--text-primary)}.gr-l small{font-size:11.5px;color:var(--text-dim)}
-.gr-l.mv b{color:#f59e0b}.gr-l.wn b{color:#fbbf24}.gr-l.go b,.gr-l.ez b,.gr-l.bk b{color:var(--text-primary)}
-.gr-g{border:0;background:none;padding:0;font:inherit;font-weight:600;color:inherit;cursor:pointer}.gr-g:hover{text-decoration:underline;text-underline-offset:3px}
-.gr-a{font-size:13.5px;font-weight:600;color:var(--text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
-@media (max-width:720px){.gr{padding:12px}.gr-th{display:none}.gr-r{grid-template-columns:1fr;gap:6px}.gr-y{flex-direction:row;gap:8px;align-items:baseline}.gr-m{flex-direction:row;align-items:center;gap:8px}.gr-m .pt-bar{width:90px}}
+.gr-key{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 10px;font-size:12px;color:var(--text-dim)}
+.gr-key b{font-weight:700}.gr-key b.e{color:var(--sp-e)}.gr-key b.d{color:var(--sp-d)}.gr-key .mv{color:#f59e0b}.gr-key .pd{color:var(--sp-pd)}
+.gr-sc{overflow:auto;max-height:min(74vh,920px);-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;border:1px solid var(--border);border-radius:10px}
+.gr-grid{min-width:calc(70px + var(--n) * 160px + 176px)}
+.gr-row{display:grid;grid-template-columns:70px repeat(var(--n),minmax(160px,1fr)) minmax(176px,1.1fr);border-bottom:1px solid var(--border)}
+.gr-row:last-child{border-bottom:0}
+.gr-y{position:sticky;left:0;z-index:1;background:var(--bg-card);padding:10px 10px;display:flex;flex-direction:column;gap:1px;border-right:1px solid var(--border)}
+.gr-y b{font-size:14px;color:var(--text-primary);font-variant-numeric:tabular-nums}.gr-y small{font-size:11px;color:var(--text-dim)}
+.gr-row.now .gr-y,.gr-row.now .gr-c{background:var(--bg-inset)}
+.gr-c{padding:10px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.gr-c.mv{background:rgba(245,158,11,.08)}.gr-row.now .gr-c.mv{background:rgba(245,158,11,.12)}
+.gr-tot{border-left:1px solid var(--border)}
+.gr-hr{position:sticky;top:0;z-index:3}.gr-hr .gr-y{z-index:4}
+.gr-hr .gr-y,.gr-hr .gr-c{padding-top:8px;padding-bottom:8px;background:var(--bg-inset)}
+.gr-gh{gap:1px}.gr-gh button{all:unset;cursor:pointer;font-size:13px;font-weight:700;color:var(--text-primary);line-height:1.3}
+.gr-gh button:hover{text-decoration:underline;text-underline-offset:3px}.gr-gh b{font-size:13px;font-weight:700;color:var(--text-primary)}
+.gr-gh small,.gr-hr .gr-y small{font-size:11px;color:var(--text-dim)}
+.gr-c em{font-style:normal;font-size:11.5px;font-weight:600;line-height:1.3}
+.gr-c em.mv{color:#f59e0b}.gr-c em.pd{color:var(--sp-pd)}.gr-c em.rt{color:#2dd4bf}.gr-c em.dim{color:var(--text-dim);font-weight:500}
+.gr-c.dim small{color:var(--text-dim)}
+.gr-foot{margin:10px 0 0;padding-left:16px;font-size:11.5px;color:var(--text-dim);line-height:1.55}.gr-foot b{color:var(--text-muted);font-weight:600}
+.grp-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.grp-chips::-webkit-scrollbar{display:none}
+.grp-chips button{flex:none;cursor:pointer;padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:transparent;font:inherit;font-size:12.5px;font-weight:600;color:var(--text-muted);white-space:nowrap}
+.grp-chips button.on{border-color:var(--sp-e);color:var(--text-primary);background:rgba(52,211,153,.12)}
+.grp-g{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px;color:var(--text-dim);margin:0 2px 8px}
+.grp-g button{flex:none;border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--sp-e);cursor:pointer}
+.grp-list{border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.grp-r{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;padding:10px;border-bottom:1px solid var(--border)}
+.grp-r:last-child{border-bottom:0}.grp-r.now{background:var(--bg-inset)}.grp-r.mv{background:rgba(245,158,11,.08)}
+.gr-y2{display:flex;flex-direction:column}.gr-y2 b{font-size:14px;color:var(--text-primary);font-variant-numeric:tabular-nums}.gr-y2 small{font-size:11px;color:var(--text-dim);white-space:nowrap}
+.grp-c{display:flex;flex-direction:column;gap:4px;min-width:0}
+.grp-c em{font-style:normal;font-size:12px;font-weight:600;line-height:1.35}
+.grp-c em.mv{color:#f59e0b}.grp-c em.pd{color:var(--sp-pd)}.grp-c em.rt{color:#2dd4bf}.grp-c em.dim{color:var(--text-dim);font-weight:500}
+@media (max-width:720px){.gr{padding:12px}.gr-sc{max-height:70vh}.gr-grid{min-width:calc(62px + 172px + var(--n) * 168px)}
+ .gr-row{grid-template-columns:62px 172px repeat(var(--n),168px)}.gr-y small{font-size:10.5px;white-space:nowrap}.gr-tot{order:1;border-left:0;border-right:1px solid var(--border)}.gr-c:not(.gr-tot){order:2}
+ .gr-y{padding:9px 6px}.gr-c{padding:9px 7px}}
 .g2-why{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border);display:flex;flex-direction:column;gap:2px}
 .g2-why>b{font-size:12.5px;font-weight:600;color:var(--text-muted);margin-bottom:4px}
 .g2-wr{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 0}

@@ -56,10 +56,13 @@ function DesktopModal({ open, onClose, title, children, wide, maxWidth, maxHeigh
     </div>
   )
 
+  // the dialog always fits the screen: a tall one starts higher, and none goes below the bottom edge (its body scrolls)
+  const mh = Number((maxHeight || '').match(/max-h-\[(\d+)vh\]/)?.[1]) || 80
+  const top = mh > 80 ? 4 : 10
   return (
-    <div ref={overlayRef} className="fixed inset-0 z-50 flex items-start justify-center pt-[5vh] sm:pt-[10vh] px-4" onClick={(e) => { if (e.target === overlayRef.current) onClose() }}>
+    <div ref={overlayRef} className="fixed inset-0 z-50 flex items-start justify-center px-4" style={{ paddingTop: `${top}vh` }} onClick={(e) => { if (e.target === overlayRef.current) onClose() }}>
       <div className="fixed inset-0 bg-black/60" />
-      <div className={`relative bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl w-full ${maxWidth || (wide ? 'max-w-2xl' : 'max-w-lg')} ${maxHeight || 'max-h-[80vh]'} flex flex-col animate-fade-in`}>
+      <div className={`relative bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl w-full ${maxWidth || (wide ? 'max-w-2xl' : 'max-w-lg')} flex flex-col animate-fade-in`} style={{ maxHeight: `min(${mh}vh, calc(100vh - ${top}vh - 16px))` }}>
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-light)] shrink-0">
           <h2 className="text-sm font-bold text-[var(--text-primary)]">{title}</h2>
@@ -68,7 +71,7 @@ function DesktopModal({ open, onClose, title, children, wide, maxWidth, maxHeigh
           </button>
         </div>
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
           {children}
         </div>
       </div>
