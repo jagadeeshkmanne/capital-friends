@@ -179,7 +179,7 @@ export function MFPortfolio({ q, v, props, open, back }) {
 }
 
 // ── one fund (in one portfolio, or across all of them) ──
-export function MFFund({ f, pid, v, props, open, swap = open, back }) {
+export function MFFund({ f, pid, v, props, open, swap = open, toPortfolio = (p) => open({ p }), back }) {
   const { inr } = useFmt()
   const { mfTransactions } = useData()
   const [sp, setT] = useUrlTab()
@@ -279,7 +279,7 @@ export function MFFund({ f, pid, v, props, open, swap = open, back }) {
             <div className="mf-sech"><h3>In your portfolios</h3></div>
             <div className="mf-card mf-list">
               {pos.map((x) => (
-                <Tap key={x.pid} className="mf-cr" onClick={() => swap({ p: x.pid, f: x.code })}>
+                <Tap key={x.pid} className="mf-cr" onClick={() => toPortfolio(x.pid)}>
                   <span style={{ minWidth: 0 }}><b>{pname(x.pid)}</b><small className="n">{inr(x.value)} · XIRR {rate(x.xirr) == null ? 'too new' : pc(rate(x.xirr))} · {tsumOf(x) ? `${pc(x.now, 0)} now · target ${pc(x.target || 0, 0)}` : `${pc(x.now, 0)} of portfolio · no targets set`}{x.sip?.running ? ` · ${sipText(x.sip, inr)}` : ''}</small></span>
                   <ChevronRight size={16} />
                   <div style={{ gridColumn: '1 / -1' }}><Trio o={x} sm /></div>

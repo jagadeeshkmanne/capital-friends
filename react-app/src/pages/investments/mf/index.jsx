@@ -44,6 +44,13 @@ export default function MutualFundsNew(props) {
   }
   // a fund page switching between its portfolios (All / one portfolio): the same page, so Back does not walk through each
   const swap = (q) => setSp(q, { replace: true, state: location.state })
+  // to a portfolio's page from a fund page: when that is the page the fund was opened from, go back to it instead of
+  // opening it again, so Back never walks a loop (portfolio → fund → the same portfolio → fund …)
+  const toPortfolio = (portfolioId) => {
+    const from = new URLSearchParams(location.state?.cfFrom ?? '-')
+    if (location.state?.cfFrom != null && from.get('p') === portfolioId && !from.get('f') && !from.get('fund') && !from.get('v')) return navigate(-1)
+    open({ p: portfolioId })
+  }
 
   // the dialog for a URL (null when the URL has none)
   const subFor = (s) => {
@@ -87,11 +94,11 @@ export default function MutualFundsNew(props) {
   if (!sub && (view || tab === 'breakdown')) return <Suspense fallback={null}><Older {...props} /></Suspense>
   // the page itself (under the dialog)
   let page = null
-  if (fcode) { const f = v.fundBy(fcode); if (f) page = <MFFund key={'all' + fcode} f={f} pid={null} v={v} props={props} open={open} swap={swap} back={back} /> }
+  if (fcode) { const f = v.fundBy(fcode); if (f) page = <MFFund key={'all' + fcode} f={f} pid={null} v={v} props={props} open={open} swap={swap} toPortfolio={toPortfolio} back={back} /> }
   if (!page && fkey && pid) {
     const x = q?.pos.find((y) => y.code === fkey || y.key === fkey || `${y.pid}::${y.code}` === fkey || y.h.holdingId === fkey)
     const f = x && v.fundBy(x.code)
-    if (f) page = <MFFund key={fkey} f={f} pid={pid} v={v} props={props} open={open} swap={swap} back={back} />
+    if (f) page = <MFFund key={fkey} f={f} pid={pid} v={v} props={props} open={open} swap={swap} toPortfolio={toPortfolio} back={back} />
   }
   if (!page && q) page = <MFPortfolio key={pid} q={q} v={v} props={props} open={open} back={back} />
   // a portfolio not loaded yet: the older screens know how to wait for it
