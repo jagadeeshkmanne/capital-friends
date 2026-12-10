@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ShieldCheck, CheckCircle2, TrendingUp, ListChecks, Layers } from 'lucide-react'
 import Modal from '../../components/Modal'
 import WithdrawPanel from './WithdrawPanel'
-import { Step, GOALS_HOME_CSS, AsideCtx } from './GoalsHome'
+import { Step, ShortStep, GOALS_HOME_CSS, AsideCtx } from './GoalsHome'
 import { L, StepRow, GP_CSS, realSteps } from './GoalsPlanPage'
 import { RetirementActions, useRetirementDue } from './RetirementBucketsPage'
 import { switchCovers } from '../../utils/goalTodo'
@@ -63,12 +63,19 @@ export function GoalActionCards({ p, todo, ctx, onMoreTime, aside }) {
         if (s.t === 'warn') return <ActionCard key={i} icon={ShieldCheck} color="#f59e0b" title={`Make it safer: move about ${L(s.total)} yourself`} why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. This money is in shares, ELSS or hybrid funds, so the app can't list the units: sell about ${L(s.total)} of them and put it in a liquid or short-term debt fund.`} />
         if (s.t === 'protect') return <ActionCard key={i} icon={ShieldCheck} color="#f59e0b" title={`Make it safer: move ${L(s.total)}`} why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. A market fall now could cut the money you need, so move this part to a safe fund.`} button="See the steps" onClick={() => setDetail(s)} />
         if (s.t === 'ready') return <ActionCard key={i} icon={CheckCircle2} color="#3b82f6" title={n > 1 ? `Withdraw this year's part: ${L(Math.min(p.has, p.target / n))}` : `Withdraw ${L(p.has)}`} why={n > 1 ? `the payment year has come. Take out this year's part; the other ${n - 1} stay invested.` : 'the goal date has come. Take the money out when you need it; until then it is set aside, safe, and still in your net worth.'} button="Withdraw" onClick={() => setDetail({ ...s, withdraw: true })} />
-        if (s.t === 'sip') return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Add ${L(s.amount)} a month`} why={`at today's pace the goal is ${L(s.lump)} short. A bigger SIP (or ${L(s.lump)} once) closes the gap by ${due.getFullYear()}.`} button="See the steps" onClick={() => setDetail(s)} />
+        if (s.t === 'sip') {
+          // the goals share one pot of money: extra money is added once, for all goals (this month's "Close the gap")
+          const all = (todo?.steps || []).find((x) => x.t === 'short')
+          if (all) return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Close the gap for all goals: ${L(all.sip)} a month more, or ${L(all.lump)} once`} why={`your goals share one pot of money, so extra money is added once, for all of them. It fills the emergency fund first, then High, Medium and Low priority goals. ${L(s.lump)} of the gap is this goal's.`} button="See options" onClick={() => setDetail(all)} />
+          return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Add ${L(s.amount)} a month`} why={`at today's pace the goal is ${L(s.lump)} short. A bigger SIP (or ${L(s.lump)} once) closes the gap by ${due.getFullYear()}.`} button="See the steps" onClick={() => setDetail(s)} />
+        }
         return <ActionCard key={i} icon={ListChecks} color="#34d399" title={s.t === 'switch' ? 'Rebalance this goal' : 'Step to do'} why="the goal's mix is off its plan." button="See the steps" onClick={() => setDetail(s)} />
       })}
-      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.withdraw ? `Withdraw · ${mt(g.goalName)}` : 'How to do it'} wide maxHeight="max-h-[92vh]">
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.withdraw ? `Withdraw · ${mt(g.goalName)}` : detail?.t === 'short' ? 'Close the gap for all goals' : 'How to do it'} wide maxHeight="max-h-[92vh]">
         {detail && (detail.withdraw
           ? <div className="g2"><style>{GOALS_HOME_CSS}</style><WithdrawPanel s={detail} mt={mt} pname={pname} onDone={(how, opts) => { setDetail(null); ctx.closeGoal(g, how, opts) }} onMoreTime={() => { setDetail(null); onMoreTime?.(g) }} /></div>
+          : detail.t === 'short'
+            ? <div className="g2"><style>{GOALS_HOME_CSS}</style><ShortStep s={detail} pname={pname} mt={mt} /></div>
           : detail.t === 'protect'
             ? <div className="g2"><style>{GOALS_HOME_CSS}</style>
                 <ol className="mb-4 space-y-1.5 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-[14px] leading-snug text-[var(--text-primary)]">

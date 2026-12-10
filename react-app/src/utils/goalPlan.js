@@ -15,7 +15,7 @@ import { itemsMonthly } from './portfolioSip'
  *                 sell units (known, the user holds them) -> buy a ₹ amount (units depend on that day's NAV)
  */
 import { getGoalAllocation, followsBucketPlan, spendsOverYears } from '../data/glidePath'
-import { getRetirementExpenseBasis } from './retirementBuckets'
+import { getRetirementExpenseBasis, retirementSafeShare } from './retirementBuckets'
 
 export const BAND = 5                     // percentage points of equity before a switch is shown
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
@@ -176,6 +176,8 @@ export function buildGoalPlan({ goals, attribution, mfHoldings, mappings, eqOf, 
     const has = att.total > 0 || pool ? att.total : (Number(g.currentValue) || 0)
     const isRet = g.goalType === 'Retirement'
     const rec = { ...(years > 0 || isRet || spendsOverYears(g) ? getGoalAllocation(g, years) : { equity: 0 }) }
+    // retirement in its last 5 years and after: the safe part is the Income + Stability buckets in rupees
+    if (isRet) { const s = retirementSafeShare(g, years, has, now); if (s != null) rec.equity = Math.round(100 * (1 - s)) }
     const bucketMode = isRet && followsBucketPlan(g.goalType, years)
     const eqNow = att.total > 0 ? Math.round(att.equity / att.total * 100) : null
     // the emergency fund is needed in full today (pool mode); other goals can grow towards their date

@@ -213,10 +213,13 @@ export default function GoalsPlanPage() {
     <div className="gp space-y-4">
       <style>{GP_CSS}</style>
       {modals}
-      {sel && <div className="gp-bar"><div><h1><a className="gp-back" onClick={() => navigate('/goals')}>← All goals</a></h1></div><div className="flex gap-2"><button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-[var(--bg-card)] border border-[var(--border)] hover:border-emerald-500/50 rounded-lg transition-colors" onClick={() => setForm({ edit: sel.goal })}><Pencil size={14} /> Edit goal</button></div></div>}
-      {sel ? <GoalDetail p={sel} ctx={ctx} todo={todo} /> : <GoalsHome actions={<><button type="button" className="cf-hl" onClick={() => setMoneyOpen(true)}><Wallet size={15} /> Allocate Money for Goals</button>
-          <button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-[var(--bg-card)] border border-[var(--border)] hover:border-emerald-500/50 rounded-lg transition-colors" onClick={() => setForm('add')}><Plus size={14} /> Add Goal</button></>} plan={plan} todo={todo} pool={pool} closed={(goalList || []).filter((g) => g.isActive === false)} plans={shown} mfHoldings={mfHoldings} mfPortfolios={mfPortfolios} ctx={ctx} onMoney={() => setMoneyOpen(true)} />}
-      {sel && <p className="gp-note">Steps are calculated from your own funds, your goal's expected return and the app's glide path. No fund recommendations.</p>}
+      <GoalsHome actions={<><button type="button" className="cf-hl" onClick={() => setMoneyOpen(true)}><Wallet size={15} /> Allocate Money for Goals</button>
+          <button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-[var(--bg-card)] border border-[var(--border)] hover:border-emerald-500/50 rounded-lg transition-colors" onClick={() => setForm('add')}><Plus size={14} /> Add Goal</button></>} plan={plan} todo={todo} pool={pool} closed={(goalList || []).filter((g) => g.isActive === false)} plans={shown} mfHoldings={mfHoldings} mfPortfolios={mfPortfolios} ctx={ctx} onMoney={() => setMoneyOpen(true)} />
+      {sel && (
+        <Modal open onClose={() => navigate('/goals')} title={`${icon(sel.goal)} ${mt(sel.goal.goalName)}`} maxWidth="max-w-5xl" maxHeight="max-h-[92vh]">
+          <div className="gp gd-panel space-y-4"><style>{GP_CSS}</style><GoalDetail p={sel} ctx={ctx} todo={todo} onEdit={() => setForm({ edit: sel.goal })} /></div>
+        </Modal>
+      )}
     </div>
   )
 }
@@ -509,7 +512,7 @@ function FamilyBlock({ f, pname, mt }) {
 }
 
 /* ───────── goal page ───────── */
-function GoalDetail({ p, ctx, todo }) {
+function GoalDetail({ p, ctx, todo, onEdit }) {
   const { mt, navigate, pname } = ctx
   const g = p.goal, gs = goalStatus(p)
   const [tab, setTab] = useState('plan')
@@ -519,27 +522,20 @@ function GoalDetail({ p, ctx, todo }) {
   const n = Math.max(1, Number(g.payYears) || 1), y = new Date(g.targetDate).getFullYear()
   const short = p.state === 'short' && p.years > 0
   const off = !p.bucketMode && p.eqNow != null && p.eqTarget != null && Math.abs(p.eqNow - p.eqTarget) > 10
-  // this goal's own switch steps (not pool mode): what each fund holds after them
-  const st = realSteps(p)
-  const after = {}
-  st.filter((s) => s.t === 'switch').forEach((s) => {
-    const kf = `${s.portfolioId}::${s.from.schemeCode || s.from.fundCode}`; after[kf] = (after[kf] || 0) - s.sellValue
-    if (s.to) { const kt = `${s.portfolioId}::${s.to.schemeCode || s.to.fundCode}`; after[kt] = (after[kt] || 0) + s.buyValue }
-  })
   return (
     <>
       <style>{GOALS_HOME_CSS}</style>
       {/* 1. the goal on one line */}
       <div className="gd-head">
-        <span className="gd-ic">{icon(g)}</span>
-        <div className="gd-nm"><h2>{mt(g.goalName)}</h2><small>Due {new Date(g.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {gs.when}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></div>
+        <div className="gd-nm"><small>Due {new Date(g.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {gs.when}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></div>
         <span className={`gd-st ${gs.tone === 'warn' ? 'warn' : ''}`}>{gs.badge}</span>
+        {onEdit && <button type="button" className="gd-ed" onClick={onEdit}><Pencil size={13} /> Edit goal</button>}
       </div>
       {/* 2. its numbers on one strip */}
       <GoalsStrip cells={[
         { label: 'Goal amount', value: L(p.target), note: n > 1 ? `over ${n} years from ${y}` : `in ${y}` },
         { label: 'Set aside today', value: L(p.has), note: short ? `of ${L(p.need)} needed` : gs.due ? 'kept for its date' : 'all it needs today', tone: short ? 'warn' : '' },
-        { label: 'Status', value: gs.gap[1], note: short ? `add ${L(p.addSip)}/mo or ${L(p.lumpToday)} once` : gs.gapNote, tone: gs.gap[0] },
+        { label: 'Status', value: gs.gap[1], note: short ? 'part of Close the gap for all goals' : gs.gapNote, tone: gs.gap[0] },
         { label: 'SIP a month', value: p.sip > 0 ? L(p.sip) : 'None', note: p.sip > 0 ? 'its share of your SIPs' : 'no SIP running' },
         p.eqNow != null && { label: 'Equity / debt', value: `${p.eqNow}% / ${100 - p.eqNow}%`, note: p.bucketMode ? 'follows the 3 buckets' : `plan ${p.eqTarget}% / ${100 - p.eqTarget}%`, tone: off ? 'warn' : '' },
       ]} />
@@ -549,39 +545,15 @@ function GoalDetail({ p, ctx, todo }) {
         ? <div className="gp-panel"><div className="gp-ph"><h2>Action required · {nAct}</h2></div><GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={moreTime} /></div>
         : <GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={moreTime} />}
 
-      {/* 4. the rest in tabs: the plan year by year, the money counted for it, and the buckets (retirement) */}
+      {/* 4. its plan year by year; retirement also its buckets */}
+      {!p.isRet ? <PlanByYear p={p} todo={todo} /> : (
       <div className="gp-panel gd-tp">
-        <GoalTabs value={t} onChange={setTab} options={[['plan', 'Plan by year'], ['inv', 'Investments', p.att.items.length], p.isRet && ['bk', 'Buckets']]} />
+        <GoalTabs value={t} onChange={setTab} options={[['plan', 'Plan by year'], ['bk', 'Buckets']]} />
         {t === 'plan' && <PlanByYear p={p} todo={todo} bare />}
-        {t === 'inv' && <>
-        <p className="gd-tn">{L(p.att.total)} counted for this goal · {p.att.equity < 0.5 ? 'all safe' : p.att.total - p.att.equity < 0.5 ? 'all growth' : `${L(p.att.equity)} growth, ${L(p.att.total - p.att.equity)} safe`}</p>
-        {p.att.items.length ? (
-          <div className="it">
-            <div className="it-h"><span>Investment</span><span>Equity</span><span>Units · NAV</span><span>Value</span><span>Its share</span></div>
-            {p.att.items.slice().sort((a, b) => b.value - a.value).map((it) => {
-              const h = it.holding, d = after[it.key] || 0
-              const units = it.kind === 'mf' ? (Number(h.units) || 0) * (it.fraction || 1) : it.kind === 'stock' ? (Number(h.quantity) || 0) * (it.fraction || 1) : null
-              const eq = Math.round((it.eq || 0) * 100)
-              const part = it.fraction != null && it.fraction < 0.999 && it.fraction > 0
-              return (
-                <div className="it-r" key={it.key}>
-                  <span className="it-n"><span className={`it-i ${eq >= 50 ? 'g' : 's'}`}>{eq >= 50 ? <TrendingUp size={14} /> : <ShieldCheck size={14} />}</span>
-                    <span><b>{it.kind === 'mf' ? fname(h) : (h.companyName || h.symbol || mt(h.investmentName || h.investmentType || ''))}</b><small>{pname(it.portfolioId) || (it.kind === 'stock' ? 'Stocks' : 'Other investment')}</small></span></span>
-                  <span className="it-c">{eq}%</span>
-                  <span className="it-c it-u">{units != null ? `${U(units)}${h.currentNav ? ` · ₹${Number(h.currentNav).toFixed(2)}` : ''}` : '—'}</span>
-                  <span className="it-c"><b>{L(it.value)}</b>{Math.abs(d) >= 1000 ? <small style={{ color: d < 0 ? 'var(--accent-rose)' : 'var(--accent-green)' }}>{d < 0 ? '−' : '+'}{L(Math.abs(d))} after the switch</small> : null}</span>
-                  <span className="it-c it-s">{part ? `${Math.round(it.fraction * 100)}% of ${L(it.value / it.fraction)}` : 'all of it'}</span>
-                </div>
-              )
-            })}
-          </div>
-        ) : <div className="gp-ok">No investments counted for this goal yet. Choose them in Allocate Money for Goals.</div>}
-        </>}
-
         {t === 'bk' && ((p.years <= 0 || p.bucketMode)
           ? <div className="g2"><Buckets p={p} items={(p.att?.items || []).filter((it) => it.value > 0.5).sort((a, b) => b.value - a.value)} retired={p.years <= 0} mt={mt} pname={pname} /></div>
           : <BucketsPanel p={p} bare />)}
-      </div>
+      </div>)}
     </>
   )
 }
@@ -734,6 +706,8 @@ export function Road({ items }) {
 
 export const GP_CSS = `
 .gd-head{display:flex;align-items:center;gap:12px}
+.gd-panel{padding:14px 20px 20px}
+.gd-ed{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);font:inherit;font-size:12.5px;font-weight:600;color:#5fe0bd;cursor:pointer}.gd-ed:hover{border-color:#5fe0bd}
 .gd-tp{padding-top:4px}
 .gd-tabs{display:flex;gap:2px;margin:0 -8px 12px;padding:0 4px;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
 .gd-tabs::-webkit-scrollbar{display:none}

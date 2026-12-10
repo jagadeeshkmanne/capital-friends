@@ -126,6 +126,21 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
   const coveredOf = coveredBySwitches(plans, steps)
   const helped = (plans || []).filter((p) => switchCovers({ covered: coveredOf }, p) > 0).map((p) => p.goal)
   for (const st of steps) if (st.t === 'switch' && st.toSafe && helped.length) st.helps = helped
+  // goal by goal, what this month's moves do (shown under each move). Safe money goes to the Emergency Fund and the
+  // nearest goals first (coveredOf); new equity is for the goals that hold less equity than their plan, farthest first.
+  const whyOf = (p, amount) => ({ goal: p.goal, amount, years: p.years, eqNow: p.eqNow, eqTarget: p.eqTarget, isRet: !!p.isRet })
+  const toSafe = steps.filter((x) => x.t === 'switch' && x.toSafe)
+  if (toSafe.length) {
+    const why = (plans || []).filter((p) => (coveredOf[p.goal.goalId] || 0) >= 1000).sort((a, b) => (a.years ?? 99) - (b.years ?? 99)).map((p) => whyOf(p, coveredOf[p.goal.goalId]))
+    const total = toSafe.reduce((t, x) => t + (Number(x.total) || 0), 0)
+    Object.assign(toSafe[0], { why, whyRest: Math.max(0, total - why.reduce((t, w) => t + w.amount, 0)), whyAll: toSafe.length > 1 })
+  }
+  const toEq = steps.filter((x) => (x.t === 'switch' && !x.toSafe) || x.t === 'cash')
+  if (toEq.length) {
+    const why = (plans || []).filter((p) => p.has > 0 && p.eqNow != null && p.eqTarget != null && !p.bucketMode && p.state !== 'due' && p.eqTarget - p.eqNow > 10)
+      .sort((a, b) => (b.years ?? 0) - (a.years ?? 0)).map((p) => whyOf(p, ((p.eqTarget - p.eqNow) / 100) * p.has))
+    Object.assign(toEq[0], { why, whyRest: 0, whyAll: toEq.length > 1, wants: true })
+  }
   for (const p of plans || []) {
     if (p.isRet || p.state === 'due' || !(p.years > 0) || p.years > 5 || p.eqNow == null) continue
     const extra = ((p.eqNow - p.eqTarget) / 100) * p.has - (coveredOf[p.goal.goalId] || 0)

@@ -2,7 +2,6 @@
 // timeline (nearest first) → a compact card per goal in the same order, 2 per row.
 // Numbers come from the goals pool (Money for goals), buildGoalPlan (pool mode), familyPlan and goalTodo.
 import { goalStatus, goalIcon, monthsPast, agoText } from '../../utils/goalStatus'
-import { switchCovers } from '../../utils/goalTodo'
 import WithdrawPanel from './WithdrawPanel'
 import { useState, useRef, useLayoutEffect, useEffect, createContext, useContext } from 'react'
 import { formatINR, splitFundName } from '../../data/familyData'
@@ -17,6 +16,7 @@ import { useData } from '../../context/DataContext'
 import * as api from '../../services/api'
 import { classifyRetirementHolding, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
 import { outsideSales } from '../../utils/goalOutsideSales'
+import { familyRoad } from '../../utils/familyRoad'
 
 const L = (v) => formatINR(Math.round(v || 0))
 const U = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -25,7 +25,6 @@ const icon = goalIcon
 const yearOf = (g) => new Date(g.targetDate).getFullYear()
 const monthYear = (g) => new Date(g.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
 const isGold = (h) => /gold|silver/i.test(`${h?.category || ''} ${h?.fundName || ''} ${h?.investmentType || ''} ${h?.investmentCategory || ''}`)
-const tagOf = (it) => (isGold(it.holding) ? ['g', 'Gold'] : it.kind === 'other' && /epf|ppf|nps|vpf|sukanya/i.test(it.holding?.investmentType || '') ? ['l', it.holding.investmentType] : it.kind === 'mf' && /hybrid|balanced|multi.?asset|asset allocation|equity savings|dynamic/i.test(`${it.holding?.category || ''} ${it.holding?.fundName || ''}`) ? ['e', 'Hybrid'] : it.eq >= 0.65 ? ['e', 'Equity'] : it.eq >= 0.2 ? ['e', 'Hybrid'] : ['d', 'Debt'])
 
 /** equity / debt / gold of a goal's money (gold shown on its own, never as "safe") */
 function mixOf(items) {
@@ -112,11 +111,8 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
   useApplyIncomeOnce()
   const { mt, navigate, pname, closeGoal } = ctx
   const steps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect' || x.t === 'warn')
-  const protectOf = Object.fromEntries(todo.steps.filter((x) => x.t === 'protect' || x.t === 'warn').map((x) => [x.goal.goalId, x]))
   const shortStep = todo.steps.find((x) => x.t === 'short')
   const readyOf = Object.fromEntries(todo.steps.filter((x) => x.t === 'ready').map((x) => [x.goal.goalId, x]))
-  // near goals that this month's family switch makes safer (no step of their own, so the switch is named for them)
-  const coverOf = Object.fromEntries((plan.goals || []).map((p) => [p.goal.goalId, switchCovers(todo, p)]).filter(([, v]) => v > 0))
   const live = plans
   const has = live.reduce((t, p) => t + p.has, 0), need = live.reduce((t, p) => t + (p.state === 'due' ? p.has : p.need), 0)
   const amounts = live.reduce((t, p) => t + p.target, 0)
@@ -126,7 +122,6 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
   const extra = pool.extra || 0, extraEq = extra > 0 ? Math.round(((pool.extraEq || 0) / extra) * 100) : 0
   const groups = [...new Set(live.map((p) => yearOf(p.goal)))].sort((a, b) => a - b).map((y) => { const ps = live.filter((p) => yearOf(p.goal) === y); return { y, ps, past: ps.every((p) => p.years <= 0) } })
 
-  const nPast = groups.filter((x) => x.past).length
   if (!live.length) return <EmptyGoals navigate={navigate} actions={actions} />
   const shortN = live.filter((p) => goalStatus(p).tone === 'warn').length
   // equity + gold against the plan, as the goal cards' mix line counts it
@@ -155,31 +150,14 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
         extra > 1000 && { label: 'Free money', value: L(extra), note: `${extraEq}% equity · not needed yet` },
       ]} />
 
-      {/* 2. To do: a quiet line each; its details open in place */}
-      {(steps.length > 0 || shortStep) && (
-        <div className="flex flex-col gap-1.5">
-          {steps.length > 0 && (
-            <TodoLine tone="amber" icon={ArrowLeftRight} title={`Rebalance this month · ${steps.length} step${steps.length > 1 ? 's' : ''}`}
-              text={[...new Set([...steps.map((x) => x.goal && mt(x.goal.goalName)), ...steps.flatMap((x) => (x.helps || []).map((g) => mt(g.goalName)))].filter(Boolean))].join(', ')} action="See steps">
-              <div className="g2-card g2-todo g2-in">
-                <p className="g2-hint" style={{ margin: '10px 0 0' }}>Before you act: import your latest CAS if you bought or sold since, so the units and amounts are today's. Do the steps in order.</p>
-                {steps.map((x, i) => <Step key={i} s={x} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />)}
-              </div>
-            </TodoLine>
-          )}
-          {shortStep && (
-            <TodoLine tone="sky" icon={TrendingUp} title="Close the gap" text={`${L(short)} short today: raise SIPs, or invest once`} action="See options">
-              <div className="g2-card g2-all g2-in"><ShortStep s={shortStep} pname={pname} /></div>
-            </TodoLine>
-          )}
-        </div>
-      )}
+      {/* 2. This month, for all goals: one list (the money is shared, so every move is for all goals together) */}
+      <ThisMonth steps={steps} shortStep={shortStep} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
 
-      {/* 3. The goals on a timeline, nearest first: a click goes to the goal's card */}
-      <GoalTimeline groups={groups} nPast={nPast} mt={mt} />
+      {/* 3. One row per goal, nearest first: a click opens it */}
+      <GoalsTable rows={groups.flatMap((x) => x.ps)} mt={mt} navigate={navigate} shortN={shortN} />
 
-      {/* 4. One row per goal, in the same order: a click opens its details */}
-      <GoalsTable rows={groups.flatMap((x) => x.ps)} mt={mt} pname={pname} readyOf={readyOf} protectOf={protectOf} coverOf={coverOf} closeGoal={closeGoal} navigate={navigate} shortN={shortN} />
+      {/* 4. The road for all goals, year by year */}
+      <GoalRoad plans={live} fam={fam} mt={mt} onOpen={(g) => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} />
       {closed.length > 0 && (
         <div className="g2-card">
           <div className="g2-lbl"><span>Completed goals</span><span>{closed.length}</span></div>
@@ -416,30 +394,6 @@ function TodoLine({ tone, icon: I, title, text, action, children }) {
 
 /** The goals on one row, nearest first (Today where it falls): the year, the goal, its status and how much is set
  *  aside. A click goes to the goal's card. Scrolls sideways when there are many goals. */
-function GoalTimeline({ groups, nPast, mt }) {
-  const stops = []
-  groups.forEach((gr, i) => { if (i === nPast) stops.push(null); gr.ps.forEach((p) => stops.push(p)) })
-  if (nPast >= groups.length) stops.push(null)
-  const now = new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
-  return (
-    <div className="g2-tl" role="list" aria-label="Goals by year">
-      {stops.map((p) => {
-        if (!p) return <div key="now" className="g2-tl-stop now" role="listitem"><b>Today</b><span className="g2-tl-dot">📍</span><span className="g2-tl-name">{now}</span><small>&nbsp;</small></div>
-        const g = p.goal, gs = goalStatus(p)
-        const pct = p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0
-        return (
-          <button key={g.goalId} type="button" role="listitem" className={`g2-tl-stop ${gs.tone}`} title={`${g.goalName} · ${gs.badge}`}
-            onClick={() => document.getElementById(`goal-${g.goalId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
-            <b>{yearOf(g)}</b>
-            <span className="g2-tl-dot">{icon(g)}</span>
-            <span className="g2-tl-name">{mt((g.goalName || '').replace(/\s*\(\d{4}\)\s*$/, ''))}</span>
-            <small>{pct}% · {gs.tone === 'warn' ? 'short' : gs.tone === 'due' ? 'ready' : 'on track'}</small>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
 
 /** The totals of all goals on one slim line. */
 export function GoalsStrip({ cells }) {
@@ -453,75 +407,136 @@ export function GoalsStrip({ cells }) {
 }
 
 /** The goals as one table, nearest first. A row opens the goal's details; what needs doing shows under its row. */
-function GoalsTable({ rows, mt, pname, readyOf, protectOf, coverOf = {}, closeGoal, navigate, shortN }) {
+function GoalsTable({ rows, mt, navigate, shortN }) {
   return (
     <div className="gl-tbl">
       <div className="gl-h">
         <span>Goals · {rows.length}{shortN ? ` · ${shortN} short` : ''}</span><span>Goal amount</span><span>Set aside today</span><span>Status</span><span />
       </div>
-      {rows.map((p) => <GoalRow key={p.goal.goalId} p={p} mt={mt} pname={pname} ready={readyOf[p.goal.goalId]} protect={protectOf[p.goal.goalId]} cover={coverOf[p.goal.goalId]} closeGoal={closeGoal} navigate={navigate} />)}
+      {rows.map((p) => <GoalRow key={p.goal.goalId} p={p} mt={mt} navigate={navigate} />)}
     </div>
   )
 }
 
-function GoalRow({ p, mt, pname, ready, protect, cover, closeGoal, navigate }) {
-  const [show, setShow] = useState(null)   // 'inv' | 'bk': the goal's investments or its buckets, in a window
+function GoalRow({ p, mt, navigate }) {
   const g = p.goal, gs = goalStatus(p), due = gs.due
   const pct = p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0
-  const items = (p.att?.items || []).filter((it) => it.value > 0.5)
-  const retOnly = items.filter((it) => it.kind === 'other' && /epf|ppf|nps|vpf/i.test(it.holding?.investmentType || '')).reduce((t, it) => t + it.value, 0)
-  const mostlyRet = p.isRet && p.has > 0 && retOnly / p.has >= 0.5
-  const leftTxt = p.years < 1 ? 'a few months' : `${Math.round(p.years * 2) / 2} years`
-  const note = protect ? `Too much equity for ${leftTxt} left: see Rebalance at the top.`
-    : cover ? `Too much equity for ${leftTxt} left: the switch under Rebalance at the top moves about ${L(cover)} of safe money to it.`
-    : mostlyRet ? `Mostly EPF / PPF / NPS (${L(retOnly)}), which count as debt and stay for retirement.` : null
   // retirement: what the goal pays each month (your expenses then, or 4% a year of the goal amount)
-  let income = null
-  if (p.isRet) {
-    const exp = Number(g.monthlyExpenses) || 0
-    income = gs.retired ? `Income about ${L((p.has * 0.04) / 12)} a month` : `Income ${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month from ${yearOf(g)}`
-  }
-  const when = g.payYears > 1 ? `over ${g.payYears} years from ${yearOf(g)}` : `in ${yearOf(g)}`
-  const shortNow = p.state === 'short' && p.years > 0   // short with time left: what closes it, a SIP or one amount
+  const exp = Number(g.monthlyExpenses) || 0
+  const income = !p.isRet ? null : gs.retired ? `about ${L((p.has * 0.04) / 12)} a month` : `${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month from ${yearOf(g)}`
+  const when = p.isRet ? income : g.payYears > 1 ? `over ${g.payYears} years from ${yearOf(g)}` : `in ${yearOf(g)}`
+  const shortNow = p.state === 'short' && p.years > 0
   return (
     <div id={`goal-${g.goalId}`} className={`gl-row ${gs.tone}`}>
-      <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} title={`${g.goalName}: ${gs.badge}. Open its plan`}>
+      <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} title={`${g.goalName}: ${gs.badge}. Open it`}>
         <span className="gl-g"><span className="gl-ic">{icon(g)}</span>
           <span className="gl-nm"><b>{mt(g.goalName)}</b><small>{monthYear(g)} · {gs.when}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
         <span className="gl-c"><b>{L(p.target)}</b><small>{when}{g.repeatYears ? ` · every ${g.repeatYears > 1 ? `${g.repeatYears} years` : 'year'}` : ''}</small></span>
-        <span className="gl-c"><b>{L(p.has)}</b><span className="gl-bar" title={`${pct}% of the goal amount`}><i style={{ width: `${pct}%` }} /></span>
+        <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><span className="gl-bar" title={`${pct}% of the goal amount`}><i style={{ width: `${pct}%` }} /></span>
           <small>{shortNow ? `of ${L(p.need)} needed` : due ? 'kept for its date' : p.sip > 0 ? `all it needs · SIP ${L(p.sip)}/mo` : 'all it needs today'}</small></span>
-        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{shortNow ? `add ${L(p.addSip)}/mo or ${L(p.lumpToday)} once` : gs.gapNote}</small></span>
+        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{shortNow ? (p.has < 1 ? 'higher-priority goals come first' : 'see Close the gap above') : due ? 'see Withdraw above' : gs.gapNote}</small></span>
         <ChevronRight size={16} className="gl-go" />
       </button>
-      {(income || note) && <p className={`gl-note${protect ? ' warn' : ''}`}>{[income, note].filter(Boolean).join(' · ')}</p>}
-      <div className="gl-links">
-        {p.isRet && <button type="button" onClick={() => setShow('bk')}><Layers size={13} /> Buckets today</button>}
-        {p.isRet && <RetirementActions goal={p.goal} slot="pills" />}
-        {p.isRet && <RetirementActions goal={p.goal} slot="stat" />}
-        {items.length > 0 && <button type="button" onClick={() => setShow('inv')}><List size={13} /> Investments ({items.length})</button>}
-        <button type="button" onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)}><Pencil size={12} /> Edit goal</button>
-      </div>
-      {due && ready && <div className="gl-sub"><ReadyStep s={ready} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} /></div>}
-      {due && gs.short > 0 && (
-        <div className="gl-sub"><div className="g2-rdy" style={{ marginTop: ready ? 8 : 0 }}>
-          <div><b>{p.has >= 1 ? `Only ${L(p.has)} of ${L(p.target)} is set aside` : 'Nothing is set aside for it'}</b><span>{p.has >= 1 ? 'Use what is there, or give it more time.' : 'Move the date, lower the amount, or mark it not needed.'}</span></div>
-          <button onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)} className="px-4 py-2.5 text-sm font-semibold rounded-lg border border-[var(--border-light)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors">Edit goal ›</button>
-        </div></div>
-      )}
-      {p.isRet && <div className="gl-sub gl-ret"><RetirementActions goal={p.goal} slot="alert" /></div>}
-      {show === 'inv' && createPortal(<Modal open onClose={() => setShow(null)} title={`${mt(g.goalName)} · investments (${items.length})`} wide maxHeight="max-h-[90vh]"><div className="g2 g2-dlg">
-        {items.map((it, i) => { const t = tagOf(it); return (
-          <div key={i} className="g2-fd"><b>{it.kind === 'mf' ? fname(it.holding) : it.kind === 'stock' ? (it.holding.symbol || it.holding.stockName) : mt(it.holding?.investmentName || it.holding?.investmentType || 'Investment')}<span className={`g2-tag ${t[0]}`}>{t[1]}</span></b><span className="v">{L(it.value)}</span>
-            <small>{it.kind === 'other' ? (/epf|ppf|nps|vpf|sukanya/i.test(it.holding?.investmentType || '') ? 'retirement only · never sold' : 'other investments') : pname(it.portfolioId)}{it.fraction != null && it.fraction < 0.999 ? ` · ${Math.round(it.fraction * 100)}% of it for this goal` : ''}</small></div>) })}
-      </div></Modal>, document.body)}
-      {show === 'bk' && createPortal(<Modal open onClose={() => setShow(null)} title={`Your buckets today · ${gs.retired ? 'living from them' : p.bucketMode ? 'filling now' : `filling starts in ${yearOf(g) - 5}`}`} maxWidth="max-w-5xl" maxHeight="max-h-[90vh]"><div className="g2 g2-dlg"><Buckets p={p} items={items} retired={gs.retired} mt={mt} pname={pname} /></div></Modal>, document.body)}
-      {p.has < 1 && p.state === 'short' && <p className="gl-note">Nothing set aside yet: your money isn't enough for every goal today, and goals with a higher priority get it first. Want this one funded too? Give it the same priority as them in Edit goals, and they'll share the money.</p>}
     </div>
   )
 }
 
-function ShortStep({ s, n, pname }) {
+/** This month for all goals: one card. Rebalance and Close the gap are for all goals together (the money is shared);
+ *  Withdraw is for a goal whose date has come; the retirement refill moves money between its own buckets. */
+function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, closeGoal, navigate }) {
+  const due = live.filter((p) => { const gs = goalStatus(p); return gs.due && (readyOf[p.goal.goalId] || gs.short > 0) })
+  const rets = live.filter((p) => p.isRet)
+  const P = fam?.P || 0
+  const needE = P * (fam?.needEq || 0) / 100, haveE = P * (fam?.haveEq || 0) / 100
+  const nothing = !steps.length && !shortStep && !due.length
+  return (
+    <div className="g2-card g2-month">
+      <div className="g2-mh">
+        <b>This month · all goals</b>
+        {P > 0 && <span>Needed today: <em>{L(needE)}</em> in equity and <em>{L(P - needE)}</em> in safe funds · they hold {L(haveE)} and {L(P - haveE)}</span>}
+      </div>
+      {steps.length > 0 && (
+        <TodoLine tone="amber" icon={ArrowLeftRight} title={`Rebalance: move ${moveText(steps)}`}
+          text={[...new Set([...steps.map((x) => x.goal && mt(x.goal.goalName)), ...steps.flatMap((x) => (x.helps || []).map((g) => mt(g.goalName)))].filter(Boolean))].join(', ')} action="See steps">
+          <div className="g2-card g2-todo g2-in">
+            <p className="g2-hint" style={{ margin: '10px 0 0' }}>Before you act: import your latest CAS if you bought or sold since, so the units and amounts are today's. Do the steps in order.</p>
+            {steps.map((x, i) => <Step key={i} s={x} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />)}
+          </div>
+        </TodoLine>
+      )}
+      {shortStep && (
+        <TodoLine tone="sky" icon={TrendingUp} title="Close the gap" text={`${L(shortStep.gap)} short: add ${L(shortStep.sip)} a month to SIPs, or ${L(shortStep.lump)} once`} action="See options">
+          <div className="g2-card g2-all g2-in"><ShortStep s={shortStep} pname={pname} mt={mt} /></div>
+        </TodoLine>
+      )}
+      {due.map((p) => {
+        const r = readyOf[p.goal.goalId], gs = goalStatus(p)
+        return (
+          <TodoLine key={p.goal.goalId} tone="sky" icon={Flag} title={`Withdraw: ${mt(p.goal.goalName)}`} text={gs.short > 0 ? `${L(gs.short)} short of its amount` : `${L(p.has)} is ready`} action="See how">
+            <div className="g2-card g2-in">
+              {r && <ReadyStep s={r} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />}
+              {gs.short > 0 && (
+                <div className="g2-rdy" style={{ marginTop: r ? 8 : 0 }}>
+                  <div><b>{p.has >= 1 ? `Only ${L(p.has)} of ${L(p.target)} is set aside` : 'Nothing is set aside for it'}</b><span>{p.has >= 1 ? 'Use what is there, or give it more time.' : 'Move the date, lower the amount, or mark it not needed.'}</span></div>
+                  <button onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(p.goal.goalId)}`)} className="px-4 py-2.5 text-sm font-semibold rounded-lg border border-[var(--border-light)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors">Edit goal</button>
+                </div>
+              )}
+            </div>
+          </TodoLine>
+        )
+      })}
+      {rets.map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="alert" />)}
+      {nothing && <p className="g2-ok" style={{ margin: 0 }}>✓ Nothing to do this month. Keep your SIPs running.</p>}
+    </div>
+  )
+}
+
+/** The road for all goals: year by year until the last goal and retirement's income, with what all goals should hold. */
+export function GoalRoad({ plans, mt, onOpen, fam, todayText = 'the steps above, for all goals' }) {
+  const P = fam?.P || 0
+  const rows = familyRoad(plans, new Date().getFullYear(), P > 0 ? { eq: P * (fam.needEq || 0) / 100, safe: P * (1 - (fam.needEq || 0) / 100) } : null)
+  if (rows.length < 2) return null
+  const now = new Date().getFullYear()
+  const line = (i) => {
+    const nm = <button type="button" className="gr-g" onClick={() => onOpen?.(i.goal)}>{icon(i.goal)} {mt(i.goal.goalName)}</button>
+    const left = i.y - now
+    if (i.k === 'safer') return { t: <>{nm}: move to safe funds</>, s: `${(yearOf(i.goal) - i.y)} year${yearOf(i.goal) - i.y === 1 ? '' : 's'} left · ${i.eq0}% → ${i.eq}% equity`, a: i.amount, c: 'mv' }
+    if (i.k === 'ease') return { t: <>{nm}: equity eases slowly</>, s: 'about 2 points a year, 85% → 75% by 5 years left', c: 'ez' }
+    if (i.k === 'bucket') return { t: <>{nm}: fill the 3 buckets{i.of ? ` · year ${i.of[0]} of ${i.of[1]}` : ''}</>, s: 'each quarter, Growth → Income and Stability', c: 'bk' }
+    if (i.k === 'goal' && i.goal.goalType === 'Retirement') return { t: <>{nm}: monthly income starts</>, s: 'paid from the Income bucket', a: i.bucket?.monthly || null, per: '/mo', c: 'go' }
+    if (i.k === 'goal') { const p = plans.find((x) => x.goal.goalId === i.goal.goalId); const gs = p ? goalStatus(p) : null
+      return { t: <>{nm}: {Number(i.goal.payYears) > 1 ? 'first payment' : 'paid'}</>, s: gs ? `${gs.gap[1]}${left > 0 ? ` · in ${left} year${left === 1 ? '' : 's'}` : ''}` : '', a: i.amount, c: gs?.tone === 'warn' ? 'wn' : 'go' } }
+    if (i.k === 'spend') return { t: <>{nm}: every year after</>, s: 'refill Income from Stability; Stability from Growth after good years', c: 'ez' }
+    return null
+  }
+  return (
+    <div className="gr">
+      <div className="gr-hd"><b>Goal road</b><span>Year by year for all goals: what happens, and how much of their money should be in equity and in safe funds that year. Amounts are estimates.</span></div>
+      <div className="gr-t">
+        <div className="gr-th"><span>Year</span><span>All goals · equity · safe</span><span>What happens</span></div>
+        {rows.map((r) => {
+          const tot = r.eq + r.safe, e = tot > 0 ? Math.round((r.eq / tot) * 100) : 0
+          return (
+            <div key={`${r.y}-${r.y1 || ''}`} className={`gr-r${r.today ? ' now' : ''}${r.quiet ? ' q' : ''}`}>
+              <span className="gr-y"><b>{r.y1 ? `${r.y}–${r.y1}` : r.y}</b><small>{r.today ? 'today' : `in ${r.y - now} yr${r.y - now === 1 ? '' : 's'}`}</small></span>
+              {tot > 0 ? <span className="gr-m"><span><b>{e}%</b> · {100 - e}%</span><span className="pt-bar"><i style={{ width: `${e}%` }} /></span><small>{L(r.eq)} · {L(r.safe)}</small></span>
+                : <span className="gr-m"><small>from the 3 buckets</small></span>}
+              <span className="gr-w">
+                {r.today && <span className="gr-l"><span><b>This month</b><small>{todayText}</small></span><span /></span>}
+                {r.quiet && <span className="gr-l"><span><small>No moves this year: SIPs keep going</small></span><span /></span>}
+                {r.items.map((i, k) => { const x = line(i); return x && (
+                  <span key={k} className={`gr-l ${x.c}`}><span><b>{x.t}</b><small>{x.s}</small></span><span className="gr-a">{x.a ? `${L(x.a)}${x.per || ''}` : ''}</span></span>
+                ) })}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export function ShortStep({ s, n, pname, mt = (x) => x }) {
     const byPort = {}
     for (const b of s.buys) byPort[b.portfolioId] = (byPort[b.portfolioId] || 0) + b.amount
     const once = Object.entries(byPort).sort((a, b) => b[1] - a[1])
@@ -545,6 +560,19 @@ function ShortStep({ s, n, pname }) {
           {s.buys.length > 0 && <button className={`g2-pb g2-pkb ${open ? '' : 'g2-pulse'}`} onClick={() => setOpen(!open)}>{open ? 'Hide funds ▴' : `Show the ${s.buys.length} funds ▾`}</button>}
         </div>
       </div>
+      {s.parts?.length > 0 && (
+        <div className="g2-why">
+          <b>Why: the goals that are short today</b>
+          {s.parts.map((x) => (
+            <div key={x.goal.goalId} className="g2-wr">
+              <span className="g2-wi">{icon(x.goal)}</span>
+              <span className="g2-wn"><b>{mt(x.goal.goalName)}</b><small>{[x.goal.priority && `${x.goal.priority} priority`, `in ${yearOf(x.goal)}`].filter(Boolean).join(' · ')}</small></span>
+              <span className="g2-wv"><b>{L(x.gap)}</b><small>short</small></span>
+            </div>
+          ))}
+          <p className="g2-wnote">The money is shared by all goals, so new money fills the emergency fund first, then High, Medium and Low priority goals. Only the total closes every gap.</p>
+        </div>
+      )}
     </div>
   )
 }
@@ -588,11 +616,12 @@ function ReadyStep({ s, mt, pname, closeGoal, navigate }) {
 
 export function Step({ s, n, mt, pname, closeGoal, navigate }) {
   if (s.t === 'ready') return <ReadyStep s={s} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
-  if (s.t === 'short') return <ShortStep s={s} n={n} pname={pname} />
+  if (s.t === 'short') return <ShortStep s={s} n={n} pname={pname} mt={mt} />
   if (s.t === 'cash') return (
     <div className="g2-step">
       <div className="g2-sh"><span className="g2-n">{n}</span><div><small>💰 Idle cash · your goals need more equity</small><b>Invest {L(s.total)} from {mt(s.from?.name || 'your savings')}</b><p>No selling, no tax.</p></div></div>
       {s.rows.map((r, i) => <Row key={i} chip="buy" k="BUY" a={r.fund ? fname(r.fund) : 'An equity fund of your choice'} b={r.fund ? pname(r.portfolioId) : 'any equity fund'} v={L(r.amount)} />)}
+      <WhyGoals s={s} mt={mt} />
     </div>
   )
   if (s.t === 'warn') {
@@ -630,10 +659,52 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
           </div>
         </div>
         <p className="g2-how">Sell in units, buy in ₹ (units depend on that day's NAV). Selling may have tax.</p>
+        <WhyGoals s={s} mt={mt} />
       </div>
     )
   }
   return null
+}
+
+/** Why a move matters for one goal, in a few words: its date, its first payment, or its plan's equity. */
+function whyText(w) {
+  const g = w.goal, n = Math.max(1, Number(g.payYears) || 1)
+  const left = w.years < 1 ? `${Math.max(1, Math.round(w.years * 12))} months` : `${Math.round(w.years * 2) / 2} years`
+  if (g.goalType === 'Emergency Fund') return 'kept fully in safe funds'
+  if (!w.isRet && n > 1 && w.years <= 5) return `first of ${n} payments in ${yearOf(g)}: that part goes safe`
+  if (!w.isRet && w.years < 1) return `due in ${left}: its money is kept safe`
+  return `${left} left: its plan is ${w.eqTarget}% equity, it holds ${w.eqNow}%`
+}
+
+/** Under a move: what it does for each goal (the safe money goes to the nearest goals first; new equity to the far ones). */
+function WhyGoals({ s, mt }) {
+  if (!s.why?.length && !(s.whyRest >= 1000)) return null
+  return (
+    <div className="g2-why">
+      <b>{s.wants ? 'Why: these goals hold less equity than their plan' : 'Why: what it does for each goal'}{s.whyAll ? ' (all of this month\'s moves together)' : ''}</b>
+      {(s.why || []).map((w) => (
+        <div key={w.goal.goalId} className="g2-wr">
+          <span className="g2-wi">{icon(w.goal)}</span>
+          <span className="g2-wn"><b>{mt(w.goal.goalName)}</b><small>{whyText(w)}</small></span>
+          <span className="g2-wv"><b>{L(w.amount)}</b><small>{s.wants ? 'more equity' : 'to safe funds'}</small></span>
+        </div>
+      ))}
+      {s.whyRest >= 1000 && (
+        <div className="g2-wr">
+          <span className="g2-wi">⚖</span>
+          <span className="g2-wn"><b>All goals together</b><small>brings their mix back toward the plan</small></span>
+          <span className="g2-wv"><b>{L(s.whyRest)}</b><small>to safe funds</small></span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** "₹X to safe funds and ₹Y into equity": what this month's moves add up to. */
+function moveText(steps) {
+  const safe = steps.filter((x) => (x.t === 'switch' && x.toSafe) || x.t === 'protect' || x.t === 'warn').reduce((t, x) => t + (Number(x.total) || 0), 0)
+  const eq = steps.filter((x) => (x.t === 'switch' && !x.toSafe) || x.t === 'cash').reduce((t, x) => t + (Number(x.total) || 0), 0)
+  return [safe >= 1000 && `${L(safe)} to safe funds`, eq >= 1000 && `${L(eq)} into equity`].filter(Boolean).join(' and ') || `${steps.length} step${steps.length > 1 ? 's' : ''}`
 }
 const Row = ({ chip, k, a, b, v }) => <div className="g2-row"><span className={`g2-chip ${chip}`}>{k}</span><div><b>{a}</b><small>{b}</small></div><span className="g2-v">{v}</span></div>
 
@@ -646,6 +717,39 @@ export const GOALS_HOME_CSS = `
 .gl-sc small{font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gl-strip{--ok:#34d399;--warn:#fbbf24}[data-theme="light"] .gl-strip{--ok:#047857;--warn:#b45309}
 .gl-sc.ok b{color:var(--ok)}.gl-sc.warn b{color:var(--warn)}
+.g2-month{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
+.g2-mh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px}
+.g2-mh>b{font-size:15px;font-weight:700;color:var(--text-primary)}
+.g2-mh>span{font-size:12.5px;color:var(--text-muted)}.g2-mh em{font-style:normal;font-weight:600;color:var(--text-primary)}
+.gr{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.gr-hd{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}.gr-hd b{font-size:15px;font-weight:700;color:var(--text-primary)}
+.gr-hd span{font-size:12.5px;color:var(--text-muted)}
+.gr-th,.gr-r{display:grid;grid-template-columns:92px 170px minmax(0,1fr);gap:16px;align-items:start}
+.gr-th{padding:6px 8px;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}
+.gr-r{padding:10px 8px;border-bottom:1px solid var(--border)}.gr-r:last-child{border-bottom:0}
+.gr-r.now{background:var(--bg-inset);border-radius:10px;border-bottom-color:transparent}
+.gr-r.q{padding-top:6px;padding-bottom:6px}.gr-r.q .gr-y b{font-size:13px;color:var(--text-muted)}.gr-r.q .gr-m small{display:none}
+.gr-y{display:flex;flex-direction:column}.gr-y b{font-size:14px;color:var(--text-primary)}.gr-y small{font-size:11.5px;color:var(--text-dim)}
+.gr-m{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.gr-m b{color:var(--text-primary)}.gr-m small{font-size:11px;color:var(--text-dim)}
+.gr-m .pt-bar{display:block;height:5px;width:120px;border-radius:3px;background:#3b82f6;overflow:hidden}.gr-m .pt-bar i{display:block;height:100%;background:#34d399}
+.gr-w{display:flex;flex-direction:column;gap:6px;min-width:0}
+.gr-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline}
+.gr-l>span:first-child{display:flex;flex-direction:column;min-width:0}
+.gr-l b{font-size:13.5px;font-weight:600;color:var(--text-primary)}.gr-l small{font-size:11.5px;color:var(--text-dim)}
+.gr-l.mv b{color:#f59e0b}.gr-l.wn b{color:#fbbf24}.gr-l.go b,.gr-l.ez b,.gr-l.bk b{color:var(--text-primary)}
+.gr-g{border:0;background:none;padding:0;font:inherit;font-weight:600;color:inherit;cursor:pointer}.gr-g:hover{text-decoration:underline;text-underline-offset:3px}
+.gr-a{font-size:13.5px;font-weight:600;color:var(--text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:720px){.gr{padding:12px}.gr-th{display:none}.gr-r{grid-template-columns:1fr;gap:6px}.gr-y{flex-direction:row;gap:8px;align-items:baseline}.gr-m{flex-direction:row;align-items:center;gap:8px}.gr-m .pt-bar{width:90px}}
+.g2-why{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border);display:flex;flex-direction:column;gap:2px}
+.g2-why>b{font-size:12.5px;font-weight:600;color:var(--text-muted);margin-bottom:4px}
+.g2-wr{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 0}
+.g2-wr+.g2-wr{border-top:1px solid var(--border)}
+.g2-wi{font-size:16px;text-align:center}
+.g2-wn{display:flex;flex-direction:column;min-width:0}.g2-wn b{font-size:13.5px;font-weight:600;color:var(--text-primary)}
+.g2-wn small,.g2-wv small{font-size:11.5px;color:var(--text-dim)}
+.g2-wv{display:flex;flex-direction:column;align-items:flex-end;text-align:right}.g2-wv b{font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--text-primary)}
+.g2-wnote{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--text-dim)}
 .gl-tbl{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
 .gl-h,.gl-main{display:grid;grid-template-columns:minmax(0,2.4fr) repeat(2,minmax(0,1fr)) minmax(0,1.5fr) 16px;align-items:center;gap:14px;padding:0 16px}
 .gl-h{height:38px;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}

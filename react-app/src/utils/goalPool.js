@@ -24,6 +24,7 @@
 import { getGoalAllocation, spendsOverYears } from '../data/glidePath'
 import { openPortfolios } from './mfClosed'
 import { needTodayN } from './goalPlan'
+import { retirementSafeShare } from './retirementBuckets'
 
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
 const RET_ONLY = ['epf', 'ppf', 'nps', 'vpf', 'sukanya samriddhi', 'sukanya', 'ssy']
@@ -110,7 +111,9 @@ export function goalWant(g, now = new Date(), sip = 0) {
   // what it should hold today so that this + its running SIP reaches the amount (the same "Need today" the goal shows)
   const want = (years > 0 || Number(g.payYears) > 1) && !isEF(g) ? needTodayN({ target, years, annualReturn: r, sip: Number(sip) || 0, payYears: g.payYears }) : target
   // a retirement goal keeps its mix after the date (the money must last for decades); other goals are spent then
-  const eq = isEF(g) || (years <= 0 && !isRet(g) && !spendsOverYears(g)) ? 0 : getGoalAllocation(g, years).equity / 100
+  let eq = isEF(g) || (years <= 0 && !isRet(g) && !spendsOverYears(g)) ? 0 : getGoalAllocation(g, years).equity / 100
+  // retirement in its last 5 years and after: the Income + Stability buckets are its safe part, in rupees
+  if (isRet(g)) { const s = retirementSafeShare(g, years, want, now); if (s != null) eq = 1 - s }
   return { want, eq, years, target }
 }
 

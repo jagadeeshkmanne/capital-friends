@@ -1,3 +1,30 @@
+import { BUCKET_BUILD_YEARS, getRecommendedAllocation } from '../data/glidePath.js'
+
+// The Income bucket holds 2 years of spending and the Stability bucket 5 years: together the safe part of retirement.
+export const BUCKET_SAFE_MONTHS = 24 + 60
+
+/**
+ * Retirement in its last 5 years and after: the safe part is the Income and Stability buckets in rupees (spending at
+ * retirement, grown by inflation), not a fixed %. Over the 5 build years it moves from the glide path's safe part
+ * (25% at 5 years left) to the full buckets at retirement; after retiring it follows today's spending.
+ * EPF / PPF / NPS count inside Stability (they are safe and are never sold).
+ * @param amount  the money the goal holds (or should hold) today
+ * @returns the safe share 0..1, or null when the glide path decides (more than 5 years left, or no monthly spending entered)
+ */
+export function retirementSafeShare(goal, yearsLeft, amount, planDate = new Date()) {
+  const y = Number(yearsLeft)
+  if (!(y <= BUCKET_BUILD_YEARS) || !(amount > 0)) return null
+  const monthly = getRetirementExpenseBasis(goal, planDate).monthlyExpense
+  if (!(monthly > 0)) return null
+  const buckets = monthly * BUCKET_SAFE_MONTHS
+  if (y <= 0) return Math.min(1, buckets / amount)                       // retired: 7 years of today's spending
+  const target = Number(goal?.targetAmount) || 0
+  const atRetirement = Math.min(1, buckets / (target > 0 ? target : amount))
+  const glide = getRecommendedAllocation('Retirement', BUCKET_BUILD_YEARS).debt / 100
+  const f = (BUCKET_BUILD_YEARS - y) / BUCKET_BUILD_YEARS                   // 0 at 5 years left, 1 at retirement
+  return (1 - f) * glide + f * atRetirement
+}
+
 const EQUITY_CATEGORY_WORDS = [
   'equity', 'elss', 'index', 'large cap', 'mid cap', 'small cap', 'flexi cap',
   'multi cap', 'focused', 'value', 'contra', 'dividend yield', 'sectoral',
