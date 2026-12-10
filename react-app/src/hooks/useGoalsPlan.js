@@ -11,15 +11,15 @@ import { withGoalExtras } from '../utils/goalExtras'
 /** The goals plan for all active goals (pool mode), the one family plan, and "To do this month" — shared by the
  *  Goals page and the app-wide "can't reach your goals" banner. */
 export function useGoalsPlan() {
-  const { goalList, mfHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, settings } = useData()
+  const { goalList, mfHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, mfTransactions, settings } = useData()
   const pool = useGoalPool()
-  return useMemo(() => computeGoalsPlan({ goalList, mfHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, settings }, pool), [goalList, mfHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, settings, pool])
+  return useMemo(() => computeGoalsPlan({ goalList, mfHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, mfTransactions, settings }, pool), [goalList, mfHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, mfTransactions, settings, pool])
 }
 
 /** Same, from plain data and a computeGoalPool() result (used by the validation tests). */
-export function computeGoalsPlan({ goalList: rawGoals, mfHoldings: rawHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, settings }, pool) {
+export function computeGoalsPlan({ goalList: rawGoals, mfHoldings: rawHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, mfTransactions, settings }, pool) {
   const goalList = withGoalExtras(rawGoals, settings) // repeat / paid-over-years settings
-  const mfHoldings = withPortfolioSip(rawHoldings, mfPortfolios) // a portfolio SIP with no fund targets set still counts
+  const mfHoldings = withPortfolioSip(rawHoldings, mfPortfolios, mfTransactions) // the SIPs from the statement, as on the Mutual Funds page
   const goalPortfolioMappings = pool.mappings
   if (!goalList) return { plan: null, todo: null, pool }
   const allocMap = {}; (assetAllocations || []).forEach((a) => { if (a.assetAllocation) allocMap[a.fundCode] = a.assetAllocation })

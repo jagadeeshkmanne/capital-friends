@@ -1188,7 +1188,10 @@ function buildDashboardReportData() {
     // app's Goals page ("To do this month")
     var goalAtt = {}, goalMoves = { steps: [] };
     try {
-      var mv = goalMoves_(allWithExtras, allGoalMappings, activeMFHoldings, activeStockHoldings, activeOther, allocMap, now);
+      // the SIPs from the statement, as in the app (a stopped SIP no longer counts for the goals)
+      var sipTxns = []; try { sipTxns = getAllMFTransactions() || []; } catch (e) { sipTxns = []; }
+      var goalMFHoldings = goalHoldingsWithSip_(activeMFHoldings, activeMFPortfolios, sipTxns);
+      var mv = goalMoves_(allWithExtras, allGoalMappings, goalMFHoldings, activeStockHoldings, activeOther, allocMap, now);
       goalAtt = mv.att;
       var pInfo = function(pid) { var p = activeMFPortfolios.filter(function(x) { return x.portfolioId === pid; })[0] || {}; return { name: String(p.portfolioName || '').replace(/^PFL-/, ''), owner: p.ownerName || '', platform: p.platformBroker || '' }; };
       var fRow = function(r) { return { fundName: r.fund ? r.fund.fundName : '', units: r.units, value: Math.round(r.value || 0), nav: r.fund ? goalNavOf_(r.fund) : 0, all: !!r.all }; };

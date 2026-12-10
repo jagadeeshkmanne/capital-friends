@@ -48,6 +48,23 @@ describe('SIPs', () => {
     expect(out.map((h) => h.ongoingSIP)).toEqual([15000, 5000, 5000])
     expect(withPortfolioSip(hs, [{ portfolioId: 'P2', sipTarget: 9000 }])).toBe(hs)
   })
+  it('the SIPs from the statement win over typed ones; a stopped SIP counts 0; portfolios with no SIP in the statement keep the typed SIP', () => {
+    const buy = (pid, code, date, amt) => ({ portfolioId: pid, fundCode: code, date, type: 'BUY', transactionType: 'SIP', totalAmount: amt })
+    const txns = [
+      buy('P1', '1', '05/09/2026', 10000), buy('P1', '1', '05/10/2026', 10000), buy('P1', '1', '05/11/2026', 10000),   // running, ₹10,000 a month
+      buy('P1', '2', '05/06/2026', 4000), buy('P1', '2', '05/07/2026', 4000),                                          // stopped in July
+      { portfolioId: 'P2', fundCode: '3', date: '20/11/2026', type: 'BUY', transactionType: 'Purchase', totalAmount: 50000 },  // lumpsum only
+    ]
+    const hs = [
+      { portfolioId: 'P1', schemeCode: 1, units: 1, currentValue: 500, ongoingSIP: 5000 },
+      { portfolioId: 'P1', schemeCode: 2, units: 1, currentValue: 500, ongoingSIP: 5000 },
+      { portfolioId: 'P2', schemeCode: 3, units: 1, currentValue: 500, ongoingSIP: 3000 },
+      { portfolioId: 'P3', schemeCode: 4, units: 1, currentValue: 500, ongoingSIP: 0 },
+    ]
+    const out = withPortfolioSip(hs, [{ portfolioId: 'P1', sipTarget: 20000 }, { portfolioId: 'P3', sipTarget: 6000 }], txns)
+    expect(out.map((h) => h.ongoingSIP)).toEqual([10000, 0, 3000, 6000])
+    expect(withPortfolioSip(hs, [], [])).toBe(hs)   // no statement, nothing typed to fill: the same holdings
+  })
   it('monthly contributions count for the goal share', () => {
     expect(itemsMonthly([{ kind: 'mf', holding: { ongoingSIP: 1000 }, fraction: 0.5 }, { kind: 'other', holding: { currentValue: 100, dynamicFields: '{"monthlyContribution":7200}' }, value: 100 }])).toBe(7700)
   })

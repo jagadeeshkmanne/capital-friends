@@ -158,6 +158,85 @@ function goalSipFor_(amountToday, years, r) {
 
 /** A goal's running SIP: its share of the ongoing SIPs of the funds it holds, plus its share of the monthly
  *  contributions to EPF / PPF / NPS / RD (dynamicFields.monthlyContribution). */
+/**
+ * The SIPs found in the imported statement (CAMS marks each instalment as SIP), per 'portfolioId::fundCode':
+ * { running, perMonth }. Same rule as the app's react-app/src/utils/sipDetect.js: change both together.
+ */
+function goalSipsFromStatement_(txns) {
+  var DAY = 864e5, STOPPED_DAYS = 45, WINDOW_DAYS = 100;
+  var PER_MONTH = { daily: 21.7, weekly: 4.33, fortnightly: 2.17, monthly: 1, quarterly: 1 / 3 };
+  function toD(v) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(v || ''));
+    var d = m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : new Date(v);
+    return v && !isNaN(d.getTime()) ? d : null;
+  }
+  function freq(gap) {
+    if (gap == null) return 'monthly';
+    if (gap <= 2) return 'daily';
+    if (gap <= 10) return 'weekly';
+    if (gap <= 20) return 'fortnightly';
+    if (gap <= 45) return 'monthly';
+    return 'quarterly';
+  }
+  var newest = null, byFund = {};
+  (txns || []).forEach(function (t) {
+    var d = toD(t.date);
+    if (d && (!newest || d > newest)) newest = d;
+    if (!d || String(t.type).toUpperCase() !== 'BUY' || !/SIP/i.test(String(t.transactionType || ''))) return;
+    var k = t.portfolioId + '::' + t.fundCode;
+    (byFund[k] = byFund[k] || []).push({ d: d, amt: Number(t.totalAmount) || 0 });
+  });
+  var funds = {};
+  Object.keys(byFund).forEach(function (k) {
+    var list = byFund[k].sort(function (a, b) { return a.d - b.d; });
+    var last = list[list.length - 1];
+    var running = !!newest && newest - last.d <= STOPPED_DAYS * DAY;
+    var recent = list.filter(function (x) { return last.d - x.d <= WINDOW_DAYS * DAY; });
+    var gaps = recent.slice(1).map(function (x, i) { return (x.d - recent[i].d) / DAY; }).filter(function (g) { return g > 0.5; });
+    var sorted = gaps.slice().sort(function (a, b) { return a - b; });
+    var gap = sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
+    var f = freq(gap);
+    var span = recent.length > 1 ? (last.d - recent[0].d) / DAY + (gap || 30.44) : null;
+    var perMonth = span && (f === 'daily' || f === 'weekly' || f === 'fortnightly')
+      ? recent.reduce(function (t, x) { return t + x.amt; }, 0) / (span / 30.44) : last.amt * PER_MONTH[f];
+    funds[k] = { running: running, perMonth: Math.round(perMonth) };
+  });
+  return funds;
+}
+
+/**
+ * The SIP running in each fund, for the goal numbers: the same SIPs as the app (react-app/src/utils/portfolioSip.js
+ * withPortfolioSip: change both together).
+ *   1. A portfolio whose statement has SIP instalments: each fund's SIP is the one found there; a stopped SIP counts 0.
+ *   2. Other portfolios: the typed Ongoing SIP (column K); when no fund has one, the portfolio's SIP target shared by value.
+ */
+function goalHoldingsWithSip_(holdings, portfolios, txns) {
+  if (!holdings || !holdings.length) return holdings;
+  var found = txns && txns.length ? goalSipsFromStatement_(txns) : {};
+  var fromStatement = {};
+  Object.keys(found).forEach(function (k) { fromStatement[k.split('::')[0]] = true; });
+  var keyOf = function (h) { return h.portfolioId + '::' + String(h.schemeCode || h.fundCode || ''); };
+  var out = holdings.map(function (h) {
+    if (!fromStatement[h.portfolioId]) return h;
+    var f = found[keyOf(h)];
+    var v = f && f.running ? f.perMonth : 0;
+    return (Number(h.ongoingSIP) || 0) === v ? h : Object.assign({}, h, { ongoingSIP: v });
+  });
+  (portfolios || []).forEach(function (p) {
+    var sipTarget = Number(p.sipTarget) || 0;
+    if (sipTarget < 100 || p.status === 'Inactive' || fromStatement[p.portfolioId]) return;
+    var hs = out.filter(function (h) { return h.portfolioId === p.portfolioId && Number(h.units) > 0; });
+    if (!hs.length || hs.some(function (h) { return (Number(h.ongoingSIP) || 0) > 0; })) return;
+    var takers = hs.filter(function (h) { return !h.sipRestricted; });
+    if (!takers.length) return;
+    var total = takers.reduce(function (t, h) { return t + (Number(h.currentValue) || 0); }, 0);
+    takers.forEach(function (h) {
+      out[out.indexOf(h)] = Object.assign({}, h, { ongoingSIP: Math.round(total > 0 ? sipTarget * (Number(h.currentValue) || 0) / total : sipTarget / takers.length) });
+    });
+  });
+  return out;
+}
+
 function goalRunningSip_(att) {
   return ((att && att.items) || []).reduce(function (t, it) {
     if (it.kind === 'mf') return t + (Number(it.holding && it.holding.ongoingSIP) || 0) * (it.fraction || 0);
