@@ -17,9 +17,9 @@ import { readIncomePlan, readRefillLog, splitToSources, swpPending } from '../..
 import * as api from '../../services/api'
 
 const BUCKET = {
-  b1: { name: 'Income', long: 'Income bucket', icon: Wallet, text: 'text-emerald-400', soft: 'bg-emerald-500/10', bar: 'bg-emerald-500/60', border: 'border-emerald-500/40', holds: 'Liquid and short-term debt funds' },
+  b1: { name: 'Income', long: 'Income bucket', icon: Wallet, text: 'text-sky-400', soft: 'bg-sky-500/10', bar: 'bg-sky-500/60', border: 'border-sky-500/40', holds: 'Liquid and short-term debt funds' },
   b2: { name: 'Stability', long: 'Stability bucket', icon: ShieldCheck, text: 'text-amber-400', soft: 'bg-amber-500/10', bar: 'bg-amber-500/55', border: 'border-amber-500/40', holds: 'Hybrid and medium-term debt funds' },
-  b3: { name: 'Growth', long: 'Growth bucket', icon: TrendingUp, text: 'text-violet-400', soft: 'bg-violet-500/10', bar: 'bg-violet-500/60', border: 'border-violet-500/40', holds: 'Equity funds' },
+  b3: { name: 'Growth', long: 'Growth bucket', icon: TrendingUp, text: 'text-emerald-400', soft: 'bg-emerald-500/10', bar: 'bg-emerald-500/60', border: 'border-emerald-500/40', holds: 'Equity funds' },
 }
 
 const REASON = {
@@ -442,7 +442,7 @@ export function BucketHelpLink({ className = '' }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors ${className}`}>
+      <button type="button" onClick={() => setOpen(true)} className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors ${className}`}>
         <CircleHelp size={14} /> How it works
       </button>
       {open && createPortal(<Modal open onClose={() => setOpen(false)} title="How the 3 buckets work" maxWidth="max-w-2xl" maxHeight="max-h-[90vh]"><BucketHowItWorks /></Modal>, document.body)}

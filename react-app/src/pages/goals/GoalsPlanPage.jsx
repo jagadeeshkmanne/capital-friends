@@ -15,8 +15,8 @@ import PageLoading from '../../components/PageLoading'
 import { useGoalPool } from '../../hooks/useGoalPoolSync'
 import { useGoalsPlan } from '../../hooks/useGoalsPlan'
 import MoneyForGoals from './MoneyForGoals'
-import GoalsHome, { Step, GOALS_HOME_CSS, AsideCtx, Buckets } from './GoalsHome'
-import { GoalActionCards } from './GoalActions'
+import GoalsHome, { Step, GOALS_HOME_CSS, AsideCtx, Buckets, GoalsStrip } from './GoalsHome'
+import { GoalActionCards, useGoalActionCount } from './GoalActions'
 import Modal from '../../components/Modal'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -24,6 +24,7 @@ import MFRebalanceDialog from '../../components/forms/MFRebalanceDialog'
 import GoalForm from '../../components/forms/GoalForm'
 import { goalRoad } from '../../utils/goalPlan'
 import { getGoalAllocation } from '../../data/glidePath'
+import { switchCovers } from '../../utils/goalTodo'
 
 export const L = (v) => (v ? formatINR(Math.round(v)) : '—')
 const U = (n) => Number(n).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -234,7 +235,7 @@ function GoalsHeader({ plans, netWorth, extra = 0, aside = 0 }) {
       <div className="gp-panel gp-nw">
         <div><span className="gp-lbl">Total net worth</span><b className="gp-nwv">{L(nw)}</b></div>
         <div className="gp-nws">
-          <div><span><i style={{ background: '#8b5cf6' }} />Allocated to goals</span><b style={{ color: 'var(--accent-violet)' }}>{L(has)} <small>({pc(has)}%)</small></b>{aside > 1000 && <small style={{ display: 'block', color: 'var(--text-muted)', marginTop: 4 }}>incl. {L(aside)} set aside for goals whose date has come (until you withdraw it)</small>}</div>
+          <div><span><i style={{ background: '#10b981' }} />Allocated to goals</span><b style={{ color: 'var(--accent-green)' }}>{L(has)} <small>({pc(has)}%)</small></b>{aside > 1000 && <small style={{ display: 'block', color: 'var(--text-muted)', marginTop: 4 }}>incl. {L(aside)} set aside for goals whose date has come (until you withdraw it)</small>}</div>
           <div><span><i style={{ background: '#34d399' }} />Free money</span><b style={{ color: '#34d399' }}>{L(free)} <small>({pc(free)}%)</small></b><small style={{ display: 'block', color: 'var(--text-muted)', marginTop: 4 }}>{free > 1000 ? 'Liquid money (funds, stocks, cash, FD) no goal needs yet: you could lower a SIP or add a goal' : 'Only liquid money counts: funds, stocks, cash, FD'}</small></div>
           <div><span><i style={{ background: 'var(--border)' }} />Not for goals</span><b>{L(notFor)} <small>({pc(notFor)}%)</small></b><small style={{ display: 'block', color: 'var(--text-muted)', marginTop: 4 }}>Home, physical gold, retirement-only money and anything you left out</small></div>
         </div>
@@ -245,7 +246,7 @@ function GoalsHeader({ plans, netWorth, extra = 0, aside = 0 }) {
         <div className="gp-tile"><span className="gp-lbl">Gap</span><b style={{ color: 'var(--accent-amber)' }}>{L(Math.max(0, target - has))}</b><small>{short.length ? 'target minus today' : 'your money + SIPs grow into it'}</small></div>
         <div className="gp-tile"><span className="gp-lbl">Progress</span><b style={{ color: 'var(--accent-amber)' }}>{prog.toFixed(1)}%</b><small>{plans.length} goal{plans.length > 1 ? 's' : ''}</small></div>
         <div className="gp-tile gp-tile-or">
-          <div><span className="gp-lbl">SIP / month</span><b style={{ color: 'var(--accent-violet)' }}>{sipNeed ? L(sipNeed) : '—'}</b><small>{short.length ? `for ${short.length} short goal${short.length > 1 ? 's' : ''}` : 'on track: no extra SIP needed'}</small></div>
+          <div><span className="gp-lbl">SIP / month</span><b style={{ color: 'var(--accent-green)' }}>{sipNeed ? L(sipNeed) : '—'}</b><small>{short.length ? `for ${short.length} short goal${short.length > 1 ? 's' : ''}` : 'on track: no extra SIP needed'}</small></div>
           <em>OR</em>
           <div style={{ textAlign: 'right' }}><span className="gp-lbl">Lump sum today</span><b style={{ color: 'var(--accent-amber)' }}>{lump ? L(lump) : '—'}</b><small>{short.length ? 'one time' : '\u00a0'}</small></div>
         </div>
@@ -310,7 +311,7 @@ function GoalList({ plans, all, ctx }) {
   )
 }
 
-const JAR_COL = { inc: '#10b981', stb: '#f59e0b', grw: '#8b5cf6' }
+const JAR_COL = { inc: '#38bdf8', stb: '#f59e0b', grw: '#10b981' }
 /** A jar like the buckets page: the fill shows how big that bucket is next to the others. */
 function Jar({ cls, f }) {
   const c = JAR_COL[cls], h = 92, top = 16, fh = Math.max(8, Math.min(1, f) * (h - top - 6))
@@ -327,7 +328,7 @@ function Jar({ cls, f }) {
 }
 
 /** Retirement goals: the 3 buckets the money moves into in the last 5 years, and a way to open the full buckets page. */
-export function BucketsPanel({ p, onOpen }) {
+export function BucketsPanel({ p, onOpen, bare }) {
   const stop = (p.road || []).find((r) => r.k === 'bucket') || (p.road || []).find((r) => r.k === 'goal')
   const b = stop?.bucket
   const start = p.bucketMode ? 'now' : stop?.y0 ? String(stop.y0) : null
@@ -336,8 +337,8 @@ export function BucketsPanel({ p, onOpen }) {
   const fill = { inc: tot ? b.income / tot : 0.25, stb: tot ? b.stability / tot : 0.45, grw: tot ? growth / tot : 0.8 }
   const box = (cls, name, sub, v) => <div className={`gp-bk ${cls}`}><Jar cls={cls} f={fill[cls]} /><span>{name}</span><b>{v ? L(v) : '—'}</b><small>{sub}</small></div>
   return (
-    <div className="gp-panel">
-      <div className="gp-ph"><h2>Retirement buckets</h2><span className="gp-hs">{p.years <= 0 ? 'You are retired: your monthly income comes from the Income jar, Stability refills it each year, and Growth refills Stability after good years.' : p.bucketMode ? 'You are in the last 5 years: your money now follows the 3 buckets.' : `Your money moves into 3 buckets from ${start || 'the last 5 years'}, 5 years before you retire. Until then it follows the road below.`}</span></div>
+    <div className={bare ? '' : 'gp-panel'}>
+      <div className={bare ? 'gd-tn' : 'gp-ph'}>{bare ? null : <h2>Retirement buckets</h2>}<span className={bare ? '' : 'gp-hs'}>{p.years <= 0 ? 'You are retired: your monthly income comes from the Income jar, Stability refills it each year, and Growth refills Stability after good years.' : p.bucketMode ? 'You are in the last 5 years: your money now follows the 3 buckets.' : `Your money moves into 3 buckets from ${start || 'the last 5 years'}, 5 years before you retire. Until then it follows the plan by year.`}</span></div>
       <div className="gp-bks">
         {box('inc', 'Income', '2 years of expenses · safe', b?.income)}
         {box('stb', 'Stability', '5 years of expenses · hybrid / debt', b?.stability)}
@@ -371,7 +372,7 @@ function MixRow({ p }) {
   const off = Math.abs(p.eqNow - p.eqTarget) >= 5
   return (
     <div className="gp-mix">
-      <span><i style={{ background: '#8b5cf6' }} />Equity {p.eqNow}%</span>
+      <span><i style={{ background: '#10b981' }} />Equity {p.eqNow}%</span>
       <span><i style={{ background: '#38bdf8' }} />Debt {100 - p.eqNow}%</span>
       <span className="gp-mix-t">Plan {p.eqTarget} : {100 - p.eqTarget} <b style={{ color: off ? 'var(--accent-amber)' : 'var(--accent-green)' }}>{off ? 'off by ' + Math.abs(p.eqNow - p.eqTarget) : '✓'}</b></span>
     </div>
@@ -510,64 +511,89 @@ function FamilyBlock({ f, pname, mt }) {
 /* ───────── goal page ───────── */
 function GoalDetail({ p, ctx, todo }) {
   const { mt, navigate, pname } = ctx
-  const gp = gapTxt(p), g = p.goal
-  // the status dot says 'short' when the gap does (a retired goal far below its amount is not 'on plan')
-  const [stt, sc] = /short/.test(gp[0]) && p.status === 'good' ? ['Short', 'var(--accent-rose)'] : STATUS[p.status]
-  let n = 0
-  // the family plan's steps that belong to this goal (make it safer, money ready) — the same as on the phone
-  const own = (todo?.steps || []).filter((x) => (x.t === 'protect' || x.t === 'warn' || x.t === 'ready') && x.goal?.goalId === g.goalId)
-  const st = realSteps(p).filter((x) => !own.some((o) => o.t === x.t))
+  const g = p.goal, gs = goalStatus(p)
+  const [tab, setTab] = useState('plan')
+  const t = tab === 'bk' && !p.isRet ? 'plan' : tab
+  const nAct = useGoalActionCount(p, todo)
+  const moreTime = (g0) => navigate(`/goals/classic?edit=${encodeURIComponent(g0.goalId)}`)
+  const n = Math.max(1, Number(g.payYears) || 1), y = new Date(g.targetDate).getFullYear()
+  const short = p.state === 'short' && p.years > 0
+  const off = !p.bucketMode && p.eqNow != null && p.eqTarget != null && Math.abs(p.eqNow - p.eqTarget) > 10
+  // this goal's own switch steps (not pool mode): what each fund holds after them
+  const st = realSteps(p)
   const after = {}
   st.filter((s) => s.t === 'switch').forEach((s) => {
     const kf = `${s.portfolioId}::${s.from.schemeCode || s.from.fundCode}`; after[kf] = (after[kf] || 0) - s.sellValue
     if (s.to) { const kt = `${s.portfolioId}::${s.to.schemeCode || s.to.fundCode}`; after[kt] = (after[kt] || 0) + s.buyValue }
   })
-  const fundsEq = p.att.total > 0 ? Math.round(p.att.equity / p.att.total * 100) : null
   return (
     <>
-      <div className="gp-panel">
-        <div className="gp-vh gp-hero"><Ring p={p} big /><div><b>{icon(g)} {mt(g.goalName)}</b><span>Due {new Date(g.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {goalStatus(p).when}</span></div><Dot c={sc}>{stt}</Dot></div>
-        <Grid six four cells={goalCells(p, gp)} />
-        <MixRow p={p} />
-        <NeedRow p={p} />
-        {(() => { const nx = planRows(p).find((r) => r.kind !== 'today'); return (
-          <button type="button" className="gp-next" onClick={() => document.getElementById('gp-plan')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-            <span className="gp-next-i">☰</span>
-            <span className="gp-next-t">{nx ? <><i>Next · </i>{nx.y ? `${nx.y}: ` : ''}{nx.title}</> : 'How the money moves to safe funds by the goal year'}</span>
-            <span className="gp-next-b">View plan ↓</span>
-          </button>) })()}
+      <style>{GOALS_HOME_CSS}</style>
+      {/* 1. the goal on one line */}
+      <div className="gd-head">
+        <span className="gd-ic">{icon(g)}</span>
+        <div className="gd-nm"><h2>{mt(g.goalName)}</h2><small>Due {new Date(g.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {gs.when}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></div>
+        <span className={`gd-st ${gs.tone === 'warn' ? 'warn' : ''}`}>{gs.badge}</span>
       </div>
+      {/* 2. its numbers on one strip */}
+      <GoalsStrip cells={[
+        { label: 'Goal amount', value: L(p.target), note: n > 1 ? `over ${n} years from ${y}` : `in ${y}` },
+        { label: 'Set aside today', value: L(p.has), note: short ? `of ${L(p.need)} needed` : gs.due ? 'kept for its date' : 'all it needs today', tone: short ? 'warn' : '' },
+        { label: 'Status', value: gs.gap[1], note: short ? `add ${L(p.addSip)}/mo or ${L(p.lumpToday)} once` : gs.gapNote, tone: gs.gap[0] },
+        { label: 'SIP a month', value: p.sip > 0 ? L(p.sip) : 'None', note: p.sip > 0 ? 'its share of your SIPs' : 'no SIP running' },
+        p.eqNow != null && { label: 'Equity / debt', value: `${p.eqNow}% / ${100 - p.eqNow}%`, note: p.bucketMode ? 'follows the 3 buckets' : `plan ${p.eqTarget}% / ${100 - p.eqTarget}%`, tone: off ? 'warn' : '' },
+      ]} />
 
-      <div className="gp-panel">
-        <div className="gp-ph"><h2>Action required</h2><span className="gp-hs">What to do now for this goal, and why. The button shows each step.</span></div>
-        <GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={(g0) => navigate(`/goals/classic?edit=${encodeURIComponent(g0.goalId)}`)} />
+      {/* 3. what to do now: a panel when there is something to do, one green line when not */}
+      {nAct > 0
+        ? <div className="gp-panel"><div className="gp-ph"><h2>Action required · {nAct}</h2></div><GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={moreTime} /></div>
+        : <GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={moreTime} />}
+
+      {/* 4. the rest in tabs: the plan year by year, the money counted for it, and the buckets (retirement) */}
+      <div className="gp-panel gd-tp">
+        <GoalTabs value={t} onChange={setTab} options={[['plan', 'Plan by year'], ['inv', 'Investments', p.att.items.length], p.isRet && ['bk', 'Buckets']]} />
+        {t === 'plan' && <PlanByYear p={p} todo={todo} bare />}
+        {t === 'inv' && <>
+        <p className="gd-tn">{L(p.att.total)} counted for this goal · {p.att.equity < 0.5 ? 'all safe' : p.att.total - p.att.equity < 0.5 ? 'all growth' : `${L(p.att.equity)} growth, ${L(p.att.total - p.att.equity)} safe`}</p>
+        {p.att.items.length ? (
+          <div className="it">
+            <div className="it-h"><span>Investment</span><span>Equity</span><span>Units · NAV</span><span>Value</span><span>Its share</span></div>
+            {p.att.items.slice().sort((a, b) => b.value - a.value).map((it) => {
+              const h = it.holding, d = after[it.key] || 0
+              const units = it.kind === 'mf' ? (Number(h.units) || 0) * (it.fraction || 1) : it.kind === 'stock' ? (Number(h.quantity) || 0) * (it.fraction || 1) : null
+              const eq = Math.round((it.eq || 0) * 100)
+              const part = it.fraction != null && it.fraction < 0.999 && it.fraction > 0
+              return (
+                <div className="it-r" key={it.key}>
+                  <span className="it-n"><span className={`it-i ${eq >= 50 ? 'g' : 's'}`}>{eq >= 50 ? <TrendingUp size={14} /> : <ShieldCheck size={14} />}</span>
+                    <span><b>{it.kind === 'mf' ? fname(h) : (h.companyName || h.symbol || mt(h.investmentName || h.investmentType || ''))}</b><small>{pname(it.portfolioId) || (it.kind === 'stock' ? 'Stocks' : 'Other investment')}</small></span></span>
+                  <span className="it-c">{eq}%</span>
+                  <span className="it-c it-u">{units != null ? `${U(units)}${h.currentNav ? ` · ₹${Number(h.currentNav).toFixed(2)}` : ''}` : '—'}</span>
+                  <span className="it-c"><b>{L(it.value)}</b>{Math.abs(d) >= 1000 ? <small style={{ color: d < 0 ? 'var(--accent-rose)' : 'var(--accent-green)' }}>{d < 0 ? '−' : '+'}{L(Math.abs(d))} after the switch</small> : null}</span>
+                  <span className="it-c it-s">{part ? `${Math.round(it.fraction * 100)}% of ${L(it.value / it.fraction)}` : 'all of it'}</span>
+                </div>
+              )
+            })}
+          </div>
+        ) : <div className="gp-ok">No investments counted for this goal yet. Choose them in Allocate Money for Goals.</div>}
+        </>}
+
+        {t === 'bk' && ((p.years <= 0 || p.bucketMode)
+          ? <div className="g2"><Buckets p={p} items={(p.att?.items || []).filter((it) => it.value > 0.5).sort((a, b) => b.value - a.value)} retired={p.years <= 0} mt={mt} pname={pname} /></div>
+          : <BucketsPanel p={p} bare />)}
       </div>
-
-      <div className="gp-panel">
-        <div className="gp-ph"><h2>Investments in this goal · {p.att.items.length}</h2><span className="gp-hs">{L(p.att.total)} counted for this goal</span></div>
-        {fundsEq !== null && <div className="gp-gs"><div className="gp-gs-bar"><i style={{ width: `${fundsEq}%` }} /></div><div className="gp-gs-l"><span><b className="g">●</b> Growth {L(p.att.equity)} · {fundsEq}%</span><span><b className="s">●</b> Safe {L(p.att.total - p.att.equity)} · {100 - fundsEq}%</span></div></div>}
-        {p.att.items.length ? <div className="gp-grp">
-          {p.att.items.slice().sort((a, b) => b.value - a.value).map((it) => {
-            const h = it.holding, d = after[it.key] || 0
-            const units = it.kind === 'mf' ? (Number(h.units) || 0) * (it.fraction || 1) : null
-            return (
-              <div className="gp-fr" key={it.key}>
-                <span className={`gp-fi ${it.eq >= 0.5 ? 'g' : 's'}`}>{it.eq >= 0.5 ? <TrendingUp size={16} /> : <ShieldCheck size={16} />}</span>
-                <div className="gp-fn"><b>{it.kind === 'mf' ? fname(h) : (h.companyName || h.symbol || h.investmentName)}</b><small>{Math.round(it.eq * 100)}% equity{units != null && ` · ${U(units)} units`}{h.currentNav ? ` · NAV ₹${Number(h.currentNav).toFixed(2)}` : ''}{pname(it.portfolioId) && ` · ${pname(it.portfolioId)}`}</small></div>
-                <div className="gp-fv"><b>{L(it.value)}</b>{it.fraction != null && it.fraction < 0.999 && it.fraction > 0 ? <small className="gp-fp">{Math.round(it.fraction * 100)}% of {L(it.value / it.fraction)}</small> : <small>all of it</small>}{Math.abs(d) >= 1000 ? <small style={{ color: d < 0 ? 'var(--accent-rose)' : '#22c55e' }}>{d < 0 ? '−' : '+'}{L(Math.abs(d))} → {L(it.value + d)}</small> : st.length ? <small>no change</small> : null}</div>
-              </div>
-            )
-          })}
-        </div> : <div className="gp-ok">No investments linked yet. Link them in <a className="gp-link" onClick={() => navigate('/goals/classic')}>Edit &amp; link goals</a>.</div>}
-      </div>
-
-      <div id="gp-plan"><PlanByYear p={p} /></div>
-
-      {p.isRet && ((p.years <= 0 || p.bucketMode)
-        ? <div className="gp-panel g2"><style>{GOALS_HOME_CSS}</style><Buckets p={p} items={(p.att?.items || []).filter((it) => it.value > 0.5).sort((a, b) => b.value - a.value)} retired={p.years <= 0} mt={mt} pname={pname} /></div>
-        : <BucketsPanel p={p} />)}
-
     </>
+  )
+}
+
+/** Tabs inside a goal (Plan by year · Investments · Buckets), the same underline tabs as Need money. options: [[key, label, count?]] */
+export function GoalTabs({ value, onChange, options }) {
+  return (
+    <div className="gd-tabs" role="tablist">
+      {options.filter(Boolean).map(([k, label, n]) => (
+        <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{label}{n != null ? <i>{n}</i> : null}</button>
+      ))}
+    </div>
   )
 }
 
@@ -579,12 +605,12 @@ export function planRows(p) {
   const rows = []
   const yl = (x) => (x > 0 ? `${x} yr${x > 1 ? 's' : ''} left` : '')
   const push = (r) => {
-    if (r.k === 'safer') rows.push({ y: r.y, sub: yl(r.yl), kind: 'safer', title: `Move about ${L(r.amount)} to safe funds`, line: 'As the goal comes closer, part of its equity moves to debt / liquid funds.', eq0: r.eq0, eq: r.eq })
-    else if (r.k === 'ease') rows.push({ y: r.y, sub: yl(r.yl), kind: 'ease', title: 'Equity eases slowly', line: 'About 2 points a year, from 85% towards 75% at retirement.', eq0: 85, eq: 75 })
+    if (r.k === 'safer') rows.push({ y: r.y, sub: yl(r.yl), kind: 'safer', title: `Move about ${L(r.amount)} to safe funds`, act: 'Move to safe funds', amount: r.amount, line: 'As the goal comes closer, part of its equity moves to debt / liquid funds.', eq0: r.eq0, eq: r.eq })
+    else if (r.k === 'ease') rows.push({ y: r.y, sub: yl(r.yl), kind: 'ease', title: 'Equity eases slowly', act: 'Equity eases slowly', line: 'About 2 points a year, from 85% to 75% by 5 years left.', eq: 85 })
     else if (r.k === 'bucket') rows.push({ y: `${r.y0}–${r.y}`, sub: 'last 5 years', kind: 'bucket', title: 'Fill the 3 buckets', line: 'Each quarter, move money from Growth into Income and Stability.' })
     else if (r.k === 'goal') {
-      if (p.isRet) rows.push({ y: r.y, sub: 'retire', kind: 'goal', title: r.bucket?.monthly ? `Income starts: ${L(r.bucket.monthly)} a month` : 'Monthly income starts', line: 'Paid from the Income bucket; refill it from Stability, and Stability from Growth.' })
-      else rows.push({ y: r.y, sub: 'goal year', kind: 'goal', title: `Withdraw ${L(p.target)}`, line: 'The Withdraw button lists each step.', eq: 0 })
+      if (p.isRet) rows.push({ y: r.y, sub: 'retire', kind: 'goal', title: r.bucket?.monthly ? `Income starts: ${L(r.bucket.monthly)} a month` : 'Monthly income starts', act: 'Monthly income starts', amount: r.bucket?.monthly || null, per: '/mo', line: 'Paid from the Income bucket; refill it from Stability, and Stability from Growth.' })
+      else rows.push({ y: r.y, sub: 'goal year', kind: 'goal', title: `Withdraw ${L(p.target)}`, act: 'Withdraw', amount: p.target, line: 'The Withdraw button lists each step.', eq: 0 })
     }
   }
   if (!p.isRet && n > 1) {
@@ -592,8 +618,9 @@ export function planRows(p) {
     for (const r of stops) if (r.k !== 'goal' && r.y < y0) push(r)
     for (let k = 0; k < n; k++) {
       const rest = n - k - 1
-      rows.push({ y: y0 + k, sub: k === 0 ? 'goal year' : `payment ${k + 1} of ${n}`, kind: rest ? 'pay' : 'goal', title: `Withdraw about ${L(part)}`,
-        line: rest ? `Part ${k + 1} of ${n}. The other ${rest} stay${rest === 1 ? 's' : ''} invested at about ${getGoalAllocation({ ...g, payYears: rest }, 1).equity}% equity.` : `The last part. The goal is complete.` })
+      const eqRest = rest ? getGoalAllocation({ ...g, payYears: rest }, 1).equity : 0
+      rows.push({ y: y0 + k, sub: k === 0 ? 'goal year' : `payment ${k + 1} of ${n}`, kind: rest ? 'pay' : 'goal', title: `Withdraw about ${L(part)}`, act: `Withdraw part ${k + 1} of ${n}`, amount: part, eq: eqRest,
+        line: rest ? `The other ${rest} part${rest === 1 ? '' : 's'} stay${rest === 1 ? 's' : ''} invested at about ${eqRest}% equity.` : `The last part. The goal is complete.` })
     }
     return rows
   }
@@ -601,46 +628,45 @@ export function planRows(p) {
   return rows
 }
 
-const PBY_COLOR = { safer: '#f59e0b', ease: '#a78bfa', bucket: '#14b8a6', pay: '#3b82f6', goal: '#22c55e' }
-/** Plan by year as a timeline (laptop and phone): Today first, then each year's move with a small equity bar. */
-export function PlanByYear({ p }) {
+const PBY_COLOR = { safer: '#f59e0b', ease: '#2dd4bf', bucket: '#14b8a6', pay: '#3b82f6', goal: '#22c55e', today: 'var(--text-primary)' }
+/** Plan by year as one table (laptop and phone): each year, the equity and debt the goal holds then, what happens,
+ *  and how much. Today first: what it holds now and this month's step, if any. */
+export function PlanByYear({ p, todo, bare }) {
   const rows = planRows(p)
   if (!rows.length) return null
   const now = new Date().getFullYear()
-  const Bar = ({ eq0, eq, c }) => (eq == null ? null : (
-    <div className="mt-2 flex items-center gap-2 text-[12px] tabular-nums text-[var(--text-dim)]">
-      <span>Equity</span>
-      {eq0 != null && <><span className="relative h-1.5 w-14 overflow-hidden rounded-full bg-[var(--bg-inset)]"><span className="absolute inset-y-0 left-0 rounded-full bg-[var(--text-dim)]" style={{ width: `${eq0}%` }} /></span><span>{eq0}%</span><span>→</span></>}
-      <span className="relative h-1.5 w-14 overflow-hidden rounded-full bg-[var(--bg-inset)]"><span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${eq}%`, background: c }} /></span>
-      <b className="font-semibold text-[var(--text-primary)]">{eq}%</b>
-    </div>
-  ))
+  const own = (todo?.steps || []).find((x) => (x.t === 'protect' || x.t === 'warn') && x.goal?.goalId === p.goal.goalId)
+  const cover = own ? 0 : switchCovers(todo, p)
+  const offNow = !p.bucketMode && p.eqNow != null && p.eqTarget != null && p.eqNow - p.eqTarget > 10
+  const underNow = !p.bucketMode && p.eqNow != null && p.eqTarget != null && p.eqTarget - p.eqNow > 10
+  const locked = (p.att?.items || []).filter((it) => it.kind === 'other' && /epf|ppf|nps|vpf/i.test(it.holding?.investmentType || '')).reduce((t, it) => t + it.value, 0)
+  const today = {
+    y: now, sub: 'today', kind: own || cover ? 'safer' : 'today', eq: p.eqNow, amount: own ? own.total : cover || null,
+    act: own ? (own.t === 'warn' ? 'Move to safe funds yourself' : 'Move to safe funds') : cover ? "This month's switch makes it safer" : p.eqNow == null ? 'Nothing set aside yet' : offNow ? `More equity than its plan (${p.eqTarget}%)` : underNow ? `Less equity than its plan (${p.eqTarget}%)` : 'On plan',
+    line: own ? 'The steps are under Action required.' : cover ? 'The switch is in this month’s steps on the Goals page.' : offNow ? 'No switch yet: the app asks once a goal is within 5 years and more than 20 points over.' : underNow && p.has > 0 && locked / p.has >= 0.5 ? `Mostly EPF / PPF / NPS (${L(locked)}), which count as debt.` : `${L(p.has)} set aside today.`,
+  }
+  const all = [today, ...rows.map((r) => ({ ...r, act: r.act || r.title }))]
+  const hint = "How much is in equity and in debt each year, and what happens that year. Amounts are estimates; the exact units show in that year's steps."
   return (
-    <div className="gp-panel">
-      <div className="gp-ph"><h2>Plan by year</h2><span className="gp-hs">What happens to this goal's money, year by year. Amounts are estimates; the exact units show in that year's steps.</span></div>
-      <ol className="relative mt-1">
-        <li className="relative flex gap-3 pb-4">
-          <span className="relative z-[1] mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-2 border-[var(--text-dim)] bg-[var(--bg-card)]" />
-          <span className="absolute left-[6px] top-5 bottom-0 w-0.5 bg-[var(--border)]" />
-          <div className="min-w-0"><div className="text-[13px] font-semibold text-[var(--text-primary)]">📍 Today · {now}</div>
-            <div className="text-[13px] text-[var(--text-dim)]">{L(p.has)} in this goal{p.eqNow != null ? ` · ${p.eqNow}% equity${!p.bucketMode && p.eqTarget != null && Math.abs(p.eqNow - p.eqTarget) > 10 ? ` (plan for now: ${p.eqTarget}%)` : ''}` : ''}</div></div>
-        </li>
-        {rows.map((r, i) => {
-          const c = PBY_COLOR[r.kind] || '#a78bfa', last = i === rows.length - 1
+    <div className={bare ? '' : 'gp-panel'}>
+      {bare ? <p className="gd-tn">{hint}</p> : <div className="gp-ph"><h2>Plan by year</h2><span className="gp-hs">{hint}</span></div>}
+      <div className="pt">
+        <div className="pt-h"><span>Year</span><span>Equity · debt</span><span>What happens</span><span>Amount</span></div>
+        {all.map((r, i) => {
+          const c = PBY_COLOR[r.kind] || 'var(--text-primary)'
           return (
-            <li key={i} className="relative flex gap-3 pb-4">
-              <span className="relative z-[1] mt-1 h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: c, boxShadow: `0 0 0 4px ${c}22` }} />
-              {!last && <span className="absolute left-[6px] top-5 bottom-0 w-0.5 bg-[var(--border)]" />}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2"><b className="text-[15px] tabular-nums text-[var(--text-primary)]">{r.y}</b><span className="text-[12px] text-[var(--text-dim)]">{r.sub}</span></div>
-                <div className="mt-0.5 text-[15px] font-semibold leading-snug" style={{ color: c }}>{r.title}</div>
-                <div className="mt-0.5 text-[13px] leading-snug text-[var(--text-secondary)]">{r.line}</div>
-                <Bar eq0={r.eq0} eq={r.eq} c={c} />
-              </div>
-            </li>
+            <div key={i} className={`pt-r${i === 0 ? ' now' : ''}`}>
+              <span className="pt-y"><b>{r.y}</b><small>{r.sub}</small></span>
+              <span className="pt-m">{r.eq == null ? <small>{r.kind === 'bucket' ? 'the 3 buckets' : '—'}</small> : <>
+                <span><b>{r.eq}%</b> · {100 - r.eq}%{r.eq0 != null && r.eq0 !== r.eq ? <small> (from {r.eq0}%)</small> : null}</span>
+                <span className="pt-bar" title={`${r.eq}% equity, ${100 - r.eq}% debt`}><i style={{ width: `${r.eq}%` }} /></span></>}
+              </span>
+              <span className="pt-w"><b style={{ color: c }}>{r.act}</b>{r.line ? <small>{r.line}</small> : null}</span>
+              <span className="pt-a">{r.amount ? `${L(r.amount)}${r.per ? r.per : ''}` : '—'}</span>
+            </div>
           )
         })}
-      </ol>
+      </div>
     </div>
   )
 }
@@ -707,13 +733,52 @@ export function Road({ items }) {
 }
 
 export const GP_CSS = `
+.gd-head{display:flex;align-items:center;gap:12px}
+.gd-tp{padding-top:4px}
+.gd-tabs{display:flex;gap:2px;margin:0 -8px 12px;padding:0 4px;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
+.gd-tabs::-webkit-scrollbar{display:none}
+.gd-tabs button{position:relative;display:inline-flex;align-items:center;gap:6px;flex:none;height:44px;padding:0 12px;border:0;background:none;font:inherit;font-size:14px;font-weight:500;color:var(--text-muted);cursor:pointer;white-space:nowrap}
+.gd-tabs button:hover{color:var(--text-primary)}
+.gd-tabs button[aria-selected="true"]{color:var(--text-primary);font-weight:600}
+.gd-tabs button[aria-selected="true"]::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2.5px;border-radius:2px;background:#00b386}
+.gd-tabs i{padding:1px 7px;border-radius:999px;font-style:normal;font-size:11.5px;font-weight:600;color:var(--text-secondary);background:var(--bg-inset)}
+.gd-tabs button[aria-selected="true"] i{color:#00b386;background:color-mix(in srgb,#00b386 16%,transparent)}
+.gd-tabs button:focus-visible{outline:2px solid #00b386;outline-offset:-3px;border-radius:8px}
+.gd-tn{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:var(--text-muted)}
+.gd-ic{width:44px;height:44px;flex:none;display:grid;place-items:center;font-size:22px;border-radius:12px;background:var(--bg-card);border:1px solid var(--border)}
+.gd-nm{min-width:0;flex:1}.gd-nm h2{margin:0;font-size:19px;font-weight:700;line-height:1.25;color:var(--text-primary)}
+.gd-nm small{display:block;margin-top:2px;font-size:12.5px;color:var(--text-muted)}
+.gd-st{flex:none;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:600;color:#34d399;background:color-mix(in srgb,#34d399 14%,transparent)}
+.gd-st.warn{color:#fbbf24;background:color-mix(in srgb,#fbbf24 14%,transparent)}
+.pt{container-type:inline-size}
+.pt-h,.pt-r{display:grid;grid-template-columns:86px 150px minmax(0,1fr) 108px;gap:14px;align-items:center;padding:10px 6px}
+.pt-h{padding-top:0;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}.pt-h span:last-child{text-align:right}
+.pt-r+.pt-r{border-top:1px solid var(--border)}.pt-r.now{background:color-mix(in srgb,var(--text-primary) 4%,transparent);border-radius:8px}
+.pt-y b{display:block;font-size:14px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums}.pt-y small{font-size:11.5px;color:var(--text-dim)}
+.pt-m{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--text-muted);font-variant-numeric:tabular-nums}.pt-m b{font-weight:600;color:var(--text-primary)}.pt-m small{font-size:11.5px;color:var(--text-dim)}
+.pt-bar{display:flex;width:100%;max-width:120px;height:5px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,#38bdf8 70%,transparent)}.pt-bar i{display:block;height:100%;background:#34d399}
+.pt-w{min-width:0}.pt-w b{display:block;font-size:13.5px;font-weight:600;line-height:1.35}.pt-w small{display:block;margin-top:1px;font-size:12px;line-height:1.4;color:var(--text-muted)}
+.pt-a{text-align:right;font-size:13.5px;font-weight:600;color:var(--text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+@container (max-width:560px){.pt-h{display:none}.pt-r{grid-template-columns:58px minmax(0,1fr) auto;grid-template-areas:'y w a' 'y m m';gap:5px 10px;padding:10px 4px}
+ .pt-y{grid-area:y;align-self:start}.pt-w{grid-area:w}.pt-a{grid-area:a;align-self:start}.pt-m{grid-area:m;flex-direction:row;align-items:center;gap:10px}.pt-bar{max-width:90px}}
+.it{container-type:inline-size}
+.it-h,.it-r{display:grid;grid-template-columns:minmax(0,2.6fr) 64px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.1fr);gap:12px;align-items:center;padding:9px 6px}
+.it-h{padding-top:0;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}.it-h span:not(:first-child){text-align:right}
+.it-r+.it-r{border-top:1px solid var(--border)}
+.it-n{display:flex;align-items:center;gap:10px;min-width:0}.it-n>span:last-child{min-width:0}
+.it-n b{display:block;font-size:13.5px;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.it-n small{display:block;font-size:12px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it-i{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:8px}.it-i.g{color:#34d399;background:color-mix(in srgb,#34d399 14%,transparent)}.it-i.s{color:#38bdf8;background:color-mix(in srgb,#38bdf8 14%,transparent)}
+.it-c{text-align:right;font-size:13px;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}.it-c b{display:block;font-size:13.5px;font-weight:600;color:var(--text-primary)}.it-c small{display:block;font-size:11.5px}
+.it-u,.it-s{color:var(--text-muted)}
+@container (max-width:620px){.it-h{display:none}.it-r{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.it-r>.it-c:nth-child(2),.it-r>.it-u{display:none}.it-r>.it-s{grid-column:2;font-size:11.5px}}
+
 .gp{--gp-road:color-mix(in srgb,var(--text-muted) 22%,transparent);--gp-roadln:color-mix(in srgb,var(--text-primary) 40%,transparent);--gp-in:var(--bg-inset)}
-.gp>*+*{margin-top:16px}.gp a{cursor:pointer}.gp-link{color:var(--accent-violet);font-weight:600}
+.gp>*+*{margin-top:16px}.gp a{cursor:pointer}.gp-link{color:#5fe0bd;font-weight:600}
 .gp-bar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .gp-bar h1{font-size:22px;font-weight:800;color:var(--text-primary);margin:0}.gp-bar p{font-size:12.5px;color:var(--text-muted);margin:3px 0 0}
-.gp-back{font-size:14px;color:var(--accent-violet)}
-.gp-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.gp-btn.gp-btn-p{background:var(--accent-violet);color:#fff;border-color:transparent}
-.gp-beta{font-size:11px;font-weight:700;color:var(--accent-violet);border:1px solid color-mix(in srgb,var(--accent-violet) 40%,transparent);border-radius:99px;padding:4px 10px;white-space:nowrap}
+.gp-back{font-size:14px;color:#5fe0bd}
+.gp-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.gp-btn.gp-btn-p{background:var(--accent-green);color:var(--bg-card);border-color:transparent}
+.gp-beta{font-size:11px;font-weight:700;color:var(--accent-green);border:1px solid color-mix(in srgb,var(--accent-green) 40%,transparent);border-radius:99px;padding:4px 10px;white-space:nowrap}
 .gp-panel{background:var(--bg-card);border:1px solid var(--border);border-radius:18px;padding:20px 22px;box-shadow:var(--shadow-card)}
 .gp-panel h2{font-size:16.5px;font-weight:700;color:var(--text-primary);margin:0}
 .gp-ph{margin-bottom:12px}.gp-hs{display:block;font-size:12.5px;color:var(--text-muted);margin-top:3px}
@@ -723,7 +788,7 @@ export const GP_CSS = `
 .gp-thd{font-size:10.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);padding:0 14px 6px}
 .gp-grp{border:1px solid var(--border);border-radius:14px;background:var(--bg-inset);margin-top:10px;overflow:hidden}
 .gp-gh{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--border);cursor:pointer;font-size:14px;color:var(--text-primary)}
-.gp-gh .gp-go{margin-left:auto;font-size:12px;color:var(--accent-violet);font-weight:600}
+.gp-gh .gp-go{margin-left:auto;font-size:12px;color:var(--accent-green);font-weight:600}
 .gp-dot{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--text-muted);white-space:nowrap}.gp-dot:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
 .gp-row{padding:12px 14px}.gp-row+.gp-row{border-top:1px solid var(--border)}
 .gp-num{font-size:12px;font-weight:700;color:var(--text-muted)}
@@ -734,7 +799,7 @@ export const GP_CSS = `
 .gp-mflow{display:none}
 .gp-foot{font-size:11.5px;color:var(--text-muted);margin:10px 4px 0}
 .gp-ok{font-size:14px;color:var(--text-secondary);padding:12px 14px;border:1px solid color-mix(in srgb,#22c55e 30%,transparent);background:color-mix(in srgb,#22c55e 7%,transparent);border-radius:12px}
-.gp-btn{margin-top:12px;font-size:13px;font-weight:600;color:var(--accent-violet);background:none;border:1px solid color-mix(in srgb,var(--accent-violet) 40%,transparent);border-radius:10px;padding:8px 12px;cursor:pointer}
+.gp-btn{margin-top:12px;font-size:13px;font-weight:600;color:var(--accent-green);background:none;border:1px solid color-mix(in srgb,var(--accent-green) 40%,transparent);border-radius:10px;padding:8px 12px;cursor:pointer}
 .gp-pf{display:flex;justify-content:space-between;gap:12px;padding:12px 14px}.gp-pf+.gp-pf{border-top:1px solid var(--border)}
 .gp-pf b{display:block;font-size:14px;color:var(--text-primary)}.gp-pf span{display:block;font-size:12px;color:var(--text-muted);margin-top:2px}
 .gp-pfv{text-align:right}.gp-pfv small{font-size:11px;color:var(--text-muted);font-weight:500}
@@ -748,7 +813,7 @@ export const GP_CSS = `
 .gp-se{font-size:12px;color:var(--text-muted)}.gp-se b{display:block;font-size:14px;color:var(--text-primary)}
 .gp-qs{font-size:12px;color:var(--text-muted);max-width:330px}.gp-rw.L .gp-qs{text-align:right}
 .gp-vc,.gp-rc{width:100%;max-width:390px;background:var(--bg-inset);border:1px solid var(--border);border-radius:16px;padding:14px 16px;position:relative;z-index:2}
-.gp-vc{cursor:pointer}.gp-vc:hover{border-color:color-mix(in srgb,var(--accent-violet) 40%,transparent)}
+.gp-vc{cursor:pointer}.gp-vc:hover{border-color:color-mix(in srgb,var(--accent-green) 40%,transparent)}
 .gp-vc:before,.gp-rc:before{content:"";position:absolute;top:50%;height:1.5px;width:24px;background:var(--border-input)}
 .gp-rw.L .gp-vc:before,.gp-rw.L .gp-rc:before{right:-25px}.gp-rw.R .gp-vc:before,.gp-rw.R .gp-rc:before{left:-25px}
 .gp-vh{display:flex;align-items:center;gap:10px}.gp-vh>div{flex:1;min-width:0}.gp-vh b{display:block;font-size:15px;color:var(--text-primary)}.gp-vh>div span{font-size:12px;color:var(--text-muted)}
@@ -762,22 +827,22 @@ export const GP_CSS = `
 .gp-need{display:flex;align-items:stretch;gap:10px;margin-top:10px}.gp-need>em{align-self:center;font-style:normal;font-size:11px;font-weight:700;color:var(--text-muted)}
 .gp-nb{flex:1;min-width:0;border-radius:12px;padding:10px 12px;text-align:center;display:flex;flex-direction:column;gap:2px;border:1px solid}
 .gp-nb span{font-size:11px;font-weight:600}.gp-nb b{font-size:17px;color:var(--text-primary)}.gp-nb small{font-size:10.5px;color:var(--text-muted)}
-.gp-nb.sip{background:color-mix(in srgb,#8b5cf6 10%,transparent);border-color:color-mix(in srgb,#8b5cf6 35%,transparent)}.gp-nb.sip span{color:var(--accent-violet)}
+.gp-nb.sip{background:color-mix(in srgb,#10b981 10%,transparent);border-color:color-mix(in srgb,#10b981 35%,transparent)}.gp-nb.sip span{color:var(--accent-green)}
 .gp-nb.lump{background:color-mix(in srgb,#f59e0b 9%,transparent);border-color:color-mix(in srgb,#f59e0b 35%,transparent)}.gp-nb.lump span{color:var(--accent-amber)}
 .gp-ring{position:relative;flex-shrink:0;display:inline-block}.gp-ring>svg{position:absolute;inset:0}.gp-ring>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text-primary)}
 .gp-pct{color:var(--text-primary);font-weight:600}
 .gp-mix{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:10px;font-size:12px;color:var(--text-secondary,var(--text-muted))}.gp-mix i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.gp-mix-t{margin-left:auto;color:var(--text-muted)}
 .gp-lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
 .gp-nw{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.gp-nwv{display:block;font-size:26px;margin-top:4px;color:var(--text-primary)}
-.gp-pby>div{display:grid;grid-template-columns:90px 90px 90px 1fr;gap:10px;align-items:center;padding:9px 4px;border-top:1px solid var(--border-light);font-size:13px}.gp-pby>div:first-child{border-top:0}.gp-pby b{color:var(--text-primary)}.gp-pby small{color:var(--text-dim);font-size:12px}.gp-pby em{font-style:normal;color:var(--accent-violet);font-variant-numeric:tabular-nums}.gp-pby span{color:var(--text-secondary)}@media(max-width:640px){.gp-pby>div{grid-template-columns:48px 1fr auto}.gp-pby em{white-space:nowrap}.gp-pby span{grid-column:1/-1}}\n.gp-nws{display:flex;gap:28px;flex-wrap:wrap}.gp-nws>div{max-width:280px}.gp-nws span{display:block;font-size:13px;color:var(--text-muted)}.gp-nws i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.gp-nws b{display:block;font-size:15px;margin-top:3px;color:var(--text-primary)}.gp-nws small{font-size:11px;opacity:.8}
+.gp-pby>div{display:grid;grid-template-columns:90px 90px 90px 1fr;gap:10px;align-items:center;padding:9px 4px;border-top:1px solid var(--border-light);font-size:13px}.gp-pby>div:first-child{border-top:0}.gp-pby b{color:var(--text-primary)}.gp-pby small{color:var(--text-dim);font-size:12px}.gp-pby em{font-style:normal;color:var(--accent-green);font-variant-numeric:tabular-nums}.gp-pby span{color:var(--text-secondary)}@media(max-width:640px){.gp-pby>div{grid-template-columns:48px 1fr auto}.gp-pby em{white-space:nowrap}.gp-pby span{grid-column:1/-1}}\n.gp-nws{display:flex;gap:28px;flex-wrap:wrap}.gp-nws>div{max-width:280px}.gp-nws span{display:block;font-size:13px;color:var(--text-muted)}.gp-nws i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.gp-nws b{display:block;font-size:15px;margin-top:3px;color:var(--text-primary)}.gp-nws small{font-size:11px;opacity:.8}
 .gp-tiles{display:grid;grid-template-columns:repeat(4,1fr) 2fr;gap:12px;margin-bottom:16px}
 .gp-tile{border:1px solid var(--border);background:var(--bg-card);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;min-width:0}.gp-tile b{font-size:17px;color:var(--text-primary);font-variant-numeric:tabular-nums}.gp-tile small{font-size:12px;color:var(--text-muted)}
 .gp-tile-or{flex-direction:row;align-items:center;justify-content:space-between}.gp-tile-or>div{display:flex;flex-direction:column;gap:4px}.gp-tile-or>em{font-style:normal;font-size:12px;font-weight:700;color:var(--text-muted)}
 @media(max-width:900px){.gp-tiles{grid-template-columns:1fr 1fr}.gp-tile-or{grid-column:1/-1}}
 .gp-bks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.gp-bk{border-radius:12px;padding:12px 14px;border:1px solid;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px}.gp-jar{margin-bottom:6px}.gp-bk span{font-size:12px;font-weight:700}.gp-bk b{font-size:17px;color:var(--text-primary)}.gp-bk small{font-size:11px;color:var(--text-muted)}
-.gp-bk.inc{background:color-mix(in srgb,#10b981 9%,transparent);border-color:color-mix(in srgb,#10b981 35%,transparent)}.gp-bk.inc span{color:var(--accent-green)}
+.gp-bk.inc{background:color-mix(in srgb,#38bdf8 9%,transparent);border-color:color-mix(in srgb,#38bdf8 35%,transparent)}.gp-bk.inc span{color:var(--accent-green)}
 .gp-bk.stb{background:color-mix(in srgb,#f59e0b 9%,transparent);border-color:color-mix(in srgb,#f59e0b 35%,transparent)}.gp-bk.stb span{color:var(--accent-amber)}
-.gp-bk.grw{background:color-mix(in srgb,#8b5cf6 10%,transparent);border-color:color-mix(in srgb,#8b5cf6 35%,transparent)}.gp-bk.grw span{color:var(--accent-violet)}
+.gp-bk.grw{background:color-mix(in srgb,#10b981 10%,transparent);border-color:color-mix(in srgb,#10b981 35%,transparent)}.gp-bk.grw span{color:var(--accent-green)}
 @media(max-width:640px){.gp-bks{gap:6px}.gp-bk{padding:10px 6px}.gp-bk b{font-size:14px}}
 .gp-btn-s{margin-top:0;padding:5px 10px;font-size:12px}
 .gp-split{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;padding:2px 0 4px 64px;font-size:12px;color:var(--text-muted)}.gp-split b{color:var(--text-primary)}
@@ -786,15 +851,15 @@ export const GP_CSS = `
 .gp-need-ok{margin-top:10px;font-size:12px;font-weight:600;color:var(--accent-green)}
 
 .gp-vf{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--text-muted)}
-.gp-rc.here{border-color:color-mix(in srgb,var(--accent-violet) 45%,transparent)}.gp-rc.fin{border-color:color-mix(in srgb,#22c55e 40%,transparent)}
+.gp-rc.here{border-color:color-mix(in srgb,var(--accent-green) 45%,transparent)}.gp-rc.fin{border-color:color-mix(in srgb,#22c55e 40%,transparent)}
 .gp-rh{display:flex;justify-content:space-between;align-items:flex-start}.gp-rh b{display:block;font-size:17px;color:var(--text-primary)}.gp-rh small{font-size:11.5px;color:var(--text-muted)}
-.gp-chip{font-size:10.5px;font-weight:800;letter-spacing:.8px;color:var(--accent-violet);border:1px solid color-mix(in srgb,var(--accent-violet) 35%,transparent);border-radius:6px;padding:3px 8px}
+.gp-chip{font-size:10.5px;font-weight:800;letter-spacing:.8px;color:var(--accent-green);border:1px solid color-mix(in srgb,var(--accent-green) 35%,transparent);border-radius:6px;padding:3px 8px}
 .gp-act{margin-top:10px;font-size:13px;color:var(--text-secondary);padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-card)}
 .gp-why{font-size:12px;color:var(--text-muted);margin:8px 0 0}
 .gp-fr{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:11px 14px}.gp-fr+.gp-fr{border-top:1px solid var(--border)}
 .gp-fd{width:8px;height:8px;border-radius:50%}
 .gp-fi{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center}.gp-fi.g{background:rgba(52,211,153,.14);color:#34d399}.gp-fi.s{background:rgba(56,189,248,.14);color:#38bdf8}
-.gp-fv small.gp-fp{color:#c4b5fd}
+.gp-fv small.gp-fp{color:var(--accent-green)}
 .gp-gs{margin-top:10px}.gp-gs-bar{height:6px;border-radius:6px;background:rgba(56,189,248,.7);overflow:hidden}.gp-gs-bar i{display:block;height:100%;background:#34d399}
 .gp-gs-l{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--text-muted)}.gp-gs-l b.g{color:#34d399}.gp-gs-l b.s{color:#38bdf8}
 .gp-next{margin-top:12px;width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#2a2413;border:1px solid rgba(251,191,36,.4);text-align:left;cursor:pointer;font-size:13px;color:var(--text-primary)}

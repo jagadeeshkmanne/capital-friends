@@ -637,11 +637,11 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
               <button
                 onClick={() => { if (i < step) setStep(i) }}
                 className={`flex items-center gap-1.5 text-xs font-semibold transition-colors ${
-                  isActive ? 'text-violet-400' : isDone ? 'text-emerald-400 cursor-pointer' : 'text-[var(--text-dim)]'
+                  isActive ? 'text-teal-300' : isDone ? 'text-emerald-400 cursor-pointer' : 'text-[var(--text-dim)]'
                 }`}
               >
                 <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold border ${
-                  isActive ? 'border-violet-400 bg-violet-500/15' : isDone ? 'border-emerald-400 bg-emerald-500/15' : 'border-[var(--border)] bg-[var(--bg-inset)]'
+                  isActive ? 'border-teal-300 bg-teal-400/15' : isDone ? 'border-emerald-400 bg-emerald-500/15' : 'border-[var(--border)] bg-[var(--bg-inset)]'
                 }`}>
                   {isDone ? <CheckCircle2 size={12} /> : <Icon size={12} />}
                 </span>
@@ -810,7 +810,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
 
           <div className="bg-[var(--bg-inset)] rounded-lg border border-[var(--border-light)] p-4 space-y-3">
             <ReviewRow label="Goal" value={form.goalName} bold />
-            <ReviewRow label="Type" value={form.goalType} color="violet" />
+            <ReviewRow label="Type" value={form.goalType} color="emerald" />
             <ReviewRow label="Member" value={memberName} />
             <ReviewRow label="Priority" value={form.priority} badge={
               form.priority === 'High' ? 'rose' : form.priority === 'Low' ? 'blue' : 'amber'
@@ -821,7 +821,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
                 <ReviewRow label="Monthly Expenses" value={formatINR(Number(form.monthlyExpenses) || 0)} />
               )}
               {isRetirement && calc.swr && (
-                <ReviewRow label="SWR" value={`${calc.swr.pct}% (${calc.swr.multiplier}x · ${calc.postRetYears} yrs)`} color="violet" />
+                <ReviewRow label="SWR" value={`${calc.swr.pct}% (${calc.swr.multiplier}x · ${calc.postRetYears} yrs)`} color="emerald" />
               )}
               {isEmergency && (
                 <ReviewRow label="Emergency Months" value={form.emergencyMonths} />
@@ -831,7 +831,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
               )}
               <ReviewRow label="Inflation" value={`${form.inflation}% p.a.`} />
               <ReviewRow label="Expected CAGR" value={`${form.cagr}% p.a.`} />
-              <ReviewRow label="Future Value (Inflated)" value={formatINR(calc.inflatedTarget)} bold color="violet" />
+              <ReviewRow label="Future Value (Inflated)" value={formatINR(calc.inflatedTarget)} bold color="emerald" />
             </div>
 
             <div className="border-t border-[var(--border-light)] pt-3 space-y-2">
@@ -875,11 +875,11 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
             Cancel
           </button>
           {step < 2 ? (
-            <button onClick={handleNext} className="flex items-center gap-1 px-5 py-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
+            <button onClick={handleNext} className="flex items-center gap-1 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors">
               Next <ChevronRight size={14} />
             </button>
           ) : (
-            <button onClick={handleSubmit} disabled={saving} className="px-5 py-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+            <button onClick={handleSubmit} disabled={saving} className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
               {saving ? 'Saving...' : (submitLabel || 'Create Goal')}
             </button>
           )}
@@ -943,8 +943,8 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
     const retireAge = LIFE_EXPECTANCY - calc.postRetYears
     const isRetireNow = calc.yearsToGo < 0.1
     return (
-      <div className="rounded-lg bg-violet-500/5 border border-violet-500/15 p-3 space-y-3">
-        <p className="text-sm font-bold uppercase tracking-wider text-violet-400">Your Retirement Corpus</p>
+      <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/15 p-3 space-y-3">
+        <p className="text-sm font-bold uppercase tracking-wider text-emerald-400">Your Retirement Corpus</p>
 
         {/* Expense flow */}
         <div className="space-y-1.5">
@@ -955,9 +955,9 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
           {!isRetireNow && (
             <>
               <div className="flex items-center gap-2 px-1">
-                <div className="flex-1 border-t border-dashed border-violet-500/30" />
-                <span className="text-xs text-violet-400 whitespace-nowrap">{inflation}% inflation × {calc.yearsToGo.toFixed(0)} yrs</span>
-                <div className="flex-1 border-t border-dashed border-violet-500/30" />
+                <div className="flex-1 border-t border-dashed border-emerald-500/30" />
+                <span className="text-xs text-emerald-400 whitespace-nowrap">{inflation}% inflation × {calc.yearsToGo.toFixed(0)} yrs</span>
+                <div className="flex-1 border-t border-dashed border-emerald-500/30" />
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[var(--text-dim)]">Monthly expenses <span className="text-[var(--text-muted)]">at retirement (age {retireAge})</span></span>
@@ -968,29 +968,29 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
         </div>
 
         {/* Corpus calc */}
-        <div className="border-t border-violet-500/15 pt-2.5 space-y-2">
+        <div className="border-t border-emerald-500/15 pt-2.5 space-y-2">
           <div className="flex items-start justify-between gap-2">
             <p className="text-xs font-semibold text-[var(--text-primary)]">{isRetireNow ? 'Corpus needed now' : 'Corpus needed at retirement'}</p>
-            <span className="text-sm font-bold text-violet-400 tabular-nums shrink-0">{formatINR(calc.inflatedTarget)}</span>
+            <span className="text-sm font-bold text-emerald-400 tabular-nums shrink-0">{formatINR(calc.inflatedTarget)}</span>
           </div>
-          <div className="rounded-lg bg-violet-500/10 border border-violet-500/20 p-3 space-y-2">
-            <p className="text-sm font-bold text-violet-400 uppercase tracking-wider">What is Safe Withdrawal Rate (SWR)?</p>
+          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-3 space-y-2">
+            <p className="text-sm font-bold text-emerald-400 uppercase tracking-wider">What is Safe Withdrawal Rate (SWR)?</p>
             <p className="text-xs text-[var(--text-dim)] leading-relaxed">
-              At retirement, a <span className="text-violet-300 font-semibold">{calc.swr.pct}% starting withdrawal</span>{' '}
+              At retirement, a <span className="text-emerald-300 font-semibold">{calc.swr.pct}% starting withdrawal</span>{' '}
               provides about <span className="text-amber-400 font-semibold">{formatINR(annualExpAtRetirement)}/yr</span>.{' '}
               Later withdrawals may rise with inflation while the remaining corpus stays invested. Capital Friends uses{' '}
               <span className="text-[var(--text-muted)] font-semibold">{calc.postRetYears} years</span> (age {retireAge}→{LIFE_EXPECTANCY}) as the planning horizon; actual longevity depends on returns, inflation, fees, taxes, asset allocation and spending changes.
             </p>
             <p className="text-xs text-[var(--text-dim)]">
               Corpus = {formatINR(annualExpAtRetirement)}/yr ÷ {calc.swr.pct}% ={' '}
-              <span className="text-violet-400 font-bold">{formatINR(calc.inflatedTarget)}</span>{' '}
+              <span className="text-emerald-400 font-bold">{formatINR(calc.inflatedTarget)}</span>{' '}
               <span className="text-[var(--text-dim)]">({calc.swr.multiplier}× your annual expenses)</span>
             </p>
           </div>
         </div>
 
         {/* SWR reference table — compact grid */}
-        <div className="border-t border-violet-500/15 pt-2">
+        <div className="border-t border-emerald-500/15 pt-2">
           <p className="text-sm font-semibold uppercase tracking-wider text-[var(--text-dim)] mb-2">Planning withdrawal assumptions by retirement horizon</p>
           <div className="grid grid-cols-5 gap-1 text-center">
             {SWR_TIERS.map((tier) => {
@@ -998,9 +998,9 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
                 calc.postRetYears < (SWR_TIERS[SWR_TIERS.indexOf(tier) - 1]?.postRet ?? Infinity)
               return (
                 <div key={tier.ageRange} className={`rounded px-1 py-1.5 text-xs space-y-0.5 ${
-                  isActive ? 'bg-violet-500/20' : ''}`}>
-                  <div className={`font-semibold ${isActive ? 'text-violet-300' : 'text-[var(--text-dim)]'}`}>{tier.ageRange}</div>
-                  <div className={`font-bold ${isActive ? 'text-violet-400' : 'text-[var(--text-dim)]'}`}>{tier.rate}</div>
+                  isActive ? 'bg-emerald-500/20' : ''}`}>
+                  <div className={`font-semibold ${isActive ? 'text-emerald-300' : 'text-[var(--text-dim)]'}`}>{tier.ageRange}</div>
+                  <div className={`font-bold ${isActive ? 'text-emerald-400' : 'text-[var(--text-dim)]'}`}>{tier.rate}</div>
                   <div className={isActive ? 'text-[var(--text-muted)]' : 'text-[var(--text-dim)]'}>{tier.multiplier}×</div>
                 </div>
               )
@@ -1012,17 +1012,17 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
   }
 
   return (
-    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-violet-500/5 border border-violet-500/15">
+    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-500/5 border border-emerald-500/15">
       <div>
         <p className="text-sm font-semibold text-[var(--text-dim)] uppercase tracking-wider">Today's Cost</p>
         <p className="text-xs font-semibold text-[var(--text-secondary)]">{formatINR(calc.todaysCost)}</p>
       </div>
       <div className="text-center">
         <p className="text-xs text-[var(--text-dim)]">{inflation}% x {calc.yearsToGo.toFixed(1)}yrs</p>
-        <ChevronRight size={12} className="text-violet-400 mx-auto" />
+        <ChevronRight size={12} className="text-emerald-400 mx-auto" />
       </div>
       <div className="text-right">
-        <p className="text-sm font-semibold text-violet-400 uppercase tracking-wider">Future Value</p>
+        <p className="text-sm font-semibold text-emerald-400 uppercase tracking-wider">Future Value</p>
         <p className="text-xs font-bold text-[var(--text-primary)]">{formatINR(calc.inflatedTarget)}</p>
       </div>
     </div>
@@ -1035,8 +1035,8 @@ function RetireNowPanel({ calc, lumpsum }) {
   const have = Math.max(calc.linkedCurrentValue || 0, Number(lumpsum) || 0)
   const gap = Math.max(0, calc.inflatedTarget - have)
   return (
-    <div className="rounded-lg border p-3 space-y-2 bg-violet-500/5 border-violet-500/15">
-      <p className="text-sm font-bold uppercase tracking-wider text-violet-400">Retiring now</p>
+    <div className="rounded-lg border p-3 space-y-2 bg-emerald-500/5 border-emerald-500/15">
+      <p className="text-sm font-bold uppercase tracking-wider text-emerald-400">Retiring now</p>
       <div className="flex items-center justify-between">
         <span className="text-xs text-[var(--text-dim)]">Corpus needed today</span>
         <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">{formatINR(calc.inflatedTarget)}</span>
@@ -1094,7 +1094,7 @@ function ProjectionPanel({ calc, lumpsum, compact }) {
 
   if (compact) {
     return (
-      <div className="rounded-lg border p-3 bg-violet-500/5 border-violet-500/15">
+      <div className="rounded-lg border p-3 bg-emerald-500/5 border-emerald-500/15">
         {calc.lumpsumCoversGoal ? (
           <div>
             <p className="text-sm font-bold text-emerald-400">{coveredLabel}</p>
@@ -1108,7 +1108,7 @@ function ProjectionPanel({ calc, lumpsum, compact }) {
           <div>
             <div className="grid grid-cols-2 gap-2">
               <div className="text-center">
-                <p className="text-xs text-violet-400 font-semibold mb-0.5">{sipLabel}</p>
+                <p className="text-xs text-emerald-400 font-semibold mb-0.5">{sipLabel}</p>
                 <p className="text-sm font-bold text-[var(--text-primary)] tabular-nums">{formatINR(calc.requiredSIP)}<span className="text-xs font-normal">/mo</span></p>
               </div>
               <div className="text-center">
@@ -1128,7 +1128,7 @@ function ProjectionPanel({ calc, lumpsum, compact }) {
   }
 
   return (
-    <div className="rounded-lg border p-4 space-y-3 bg-violet-500/5 border-violet-500/15">
+    <div className="rounded-lg border p-4 space-y-3 bg-emerald-500/5 border-emerald-500/15">
 
       {/* Two options: SIP vs Lumpsum */}
       {calc.lumpsumCoversGoal ? (
@@ -1138,8 +1138,8 @@ function ProjectionPanel({ calc, lumpsum, compact }) {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-lg p-3 bg-violet-500/10 border border-violet-500/20 text-center">
-            <p className="text-xs text-violet-400 font-semibold mb-1">{sipLabel}</p>
+          <div className="rounded-lg p-3 bg-emerald-500/10 border border-emerald-500/20 text-center">
+            <p className="text-xs text-emerald-400 font-semibold mb-1">{sipLabel}</p>
             <p className="text-base font-bold text-[var(--text-primary)] tabular-nums">{formatINR(calc.requiredSIP)}<span className="text-xs font-normal text-[var(--text-dim)]">/mo</span></p>
           </div>
           <div className="rounded-lg p-3 bg-amber-500/10 border border-amber-500/20 text-center">
@@ -1190,19 +1190,19 @@ const SWR_TIERS = [
 
 function SWRPanel({ swr, postRetYears }) {
   return (
-    <div className="sm:col-span-2 rounded-lg bg-violet-500/5 border border-violet-500/15 px-3 py-2.5 space-y-2">
+    <div className="sm:col-span-2 rounded-lg bg-emerald-500/5 border border-emerald-500/15 px-3 py-2.5 space-y-2">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-bold uppercase tracking-wider text-violet-400">Why this corpus size?</p>
+        <p className="text-sm font-bold uppercase tracking-wider text-emerald-400">Why this corpus size?</p>
         <span className="text-xs font-bold text-[var(--text-primary)]">{swr.pct}% SWR · {swr.multiplier}×</span>
       </div>
       <p className="text-xs text-[var(--text-dim)] leading-relaxed">
         Your corpus must last <span className="text-[var(--text-muted)] font-semibold">~{postRetYears} years</span> (retire → age {LIFE_EXPECTANCY}).
         Capital Friends uses <span className="text-[var(--text-muted)] font-semibold">{swr.pct}%</span> as a planning assumption for this horizon, which produces a starting corpus of about <span className="text-[var(--text-muted)] font-semibold">{swr.multiplier}×</span> annual expenses.
-        <span className="text-violet-400"> This is a rule of thumb, not a guarantee; stress-test lower rates and review the plan regularly.</span>
+        <span className="text-emerald-400"> This is a rule of thumb, not a guarantee; stress-test lower rates and review the plan regularly.</span>
       </p>
 
       {/* SWR reference table */}
-      <div className="border-t border-violet-500/15 pt-2">
+      <div className="border-t border-emerald-500/15 pt-2">
         <p className="text-sm font-semibold uppercase tracking-wider text-[var(--text-dim)] mb-1.5">Planning withdrawal assumptions by retirement horizon</p>
         <div className="space-y-0.5">
           {SWR_TIERS.map((tier) => {
@@ -1211,13 +1211,13 @@ function SWRPanel({ swr, postRetYears }) {
             return (
               <div key={tier.ageRange}
                 className={`flex items-center justify-between px-2 py-1 rounded text-xs transition-colors ${
-                  isActive ? 'bg-violet-500/20 text-[var(--text-primary)]' : 'text-[var(--text-dim)]'
+                  isActive ? 'bg-emerald-500/20 text-[var(--text-primary)]' : 'text-[var(--text-dim)]'
                 }`}>
                 <span className={isActive ? 'font-semibold' : ''}>{tier.ageRange}</span>
                 <span className="flex items-center gap-3">
-                  <span className={isActive ? 'text-violet-400 font-bold' : ''}>{tier.rate}</span>
+                  <span className={isActive ? 'text-emerald-400 font-bold' : ''}>{tier.rate}</span>
                   <span className={isActive ? 'font-bold' : ''}>{tier.multiplier} annual exp</span>
-                  <span className={`text-xs px-1.5 py-0.5 rounded ${isActive ? 'bg-violet-500/30 text-violet-300' : 'bg-[var(--bg-inset)] text-[var(--text-dim)]'}`}>
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${isActive ? 'bg-emerald-500/30 text-emerald-300' : 'bg-[var(--bg-inset)] text-[var(--text-dim)]'}`}>
                     {tier.note}
                   </span>
                 </span>
@@ -1250,14 +1250,14 @@ function GlidePathRecommendation({ goalType, yearsLeft, payYears = 1, cagr }) {
       </div>
       <div className="flex items-center gap-2">
         <div className="flex-1 h-2 rounded-full overflow-hidden flex" style={{ background: 'var(--bg-inset)' }}>
-          <div className="h-full rounded-l-full" style={{ width: `${rec.equity}%`, background: '#8b5cf6' }} />
+          <div className="h-full rounded-l-full" style={{ width: `${rec.equity}%`, background: '#10b981' }} />
           <div className="h-full rounded-r-full" style={{ width: `${rec.debt}%`, background: '#60a5fa' }} />
         </div>
       </div>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-violet-500" />
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span className="text-xs text-[var(--text-dim)]">Equity {rec.equity}%</span>
           </div>
           <div className="flex items-center gap-1">
@@ -1279,8 +1279,7 @@ function GlidePathRecommendation({ goalType, yearsLeft, payYears = 1, cagr }) {
 }
 
 function ReviewRow({ label, value, bold, color, badge }) {
-  const textClass = color === 'violet' ? 'text-violet-400' :
-    color === 'emerald' ? 'text-emerald-400' :
+  const textClass = color === 'emerald' ? 'text-emerald-400' :
     'text-[var(--text-primary)]'
 
   if (badge) {

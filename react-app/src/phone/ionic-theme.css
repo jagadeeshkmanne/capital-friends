@@ -112,7 +112,7 @@
   --ion-tab-bar-background: #0a0f1f;
   --ion-tab-bar-border-color: rgba(255,255,255,0.07);
   --ion-tab-bar-color: #94a3b8;
-  --ion-tab-bar-color-selected: #a78bfa;
+  --ion-tab-bar-color-selected: #34d399;
   --ion-item-background: #1a2240;
   --ion-card-background: #1a2240;
   --ion-border-color: rgba(255,255,255,0.07);
@@ -230,7 +230,7 @@
   --ion-tab-bar-background: #ffffff;
   --ion-tab-bar-border-color: rgba(0,0,0,0.08);
   --ion-tab-bar-color: #64748b;
-  --ion-tab-bar-color-selected: #7c3aed;
+  --ion-tab-bar-color-selected: #047857;
   --ion-item-background: #ffffff;
   --ion-card-background: #ffffff;
   --ion-border-color: rgba(0,0,0,0.08);
@@ -255,7 +255,7 @@ body:has(.cf-phone) { background: var(--ion-background-color) !important; }
 .cf-phone-header ion-buttons { margin: 0 !important; padding: 0 !important; }
 .cf-subtitle { font-size: 12px; font-weight: 500; color: var(--ion-color-medium); margin-top: 1px; }
 .cf-icon-btn { --padding-start: 6px !important; --padding-end: 6px !important; --border-radius: 999px; height: 44px; margin: 0 !important; color: var(--ion-text-color); }
-/* MENUS. The screens menu is the MAIN menu: text tabs with a violet underline, in the header block.
+/* MENUS. The screens menu is the MAIN menu: text tabs with a green underline, in the header block.
    The views inside a screen are its SUB-menu: small chips right under it, on the same colour, so they read as one block. */
 .cf-seg { gap: 2px; background: transparent; }
 .cf-chip { position: relative; flex: none; height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; color: var(--ion-color-medium); font-size: 15px; font-weight: 600; letter-spacing: -0.005em; transition: color .15s; }

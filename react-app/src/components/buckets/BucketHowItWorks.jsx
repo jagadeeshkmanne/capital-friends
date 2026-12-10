@@ -144,7 +144,7 @@ export default function BucketHowItWorks({ compact = false }) {
 
 // left to right in the order money flows: Growth → Stability → Income → your bank
 const JX = { b3: 110, b2: 250, b1: 390 }
-const JC = { b1: '#34d399', b2: '#fbbf24', b3: '#a78bfa' }
+const JC = { b1: '#38bdf8', b2: '#fbbf24', b3: '#34d399' }
 const NAME = { b1: 'Income', b2: 'Stability', b3: 'Growth' }
 const TOP = 96, BOT = 206, JW = 76
 // a curved arrow from one jar's mouth to another's (higher arc for the longer jump)

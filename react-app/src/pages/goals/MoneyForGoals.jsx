@@ -28,7 +28,7 @@ const GROUPS = [
 ]
 const BADGE = {
   Counted: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30', 'Left out': 'bg-slate-500/10 text-[var(--text-muted)] border-[var(--border-light)]',
-  'You decide': 'bg-violet-500/10 text-violet-300 border-violet-500/30', Retirement: 'bg-amber-500/10 text-amber-400 border-amber-500/30', 'Not liquid': 'bg-rose-500/10 text-rose-400 border-rose-500/30',
+  'You decide': 'bg-sky-500/10 text-sky-300 border-sky-500/30', Retirement: 'bg-amber-500/10 text-amber-400 border-amber-500/30', 'Not liquid': 'bg-rose-500/10 text-rose-400 border-rose-500/30',
 }
 
 export default function MoneyForGoals({ pool, onSaved }) {
@@ -81,7 +81,7 @@ export default function MoneyForGoals({ pool, onSaved }) {
                   ? <span title="Retirement only" className="w-4 h-4 shrink-0 flex items-center justify-center text-amber-400"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
                   : it.kind === 'locked'
                     ? <span title="Not used for goals" className="w-4 h-4 shrink-0 flex items-center justify-center text-[var(--text-dim)]"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M6 18L18 6" /></svg></span>
-                    : <input type="checkbox" checked={isOn(it)} onChange={() => toggle(it)} className="w-4 h-4 accent-violet-600" />}
+                    : <input type="checkbox" checked={isOn(it)} onChange={() => toggle(it)} className="w-4 h-4 accent-emerald-600" />}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-[var(--text-primary)] truncate">{mt(it.name)}{it.owner ? <span className="font-normal text-[var(--text-dim)]"> · {mt(it.owner)}</span> : null}</p>
                   <p className="text-xs text-[var(--text-dim)]">{tag(it)}{it.kind === 'pool' && it.type !== 'Stock' ? ` · ${Math.round(it.eq * 100)}% equity` : ''}</p>
@@ -92,14 +92,14 @@ export default function MoneyForGoals({ pool, onSaved }) {
           </div>
         )
       })}
-      <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 px-3 py-2 text-xs text-[var(--text-secondary)]">
-        <b className="text-violet-400">For goals: {L(total)}</b> shared across {goals.length} goal{goals.length === 1 ? '' : 's'}{retTotal > 0 ? <>, plus <b className="text-amber-400">{L(retTotal)}</b> for retirement only</> : null}.
+      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-[var(--text-secondary)]">
+        <b className="text-emerald-400">For goals: {L(total)}</b> shared across {goals.length} goal{goals.length === 1 ? '' : 's'}{retTotal > 0 ? <>, plus <b className="text-amber-400">{L(retTotal)}</b> for retirement only</> : null}.
         {dirty ? ' Press Save to use this.' : ''}
         {retTotal > 0 ? ' When an EPF / PPF / NPS account pays out, press Received on it in Other Investments.' : ''}
       </div>
       <div className="flex justify-end gap-2">
         <button onClick={() => setChoice(pool.choice)} disabled={!dirty || saving} className="px-4 py-2 text-xs rounded-lg border border-[var(--border-light)] text-[var(--text-primary)] disabled:opacity-40">Undo changes</button>
-        <button onClick={save} disabled={!dirty || saving} className="px-4 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white disabled:opacity-40">{saving ? 'Saving…' : 'Save'}</button>
+        <button onClick={save} disabled={!dirty || saving} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white disabled:opacity-40">{saving ? 'Saving…' : 'Save'}</button>
       </div>
     </div>
   )

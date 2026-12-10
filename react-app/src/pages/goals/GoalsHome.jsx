@@ -15,7 +15,7 @@ import { bucketCheck, lastsYears, bucketReminders } from '../../utils/bucketChec
 import { readIncomePlan, readIncomeLog, readRefillLog, incomeStatus, defaultIncomePlan, lastRefill } from '../../utils/incomePlan'
 import { useData } from '../../context/DataContext'
 import * as api from '../../services/api'
-import { classifyRetirementHolding } from '../../utils/retirementBuckets'
+import { classifyRetirementHolding, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
 import { outsideSales } from '../../utils/goalOutsideSales'
 
 const L = (v) => formatINR(Math.round(v || 0))
@@ -147,8 +147,7 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
 
       {/* 1. All goals together on one slim line */}
       <GoalsStrip cells={[
-        { label: 'Have today', value: L(has), note: 'set aside for goals' },
-        { label: 'Need today', value: L(need), note: 'with your SIPs running' },
+        { label: 'Set aside for goals', value: L(has), note: short > 1000 ? `of ${L(need)} needed today` : 'all they need today' },
         { label: 'Gap', value: short > 1000 ? `${L(short)} short` : 'On track', note: short > 1000 ? 'see Close the gap' : 'nothing to add', tone: short > 1000 ? 'warn' : 'ok' },
         { label: 'SIPs a month', value: L(todo.runningSip), note: todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)} into EPF / PPF / NPS` : 'all portfolios' },
         famMix && { label: famMix.g > 0 ? 'Equity + gold / debt' : 'Equity / debt', value: `${mixEq}% / ${famMix.d}%`,
@@ -201,7 +200,7 @@ const ageNow = (g) => {
   const ra = Number(g?.retirementAge), ty = new Date(g?.targetDate).getFullYear()
   return ra > 0 && ty ? ra + (new Date().getFullYear() - ty) : null
 }
-const JC = { inc: '#34d399', stb: '#fbbf24', gro: '#a78bfa' }
+const JC = { inc: '#38bdf8', stb: '#fbbf24', gro: '#34d399' }
 function JarSvg({ c, f }) {
   const y = 66 - Math.max(4, Math.min(1, f || 0) * 52)
   return <svg width="46" height="60" viewBox="0 0 54 70" aria-hidden="true"><rect x="15" y="2" width="24" height="7" rx="3" fill={c} /><path d="M12 12Q8 12 8 18L8 60Q8 66 14 66L40 66Q46 66 46 60L46 18Q46 12 42 12Z" fill="none" stroke={c} strokeWidth="2.4" /><rect x="10" y={y} width="34" height={64 - y} rx="4" fill={c} opacity=".55" /></svg>
@@ -443,7 +442,7 @@ function GoalTimeline({ groups, nPast, mt }) {
 }
 
 /** The totals of all goals on one slim line. */
-function GoalsStrip({ cells }) {
+export function GoalsStrip({ cells }) {
   return (
     <div className="gl-strip">
       {cells.filter(Boolean).map((c) => (
@@ -458,7 +457,7 @@ function GoalsTable({ rows, mt, pname, readyOf, protectOf, coverOf = {}, closeGo
   return (
     <div className="gl-tbl">
       <div className="gl-h">
-        <span>Goals · {rows.length}{shortN ? ` · ${shortN} short` : ''}</span><span>Goal amount</span><span>Have today</span><span>Need today</span><span>Status</span><span />
+        <span>Goals · {rows.length}{shortN ? ` · ${shortN} short` : ''}</span><span>Goal amount</span><span>Set aside today</span><span>Status</span><span />
       </div>
       {rows.map((p) => <GoalRow key={p.goal.goalId} p={p} mt={mt} pname={pname} ready={readyOf[p.goal.goalId]} protect={protectOf[p.goal.goalId]} cover={coverOf[p.goal.goalId]} closeGoal={closeGoal} navigate={navigate} />)}
     </div>
@@ -479,19 +478,20 @@ function GoalRow({ p, mt, pname, ready, protect, cover, closeGoal, navigate }) {
   // retirement: what the goal pays each month (your expenses then, or 4% a year of the goal amount)
   let income = null
   if (p.isRet) {
-    const exp = Number(g.monthlyExpenses) || 0, infl = Number(g.expectedInflation) || 0.06
-    income = gs.retired ? `Income about ${L((p.has * 0.04) / 12)} a month` : `Income ${L(exp > 0 ? exp * Math.pow(1 + infl, Math.max(0, p.years)) : (p.target * 0.04) / 12)} a month from ${yearOf(g)}`
+    const exp = Number(g.monthlyExpenses) || 0
+    income = gs.retired ? `Income about ${L((p.has * 0.04) / 12)} a month` : `Income ${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month from ${yearOf(g)}`
   }
   const when = g.payYears > 1 ? `over ${g.payYears} years from ${yearOf(g)}` : `in ${yearOf(g)}`
+  const shortNow = p.state === 'short' && p.years > 0   // short with time left: what closes it, a SIP or one amount
   return (
     <div id={`goal-${g.goalId}`} className={`gl-row ${gs.tone}`}>
       <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} title={`${g.goalName}: ${gs.badge}. Open its plan`}>
         <span className="gl-g"><span className="gl-ic">{icon(g)}</span>
           <span className="gl-nm"><b>{mt(g.goalName)}</b><small>{monthYear(g)} · {gs.when}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
         <span className="gl-c"><b>{L(p.target)}</b><small>{when}{g.repeatYears ? ` · every ${g.repeatYears > 1 ? `${g.repeatYears} years` : 'year'}` : ''}</small></span>
-        <span className="gl-c"><b>{L(p.has)}</b><span className="gl-bar" title={`${pct}% of the goal amount`}><i style={{ width: `${pct}%` }} /></span></span>
-        <span className="gl-c"><b>{L(due && !(g.payYears > 1) ? p.target : p.need)}</b><small>{gs.needNote}</small></span>
-        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{gs.gapNote}</small></span>
+        <span className="gl-c"><b>{L(p.has)}</b><span className="gl-bar" title={`${pct}% of the goal amount`}><i style={{ width: `${pct}%` }} /></span>
+          <small>{shortNow ? `of ${L(p.need)} needed` : due ? 'kept for its date' : p.sip > 0 ? `all it needs · SIP ${L(p.sip)}/mo` : 'all it needs today'}</small></span>
+        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{shortNow ? `add ${L(p.addSip)}/mo or ${L(p.lumpToday)} once` : gs.gapNote}</small></span>
         <ChevronRight size={16} className="gl-go" />
       </button>
       {(income || note) && <p className={`gl-note${protect ? ' warn' : ''}`}>{[income, note].filter(Boolean).join(' · ')}</p>}
@@ -563,7 +563,7 @@ function ReadyStep({ s, mt, pname, closeGoal, navigate }) {
   return (
     <div className="g2-rdy">
       <div><b>{n > 1 ? `This year's payment · ${L(part)}` : `Date reached${ago >= 1 ? ` ${agoText(ago)}` : ''} · ${L(s.has)} ready to use`}</b><span>{n > 1 ? `Paid over ${n} years: pay this part, the rest stays invested for the next ${n - 1}.` : ago >= 2 ? 'Already used it? Mark the goal so this money counts for your other goals again.' : 'Withdraw it when you need it, then mark the goal.'}</span></div>
-      <button onClick={() => setOpen(true)} className="g2-pulse px-4 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 hover:bg-violet-500 text-white transition-colors">Withdraw ›</button>
+      <button onClick={() => setOpen(true)} className="g2-pulse px-4 py-2.5 text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors">Withdraw ›</button>
       {aside && aside.was > 0 && (
         <div className="g2-sold">
           <span>{aside.goneShare >= 0.02
@@ -644,9 +644,10 @@ export const GOALS_HOME_CSS = `
 .gl-sc span{font-size:11.5px;font-weight:600;color:var(--text-muted)}
 .gl-sc b{font-size:18px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
 .gl-sc small{font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl-strip{--ok:#34d399;--warn:#fbbf24}[data-theme="light"] .gl-strip{--ok:#047857;--warn:#b45309}
 .gl-sc.ok b{color:var(--ok)}.gl-sc.warn b{color:var(--warn)}
 .gl-tbl{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
-.gl-h,.gl-main{display:grid;grid-template-columns:minmax(0,2.3fr) repeat(3,minmax(0,1fr)) minmax(0,1.25fr) 16px;align-items:center;gap:14px;padding:0 16px}
+.gl-h,.gl-main{display:grid;grid-template-columns:minmax(0,2.4fr) repeat(2,minmax(0,1fr)) minmax(0,1.5fr) 16px;align-items:center;gap:14px;padding:0 16px}
 .gl-h{height:38px;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}
 .gl-h span:first-child{color:var(--text-muted)}.gl-h span:not(:first-child){text-align:right}
 .gl-row+.gl-row{border-top:1px solid var(--border)}
@@ -671,7 +672,7 @@ export const GOALS_HOME_CSS = `
 .gl-note{margin:-6px 16px 8px 61px;font-size:12px;line-height:1.45;color:var(--text-muted)}
 .gl-note.warn{color:var(--warn)}
 .gl-sub{padding:0 16px 12px 61px}.gl-ret:empty{display:none}
-@media (max-width:1180px){.gl-h,.gl-main{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) minmax(0,1.15fr) 16px;gap:10px}}
+@media (max-width:1180px){.gl-h,.gl-main{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)) minmax(0,1.4fr) 16px;gap:10px}}
 
 .g2-empty{padding:22px}.g2-emh{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
 .g2-emh h2{font-size:18px;font-weight:700;color:var(--text-primary);margin:0 0 6px}.g2-emh p{font-size:13px;line-height:1.55;color:var(--text-muted);max-width:620px;margin:0}
@@ -682,9 +683,9 @@ export const GOALS_HOME_CSS = `
 .g2-emc:hover{border-color:#00b386;transform:translateY(-1px)}
 .g2-emi{font-size:22px;line-height:1;margin-bottom:6px}.g2-emc b{font-size:14px;color:var(--text-primary)}.g2-emc small{font-size:12px;color:var(--text-muted);line-height:1.4}
 .g2-emc em{font-style:normal;font-size:12px;font-weight:600;color:#5fe0bd;margin-top:6px}
-[data-theme="light"] .g2-jar.inc .nm{color:#047857}[data-theme="light"] .g2-jar.stb .nm{color:#b45309}[data-theme="light"] .g2-jar.gro .nm{color:#6d28d9}
-[data-theme="light"] .g2{--e:#6d28d9;--dt:#2563eb;--gd:#b45309;--ok:#047857;--warn:#b45309;--due:#1d4ed8;--sell:#be123c}
-.g2{--e:#a78bfa;--dt:#60a5fa;--gd:#fbbf24;--ok:#34d399;--warn:#fbbf24;--due:#60a5fa;--sell:#fb7185;display:flex;flex-direction:column;gap:16px;width:100%}
+[data-theme="light"] .g2-jar.inc .nm{color:#0369a1}[data-theme="light"] .g2-jar.stb .nm{color:#b45309}[data-theme="light"] .g2-jar.gro .nm{color:#047857}
+[data-theme="light"] .g2{--acc:#047857;--e:#047857;--dt:#2563eb;--gd:#b45309;--ok:#047857;--warn:#b45309;--due:#1d4ed8;--sell:#be123c}
+.g2{--acc:#5fe0bd;--e:#34d399;--dt:#60a5fa;--gd:#fbbf24;--ok:#34d399;--warn:#fbbf24;--due:#60a5fa;--sell:#fb7185;display:flex;flex-direction:column;gap:16px;width:100%}
 .g2-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:0 24px 20px;overflow:hidden}
 .g2-lbl{display:flex;justify-content:space-between;align-items:center;margin:0 -24px 16px;padding:14px 24px;background:rgba(128,128,128,.04);border-bottom:1px solid rgba(128,128,128,.08);font-size:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted)}
 .g2-lbl>span:first-child{display:flex;align-items:center;gap:8px}.g2-lbl>span:first-child:before{content:"";width:3px;height:14px;border-radius:2px;background:currentColor;opacity:.6}
@@ -698,7 +699,7 @@ export const GOALS_HOME_CSS = `
 .g2-step{border-top:1px solid var(--border);padding:14px 0 6px}.g2-lbl+.g2-step{border-top:0;padding-top:0}
 .g2-sh{display:flex;gap:12px}.g2-sh small{display:block;font-size:11.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
 .g2-sh b{display:block;font-size:15.5px;color:var(--text-primary);margin-top:3px}.g2-sh p{margin:3px 0 0;font-size:13px;color:var(--text-secondary)}
-.g2-n{width:24px;height:24px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--accent-violet);background:var(--bg-inset)}
+.g2-n{width:24px;height:24px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--acc,#5fe0bd);background:var(--bg-inset)}
 .g2-row{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;padding:10px 0 10px 36px;border-top:1px dashed var(--border)}
 .g2-row b{display:block;font-size:14px;color:var(--text-primary)}.g2-row small{display:block;font-size:12px;color:var(--text-muted);margin-top:2px}
 .g2-v{font-weight:700;font-size:14.5px;color:var(--text-primary);text-align:right;white-space:nowrap}
@@ -718,7 +719,7 @@ export const GOALS_HOME_CSS = `
 .g2-bk{margin-top:10px}.g2-jars{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
 .g2-jar{background:var(--bg-inset);border:1px solid var(--border);border-radius:16px;padding:12px}
 .g2-jh{text-align:center}.g2-jh svg{display:block;margin:0 auto 6px}.g2-jar .nm{font-size:13px;font-weight:800}.g2-jar .amt{font-size:17px;font-weight:700;color:var(--text-primary);margin:2px 0}.g2-jar .of{font-size:11.5px;color:var(--text-muted)}
-.g2-jar.inc .nm{color:#34d399}.g2-jar.stb .nm{color:#fbbf24}.g2-jar.gro .nm{color:#a78bfa}
+.g2-jar.inc .nm{color:#38bdf8}.g2-jar.stb .nm{color:#fbbf24}.g2-jar.gro .nm{color:#34d399}
 .g2-jf{margin-top:10px;border-top:1px dashed var(--border);padding-top:8px}.g2-jf div{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text-secondary);padding:3px 0}.g2-jf b{color:var(--text-primary);font-weight:600;white-space:nowrap}
 .g2-pay{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,#34d399 9%,var(--bg-inset));border:1px solid color-mix(in srgb,#34d399 35%,transparent);font-size:13px;color:var(--text-secondary)}.g2-pay>b{display:block;font-size:18px;color:var(--text-primary)}.g2-pay span b{color:var(--text-primary)}
 .g2-btl{display:flex;font-size:11.5px;color:var(--text-muted)}.g2-btl div{flex:1;text-align:center;border-top:3px solid var(--border);padding-top:6px}.g2-btl div.on{border-color:#34d399;color:var(--text-primary);font-weight:600}
@@ -729,8 +730,8 @@ export const GOALS_HOME_CSS = `
 .g2-lnk{font-size:13px;font-weight:600;border:1px solid var(--border);border-radius:10px;padding:7px 11px;background:transparent;color:var(--text-secondary);cursor:pointer}
 .g2-ready{padding-bottom:10px}
 .g2-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:12px}.g2-acts>span{font-size:12.5px;color:var(--text-muted);margin-right:4px}
-.g2-pb{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:#a78bfa;font-size:12px;font-weight:600;cursor:pointer;transition:color .15s}[data-theme="light"] .g2-pb{color:#7c3aed}
-.g2-pb:hover{color:#c4b5fd}.g2-pb.p{color:var(--ok)}
+.g2-pb{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--acc,#5fe0bd);font-size:12px;font-weight:600;cursor:pointer;transition:color .15s}[data-theme="light"] .g2-pb{color:#7c3aed}
+.g2-pb:hover{color:#99f6e4}.g2-pb.p{color:var(--ok)}
 .g2-rh{display:flex;align-items:center;gap:12px}
 .g2-ri{width:38px;height:38px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px;background:color-mix(in srgb,var(--due) 14%,var(--bg-inset))}
 .g2-rt{flex:1;min-width:0}.g2-rt small{display:block;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--due)}.g2-rt b{display:block;font-size:16px;color:var(--text-primary);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -739,7 +740,7 @@ export const GOALS_HOME_CSS = `
 .g2-q{margin:14px 0 8px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted)}
 .g2-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .g2-tile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 8px;border-radius:14px;border:1px solid var(--border);background:var(--bg-inset);color:var(--text-primary);cursor:pointer;transition:border-color .15s,background .15s}
-.g2-tile:hover{border-color:color-mix(in srgb,var(--accent-violet) 55%,transparent)}
+.g2-tile:hover{border-color:color-mix(in srgb,var(--acc,#5fe0bd) 55%,transparent)}
 .g2-tile i{font-style:normal;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;background:var(--bg-card);margin-bottom:4px}
 .g2-tile b{font-size:13.5px}.g2-tile span{font-size:11.5px;color:var(--text-muted)}
 .g2-tile.ok{border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 8%,var(--bg-inset))}.g2-tile.ok i{background:var(--ok);color:#06281d;font-weight:800}
@@ -805,7 +806,7 @@ export const GOALS_HOME_CSS = `
 .g2-stats b.ok{color:var(--ok)}.g2-stats b.warn{color:var(--warn)}
 .g2-sip{margin-top:12px;font-size:13px;color:var(--text-secondary);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}.g2-sip b{color:var(--text-primary)}
 .g2 details{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
-.g2 summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent-violet);list-style:none;display:flex;justify-content:space-between}
+.g2 summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--acc,#5fe0bd);list-style:none;display:flex;justify-content:space-between}
 .g2 summary::-webkit-details-marker{display:none}.g2 summary:after{content:"Show ▾";color:var(--text-muted);font-weight:500}.g2 details[open]>summary:after{content:"Hide ▴"}
 .g2-fd{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 0;border-top:1px solid var(--border)}.g2-fd:first-of-type{border-top:0}
 .g2-fd b{font-size:13.5px;font-weight:600;color:var(--text-primary)}.g2-fd .v{font-size:13.5px;font-weight:700;color:var(--text-primary);text-align:right}.g2-fd small{font-size:12px;color:var(--text-muted)}
@@ -818,8 +819,8 @@ export const GOALS_HOME_CSS = `
 .g2-road.curvy .side-l .g2-yr{margin-left:calc(30% - 32px)}.g2-road.curvy .side-r .g2-yr{margin-left:calc(70% - 32px)}
 .g2-road.curvy .g2-now{transform:translateX(-50%);margin-left:50%}.g2-road.curvy .g2-now.side-l{margin-left:30%}.g2-road.curvy .g2-now.side-r{margin-left:70%}
 .g2-road.curvy .g2-grp{margin-bottom:170px}.g2-road.curvy .g2-now{margin-bottom:40px}.g2-road.curvy .g2-now.after{margin-top:-60px}.g2-road.curvy{padding-top:40px}
-.g2-pulse{animation:g2p 2.2s ease-out 3;border-color:color-mix(in srgb,#a78bfa 55%,var(--border))}
-@keyframes g2p{0%{box-shadow:0 0 0 0 color-mix(in srgb,#a78bfa 55%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.g2-pulse{animation:g2p 2.2s ease-out 3;border-color:color-mix(in srgb,#5fe0bd 55%,var(--border))}
+@keyframes g2p{0%{box-shadow:0 0 0 0 color-mix(in srgb,#5fe0bd 55%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media(prefers-reduced-motion:reduce){.g2-pulse{animation:none}}
 .g2-wdl{margin-top:8px;border-top:1px solid var(--border)}
 .g2-sold{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px dashed var(--border-light);font-size:12.5px;color:var(--text-secondary)}
@@ -837,7 +838,7 @@ export const GOALS_HOME_CSS = `
 .g2-ract:empty{display:none}
 div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2due 2.4s ease-in-out infinite}
 .g2-goal:has(.g2-lrow.due) .g2-gt::after{content:"● Refill due";display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:999px;padding:5px 10px;animation:g2blink 1.6s ease-in-out infinite}
-.g2-lrow{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding:10px 0 0;border:0;border-top:1px solid var(--border);background:none;cursor:pointer;text-align:left;font-size:13px;font-weight:600;color:var(--accent-violet)}
+.g2-lrow{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding:10px 0 0;border:0;border-top:1px solid var(--border);background:none;cursor:pointer;text-align:left;font-size:13px;font-weight:600;color:var(--acc,#5fe0bd)}
 .g2-lrow em{font-style:normal;font-weight:500;color:var(--text-muted);white-space:nowrap}.g2-lrow small{display:block;font-size:11.5px;font-weight:500;color:var(--text-muted);margin-top:2px}
 .g2-lrow.due{margin-top:12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--warn) 8%,var(--bg-inset));color:var(--warn);animation:g2due 2.4s ease-in-out infinite}
 .g2-lrow.due em{color:var(--warn);font-weight:700}
@@ -846,11 +847,11 @@ div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2du
 @keyframes g2blink{0%,100%{opacity:1}50%{opacity:.25}}
 @media(prefers-reduced-motion:reduce){.g2-lrow.due,.g2-dot{animation:none}}
 .g2-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
-.g2-pill{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;font-size:12px;font-weight:600;color:#a78bfa;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;cursor:pointer;transition:color .15s,border-color .15s}[data-theme="light"] .g2-pill{color:#7c3aed}
-.g2-pill:hover{color:#c4b5fd}.g2-pill.on{border-color:color-mix(in srgb,#a78bfa 55%,var(--border))}.g2-pill .cv{transition:transform .2s;opacity:.7}.g2-pill.on .cv{transform:rotate(180deg)}
+.g2-pill{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;font-size:12px;font-weight:600;color:var(--acc,#5fe0bd);background:var(--bg-card);border:1px solid var(--border);border-radius:8px;cursor:pointer;transition:color .15s,border-color .15s}[data-theme="light"] .g2-pill{color:#7c3aed}
+.g2-pill:hover{color:#99f6e4}.g2-pill.on{border-color:color-mix(in srgb,#5fe0bd 55%,var(--border))}.g2-pill .cv{transition:transform .2s;opacity:.7}.g2-pill.on .cv{transform:rotate(180deg)}
 .g2-open{margin-top:10px;padding:4px 12px 10px;border:1px solid var(--border);border-radius:12px;background:var(--bg-inset)}
 .g2-dlg{display:block;gap:0}
-.g2-stats>button.inc{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;text-align:left;cursor:pointer;font:inherit;color:inherit;background:var(--bg-inset);border:1px solid var(--border);border-radius:12px;padding:10px 14px}.g2-stats>button.inc b{margin:0}.g2-stats>button.inc small{margin-left:auto}.g2-stats>button.inc:hover{border-color:color-mix(in srgb,#a78bfa 55%,var(--border))}.g2-stats>button.inc small{color:#a78bfa}
+.g2-stats>button.inc{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;text-align:left;cursor:pointer;font:inherit;color:inherit;background:var(--bg-inset);border:1px solid var(--border);border-radius:12px;padding:10px 14px}.g2-stats>button.inc b{margin:0}.g2-stats>button.inc small{margin-left:auto}.g2-stats>button.inc:hover{border-color:color-mix(in srgb,#5fe0bd 55%,var(--border))}.g2-stats>button.inc small{color:var(--acc,#5fe0bd)}
 .g2-lock{margin-top:10px;padding:10px 12px;border:1px dashed var(--border);border-radius:12px;font-size:12.5px;color:var(--text-secondary)}.g2-lock b{display:block;color:var(--text-primary);margin-bottom:2px}.g2-lock small{display:block;color:var(--text-muted);margin-top:4px}
 .g2-pkn{display:inline;font-size:11px;color:var(--text-muted);font-weight:500}.g2-pf{font-style:normal;margin-right:6px;opacity:.8}
 .g2-top:not(:has(.g2-jump)){display:none}.g2-lblb{flex-wrap:wrap;gap:8px;align-items:center;padding-top:9px!important;padding-bottom:9px!important}.g2-lblb .g2-acts2{text-transform:none;letter-spacing:normal}.g2-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}.g2-onc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}.g2-acts2{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
