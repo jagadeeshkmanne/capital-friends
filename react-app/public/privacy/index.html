@@ -48,12 +48,12 @@
 
   <main>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: October 6, 2026</p>
+    <p class="updated">Last updated: December 11, 2026</p>
 
     <section>
       <h2>Overview</h2>
       <p>Capital Friends (<strong>capitalfriends.in</strong>) is a free, open-source family portfolio tracker built by Jagadeesh Manne. It helps you track investments, insurance, loans, and goals for your entire family using a Google Spreadsheet stored in your own Google Drive.</p>
-      <p>Capital Friends does <strong>not</strong> have any backend servers, databases, or analytics. Your financial data stays entirely within your Google account. The developer cannot access your financial data.</p>
+      <p>Capital Friends does <strong>not</strong> have its own servers or database. Your financial data stays entirely within your Google account, and the developer cannot access it. The app keeps only a short list of who uses it (email, name and sign-in dates), and the website counts visits with Google Analytics. Both are explained under <a href="#collect">Data We Collect</a>.</p>
     </section>
 
     <section>
@@ -62,7 +62,7 @@
       <ul>
         <li>The spreadsheet is owned by you and stored in your Google Drive</li>
         <li>Only you (and people you explicitly share it with) can access it</li>
-        <li>The developer has no server-side copy of your data</li>
+        <li>The developer has no copy of your financial data</li>
         <li>The web app is a static site hosted on GitHub Pages — there is no backend server or database</li>
         <li>All data operations run via Google Apps Script (Execution API) — the script reads and writes only your Capital Friends spreadsheet</li>
       </ul>
@@ -121,7 +121,7 @@
         <li><strong>Google Drive access:</strong> Used to create your Capital Friends spreadsheet and to read and write your data in it, plus a family member's shared Capital Friends sheet if you pick it in the Google Picker. No other files in your Drive are listed, accessed, read, or modified.</li>
         <li><strong>Gmail (send only):</strong> Used exclusively to send scheduled portfolio summary emails and reminder notifications (SIP reminders, insurance renewal alerts, goal progress) from your own Gmail account to recipients you configure. Capital Friends does not keep a separate copy of the generated email; normal retention in your Sent folder and recipients' mailboxes still applies. We do not read, search, or delete your emails.</li>
         <li><strong>Apps Script triggers:</strong> Used to schedule background tasks that refresh mutual fund NAV prices daily and send automated email reports. These triggers run entirely within Google's infrastructure under your authenticated session.</li>
-        <li><strong>Profile information:</strong> Your name, email, and profile picture (from Google Sign-In) are displayed within the app's UI for identification purposes only. This information is not stored on any server or shared with any third party.</li>
+        <li><strong>Profile information:</strong> Your name, email, and profile picture (from Google Sign-In) are displayed within the app's UI to show who is signed in. Your name and email are also kept in the app's user list so it can sign you in and connect you to your family's sheet (see <a href="#collect">Data We Collect</a>). Your profile picture is only displayed, never stored. None of this is shared with or sold to any third party.</li>
       </ul>
       <p><strong>Data is never used for:</strong> advertising, profiling, selling to third parties, training AI/ML models, or any purpose other than providing the portfolio tracking features described above.</p>
     </section>
@@ -141,17 +141,19 @@
     </section>
 
     <section>
-      <h2>Data We Collect</h2>
-      <p><strong>We do not collect, store, or transmit any user data to our own servers.</strong></p>
+      <h2 id="collect">Data We Collect</h2>
+      <p><strong>Your financial data is never sent to or stored by Capital Friends.</strong> It stays in the spreadsheet in your own Google Drive. A few small things are kept so the app can work and improve:</p>
       <ul>
-        <li>No analytics or tracking scripts (no Google Analytics, no Mixpanel, no Sentry, etc.)</li>
-        <li>No cookies beyond what Google Sign-In requires for authentication</li>
-        <li>No server-side logging of user activity or API calls</li>
+        <li><strong>The list of users:</strong> to sign you in and connect you to your family's sheet, the app keeps your email address, your name, the date you joined and last signed in, your role in the family (owner or member), who invited you, and the ID of your family's sheet. This list is kept in the app's own Google Apps Script settings, not in a separate database. The developer can see this list. It contains none of your financial data.</li>
+        <li><strong>Your answers and feedback:</strong> if you answer "How did you hear about Capital Friends?", rate the app, or reply to "Anything not working?", that answer is kept with your email address. Feedback you send reaches the developer by email.</li>
+        <li><strong>Visit statistics:</strong> the website and the app use Google Analytics to count visits: which pages are opened, the type of device and browser, and an approximate location. It also counts a few actions, such as importing a statement or playing the demo video. Google Analytics uses its own cookies for this. No names, email addresses or financial figures are sent to it.</li>
+      </ul>
+      <ul>
         <li>No advertising, ad networks, or ad-related tracking</li>
-        <li>No user data is shared with, sold to, or disclosed to any third party</li>
+        <li>No user data is sold to, or shared with, any third party, other than the Google services the app runs on and Google Analytics as described above</li>
         <li>No user data is used for training machine learning or AI models</li>
       </ul>
-      <p>The web app is a static website hosted on GitHub Pages. It communicates directly with Google APIs from your browser. There is no intermediary server that processes or stores your data.</p>
+      <p>The web app is a static website hosted on GitHub Pages. It communicates directly with Google APIs from your browser. There is no intermediary server that processes or stores your financial data.</p>
     </section>
 
     <section>
@@ -171,7 +173,7 @@
       <ul>
         <li><strong>Delete all data:</strong> Delete the "Capital Friends" spreadsheet from your Google Drive. This permanently removes all your financial data.</li>
         <li><strong>Revoke app access:</strong> Go to <a href="https://myaccount.google.com/permissions">Google Account Permissions</a> and remove Capital Friends. This revokes all OAuth permissions.</li>
-        <li><strong>No server-side cleanup needed:</strong> Since we store no data on any server, revoking access and deleting your spreadsheet is a complete removal.</li>
+        <li><strong>Remove yourself from the user list:</strong> deleting your spreadsheet and revoking access removes all your financial data. To also remove your email and name from the app's user list, and any answers or feedback you gave, email the address under Contact below and they will be deleted.</li>
       </ul>
     </section>
 
