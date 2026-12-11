@@ -7,8 +7,8 @@ import '../../phone/ionic-setup'
 import { IonList, IonItem, IonLabel, IonButton, IonActionSheet, IonListHeader, IonRippleEffect } from '@ionic/react'
 import { Plus, MoreVertical, ListChecks, Layers, Wallet, ShieldCheck, CheckCircle2, TrendingUp, ChevronRight } from 'lucide-react'
 import { Screen, setPhoneBar } from '../../components/native'
-import { Step, GOALS_HOME_CSS, Buckets, AsideCtx, STARTS, TodayAll, GoalTabs } from './GoalsHome'
-import { L, icon, gapTxt, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear, GoalToday, targetNow } from './GoalsPlanPage'
+import { Step, GOALS_HOME_CSS, Buckets, AsideCtx, STARTS, GoalTabs, GoalsHelp, ThisMonth, monthCount } from './GoalsHome'
+import { L, icon, gapTxt, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear, GoalToday, targetNow, GoalHelp } from './GoalsPlanPage'
 import { goalStatus } from '../../utils/goalStatus'
 
 import { RetirementActions } from './RetirementBucketsPage'
@@ -127,21 +127,18 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       </div>
     )
   }
-  const nToDo = steps.length + ready.length + (shortStep ? 1 : 0)
-  const monthSteps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect' || x.t === 'warn' || x.t === 'short' || x.t === 'ready')
+  const readyOf = Object.fromEntries(ready.map((x) => [x.goal.goalId, x]))
+  const nToDo = monthCount({ steps, shortStep, readyOf, live })   // the same count as the laptop
   return (
     <div className="pb-6">
-      <PhoneTabs value={tab} onChange={setTab} options={[['goals', `Goals (${live.length})`], ['steps', 'This month', nToDo]]} />
+      <PhoneTabs value={tab} onChange={setTab} options={[['goals', `Goals (${live.length})`], ['steps', nToDo ? 'Actions' : 'This month', nToDo], ['help', 'How it works']]} />
       {tab === 'steps' && (
         <div className="g2 pt-2"><style>{GOALS_HOME_CSS}</style>
-          <p className="text-[13px] text-[var(--ion-color-medium)] pb-2">All the money for goals is checked together: its target in equity and debt today, and what it holds now.</p>
-          <div className="pb-3"><TodayAll fam={fam} /></div>
-          <p className="text-[13px] text-[var(--ion-color-medium)] pb-3">Do these in order. Before you start, import your latest CAS if you bought or sold since, so the units and amounts are today's.</p>
-          {monthSteps.length ? monthSteps.map((s, i) => <div key={i} className="mb-3"><Step s={s} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} /></div>)
-            : <p className="py-10 text-center text-[var(--ion-color-medium)]">✓ Nothing to do this month. Keep your SIPs running.</p>}
-          {live.filter((p) => p.isRet).map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="alert" />)}
+          {/* the same numbered list as the laptop: each action opens to its exact funds */}
+          <ThisMonth steps={steps} shortStep={shortStep} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
         </div>
       )}
+      {tab === 'help' && <div className="gp g2 pt-2"><style>{GP_CSS + GOALS_HOME_CSS}</style><GoalsHelp live={live} fam={fam} mt={mt} /></div>}
       {tab === 'goals' && <>
       {/* all goals on one compact card: what is set aside, the gap, then four small tiles (the same numbers as the laptop strip) */}
       <Card className="mt-2 !pb-3 !pt-3">
@@ -312,9 +309,10 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
 
         {/* tabs: the target today, the target year by year, and retirement's buckets */}
         <div className="gp mt-2"><style>{GP_CSS}</style>
-          <GoalTabs value={tab} onChange={setTab} options={[['today', 'Target today'], ['years', 'Year by year'], p.isRet && ['buckets', 'Buckets']]} />
+          <GoalTabs value={tab} onChange={setTab} options={[['today', p.isRet ? 'Target' : 'Target today'], ['years', p.isRet ? 'By year' : 'Year by year'], p.isRet && ['buckets', 'Buckets'], ['help', 'How it works']]} />
           {tab === 'today' && <GoalToday p={p} bare />}
           {tab === 'years' && <PlanByYear p={p} bare />}
+          {tab === 'help' && <GoalHelp p={p} />}
           {tab === 'buckets' && <BucketsGlance retired={retired} goal={g} onOpen={() => setBk(true)} />}
         </div>
       </div>

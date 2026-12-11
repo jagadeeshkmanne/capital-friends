@@ -15,7 +15,7 @@ import PageLoading from '../../components/PageLoading'
 import { useGoalPool } from '../../hooks/useGoalPoolSync'
 import { useGoalsPlan } from '../../hooks/useGoalsPlan'
 import MoneyForGoals from './MoneyForGoals'
-import GoalsHome, { Step, GOALS_HOME_CSS, AsideCtx, Buckets, GoalsStrip, Split, SPLIT_CSS, GoalTabs } from './GoalsHome'
+import GoalsHome, { Step, GOALS_HOME_CSS, AsideCtx, Buckets, GoalsStrip, Split, SPLIT_CSS, GoalTabs, Faq, GlideTable } from './GoalsHome'
 import { goalYears, lockedShare, BIG_MOVE, goalToday, payPlan, partsOf } from '../../utils/familyRoad'
 import { GoalActionCards, useGoalActionCount } from './GoalActions'
 import Modal from '../../components/Modal'
@@ -566,15 +566,43 @@ function GoalDetail({ p, ctx, todo, onEdit }) {
         : <GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={moreTime} />}
       {/* 4. tabs: the target today, the target year by year, and retirement's buckets */}
       <div className="gp-panel gd-body">
-        <GoalTabs value={tab} onChange={setTab} options={[['today', 'Target today'], ['years', 'Year by year'], p.isRet && ['buckets', 'Buckets']]} />
+        <GoalTabs value={tab} onChange={setTab} options={[['today', 'Target today'], ['years', 'Year by year'], p.isRet && ['buckets', 'Buckets'], ['help', 'How it works']]} />
         {tab === 'today' && <GoalToday p={p} bare />}
         {tab === 'years' && <PlanByYear p={p} bare />}
+        {tab === 'help' && <GoalHelp p={p} />}
         {tab === 'buckets' && ((p.years <= 0 || p.bucketMode)
           ? <div className="g2"><Buckets p={p} items={(p.att?.items || []).filter((it) => it.value > 0.5).sort((a, b) => b.value - a.value)} retired={p.years <= 0} mt={mt} pname={pname} /></div>
           : <BucketsPanel p={p} bare />)}
       </div>
     </>
   )
+}
+
+/**
+ * How it works, for one goal: short questions that open with a tap, in plain words. Which ones show depends on the
+ * goal (paid at once, paid over several years, retirement, emergency fund).
+ */
+export function GoalHelp({ p }) {
+  const g = p.goal, ef = g.goalType === 'Emergency Fund', ret = p.isRet, n = Math.max(1, Number(g.payYears) || 1)
+  const t = goalToday(p), end = new Date(g.targetDate).getFullYear()
+  const ep = t.has > 0 && t.needEq != null ? Math.round((t.needEq / t.has) * 100) : null
+  const P = (x) => <p>{x}</p>
+  const items = [
+    ['Which funds is this goal\'s money in?', P(<>All your goals share the money you picked in <b>Allocate Money for Goals</b>: mutual funds, stocks, FDs and cash{ret ? ', plus EPF / PPF / NPS for retirement' : ''}. No fund belongs to one goal. The app works out how much each goal needs today and checks all the money together, so one set of steps serves every goal.</>)],
+    ['What does "On track" mean?', P(<>What is set aside for it today, plus its share of your SIPs, grows to the goal amount by its date at the expected return. <b>₹X short</b> means it won't. Then <b>Close the gap</b> on the Goals page shows one SIP increase or one amount to invest once, for all short goals together, with the portfolios and funds to put it in.</>)],
+    !ef && !t.buckets && ['What is the target split?', <>{P(<>How much of its money should be in equity and how much in debt{ep != null ? ` (today ${ep}% equity · ${100 - ep}% debt)` : ''}. A far goal keeps more equity to grow; as the date comes near, a little moves to debt each year, so a market fall can't hurt the money you need soon:</>)}
+      {!ret && <GlideTable yearsLeft={p.years} />}
+      {ret && P(<>Retirement keeps 85% equity when more than 10 years away, easing to 75% between 10 and 5 years, then moves into its 3 buckets.{t.locked > 1 ? ' EPF / PPF count as debt, so it never holds more equity than the rest of its money.' : ''}</>)}</>],
+    ef && ['Why is all of it in debt?', P(<>An emergency can come any day, so this money stays in liquid funds, FDs or savings, never in equity. It is filled first, before every other goal.</>)],
+    ['Where do I see which funds to sell or buy?', P(<>On the Goals page, under <b>Action needed</b> (This month): one list for all goals, with the exact funds and units in each portfolio, in the order to do them. It shows only when all goals together are more than 10 points away from their target. Smaller gaps close by themselves with your SIPs, so you don't sell (or pay tax) for nothing.</>)],
+    !ret && !ef && n > 1 && ['How is it paid out over the years?', P(<>One payment a year from {end}, each a little more than the last because fees rise every year. Each year's money is kept safe before it is paid, and later years stay in equity longer. After you pay a year, mark it done in the <b>Withdraw</b> step and the goal carries on with the years left. Paid all at once instead? Change <b>Withdraw</b> in Edit goal.</>)],
+    !ret && !ef && n === 1 && ['What happens on the date?', P(<>The Goals page shows <b>Withdraw</b>: which funds hold the goal's money, so you can sell them and use it. By then most of it is already in debt. Paid over a few years (like college fees)? Set <b>Withdraw</b> to "Over N years" in Edit goal, and only each year's part is kept safe.</>)],
+    ret && ['How do the 3 buckets work?', P(<>From 5 years before retiring, its money moves into <b>Income</b> (2 years of expenses, liquid funds), <b>Stability</b> (the next 5 years: hybrid and debt funds, FDs, EPF / PPF / NPS) and <b>Growth</b> (equity, for later years). They fill a little each quarter when the market is good. After retiring, monthly income comes from Income; once a year Income is refilled from Stability, and Stability from Growth after good years. In a market fall Growth is left alone to recover.</>)],
+    ret && t.locked > 1 && ['Why do EPF and PPF count as debt?', P(<>They earn a fixed rate and can't be sold, so they count as safe money, for retirement only. That is why retirement can't hold more equity than the rest of its money.</>)],
+    ['What if the market falls?', P(<>Money you need soon is already in debt, so it is safe. Money needed later has years to recover. If the goal ends up short, Close the gap shows what to add.</>)],
+    ['What do I need to do?', P(<>Keep your SIPs running, import your latest statements, and open the Goals page now and then. When it says <b>Action needed</b>, do the steps in order. More questions are answered on the Goals page, under <b>How it works</b>.</>)],
+  ]
+  return <Faq sections={[{ items }]} />
 }
 
 /** A folded section: a title row that opens it. */
@@ -677,61 +705,82 @@ export function GoalToday({ p, bare }) {
  * Plan by year for one goal (laptop and phone): every year until its date, how much of its money should be in equity
  * and in debt, and what happens that year. The same numbers as its column in the Goal road.
  */
+/**
+ * Year by year as a short timeline: today, then only what changes. Years with the same kind of thing (moving a
+ * little to debt, nothing to do, building the buckets) share one line, and their chips show each year's target
+ * split, so "today 70% · 30%, next year 63% · 37%" reads at a glance. Payments get a line each.
+ */
+function yearNodes(p, cells, now) {
+  const end = new Date(p.goal.targetDate).getFullYear(), lock = lockedShare(p), t0 = goalToday(p)
+  const kind = (c, i) => (i === 0 ? 'today' : c.k === 'hold' ? (c.drop >= BIG_MOVE ? 'move' : 'quiet') : c.k)
+  const span = (a, b) => (a.y === b.y ? { when: String(a.y), whenSub: a.y === now ? 'this year' : `in ${a.y - now} yr${a.y - now === 1 ? '' : 's'}` }
+    : { when: `${a.y}–${String(b.y).slice(2)}`, whenSub: `in ${a.y - now}–${b.y - now} yrs` })
+  const chips = (run) => run.filter((c) => c.eq != null).map((c) => ({ y: c.y, e: c.eq }))
+  const bk = (b) => (b ? `Income ${L(b.income)} · Stability ${L(b.stability)} · Growth ${L(b.growth)}` : 'add monthly expenses to the goal to see them')
+  const firstIncome = cells.find((x) => x.k === 'build' && x.incomeToo)?.y
+  const out = []
+  for (let i = 0; i < cells.length;) {
+    const c = cells[i], k = kind(c, i)
+    let j = i + 1
+    if (k === 'move' || k === 'quiet' || k === 'build') while (j < cells.length && kind(cells[j], j) === k) j++
+    const run = cells.slice(i, j), last = run[run.length - 1]
+    if (k === 'today') {
+      const n = { when: 'Today', whenSub: String(c.y), tone: 'now' }
+      if (c.k === 'ef') Object.assign(n, { title: 'All in debt', sub: 'needed any time, so none of it is in equity' })
+      else if (c.k === 'retired') Object.assign(n, { title: `Retired: ${L(c.income)} a month`, sub: 'paid from Income; refill it once a year', tone: 'rt' })
+      else if (c.k === 'build') Object.assign(n, { title: `Building the 3 buckets (year ${c.step} of 5)`, sub: `by ${end}: ${bk(c.buckets)}`, tone: 'rt' })
+      else if (c.k === 'retire') Object.assign(n, { title: `Retire: ${L(c.income)} a month starts`, sub: bk(c.buckets), tone: 'rt' })
+      else if (c.k === 'pay') Object.assign(n, { title: c.due ? `Withdraw ${L(c.pay)}: date reached` : `Pay ${L(c.pay)} this year`, sub: 'the step is in This month', tone: 'pd' })
+      else Object.assign(n, { title: <><em className="e">{c.eq}% equity</em> · <em className="d">{100 - c.eq}% debt</em></>,
+        sub: c.capped ? `EPF / PPF are debt and can't be sold, so ${100 - Math.round(lock * 100)}% is the most it can hold in equity` : t0.has > 0 ? `${L(t0.needEq)} in equity · ${L(t0.needDebt)} in debt` : '',
+        extra: c.payThisYear ? `Pay ${L(c.payThisYear)} this year` : '' })
+      out.push(n)
+    } else if (k === 'move') {
+      const amts = run.map((x) => x.move), lo = Math.min(...amts), hi = Math.max(...amts)
+      out.push({ ...span(c, last), tone: 'mv', title: run.length > 1 ? 'Move a little to debt each year' : `Move ${L(c.move)} to debt`,
+        sub: run.length > 1 ? `${L(lo)}${hi - lo > 1000 ? ` to ${L(hi)}` : ''} a year, as the date comes near` : `equity ${c.eq + c.drop}% → ${c.eq}%, as the date comes near`, chips: chips(run) })
+    } else if (k === 'quiet') {
+      const rise = run.some((x) => x.rise > 0), small = run.some((x) => x.drop > 0), capped = run.some((x) => x.capped)
+      out.push({ ...span(c, last), tone: 'q', title: 'Nothing to do',
+        sub: rise ? `equity rises by itself: your SIPs go to equity funds${capped ? ' while EPF / PPF grow slower' : ''}` : small ? 'small steps: new SIPs even them out' : 'the split stays the same', chips: chips(run) })
+    } else if (k === 'build') {
+      out.push({ ...span(c, last), tone: 'rt', title: 'Build the 3 buckets',
+        sub: `by ${end}: ${bk(c.buckets)}. A little moves from Growth each quarter when the market is good${firstIncome ? `; Income starts filling in ${firstIncome}` : ''}.` })
+    } else if (k === 'retire') {
+      out.push({ ...span(c, c), tone: 'rt', title: c.income > 0 ? `Retire: ${L(c.income)} a month starts` : 'Retire', sub: `paid from Income; refill it once a year. ${bk(c.buckets)}` })
+    } else if (k === 'pay') {
+      out.push({ ...span(c, c), tone: 'pd', title: c.due ? `Withdraw ${L(c.pay)}: date reached` : c.of > 1 ? `Pay year ${c.part} of ${c.of}: ${L(c.pay)}` : `Pay ${L(c.pay)}`,
+        sub: c.due ? 'the step is in This month' : c.v > 0 && c.eq != null ? <>the rest, {L(c.v)}, stays invested: <em className="e">{c.eq}% equity</em> · <em className="d">{100 - c.eq}% debt</em></> : c.of > 1 ? 'the last payment: the goal is done' : 'the goal is done' })
+    } else out.push({ ...span(c, c), tone: 'q', title: '—' })
+    i = j
+  }
+  return out
+}
+
 export function PlanByYear({ p, bare }) {
   const now = new Date().getFullYear()
   const cells = goalYears(p, now).filter((c) => c.k !== 'done')
   if (!cells.length) return null
-  const lock = lockedShare(p)
-  const firstIncome = cells.find((x) => x.k === 'build' && x.incomeToo)?.y
-  const firstRise = cells.find((x, k) => k > 0 && x.k === 'hold' && x.rise > 0)?.y
-  const firstSmall = cells.find((x, k) => k > 0 && x.k === 'hold' && x.drop > 0 && x.drop < BIG_MOVE)?.y
-  const bkt = (b) => (b ? `Income ${L(b.income)} · Stability ${L(b.stability)} · Growth ${L(b.growth)}` : 'add monthly expenses to the goal to see the buckets')
-  // what to do that year: t (short), s (a little more), tone: pd paid · mv move · rt retirement · q nothing to do
-  const what = (c, i) => {
-    if (c.k === 'pay') return c.due ? { t: `Withdraw ${L(c.pay)}`, s: 'date reached: the step is in This month', tone: 'pd' }
-      : c.of > 1 ? { t: `Pay year ${c.part} of ${c.of}: ${L(c.pay)}`, s: c.v > 0 ? `the rest stays invested for ${c.of - c.part} more year${c.of - c.part === 1 ? '' : 's'}` : 'the last payment', tone: 'pd' }
-      : { t: `Pay ${L(c.pay)}`, s: 'the goal is done', tone: 'pd' }
-    if (c.k === 'build') return c.step === 1 ? { t: 'Start building the 3 buckets', s: `by ${new Date(p.goal.targetDate).getFullYear()}: ${bkt(c.buckets)}`, tone: 'rt' }
-      : c.y === firstIncome ? { t: 'Income bucket starts filling', s: 'a little each quarter from Growth', tone: 'rt' }
-      : { t: 'Keep building the buckets', s: `year ${c.step} of 5`, tone: 'q' }
-    if (c.k === 'retire') return { t: c.income > 0 ? `Retire: ${L(c.income)} a month starts` : 'Retire', s: bkt(c.buckets), tone: 'rt' }
-    if (c.k === 'retired') return { t: `Retired: ${L(c.income)} a month`, s: 'paid from Income; refill it once a year', tone: 'rt' }
-    if (i === 0) return c.payThisYear ? { t: `Pay ${L(c.payThisYear)} this year`, s: '', tone: 'pd' }
-      : { t: 'Today', s: c.capped ? `EPF / PPF are debt, so ${100 - Math.round(lock * 100)}% is the most it can hold in equity` : '', tone: 'q' }
-    if (c.drop >= BIG_MOVE) return { t: `Move ${L(c.move)} to debt`, s: `equity ${c.eq + c.drop}% → ${c.eq}%`, tone: 'mv' }
-    if (c.drop > 0) return { t: 'Nothing to do', s: c.y === firstSmall ? 'small steps: new SIPs even them out' : '', tone: 'q' }
-    if (c.rise > 0) return { t: 'Nothing to do', s: c.y === firstRise ? `equity rises by itself: your SIPs go to equity${c.capped ? ', EPF / PPF grow slower' : ''}` : '', tone: 'q' }
-    return { t: 'Nothing to do', s: '', tone: 'q' }
-  }
-  // the target that year: equity % and debt %, or the 3 buckets for retirement's last 5 years
-  const target = (c) => {
-    if (c.k === 'build' || c.k === 'retire' || c.k === 'retired') {
-      return { span: <b>3 buckets</b> }
-    }
-    if (c.eq == null || !(c.v > 0)) return { span: <small>{c.k === 'pay' ? 'all paid' : '—'}</small> }
-    return { e: c.eq, d: 100 - c.eq }
-  }
-  const hint = `The target split for each year until ${p.isRet ? 'you retire' : 'its date'}. Money then is an estimate: it grows with your SIPs.${p.isRet ? ' From 5 years before retiring, the 3 buckets.' : ''}`
+  const nodes = yearNodes(p, cells, now)
+  const hint = `What its money should hold each year until ${p.isRet ? 'you retire' : 'its date'}: today first, then only what changes. Each chip is one year's equity · debt.`
   return (
     <div className={bare ? '' : 'gp-panel'}>
       {bare ? <p className="gd-tn">{hint}</p> : <div className="gp-ph"><h2>Year by year</h2><span className="gp-hs">{hint}</span></div>}
-      <div className="yb">
-        <div className="yb-r yb-h"><span>Year</span><span className="e">Equity target</span><span className="d">Debt target</span><span className="yb-c">Target</span><span className="yb-v">Money then</span><span>What to do</span></div>
-        {cells.map((c, i) => {
-          const w = what(c, i), t = target(c)
-          return (
-            <div key={c.y} className={`yb-r ${i === 0 ? 'now' : ''} ${w.tone}`}>
-              <span className="yb-y"><b>{c.y}</b><small>{i === 0 ? 'today' : `in ${c.y - now} yr${c.y - now === 1 ? '' : 's'}`}</small></span>
-              {t.span ? <span className="yb-s">{t.span}</span>
-                : <><span className="yb-p e">{t.e}%</span><span className="yb-p d">{t.d}%</span>
-                  <span className="yb-c"><b><i className="e">{t.e}%</i> · <i className="d">{t.d}%</i></b>{c.v > 0 && <small>{L(c.v)}</small>}</span></>}
-              <span className="yb-v">{c.v > 0 ? L(c.v) : '—'}</span>
-              <span className="yb-w"><b>{w.t}</b>{w.s && <small>{w.s}</small>}</span>
-            </div>
-          )
-        })}
-      </div>
-      <p className="pby-foot">When a year comes, This month on the Goals page lists the exact funds to move, for all goals together.</p>
+      <ol className="yt">
+        {nodes.map((n, i) => (
+          <li key={i} className={`yt-n ${n.tone || ''}`}>
+            <span className="yt-w"><b>{n.when}</b>{n.whenSub && <small>{n.whenSub}</small>}</span>
+            <span className="yt-d" aria-hidden="true" />
+            <span className="yt-b">
+              <b>{n.title}</b>
+              {n.sub && <small>{n.sub}</small>}
+              {n.extra && <small className="yt-x">{n.extra}</small>}
+              {n.chips?.length > 0 && <span className="yt-cs">{n.chips.map((x) => <span key={x.y} className="yt-c"><i>{x.y}</i><em className="e">{x.e}%</em><em className="d">{100 - x.e}%</em></span>)}</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="pby-foot">Amounts are estimates (the money grows with your SIPs). When a year comes, This month on the Goals page lists the exact funds to move, for all goals together.</p>
     </div>
   )
 }
@@ -853,27 +902,38 @@ ${SPLIT_CSS}
 .gd-tabs i{padding:1px 7px;border-radius:999px;font-style:normal;font-size:11.5px;font-weight:600;color:var(--text-secondary);background:var(--bg-inset)}
 .gd-tabs button[aria-selected="true"] i{color:#00b386;background:color-mix(in srgb,#00b386 16%,transparent)}
 .gd-tabs i.warn,.gd-tabs button[aria-selected="true"] i.warn{color:#f59e0b;background:color-mix(in srgb,#f59e0b 16%,transparent)}
+.gd-tabs button.t-warn{color:#f59e0b;font-weight:600}.gd-tabs button.t-warn[aria-selected="true"]::after{background:#f59e0b}
 .gd-tabs button:focus-visible{outline:2px solid #00b386;outline-offset:-3px;border-radius:8px}
+@media (max-width:640px){.gd-tabs button{padding:0 9px;font-size:13.5px}.gd-tabs button[aria-selected="true"]::after{left:9px;right:9px}}
 .gd-tn{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:var(--text-muted)}
 .gd-tf{margin:8px 2px 0;font-size:11.5px;line-height:1.45;color:var(--text-dim)}
-.yb{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:10px;overflow:hidden;--sp-e:#34d399;--sp-d:#60a5fa;--sp-pd:#4ade80}
-[data-theme="light"] .yb{--sp-e:#059669;--sp-d:#2563eb;--sp-pd:#15803d}
-.yb-r{display:grid;grid-template-columns:92px 104px 104px 110px minmax(0,1fr);gap:10px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
-.yb-r:last-child{border-bottom:0}.yb-r.now{background:var(--bg-inset)}.yb-r.mv{background:rgba(245,158,11,.08)}
-.yb-h{padding:7px 12px;font-size:11.5px;font-weight:700;color:var(--text-dim);background:var(--bg-inset)}.yb-h .e{color:var(--sp-e)}.yb-h .d{color:var(--sp-d)}
-.yb-c{display:none}
-.yb-y{display:flex;align-items:baseline;gap:6px}.yb-y b{font-size:13.5px;color:var(--text-primary)}.yb-y small{font-size:11px;color:var(--text-dim)}
-.yb-p{font-size:13.5px;font-weight:700}.yb-p.e{color:var(--sp-e)}.yb-p.d{color:var(--sp-d)}
-.yb-s{grid-column:span 2;display:flex;flex-direction:column;min-width:0}.yb-s b{font-size:13px;color:#2dd4bf}.yb-s small{font-size:11px;color:var(--text-muted)}
-.yb-v{font-size:12.5px;color:var(--text-muted)}.yb-h .yb-v{color:var(--text-dim)}
-.yb-w{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0}.yb-w b{font-size:13px;font-weight:600;color:var(--text-primary)}.yb-w small{font-size:11.5px;color:var(--text-muted)}
-.yb-r.q .yb-w b{color:var(--text-dim);font-weight:500}.yb-r.mv .yb-w b{color:#f59e0b}.yb-r.pd .yb-w b{color:var(--sp-pd)}.yb-r.rt .yb-w b{color:#2dd4bf}
-@media (max-width:640px){
-  .yb-r{grid-template-columns:44px 92px minmax(0,1fr);gap:8px;padding:8px 10px}.yb-h{padding:7px 10px}
-  .yb-p,.yb-v,.yb-h>.e,.yb-h>.d{display:none}.yb-c{display:flex;flex-direction:column}
-  .yb-c b{font-size:13px;font-style:normal}.yb-c i{font-style:normal}.yb-c i.e{color:var(--sp-e)}.yb-c i.d{color:var(--sp-d)}.yb-c small{font-size:11px;color:var(--text-dim)}
-  .yb-s{grid-column:auto}.yb-y{flex-direction:column;gap:0}.yb-w{flex-direction:column;align-items:flex-start}
-}
+.gh{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.gh-q+.gh-q{border-top:1px solid var(--border)}
+.gh-q summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;cursor:pointer;list-style:none;font-size:14px;font-weight:600;color:var(--text-primary)}
+.gh-q summary::-webkit-details-marker{display:none}.gh-q summary:hover{background:var(--bg-hover)}
+.gh-q summary:focus-visible{outline:2px solid #00b386;outline-offset:-2px}
+.gh-q summary i{flex:none;font-style:normal;font-size:18px;line-height:1;color:var(--text-dim);transition:transform .15s}.gh-q[open] summary i{transform:rotate(45deg)}
+.gh-sec+.gh-sec{border-top:1px solid var(--border)}
+.gh-s{padding:9px 14px 7px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim);background:var(--bg-inset);border-bottom:1px solid var(--border)}
+.gh-a{display:flex;flex-direction:column;gap:6px;padding:0 14px 12px}
+.gh-a p{margin:0;font-size:13px;line-height:1.55;color:var(--text-muted)}.gh-a p b{color:var(--text-primary);font-weight:600}
+.yt{list-style:none;margin:0;padding:0;--sp-e:#34d399;--sp-d:#60a5fa;--sp-pd:#4ade80}
+[data-theme="light"] .yt{--sp-e:#059669;--sp-d:#2563eb;--sp-pd:#15803d}
+.yt-n{position:relative;display:grid;grid-template-columns:86px 22px minmax(0,1fr);gap:0 6px;padding:0 0 14px}
+.yt-n:last-child{padding-bottom:2px}
+.yt-n:not(:last-child)::before{content:"";position:absolute;left:calc(86px + 6px + 10px);top:16px;bottom:-2px;width:2px;border-radius:1px;background:var(--border)}
+.yt-w{display:flex;flex-direction:column;padding-top:1px}.yt-w b{font-size:13.5px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums}.yt-w small{font-size:11px;color:var(--text-dim)}
+.yt-d{position:relative;z-index:1;width:12px;height:12px;margin:4px auto 0;border-radius:50%;border:2px solid var(--text-dim);background:var(--bg-card)}
+.yt-n.now .yt-d{border-color:var(--text-primary);background:var(--text-primary)}.yt-n.mv .yt-d{border-color:#f59e0b;background:#f59e0b}
+.yt-n.pd .yt-d{border-color:var(--sp-pd);background:var(--sp-pd)}.yt-n.rt .yt-d{border-color:#2dd4bf;background:#2dd4bf}
+.yt-b{display:flex;flex-direction:column;gap:2px;min-width:0}
+.yt-b>b{font-size:14px;font-weight:600;color:var(--text-primary)}.yt-b>small{font-size:12px;line-height:1.45;color:var(--text-muted)}
+.yt-n.q .yt-b>b{color:var(--text-muted);font-weight:500}.yt-n.mv .yt-b>b{color:#f59e0b}.yt-n.pd .yt-b>b{color:var(--sp-pd)}.yt-n.rt .yt-b>b{color:#2dd4bf}
+.yt-b em{font-style:normal;font-weight:600}.yt-b em.e{color:var(--sp-e)}.yt-b em.d{color:var(--sp-d)}.yt-x{color:var(--sp-pd)!important;font-weight:600}
+.yt-cs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.yt-c{display:inline-flex;align-items:baseline;gap:6px;padding:3px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg-inset);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.yt-c i{font-style:normal;font-weight:600;color:var(--text-muted)}.yt-c em{font-style:normal;font-weight:700}.yt-c em.e{color:var(--sp-e)}.yt-c em.d{color:var(--sp-d)}
+@media (max-width:640px){.yt-n{grid-template-columns:64px 18px minmax(0,1fr);gap:0 4px}.yt-n:not(:last-child)::before{left:calc(64px + 4px + 8px)}.yt-w b{font-size:12.5px}}
 .gd-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .gd-back{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--border);background:var(--bg-card);font:inherit;font-size:13px;font-weight:600;color:var(--text-primary);cursor:pointer;flex:none}
 .gd-back:hover{border-color:#00b386}.gd-back:focus-visible{outline:2px solid #00b386;outline-offset:2px}

@@ -122,3 +122,16 @@ describe('to do this month', () => {
     expect(r3.steps.find((x) => x.t === 'protect' && x.goal.goalId === 'G1').total).toBe(300000)
   })
 })
+
+describe('the rebalance reasons leave out a retirement that follows its buckets', () => {
+  it('only goals in the all-goals check share the switch', async () => {
+    const { coveredBySwitches } = await import('./goalTodo')
+    const plans = [
+      { goal: { goalId: 'H', goalType: 'House' }, has: 2000000, eqNow: 92, eqTarget: 30, years: 2, state: 'ok' },
+      { goal: { goalId: 'R', goalType: 'Retirement' }, has: 18000000, eqNow: 79, eqTarget: 75, years: 2.5, state: 'ok', isRet: true, bucketMode: true },
+    ]
+    const out = coveredBySwitches(plans, [{ t: 'switch', toSafe: true, total: 1500000 }])
+    expect(out.H).toBeCloseTo(1240000, -3)
+    expect(out.R).toBeUndefined()
+  })
+})

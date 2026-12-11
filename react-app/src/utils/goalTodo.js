@@ -43,7 +43,7 @@ export function coveredBySwitches(plans, steps) {
   const out = {}
   if (!(left > 0)) return out
   const isEF = (p) => p.goal?.goalType === 'Emergency Fund'
-  const order = (plans || []).filter((p) => p.has > 0 && p.eqNow != null && p.state !== 'due')
+  const order = (plans || []).filter((p) => p.has > 0 && p.eqNow != null && p.state !== 'due' && !p.bucketMode)
     .sort((a, b) => (isEF(b) - isEF(a)) || ((a.years ?? 99) - (b.years ?? 99)))
   for (const p of order) {
     if (left <= 0) break
