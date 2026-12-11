@@ -68,6 +68,16 @@ git add -A -- .nojekyll CNAME $OLD_FILES $(ls "$DIST_TMP")
 git commit -m "Deploy: $(date '+%Y-%m-%d %H:%M')" --allow-empty
 git push origin gh-pages
 
+# Tell Bing and the other IndexNow search engines which pages changed, so they (and ChatGPT and Copilot search, which use Bing) pick them up sooner. Never stops the deploy.
+echo "🔔 Pinging IndexNow..."
+INDEXNOW_KEY="1e5e39370025e2bc6f98ea9ba2d18ac2"
+URLS="$(grep -o '<loc>[^<]*' "$DIST_TMP/sitemap.xml" 2>/dev/null | sed 's/<loc>//' | awk '{printf "%s\"%s\"", (NR>1?",":""), $0}')" || URLS=""
+if [ -n "$URLS" ]; then
+  curl -s -o /dev/null -w "IndexNow answered %{http_code}\n" -m 20 -X POST "https://api.indexnow.org/indexnow" \
+    -H "Content-Type: application/json; charset=utf-8" \
+    -d "{\"host\":\"capitalfriends.in\",\"key\":\"$INDEXNOW_KEY\",\"keyLocation\":\"https://capitalfriends.in/$INDEXNOW_KEY.txt\",\"urlList\":[$URLS]}" || true
+fi
+
 echo "↩️  Switching back to main..."
 git checkout main
 git stash pop --quiet 2>/dev/null || true

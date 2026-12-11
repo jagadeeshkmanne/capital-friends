@@ -499,7 +499,8 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
       <style>{ART_CSS + CSS}</style>
       {/* the whole hero is the stage: a soft glow in the scene's colour and floating things everywhere */}
       <div className="st-glow" aria-hidden="true" />
-      <h1 className="st-h"><span className="st-h1a">Your family's money,</span> <span className="st-rot"><span key={ch.k} style={{ '--c': ch.c }}>{ch.ph}</span></span></h1>
+      <h1 className="st-eyebrow">Free family net worth tracker for India</h1>
+      <p className="st-h"><span className="st-h1a">Your family's money,</span> <span className="st-rot"><span key={ch.k} style={{ '--c': ch.c }}>{ch.ph}</span></span></p>
       {/* social proof right under the headline (the header pill in the corner was easy to miss) */}
       {families ? (
         <div className="st-proof" title="Families using Capital Friends">
@@ -559,6 +560,7 @@ const CSS = `
 .st:not(.m) .st-path li.on button{background:#fff;box-shadow:0 8px 20px -12px rgba(15,23,42,.4);padding-right:14px}
 .st-h{position:relative;z-index:3;margin:0;padding:26px 24px 0;text-align:center;font-family:Inter,system-ui,sans-serif;font-weight:700;letter-spacing:-.025em;line-height:1.2;color:#0b1120;font-size:clamp(22px,2.1vw,32px)}
 .st-h1a{display:inline}
+.st-eyebrow{position:relative;z-index:3;margin:0;padding:16px 24px 0;text-align:center;font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;letter-spacing:.02em;color:#047857}.st-eyebrow+.st-h{padding-top:6px}.st.m .st-eyebrow{padding:12px 16px 0;font-size:11.5px}.st.m .st-eyebrow+.st-h{padding-top:4px}
 .st-proof{position:relative;z-index:3;align-self:center;display:inline-flex;align-items:center;gap:10px;margin:12px auto 0;padding:5px 16px 5px 6px;border-radius:999px;background:#ecfdf5;box-shadow:inset 0 0 0 1.5px #6ee7b7,0 8px 22px -12px rgba(5,150,105,.55);font-family:Inter,system-ui,sans-serif;font-size:14.5px;font-weight:500;color:#065f46;white-space:nowrap;animation:stProofIn .6s ease-out both}
 .st-proof b{font-weight:800;color:#047857;font-size:15.5px}
 .st-live{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 0 rgba(16,185,129,.6);animation:stLive 1.8s infinite}
