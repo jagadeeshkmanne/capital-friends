@@ -110,7 +110,10 @@ function usersAdmin_() {
       status: r.status || '', created: r.createdDate || '', lastLogin: r.lastLogin || '', sheet: r.spreadsheetId || '' });
     if (r.spreadsheetId) fam[r.spreadsheetId] = (fam[r.spreadsheetId] || 0) + 1;
   });
-  users.forEach(function (u) { u.family = u.sheet ? fam[u.sheet] : 1; delete u.sheet; });   // the sheet id stays on the server
+  var keyOf = function (id) {   // a short key per family sheet, so the page can group people (the sheet id stays here)
+    return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, id).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').slice(0, 12);
+  };
+  users.forEach(function (u) { u.family = u.sheet ? fam[u.sheet] : 1; u.fam = u.sheet ? keyOf(u.sheet) : ''; delete u.sheet; });
   users.sort(function (a, b) { return a.created < b.created ? 1 : a.created > b.created ? -1 : 0; });
   return { users: users, total: users.length, at: new Date().toISOString() };
 }

@@ -5,16 +5,30 @@ import { useAuth } from '../context/AuthContext'
 import { getUsersAdmin } from '../services/api'
 import PageLoading from '../components/PageLoading'
 
-// Hidden admin page (/admin/users): everyone who has signed in to Capital Friends, from the user registry:
-// name, email, the day they joined and the last time they signed in. Only the admin email gets data
-// (checked on the server too).
+// Hidden admin page (/admin/users): every family that uses Capital Friends, from the user registry. One row per
+// family (the people who share one family sheet): the owner first, then the family members, with the day the family
+// joined and the last time anyone in it signed in. Only the admin email gets data (checked on the server too).
 
-const PER_PAGE = 25
+const PER_PAGE = 20
 const DAY = 86400000
+const ms = (d) => { const x = d ? new Date(d).getTime() : NaN; return isNaN(x) ? 0 : x }
 const fmt = (d) => {
-  if (!d) return '—'
-  const x = new Date(d)
-  return isNaN(x) ? String(d) : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  const x = typeof d === 'number' ? new Date(d) : d ? new Date(d) : null
+  return x && !isNaN(x) && x.getTime() > 0 ? x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+}
+const first = (name) => String(name || '').split(' ')[0]
+
+/** The users grouped by family sheet: owner first, then members by the day they joined. */
+function familiesOf(users) {
+  const by = new Map()
+  ;(users || []).forEach((u) => { const k = u.fam || `u:${u.email}`; if (!by.has(k)) by.set(k, []); by.get(k).push(u) })
+  return [...by.entries()].map(([key, people]) => {
+    people.sort((a, b) => ((b.role === 'owner') - (a.role === 'owner')) || (ms(a.created) - ms(b.created)))
+    // the family joined when its owner did (members come later); without an owner, its earliest person
+    const joined = people[0].role === 'owner' && ms(people[0].created) ? ms(people[0].created) : Math.min(...people.map((p) => ms(p.created) || Infinity))
+    const last = people.reduce((m, p) => (ms(p.lastLogin) > ms(m?.lastLogin) ? p : m), null)
+    return { key, head: people[0], others: people.slice(1), people, created: isFinite(joined) ? joined : 0, last: last && ms(last.lastLogin) ? last : null }
+  })
 }
 
 export default function UsersAdminPage() {
@@ -23,7 +37,7 @@ export default function UsersAdminPage() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [q, setQ] = useState('')
-  const [sort, setSort] = useState({ key: 'created', dir: -1 }) // newest first
+  const [sort, setSort] = useState({ key: 'created', dir: -1 }) // newest families first
   const [page, setPage] = useState(0)
 
   useEffect(() => {
@@ -37,24 +51,23 @@ export default function UsersAdminPage() {
     getUsersAdmin().then((d) => setData(d || null)).catch((e) => setErr(e.message || 'Could not load')).finally(() => setBusy(false))
   }
 
+  const families = useMemo(() => familiesOf(data?.users), [data])
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
-    const all = data?.users || []
-    const list = s ? all.filter((u) => u.email.includes(s) || (u.name || '').toLowerCase().includes(s)) : all
-    const k = sort.key
-    return [...list].sort((a, b) => ((a[k] || '') < (b[k] || '') ? -1 : (a[k] || '') > (b[k] || '') ? 1 : 0) * sort.dir)
-  }, [data, q, sort])
+    const list = s ? families.filter((f) => f.people.some((p) => p.email.includes(s) || (p.name || '').toLowerCase().includes(s))) : families
+    const val = (f) => (sort.key === 'created' ? f.created : ms(f.last?.lastLogin))
+    return [...list].sort((a, b) => (val(a) - val(b)) * sort.dir)
+  }, [families, q, sort])
 
   const stats = useMemo(() => {
-    const all = data?.users || []
-    const now = data?.at ? new Date(data.at).getTime() : 0 // the server's time, so the counts match the list
-    const within = (d) => !!d && now - new Date(d).getTime() <= 30 * DAY
+    const now = data?.at ? ms(data.at) : 0 // the server's time, so the counts match the list
+    const within = (t) => t > 0 && now - t <= 30 * DAY
     return {
-      families: all.filter((u) => u.role === 'owner').length,
-      new30: all.filter((u) => within(u.created)).length,
-      active30: all.filter((u) => within(u.lastLogin)).length,
+      users: (data?.users || []).length,
+      new30: families.filter((f) => within(f.created)).length,
+      active30: families.filter((f) => within(ms(f.last?.lastLogin))).length,
     }
-  }, [data])
+  }, [data, families])
 
   if (!isAdmin) return <Navigate to="/dashboard" replace />
   if (!data && !err) return <PageLoading title="Loading users" />
@@ -69,7 +82,7 @@ export default function UsersAdminPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-[var(--text-primary)]">Users</h1>
-          <p className="text-xs text-[var(--text-dim)] mt-0.5">Everyone who has signed in to Capital Friends. Only you can see this page.</p>
+          <p className="text-xs text-[var(--text-dim)] mt-0.5">Every family using Capital Friends, with the people who share it. Only you can see this page.</p>
         </div>
         <button onClick={refresh} disabled={busy} className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50">
           <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> Refresh
@@ -80,10 +93,10 @@ export default function UsersAdminPage() {
 
       {data && (<>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <Stat label="Users" value={(data.users || []).length} />
-          <Stat label="Families" value={stats.families} />
-          <Stat label="Joined in last 30 days" value={stats.new30} />
-          <Stat label="Active in last 30 days" value={stats.active30} />
+          <Stat label="Families" value={families.length} />
+          <Stat label="People" value={stats.users} />
+          <Stat label="New families, last 30 days" value={stats.new30} />
+          <Stat label="Active families, last 30 days" value={stats.active30} />
         </div>
 
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
@@ -93,43 +106,51 @@ export default function UsersAdminPage() {
               className="w-full pl-8 pr-3 py-1.5 rounded-lg text-sm bg-[var(--bg-inset)] border border-[var(--border)] text-[var(--text-primary)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-violet-400" />
           </label>
 
-          <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_7rem_7rem] gap-x-3 pb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-dim)] border-b border-[var(--border-light)]">
-            <span>Name</span><span>Email</span>
-            <SortBtn k="created" label="Registered" sort={sort} onSort={onSort} />
-            <SortBtn k="lastLogin" label="Last sign-in" sort={sort} onSort={onSort} />
+          <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_5rem_7rem_8rem] gap-x-3 pb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-dim)] border-b border-[var(--border-light)]">
+            <span>Family</span><span>People</span>
+            <SortBtn k="created" label="Joined" sort={sort} onSort={onSort} />
+            <SortBtn k="lastLogin" label="Last active" sort={sort} onSort={onSort} />
           </div>
           <div className="sm:hidden flex items-center justify-end gap-3 pb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-dim)] border-b border-[var(--border-light)]">
-            <SortBtn k="created" label="Registered" sort={sort} onSort={onSort} />
-            <SortBtn k="lastLogin" label="Last sign-in" sort={sort} onSort={onSort} />
+            <SortBtn k="created" label="Joined" sort={sort} onSort={onSort} />
+            <SortBtn k="lastLogin" label="Last active" sort={sort} onSort={onSort} />
           </div>
 
           {!shown.length && <p className="text-sm text-[var(--text-dim)] py-6 text-center">{q ? 'No one matches that search.' : 'No users yet.'}</p>}
           <div className="divide-y divide-[var(--border-light)]">
-            {shown.map((u) => {
-              const note = [
-                u.role === 'member' && `family member${u.invitedBy ? ` of ${u.invitedBy}` : ''}`,
-                u.role === 'owner' && u.family > 1 && `${u.family} people in this family`,
-                u.status === 'Suspended' && 'suspended',
-              ].filter(Boolean).join(' · ')
-              return (
-                <div key={u.email} className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_7rem_7rem] gap-x-3 py-2 items-baseline">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-[var(--text-primary)]">{u.name || '—'}</p>
-                    <p className="sm:hidden truncate text-xs text-[var(--text-muted)]">{u.email}</p>
-                    {note && <p className="truncate text-[11px] text-[var(--text-dim)]">{note}</p>}
-                  </div>
-                  <p className="hidden sm:block truncate text-sm text-[var(--text-muted)]" title={u.email}>{u.email}</p>
-                  <p className="text-xs tabular-nums text-[var(--text-dim)] text-right sm:text-left">
-                    {fmt(u.created)}<span className="sm:hidden block">last {fmt(u.lastLogin)}</span>
+            {shown.map((f) => (
+              <div key={f.key} className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_5rem_7rem_8rem] gap-x-3 py-2.5 items-baseline">
+                <div className="min-w-0">
+                  <p className="truncate text-sm">
+                    <span className="font-semibold text-[var(--text-primary)]">{f.head.name || '—'}</span>
+                    <span className="hidden sm:inline ml-2 text-xs text-[var(--text-muted)]">{f.head.email}</span>
+                    {f.head.role !== 'owner' && f.others.length > 0 && <span className="ml-1.5 text-[11px] text-[var(--text-dim)]">(owner not found)</span>}
+                    {f.head.status === 'Suspended' && <span className="ml-1.5 text-[11px] text-rose-400">suspended</span>}
                   </p>
-                  <p className="hidden sm:block text-xs tabular-nums text-[var(--text-dim)]">{fmt(u.lastLogin)}</p>
+                  <p className="sm:hidden truncate text-xs text-[var(--text-muted)]">{f.head.email}</p>
+                  {f.others.length > 0 && <p className="truncate text-[11px] text-[var(--text-dim)]">{f.head.lastLogin ? `last signed in ${fmt(f.head.lastLogin)}` : 'not signed in yet'}</p>}
+                  {f.others.map((m) => (
+                    <p key={m.email} className="truncate text-xs text-[var(--text-muted)] mt-1 pl-3 border-l border-[var(--border)]">
+                      {m.name || '—'} <span className="text-[var(--text-dim)]">{m.email}</span>
+                      <span className="text-[var(--text-dim)]"> · {m.lastLogin ? `last ${fmt(m.lastLogin)}` : 'invited, not signed in yet'}</span>
+                    </p>
+                  ))}
+                  <p className="sm:hidden text-[11px] text-[var(--text-dim)] mt-0.5">{f.people.length === 1 ? '1 person' : `${f.people.length} people`}</p>
                 </div>
-              )
-            })}
+                <p className="hidden sm:block text-xs tabular-nums text-[var(--text-dim)]">{f.people.length === 1 ? '1 person' : `${f.people.length} people`}</p>
+                <p className="text-xs tabular-nums text-[var(--text-dim)] text-right sm:text-left">
+                  {fmt(f.created)}<span className="sm:hidden block">last {f.last ? fmt(f.last.lastLogin) : '—'}</span>
+                </p>
+                <p className="hidden sm:block text-xs tabular-nums text-[var(--text-dim)]">
+                  {f.last ? fmt(f.last.lastLogin) : '—'}
+                  {f.last && f.people.length > 1 && <span className="block truncate">{first(f.last.name) || f.last.email}</span>}
+                </p>
+              </div>
+            ))}
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-3 mt-1 border-t border-[var(--border-light)] text-xs text-[var(--text-dim)]">
-            <span className="tabular-nums">{rows.length ? `${p * PER_PAGE + 1}–${Math.min(rows.length, (p + 1) * PER_PAGE)} of ${rows.length}` : '0 users'}</span>
+            <span className="tabular-nums">{rows.length ? `${p * PER_PAGE + 1}–${Math.min(rows.length, (p + 1) * PER_PAGE)} of ${rows.length} ${rows.length === 1 ? 'family' : 'families'}` : '0 families'}</span>
             <div className="flex items-center gap-1">
               <button onClick={() => setPage(p - 1)} disabled={p === 0} className="flex items-center gap-0.5 px-2 py-1 rounded-md border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40">
                 <ChevronLeft size={14} /> Prev

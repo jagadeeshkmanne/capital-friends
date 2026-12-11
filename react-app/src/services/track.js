@@ -3,3 +3,9 @@
 export function track(name, params = {}) {
   try { if (typeof window !== 'undefined' && window.gtag) window.gtag('event', name, params) } catch { /* no analytics */ }
 }
+
+/** The admin's own browser: tag its visits as internal traffic from now on (public/ga.js reads the flag on every load). */
+export function markInternalTraffic() {
+  try { localStorage.setItem('cf_ga_internal', '1') } catch { /* blocked storage */ }
+  try { if (typeof window !== 'undefined' && window.gtag) window.gtag('set', { traffic_type: 'internal' }) } catch { /* no analytics */ }
+}

@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import * as api from '../services/api'
 import * as idb from '../services/idb'
-import { track } from '../services/track'
+import { track, markInternalTraffic } from '../services/track'
 
 const AuthContext = createContext(null)
 
@@ -312,6 +312,8 @@ export function AuthProvider({ children }) {
   const sessionPending = useRef(null)
   const userRef = useRef(user)
   useEffect(() => { userRef.current = user }, [user])
+  // the admin's own visits are left out of Google Analytics (public/ga.js)
+  useEffect(() => { if (user?.isAdmin) markInternalTraffic() }, [user?.isAdmin])
   function askToSignInAgain() {
     if (sessionPending.current) return sessionPending.current.promise
     let resolve, reject
