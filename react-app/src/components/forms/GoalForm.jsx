@@ -1,4 +1,4 @@
-import { readGoalExtras, REPEAT_OPTIONS, PAY_OPTIONS } from '../../utils/goalExtras'
+import { readGoalExtras, REPEAT_OPTIONS, PAY_OPTIONS, payYearsOf, defaultPayYears } from '../../utils/goalExtras'
 import { useState, useMemo, useEffect } from 'react'
 import { ChevronRight, ChevronLeft, Target, DollarSign, CheckCircle2, TrendingUp, AlertTriangle } from 'lucide-react'
 import { FormField, FormInput, FormDateInput, FormSelect, FormTextarea, FormActions, DeleteButton } from '../Modal'
@@ -133,7 +133,10 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
   // repeats / paid over years (kept in Settings → GoalExtras, see utils/goalExtras.js)
   const initEx = (initial?.goalId && readGoalExtras(settings)[initial.goalId]) || {}
   const [repeat, setRepeat] = useState(String(initEx.repeat || 0))
-  const [payYears, setPayYears] = useState(String(initEx.payYears || 1))
+  // an education goal starts at "Over 4 years" (college fees are paid a year at a time); any goal can change it
+  const [payYears, setPayYears0] = useState(String(initial ? payYearsOf(initial, initial.goalId && readGoalExtras(settings)[initial.goalId]) : defaultPayYears({ goalType: defaultType })))
+  const [payPicked, setPayPicked] = useState(false)
+  const setPayYears = (v) => { setPayPicked(true); setPayYears0(v) }
   const memberOptions = (activeMembers || []).map((m) => ({
     value: m.memberId,
     label: m.relationship ? `${mv(m.memberName, 'name')} (${m.relationship})` : m.memberName,
@@ -233,6 +236,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
       const auto = !isEdit && (!f.monthlyExpenses || (was && f.monthlyExpenses === String(was)))
       return { ...f, goalType: v, monthlyExpenses: auto ? (now ? String(now) : '') : f.monthlyExpenses }
     })
+    if (!payPicked) setPayYears0(String(defaultPayYears({ goalType: v }))) // education: over 4 years, until changed by hand
     setErrors((e) => ({ ...e, goalType: undefined }))
   }
 
@@ -488,7 +492,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
         retirementAge: isRetirement ? (Number(form.retirementAge) || undefined) : undefined,
         dob: isRetirement ? (form.dob || undefined) : undefined,
         // (only when the saved settings are loaded, so an early save can't wipe a goal's Repeats / Paid)
-        _extras: initial && !settings ? undefined : isRetirement || isEmergency ? { repeat: 0, payYears: 1 } : { repeat: Number(repeat) || 0, payYears: Number(payYears) || 1, ...(initEx.orig ? { orig: initEx.orig } : {}) },
+        _extras: initial && !settings ? undefined : isRetirement || isEmergency ? { repeat: 0, payYears: 1 } : { repeat: Number(repeat) || 0, payYears: Number(payYears) || 1, picked: true, ...(initEx.orig ? { orig: initEx.orig } : {}) },
       })
     } finally { setSaving(false) }
   }

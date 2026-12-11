@@ -110,6 +110,7 @@ export const AsideCtx = createContext({})
 export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [], mfHoldings, mfPortfolios, ctx, onMoney }) {
   useApplyIncomeOnce()
   const { mt, navigate, pname, closeGoal } = ctx
+  const [tab, setTab] = useState(() => { try { return new URLSearchParams(window.location.search).get('tab') === 'month' ? 'month' : 'goals' } catch { return 'goals' } })
   const steps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect' || x.t === 'warn')
   const shortStep = todo.steps.find((x) => x.t === 'short')
   const readyOf = Object.fromEntries(todo.steps.filter((x) => x.t === 'ready').map((x) => [x.goal.goalId, x]))
@@ -127,18 +128,16 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
   // equity + gold against the plan, as the goal cards' mix line counts it
   const mixEq = famMix ? famMix.e + (famMix.g || 0) : 0, mixPlan = fam && fam.P > 0 ? Math.round(fam.needEq) : null
 
-  return (
-    <AsideCtx.Provider value={pool?.aside || {}}><div className="g2">
-      <style>{GOALS_HOME_CSS}</style>
+  // what waits this month, for all goals: Rebalance (one line, its steps inside), Close the gap, Withdraw a goal
+  const dueGoals = live.filter((p) => { const gs = goalStatus(p); return gs.due && (readyOf[p.goal.goalId] || gs.short > 0) })
+  const nMonth = (steps.length ? 1 : 0) + (shortStep ? 1 : 0) + dueGoals.length
+  const firstTodo = steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? `Close the gap: ${L(shortStep.gap)} short` : dueGoals.length ? `Withdraw: ${mt(dueGoals[0].goal.goalName)}` : ''
+  const chips = [...Object.values(readyOf).map((r) => <button key={r.goal.goalId} type="button" className="g2-jump" onClick={() => setTab('month')}>{icon(r.goal)} {mt(r.goal.goalName)}: date reached ›</button>),
+    ...live.filter((p) => p.isRet).map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="chip" />)]
 
-      {/* what waits on a goal card (date reached, retirement actions) on the left, the page's buttons on the right */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="g2-onc">
-          {Object.values(readyOf).map((r) => <button key={r.goal.goalId} type="button" className="g2-jump" onClick={() => document.getElementById(`goal-${r.goal.goalId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{icon(r.goal)} {mt(r.goal.goalName)}: date reached ›</button>)}
-          {live.filter((p) => p.isRet).map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="chip" />)}
-        </div>
-        <div className="g2-acts2">{actions}</div>
-      </div>
+  return (
+    <AsideCtx.Provider value={pool?.aside || {}}><div className="g2 g2-page">
+      <style>{GOALS_HOME_CSS}</style>
 
       {/* 1. All goals together on one slim line */}
       <GoalsStrip cells={[
@@ -146,27 +145,46 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
         { label: 'Gap', value: short > 1000 ? `${L(short)} short` : 'On track', note: short > 1000 ? 'see Close the gap' : 'nothing to add', tone: short > 1000 ? 'warn' : 'ok' },
         { label: 'SIPs a month', value: L(todo.runningSip), note: todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)} into EPF / PPF / NPS` : 'all portfolios' },
         famMix && { label: 'Equity · debt now', value: `${mixEq}% · ${famMix.d}%`,
-          note: mixPlan != null ? `should be ${mixPlan}% · ${Math.max(0, 100 - mixPlan)}%` : undefined, tone: fam?.status === 'steps' ? 'warn' : '' },
+          note: mixPlan != null ? `target ${mixPlan}% · ${Math.max(0, 100 - mixPlan)}%` : undefined, tone: fam?.status === 'steps' ? 'warn' : '' },
         extra > 1000 && { label: 'Free money', value: L(extra), note: `${extraEq}% equity · not needed yet` },
       ]} />
 
-      {/* 2. This month, for all goals: one list (the money is shared, so every move is for all goals together) */}
-      <ThisMonth steps={steps} shortStep={shortStep} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
+      {/* 2. something to do this month: one line that opens it */}
+      {nMonth > 0 && tab !== 'month' && (
+        <button type="button" className="g2-nudge" onClick={() => setTab('month')}>
+          <ArrowLeftRight size={15} /><span><b>This month:</b> {firstTodo}{nMonth > 1 ? ` · +${nMonth - 1} more` : ''}</span><em>See steps ›</em>
+        </button>
+      )}
 
-      {/* 3. One row per goal, nearest first: a click opens it */}
-      <GoalsTable rows={groups.flatMap((x) => x.ps)} mt={mt} navigate={navigate} shortN={shortN} fam={fam} />
+      {/* 3. tabs, the page's buttons on the right of the tab line */}
+      <div className="g2-tabs">
+        <GoalTabs value={tab} onChange={setTab} options={[['goals', 'Goals', live.length], ['month', 'This month', nMonth || null, nMonth ? 'warn' : ''], closed.length > 0 && ['done', 'Completed', closed.length]]} />
+        <div className="g2-acts2">{chips}{actions}</div>
+      </div>
 
-      {closed.length > 0 && (
-        <div className="g2-card">
-          <div className="g2-lbl"><span>Completed goals</span><span>{closed.length}</span></div>
+      {tab === 'goals' && <GoalsTable rows={groups.flatMap((x) => x.ps)} mt={mt} navigate={navigate} shortN={shortN} fam={fam} />}
+      {tab === 'month' && <ThisMonth steps={steps} shortStep={shortStep} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />}
+      {tab === 'done' && (
+        <div className="gl-tbl g2-donel">
           {closed.map((g) => { const nm = String(g.notes || ''); const used = /withdrawn/i.test(nm); const when = (nm.match(/(?:Withdrawn|Not needed) on ([0-9/.-]+)/i) || [])[1]; const usedAmt = (nm.match(/used (₹[\d,]+)/) || [])[1]; return (
             <div key={g.goalId} className="g2-done"><span className={`g2-flag ${used ? 'ok' : ''}`}>{used ? '✓' : '–'}</span>
               <div><b>{icon(g)} {mt(g.goalName)}</b><small>{used ? (usedAmt ? `Completed · used ${usedAmt}` : 'Completed · money used') : 'Closed · not needed'}{when ? ` · ${when}` : ''}</small></div>
               <span className="g2-v">{L(g.targetAmount)}</span></div>) })}
         </div>
       )}
-      <p className="g2-hint" style={{ textAlign: 'center' }}>Steps come from your own funds, each goal's timeline and the app's glide path. Not investment advice.</p>
+      <p className="g2-hint g2-foot">Steps come from your own funds, each goal's timeline and the app's glide path. Not investment advice.</p>
     </div></AsideCtx.Provider>
+  )
+}
+
+/** Underline tabs (the same as Need money). options: [[key, label, count?, tone?]]; tone 'warn' makes the count amber. */
+export function GoalTabs({ value, onChange, options }) {
+  return (
+    <div className="gd-tabs" role="tablist">
+      {options.filter(Boolean).map(([k, label, n, tone]) => (
+        <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{label}{n != null ? <i className={tone || ''}>{n}</i> : null}</button>
+      ))}
+    </div>
   )
 }
 
@@ -415,41 +433,55 @@ export function TodayAll({ fam }) {
   if (!s || !(fam.P > 0 || s.buckets > 0)) return null
   const all = fam.P, pc = (x) => (all > 0 ? `${Math.round((x / all) * 100)}%` : '')   // of all the money in the check, EPF included
   const off = fam.status === 'steps'
+  // more or less than the target: amber only when it is outside the band (the Rebalance step moves it)
+  const diff = (x) => (Math.abs(x) < 1000 || !off ? <span className="ta-x ok">✓ on target</span>
+    : <span className="ta-x off"><b>{L(Math.abs(x))} {x > 0 ? 'too much' : 'too little'}</b></span>)
   return (
     <div className="ta-t">
-      <span className="ta-hd" /><span className="ta-hd">Should be</span><span className="ta-hd">Now</span>
+      <span className="ta-hd" /><span className="ta-hd">Target</span><span className="ta-hd">Now</span><span className="ta-hd">Difference</span>
       <span className="ta-l"><b className="e">Equity</b><small>equity funds and stocks</small></span>
-      <span className="ta-v"><b>{L(s.eqNeed)}</b><small>{pc(s.eqNeed)}</small></span><span className={`ta-v${off ? ' off' : ''}`}><b>{L(s.eqHave)}</b><small>{pc(s.eqHave)}</small></span>
+      <span className="ta-v"><b>{L(s.eqNeed)}</b><small>{pc(s.eqNeed)}</small></span><span className={`ta-v${off ? ' off' : ''}`}><b>{L(s.eqHave)}</b><small>{pc(s.eqHave)}</small></span>{diff(s.eqHave - s.eqNeed)}
       <span className="ta-l"><b className="d">Debt you can use</b><small>debt and liquid funds, FDs, cash</small></span>
-      <span className="ta-v"><b>{L(s.debtNeed)}</b><small>{pc(s.debtNeed)}</small></span><span className={`ta-v${off ? ' off' : ''}`}><b>{L(s.debtHave)}</b><small>{pc(s.debtHave)}</small></span>
+      <span className="ta-v"><b>{L(s.debtNeed)}</b><small>{pc(s.debtNeed)}</small></span><span className={`ta-v${off ? ' off' : ''}`}><b>{L(s.debtHave)}</b><small>{pc(s.debtHave)}</small></span>{diff(s.debtHave - s.debtNeed)}
       {s.locked > 1 && <>
         <span className="ta-l"><b className="k">EPF / PPF / NPS</b><small>retirement only · counted as debt · never sold</small></span>
-        <span className="ta-v"><b>{L(s.locked)}</b><small>{pc(s.locked)}</small></span><span className="ta-v"><b>{L(s.locked)}</b><small>{pc(s.locked)}</small></span>
+        <span className="ta-v"><b>{L(s.locked)}</b><small>{pc(s.locked)}</small></span><span className="ta-v"><b>{L(s.locked)}</b><small>{pc(s.locked)}</small></span><span className="ta-x">stays as it is</span>
       </>}
       {s.buckets > 1 && <>
         <span className="ta-l"><b className="k">Retirement buckets</b><small>follows its own 3 buckets: see the goal</small></span>
-        <span className="ta-v"><b>{L(s.buckets)}</b></span><span className="ta-v"><b>{L(s.buckets)}</b></span>
+        <span className="ta-v"><b>{L(s.buckets)}</b></span><span className="ta-v"><b>{L(s.buckets)}</b></span><span className="ta-x">its own refill steps</span>
       </>}
     </div>
   )
 }
 
+/** A goal's target today as one bar: equity (green) and debt (blue), the % in words under it. */
+function TargetBar({ ep, eq, debt, note }) {
+  return (
+    <span className="gl-tg">
+      <span className="gl-sb" aria-hidden="true"><i className="e" style={{ width: `${ep}%` }} /><i className="d" style={{ width: `${100 - ep}%` }} /></span>
+      <b><em className="e">{ep}% equity</em> · <em className="d">{100 - ep}% debt</em></b>
+      <small>{L(eq)} · {L(debt)}{note ? ` · ${note}` : ''}</small>
+    </span>
+  )
+}
+
 function GoalsTable({ rows, mt, navigate, shortN, fam }) {
   const sp = fam?.split
+  const ep = sp && fam.P > 0 ? Math.round((sp.eqNeed / fam.P) * 100) : null
   return (
     <div className="gl-tbl gl-tbl2">
       <div className="gl-h">
-        <span>Goals · {rows.length}{shortN ? ` · ${shortN} short` : ''}</span><span>Set aside today</span><span>Equity it needs</span><span>Debt it needs</span><span>Status</span><span />
+        <span>Goal{shortN ? ` · ${shortN} short` : ''}</span><span>Set aside today</span><span className="gl-hl">Target today</span><span>Status</span><span />
       </div>
       {rows.map((p) => <GoalRow key={p.goal.goalId} p={p} mt={mt} navigate={navigate} />)}
       {sp && fam.P > 0 && (
         <div className="gl-row gl-tot">
           <div className="gl-main">
-            <span className="gl-g"><span className="gl-ic">Σ</span><span className="gl-nm"><b>All goals</b><small>{sp.buckets > 1 ? `plus retirement's buckets ${L(sp.buckets)}` : 'what the money should hold today'}</small></span></span>
+            <span className="gl-g"><span className="gl-ic">Σ</span><span className="gl-nm"><b>All goals</b><small>{sp.buckets > 1 ? `plus retirement's buckets ${L(sp.buckets)}` : 'what all the money should hold today'}</small></span></span>
             <span className="gl-c"><b>{L(fam.P)}</b></span>
-            <span className="gl-c gl-n e"><b>{L(sp.eqNeed)}</b></span>
-            <span className="gl-c gl-n d"><b>{L(sp.debtNeed + sp.locked)}</b>{sp.locked > 1 && <small>incl. EPF / PPF / NPS {L(sp.locked)}</small>}</span>
-            <span className="gl-c"><small>see This month above</small></span>
+            {ep != null ? <TargetBar ep={ep} eq={sp.eqNeed} debt={sp.debtNeed + sp.locked} note={sp.locked > 1 ? `EPF / PPF / NPS ${L(sp.locked)}` : ''} /> : <span />}
+            <span className={`gl-c gl-st ${fam.status === 'steps' ? 'warn' : 'ok'}`}><b>{fam.status === 'steps' ? 'Rebalance' : 'On target'}</b><small>{fam.status === 'steps' ? 'see This month' : 'nothing to move'}</small></span>
             <span />
           </div>
         </div>
@@ -462,25 +494,21 @@ function GoalRow({ p, mt, navigate }) {
   const g = p.goal, gs = goalStatus(p), due = gs.due
   const t = goalToday(p)
   const exp = Number(g.monthlyExpenses) || 0
-  const income = !p.isRet ? null : gs.retired ? `about ${L((p.has * 0.04) / 12)} a month` : `${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month from ${yearOf(g)}`
+  const income = !p.isRet ? null : gs.retired ? `about ${L((p.has * 0.04) / 12)} a month` : `${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month`
   const goalLine = p.isRet ? `${monthYear(g)} · ${gs.when} · ${income}` : `${monthYear(g)} · ${gs.when} · goal ${L(p.target)}${g.payYears > 1 ? ` over ${g.payYears} yrs` : ''}`
   const shortNow = p.state === 'short' && p.years > 0
   const ep = t.has > 0 && t.needEq != null ? Math.round((t.needEq / t.has) * 100) : null
   const b = t.buckets
   return (
     <div id={`goal-${g.goalId}`} className={`gl-row ${gs.tone}`}>
-      <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`)} title={`${g.goalName}: open it`}>
+      <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`, { state: { cfFrom: 'goals' } })} title={`${g.goalName}: open it`}>
         <span className="gl-g"><span className="gl-ic">{icon(g)}</span>
           <span className="gl-nm"><b>{mt(g.goalName)}</b><small>{goalLine}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
         <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><small>{shortNow ? `of ${L(p.need)} needed` : due ? 'kept for its date' : 'all it needs today'}</small></span>
-        {b ? <>
-          <span className="gl-c gl-n e"><b>{b.monthly > 0 ? L(b.growth) : '—'}</b><small>Growth bucket</small></span>
-          <span className="gl-c gl-n d"><b>{b.monthly > 0 ? L(b.income + b.stability) : '—'}</b><small>{b.monthly > 0 ? `Income ${L(b.income)} · Stability ${L(b.stability)}` : 'add monthly expenses to the goal'}</small></span>
-        </> : <>
-          <span className="gl-c gl-n e">{ep != null ? <><b>{L(t.needEq)}</b><small>{ep}%{t.capped ? ' · the most it can hold' : ''}</small></> : <small>—</small>}</span>
-          <span className="gl-c gl-n d">{ep != null ? <><b>{L(t.needDebt)}</b><small>{100 - ep}%{t.locked > 1 ? ` · incl. EPF / PPF ${L(t.locked)}` : ''}</small></> : <small>—</small>}</span>
-        </>}
-        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{shortNow ? (p.has < 1 ? 'higher-priority goals come first' : 'see Close the gap above') : due ? 'see Withdraw above' : b ? 'follows its 3 buckets' : gs.gapNote}</small></span>
+        {b ? <span className="gl-tg"><b className="gl-bk">3 buckets</b><small>{b.monthly > 0 ? `Income ${L(b.income)} · Stability ${L(b.stability)} · Growth ${L(b.growth)}` : 'add monthly expenses to the goal'}</small></span>
+          : ep != null ? <TargetBar ep={ep} eq={t.needEq} debt={t.needDebt} note={t.capped ? 'the most it can hold' : t.locked > 1 ? `incl. EPF / PPF ${L(t.locked)}` : ''} />
+          : <span className="gl-tg"><small>—</small></span>}
+        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{shortNow ? (p.has < 1 ? 'higher-priority goals come first' : 'see Close the gap') : due ? 'see This month' : b ? 'follows its 3 buckets' : gs.gapNote}</small></span>
         <ChevronRight size={16} className="gl-go" />
       </button>
     </div>
@@ -496,10 +524,7 @@ function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, closeGoal,
   const nothing = !steps.length && !shortStep && !due.length
   return (
     <div className="g2-card g2-month">
-      <div className="g2-mh">
-        <b>This month · all goals</b>
-        <span>All the money for goals is checked together: what it should hold in equity and debt today, and what it holds.</span>
-      </div>
+      <p className="g2-mn">All goals share the same money, so it is checked together: its target in equity and debt today, what it holds now, and the steps to close the difference.</p>
       <TodayAll fam={fam} />
       {steps.length > 0 && (
         <TodoLine tone="amber" icon={ArrowLeftRight} title={`Rebalance: move ${moveText(steps)}`}
@@ -746,11 +771,27 @@ export const GOALS_HOME_CSS = `
 .g2-mh>b{font-size:15px;font-weight:700;color:var(--text-primary)}
 .g2-mh>span{font-size:12.5px;color:var(--text-muted)}.g2-mh em{font-style:normal;font-weight:600;color:var(--text-primary)}
 ${SPLIT_CSS}
-.gl-tbl2 .gl-h,.gl-tbl2 .gl-main{grid-template-columns:minmax(0,1.6fr) 120px minmax(130px,1fr) minmax(130px,1fr) minmax(130px,1fr) 18px}
+.gl-tbl2 .gl-h,.gl-tbl2 .gl-main{grid-template-columns:minmax(0,1.7fr) 120px minmax(220px,1.3fr) minmax(130px,1fr) 16px}
+.gl-tbl2 .gl-h .gl-hl{text-align:left}
+.gl-tg{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gl-sb{display:flex;width:150px;max-width:100%;height:5px;border-radius:3px;overflow:hidden;background:var(--bg-inset);margin-bottom:2px}
+.gl-sb i{display:block;height:100%}.gl-sb i.e{background:var(--sp-e)}.gl-sb i.d{background:var(--sp-d);opacity:.75}
+.gl-tg b{font-size:13px;font-weight:600;color:var(--text-primary);white-space:nowrap}.gl-tg em{font-style:normal}.gl-tg em.e{color:var(--sp-e)}.gl-tg em.d{color:var(--sp-d)}
+.gl-tg small{font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gl-tg .gl-bk{color:#2dd4bf}
+.g2-page{display:flex;flex-direction:column;gap:12px}
+.g2-tabs{display:flex;align-items:flex-end;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.g2-tabs .gd-tabs{margin:0;padding:0;border-bottom:0}.g2-tabs .g2-acts2{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:7px}
+.g2-nudge{display:flex;align-items:center;gap:10px;width:100%;padding:9px 14px;border-radius:10px;border:1px solid rgba(245,158,11,.3);background:rgba(245,158,11,.07);font:inherit;font-size:13px;text-align:left;color:var(--text-muted);cursor:pointer}
+.g2-nudge svg{flex:none;color:#f59e0b}.g2-nudge>span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.g2-nudge b{color:var(--text-primary)}
+.g2-nudge em{flex:none;font-style:normal;font-size:12.5px;font-weight:600;color:#f59e0b}.g2-nudge:hover em{text-decoration:underline;text-underline-offset:4px}
+.g2-mn{margin:0;font-size:12.5px;line-height:1.45;color:var(--text-muted)}
+.g2-card.g2-month{padding:12px 16px 14px}
+.g2-donel{padding:4px 16px}.g2-foot{text-align:center;margin:0}
+.ta-x{display:flex;align-items:center;font-size:12.5px;color:var(--text-dim)}.ta-x.ok{color:var(--ok,#34d399)}.ta-x.off b{font-size:13px;font-weight:700;color:#f59e0b}
 .gl-n small{font-size:11.5px}.gl-n.e small{color:var(--sp-e)}.gl-n.d small{color:var(--sp-d)}
-.ta-t{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);border:1px solid var(--border);border-radius:10px;overflow:hidden;--sp-e:#34d399;--sp-d:#60a5fa}
+.ta-t{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr);border:1px solid var(--border);border-radius:10px;overflow:hidden;--sp-e:#34d399;--sp-d:#60a5fa}
 [data-theme="light"] .ta-t{--sp-e:#059669;--sp-d:#2563eb}
-.ta-t>span{padding:8px 14px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;min-width:0}.ta-t>span:nth-last-child(-n+3){border-bottom:0}
+.ta-t>span{padding:8px 14px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;min-width:0}.ta-t>span:nth-last-child(-n+4){border-bottom:0}
 .ta-hd{font-size:11.5px;font-weight:700;color:var(--text-dim);background:var(--bg-inset)}
 .ta-l{display:flex;flex-direction:column;gap:1px}.ta-l b{font-size:13px;font-weight:700;color:var(--text-primary)}.ta-l b.e{color:var(--sp-e)}.ta-l b.d{color:var(--sp-d)}.ta-l b.k{color:var(--text-muted)}
 .ta-l small{font-size:11px;color:var(--text-dim)}
@@ -773,7 +814,7 @@ ${SPLIT_CSS}
 .gl-h{height:38px;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}
 .gl-h span:first-child{color:var(--text-muted)}.gl-h span:not(:first-child){text-align:right}
 .gl-row+.gl-row{border-top:1px solid var(--border)}
-.gl-main{width:100%;min-height:60px;padding-top:9px;padding-bottom:9px;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background .12s}
+.gl-main{width:100%;min-height:54px;padding-top:7px;padding-bottom:7px;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background .12s}
 .gl-main:hover{background:var(--bg-hover)}.gl-main:focus-visible{outline:2px solid #5fe0bd;outline-offset:-2px}
 .gl-g{display:flex;align-items:center;gap:11px;min-width:0}
 .gl-ic{width:34px;height:34px;flex:none;display:grid;place-items:center;font-size:17px;border-radius:10px;background:var(--bg-inset)}

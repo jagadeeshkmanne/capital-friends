@@ -2,23 +2,39 @@
 // Goals sheet keeps its columns and nothing changes for goals that don't use them.
 //   repeat   — years until the goal comes again (0 = once): closing it adds the next one automatically
 //   payYears — the amount is paid over this many years from the goal date (college fees: 4), 1 = all at once
+//   picked   — payYears was chosen in the goal form (so "All at once" on an education goal is kept as chosen)
 
 export function readGoalExtras(settings) {
   try { const o = JSON.parse(settings?.GoalExtras || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {} } catch { return {} }
 }
 
-/** goalList with repeatYears / payYears on each goal (from the settings) */
+/** Years a goal is paid over when none was chosen: education (college fees) over 4 years, every other goal at once. */
+export const defaultPayYears = (g) => (/education/i.test(String(g?.goalType || '')) ? 4 : 1)
+
+/**
+ * The years a goal is paid over. Kept as saved when it was chosen in the goal form, when the goal is part-paid, or
+ * when it is more than 1. Otherwise the goal type's default: an education goal saved before this choice existed
+ * ("All at once" was only the form's starting value) is planned over 4 years.
+ */
+export function payYearsOf(g, e) {
+  const n = Math.max(1, Math.round(Number(e?.payYears) || 1))
+  return e && (e.picked || e.orig || n > 1) ? n : defaultPayYears(g)
+}
+
+/** goalList with repeatYears / payYears on each goal (from the settings); the same array when nothing changes */
 export function withGoalExtras(goalList, settings) {
   if (!Array.isArray(goalList)) return goalList
   const ex = readGoalExtras(settings)
-  if (!Object.keys(ex).length) return goalList
-  return goalList.map((g) => {
+  let changed = false
+  const out = goalList.map((g) => {
     const e = ex[g.goalId]
-    if (!e) return g
-    const repeatYears = Math.max(0, Math.round(Number(e.repeat) || 0)), payYears = Math.max(1, Math.round(Number(e.payYears) || 1))
-    const orig = e.orig && Number(e.orig.amount) > 0 ? { origAmount: Number(e.orig.amount), origPayYears: Math.max(1, Number(e.orig.payYears) || 1) } : {}
-    return repeatYears || payYears > 1 || orig.origAmount ? { ...g, repeatYears, payYears, ...orig } : g
+    const repeatYears = Math.max(0, Math.round(Number(e?.repeat) || 0)), payYears = payYearsOf(g, e)
+    const orig = e?.orig && Number(e.orig.amount) > 0 ? { origAmount: Number(e.orig.amount), origPayYears: Math.max(1, Number(e.orig.payYears) || 1) } : {}
+    if (!(repeatYears || payYears > 1 || orig.origAmount)) return g
+    changed = true
+    return { ...g, repeatYears, payYears, ...orig }
   })
+  return changed ? out : goalList
 }
 
 /**

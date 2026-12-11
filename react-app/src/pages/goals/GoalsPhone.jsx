@@ -7,9 +7,8 @@ import '../../phone/ionic-setup'
 import { IonList, IonItem, IonLabel, IonButton, IonActionSheet, IonListHeader, IonRippleEffect } from '@ionic/react'
 import { Plus, MoreVertical, ListChecks, Layers, Wallet, ShieldCheck, CheckCircle2, TrendingUp, ChevronRight } from 'lucide-react'
 import { Screen, setPhoneBar } from '../../components/native'
-import { goalToday } from '../../utils/familyRoad'
-import { Step, GOALS_HOME_CSS, Buckets, AsideCtx, STARTS, TodayAll } from './GoalsHome'
-import { L, icon, gapTxt, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear, More, PayPlan } from './GoalsPlanPage'
+import { Step, GOALS_HOME_CSS, Buckets, AsideCtx, STARTS, TodayAll, GoalTabs } from './GoalsHome'
+import { L, icon, gapTxt, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear, GoalToday, targetNow } from './GoalsPlanPage'
 import { goalStatus } from '../../utils/goalStatus'
 
 import { RetirementActions } from './RetirementBucketsPage'
@@ -22,12 +21,12 @@ const left = (p) => (p.isRet && p.years <= 0 ? 'retired' : p.years <= 0 ? 'date 
 const tone = (p) => { const g = gapTxt(p); return p.state === 'due' && !p.isRet ? ['Ready', '#60a5fa'] : /short/.test(g[0]) ? [g[0], '#f59e0b'] : ['On track', '#34d399'] } // same words as the goal page
 
 /** One small number tile: a label, the value, a short note. */
-function Tile({ k, v, sub, cls = '', wrap }) {
+function Tile({ k, v, sub, cls = '', wrap, small }) {
   return (
-    <div className="min-w-0 rounded-xl border border-[var(--ion-border-color)] bg-[var(--ion-background-color)] px-3 py-2.5">
-      <div className="text-[12px] text-[var(--ion-color-medium)]">{k}</div>
-      <div className={`mt-0.5 truncate text-[17px] font-bold tabular-nums ${cls || 'text-[var(--ion-text-color)]'}`}>{v}</div>
-      {sub && <div className={`${wrap ? 'leading-snug' : 'truncate'} text-[11.5px] text-[var(--ion-color-medium)]`}>{sub}</div>}
+    <div className={`min-w-0 rounded-xl border border-[var(--ion-border-color)] bg-[var(--ion-background-color)] ${small ? 'px-2.5 py-2' : 'px-3 py-2.5'}`}>
+      <div className={`${small ? 'text-[11px]' : 'text-[12px]'} truncate text-[var(--ion-color-medium)]`}>{k}</div>
+      <div className={`mt-0.5 truncate ${small ? 'text-[15px]' : 'text-[17px]'} font-bold tabular-nums ${cls || 'text-[var(--ion-text-color)]'}`}>{v}</div>
+      {sub && <div className={`${wrap ? 'leading-snug' : 'truncate'} ${small ? 'text-[10.5px]' : 'text-[11.5px]'} text-[var(--ion-color-medium)]`}>{sub}</div>}
     </div>
   )
 }
@@ -135,7 +134,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       <PhoneTabs value={tab} onChange={setTab} options={[['goals', `Goals (${live.length})`], ['steps', 'This month', nToDo]]} />
       {tab === 'steps' && (
         <div className="g2 pt-2"><style>{GOALS_HOME_CSS}</style>
-          <p className="text-[13px] text-[var(--ion-color-medium)] pb-2">All the money for goals is checked together: what it should hold in equity and debt today, and what it holds.</p>
+          <p className="text-[13px] text-[var(--ion-color-medium)] pb-2">All the money for goals is checked together: its target in equity and debt today, and what it holds now.</p>
           <div className="pb-3"><TodayAll fam={fam} /></div>
           <p className="text-[13px] text-[var(--ion-color-medium)] pb-3">Do these in order. Before you start, import your latest CAS if you bought or sold since, so the units and amounts are today's.</p>
           {monthSteps.length ? monthSteps.map((s, i) => <div key={i} className="mb-3"><Step s={s} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} /></div>)
@@ -145,20 +144,19 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       )}
       {tab === 'goals' && <>
       {/* all goals on one compact card: what is set aside, the gap, then four small tiles (the same numbers as the laptop strip) */}
-      <Card className="mt-3">
+      <Card className="mt-2 !pb-3 !pt-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[12.5px] text-[var(--ion-color-medium)]">Set aside for {live.length} goal{live.length > 1 ? 's' : ''}</div>
-            <div className="text-[24px] font-bold leading-tight tracking-tight tabular-nums">{L(has)}</div>
+            <div className="text-[22px] font-bold leading-tight tracking-tight tabular-nums">{L(has)}</div>
             <div className="text-[12.5px] text-[var(--ion-color-medium)]">{short > 1000 ? `of ${L(need)} needed today` : 'all they need today'}{shortN ? ` · ${shortN} goal${shortN > 1 ? 's' : ''} short` : ''}</div>
           </div>
           <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${short > 1000 ? 'bg-amber-500/15 text-amber-400' : 'bg-emerald-500/15 text-emerald-400'}`}>{short > 1000 ? `${L(short)} short` : 'On track'}</span>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <Tile k="SIPs a month" v={L(todo.runningSip)} sub={todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)} EPF / PPF / NPS` : 'running now'} />
-          {famMix && <Tile k="Equity · debt now" v={`${mixEq}% · ${famMix.d}%`} cls={fam?.status === 'steps' ? 'text-amber-400' : ''} sub={mixPlan != null ? `should be ${mixPlan}% · ${Math.max(0, 100 - mixPlan)}%` : ''} />}
-          {extra > 1000 && <Tile k="Free money" v={L(extra)} sub={`${extraEq}% equity`} />}
-          {ctx.netWorth > 0 && <Tile k="Net worth" v={L(ctx.netWorth)} sub={`${L(Math.max(0, ctx.netWorth - has - Math.max(0, extra)))} not for goals`} />}
+        <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+          <Tile small k="SIPs a month" v={L(todo.runningSip)} sub={todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)} EPF/PPF` : 'running now'} />
+          {famMix && <Tile small k="Equity · debt" v={`${mixEq} · ${famMix.d}`} cls={fam?.status === 'steps' ? 'text-amber-400' : ''} sub={mixPlan != null ? `target ${mixPlan} · ${Math.max(0, 100 - mixPlan)}` : ''} />}
+          {extra > 1000 ? <Tile small k="Free money" v={L(extra)} sub={`${extraEq}% equity`} /> : ctx.netWorth > 0 && <Tile small k="Net worth" v={L(ctx.netWorth)} sub="all you own" />}
         </div>
         {asideNow > 1000 && <div className="mt-2 text-[12.5px] text-[var(--ion-color-medium)]">Kept for goals whose date is reached: <b className="text-[var(--ion-text-color)]">{L(asideNow)}</b></div>}
       </Card>
@@ -166,16 +164,16 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
         nToDo > 0 && [ListChecks, `${nToDo} thing${nToDo > 1 ? 's' : ''} to do this month`, [steps.length && 'make goals safer / rebalance', ready.length && 'money ready to withdraw', shortStep && `${L(shortStep.gap)} short`].filter(Boolean).join(' · '), '#f59e0b', () => setTab('steps')],
       ].filter(Boolean)} />
       {/* the goals' money: which investments count for them (stands out, like Install app) */}
-      <button type="button" onClick={onMoney} className="cf-hl-row ion-activatable relative mt-3 flex w-full items-center gap-3 overflow-hidden px-3.5 py-3 text-left">
-        <Wallet size={20} className="shrink-0" />
-        <span className="min-w-0 flex-1"><b className="block text-[15px] font-semibold">Allocate Money for Goals</b><span className="cf-hl-sub block text-[13px]">Which investments count for your goals</span></span>
+      <button type="button" onClick={onMoney} className="cf-hl-row ion-activatable relative mt-2 flex w-full items-center gap-3 overflow-hidden px-3.5 py-2.5 text-left">
+        <Wallet size={18} className="shrink-0" />
+        <span className="min-w-0 flex-1"><b className="block text-[14.5px] font-semibold">Allocate Money for Goals</b><span className="cf-hl-sub block truncate text-[12px]">Which investments count for your goals</span></span>
         <ChevronRight size={18} className="shrink-0" />
         <IonRippleEffect />
       </button>
-      <IonListHeader className="!pl-1"><IonLabel className="cf-group">Your goals</IonLabel></IonListHeader>
+      <IonListHeader className="!pl-1 !min-h-[34px]"><IonLabel className="cf-group !mt-2 !mb-1">Your goals</IonLabel></IonListHeader>
       {/* one compact row per goal, nearest first: a tap opens its plan */}
       <div className="mt-1 overflow-hidden rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] divide-y divide-[var(--ion-border-color)]">
-        {sorted.map((p) => <GoalCard key={p.goal.goalId} p={p} mt={mt} onOpen={() => navigate(`/goals/plan/${encodeURIComponent(p.goal.goalId)}`)} />)}
+        {sorted.map((p) => <GoalCard key={p.goal.goalId} p={p} mt={mt} onOpen={() => navigate(`/goals/plan/${encodeURIComponent(p.goal.goalId)}`, { state: { cfFrom: 'goals' } })} />)}
       </div>
       {closed.length > 0 && <>
         <IonListHeader className="!pl-1 mt-2"><IonLabel className="cf-group">Completed · {closed.length}</IonLabel></IonListHeader>
@@ -272,6 +270,7 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
   const g = p.goal
   const [menu, setMenu] = useState(false)
   const [bk, setBk] = useState(false)
+  const [tab, setTab] = useState('today')
   const gs = goalStatus(p)
   const [t, c] = tone(p)
   const retired = p.isRet && p.years <= 0
@@ -284,15 +283,15 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
   const pct = p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0
 
   return (
-    <Screen k={g.goalId} title={`${icon(g)} ${mt(g.goalName)}`} subtitle={`${due.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · ${left(p)}${g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}`} onBack={() => navigate('/goals')} right={right}>
+    <Screen k={g.goalId} title={`${icon(g)} ${mt(g.goalName)}`} subtitle={`${due.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · ${left(p)}${g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}`} onBack={ctx.back || (() => navigate('/goals'))} right={right}>
       <div className="pb-6">
         {/* the goal at a glance: what is set aside for it, its status and its mix, in one compact card */}
-        <div className="mt-2 rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] px-4 pt-3.5 pb-3">
+        <div className="mt-2 rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] px-4 pt-3 pb-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[12.5px] text-[var(--ion-color-medium)]">Set aside today</div>
               <div className="text-[24px] font-bold leading-tight tracking-tight tabular-nums">{L(p.has)}</div>
-              <div className="text-[12.5px] text-[var(--ion-color-medium)]">{short ? `of ${L(p.need)} needed` : retired ? 'retirement money' : 'all it needs today'} · goal {L(p.target)} {n > 1 ? `over ${n} yrs` : `in ${due.getFullYear()}`}</div>
+              <div className="text-[12.5px] text-[var(--ion-color-medium)]">{retired ? 'retirement money' : `${short ? `of ${L(p.need)} needed · ` : ''}goal ${L(p.target)}${n > 1 ? ` · paid over ${n} yrs` : ` in ${due.getFullYear()}`}`}</div>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <span className="rounded-full px-2.5 py-0.5 text-[12px] font-semibold" style={{ background: `${c}22`, color: c }}>{p.state === 'achieved' ? 'Fully funded' : t}</span>
@@ -300,12 +299,9 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
             </div>
           </div>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--ion-border-color)]"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: c }} /></div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
             <Tile k="Status" wrap={short} v={<span className={gs.gap[0] === 'warn' ? 'text-amber-400' : 'text-emerald-400'}>{gs.gap[1]}</span>} sub={short ? 'part of the gap for all goals: see This month' : p.sip > 0 ? `SIP ${L(p.sip)}/mo running` : 'no SIP running'} />
-            {(() => { const t = goalToday(p)
-              if (t.buckets) return <Tile k="Follows 3 buckets" v={t.buckets.monthly > 0 ? L(t.buckets.income + t.buckets.stability) : '—'} sub={t.buckets.monthly > 0 ? `Income + Stability · Growth ${L(t.buckets.growth)}` : 'add monthly expenses'} />
-              const ep = t.has > 0 ? Math.round((t.needEq / t.has) * 100) : null
-              return <Tile k="It needs today" v={ep != null ? `Equity ${ep}%` : '—'} sub={ep == null ? '' : `Debt ${100 - ep}%${t.locked > 1 ? ' · incl. EPF / PPF' : ''}`} /> })()}
+            {(() => { const tg = targetNow(p); return <Tile k="Target today" v={tg.value} sub={tg.note} wrap /> })()}
           </div>
           {retired && <div className="g2"><style>{GOALS_HOME_CSS}</style><div className="g2-stats mt-2.5"><RetirementActions goal={g} slot="stat" /></div></div>}
         </div>
@@ -314,12 +310,12 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
         {nAct > 0 && <IonListHeader className="!pl-1 mt-1"><IonLabel className="cf-group">Action required · {nAct}</IonLabel></IonListHeader>}
         <GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={onEdit} />
 
-        {/* paid over several years: each year's payment; then its year by year (folded) and retirement's buckets */}
+        {/* tabs: the target today, the target year by year, and retirement's buckets */}
         <div className="gp mt-2"><style>{GP_CSS}</style>
-          <PayPlan p={p} />
-          <More title="Year by year" sub={p.isRet ? 'Equity and debt until 5 years before retiring, then building the 3 buckets.' : "How this goal's money moves from equity to debt as its date comes near."}><PlanByYear p={p} todo={todo} bare />
-            {!p.isRet && n === 1 && <p className="px-1 pt-2 text-[13px] text-[var(--ion-color-medium)]">Paid over several years (like college fees)? Edit the goal and set Withdraw to "Over 4 years": each year's payment then gets its own glide path.</p>}</More>
-          {p.isRet && <More title="Buckets" sub={p.bucketMode ? 'What each bucket holds now, and the steps to fill or refill it.' : 'How the 3 buckets work, and what they will need when you retire.'} open={!!p.bucketMode}><BucketsGlance retired={retired} goal={g} onOpen={() => setBk(true)} /></More>}
+          <GoalTabs value={tab} onChange={setTab} options={[['today', 'Target today'], ['years', 'Year by year'], p.isRet && ['buckets', 'Buckets']]} />
+          {tab === 'today' && <GoalToday p={p} bare />}
+          {tab === 'years' && <PlanByYear p={p} bare />}
+          {tab === 'buckets' && <BucketsGlance retired={retired} goal={g} onOpen={() => setBk(true)} />}
         </div>
       </div>
       <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} header={mt(g.goalName)} buttons={[
