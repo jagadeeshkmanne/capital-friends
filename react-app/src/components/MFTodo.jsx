@@ -7,7 +7,7 @@ import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { splitFundName } from '../data/familyData'
 import { supersededCount } from '../utils/publishedHoldings'
-import { importStatus } from '../services/api'
+import { useLastImport } from '../hooks/useLastImport'
 
 // Mutual Funds reminders (laptop: one card with a row each on the Mutual Funds page; phone: two rows on top of the list):
 //  1. import the newest CAMS statement again: once a month, a week after a SIP instalment should have come (units are
@@ -27,7 +27,6 @@ const SNOOZE = { import: 'cf_import_due_snooze', breakdown: 'cf_breakdown_snooze
 
 const read = (k) => { try { return localStorage.getItem(k) } catch { return null } }
 const write = (k, v) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
-const readJSON = (k) => { try { return JSON.parse(read(k) || 'null') } catch { return null } }
 const snoozed = (which) => Number(read(SNOOZE[which])) > Date.now()
 const snooze = (which) => write(SNOOZE[which], String(Date.now() + LATER_DAYS * DAY))
 
@@ -63,25 +62,6 @@ export function useFundBreakdown(holdings) {
   }, [holdings, assetAllocations])
 }
 
-/** When the last CAMS import was (null: never, or unknown). Asks the server at most once a day on each device. */
-function useLastImport(imported) {
-  const [at, setAt] = useState(() => readJSON(LAST_KEY)?.at || null)
-  useEffect(() => {
-    if (!imported) return undefined
-    const cached = readJSON(LAST_KEY)
-    if (cached && Date.now() - (Number(cached.checked) || 0) < DAY) { setAt(cached.at || null); return undefined }
-    let on = true
-    importStatus().then((s) => {
-      // 'yyyy-MM-dd HH:mm:ss' (the sheet's time zone): the newest import that is in the data now
-      const last = (s?.history || []).filter((h) => h.status === 'DONE').map((h) => String(h.started || '').trim().replace(' ', 'T')).filter(Boolean).sort().pop() || null
-      write(LAST_KEY, JSON.stringify({ at: last, checked: Date.now() }))
-      if (on) setAt(last)
-    }).catch(() => { /* the server could not say: no reminder */ })
-    return () => { on = false }
-  }, [imported])
-  const d = at ? new Date(at) : null
-  return d && !Number.isNaN(d.getTime()) ? d : null
-}
 
 // a date in the app's formats (dd/MM/yyyy from the sheet, or ISO)
 function toDate(v) {

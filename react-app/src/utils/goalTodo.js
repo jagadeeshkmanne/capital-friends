@@ -62,7 +62,7 @@ export function switchCovers(todo, p) {
   return c >= 25000 ? c : 0
 }
 
-export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPortfolios = [], otherInvList = [] }) {
+export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPortfolios = [], otherInvList = [], lockedRs = {} }) {
   const steps = []
   const included = new Set(poolItems.filter((i) => i.included).map((i) => i.id))
   const portSip = (pid) => Number((mfPortfolios || []).find((x) => x.portfolioId === pid)?.sipTarget) || 0
@@ -115,8 +115,9 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
     for (const g of Object.values(byWho)) if (g.sells.length) steps.push({ t: 'switch', owner: g.owner, portfolioId: g.sells[0].portfolioId, sells: g.sells.map((s) => ({ ...s, units: s.units ?? (navOf(s.fund) ? s.value / navOf(s.fund) : null) })), buys: g.buys, total: g.sells.reduce((t, s) => t + s.value, 0), toSafe: !!g.buys[0]?.wantSafe, tax: g.buys[0]?.tax || null })
   }
 
-  // value each fund is already sold for by the steps above (so two steps never sell the same units twice)
-  const sold = {}
+  // value each fund is already sold for by the steps above (so two steps never sell the same units twice), and the
+  // units locked for a goal whose date is near (utils/goalSetAside.js), which no step sells
+  const sold = { ...lockedRs }
   for (const st of steps.filter((x) => x.t === 'switch')) for (const r of st.sells) sold[fkey(r.fund)] = (sold[fkey(r.fund)] || 0) + (r.value || 0)
 
   // 5. a goal within 5 years holding far more equity than its glide path wants (the family total can look fine

@@ -15,6 +15,8 @@ import PageLoading from '../components/PageLoading'
 import { resolvePortfolioOwners } from '../utils/fundsDashboard'
 import { moneySources, rankSources, takeMoney, marketOf, borrowOptions, emiFor, GOOD_MARKET_BELOW } from '../utils/needMoney'
 import { useBudget } from '../hooks/useBudget'
+import { useGoalPool } from '../hooks/useGoalPoolSync'
+import { lockedValues } from '../utils/goalSetAside'
 import { nameParts } from './investments/mf/model'
 import './need-money.css'
 
@@ -61,7 +63,10 @@ const reachShort = (r) => String(r || '').replace(/^in /, '').replace(/(\d) to (
 
 export default function NeedMoneyPage() {
   const navigate = useNavigate()
-  const { mfHoldings, mfPortfolios, mfTransactions, stockHoldings, stockPortfolios, otherInvList, investmentAccounts, members } = useData()
+  const { mfHoldings, mfPortfolios, mfTransactions, stockHoldings, stockPortfolios, otherInvList, investmentAccounts, members, goalList } = useData()
+  // money locked for a goal whose date is near, or ticked as withdrawn for a closed goal, is not used here (utils/goalSetAside.js)
+  const pool = useGoalPool()
+  const locked = useMemo(() => lockedValues({ ...pool.aside, ...pool.held }, goalList || []), [pool.aside, pool.held, goalList])
   const { selectedMember } = useFamily()
   const { mv } = useMask()
   const budget = useBudget()
@@ -76,8 +81,8 @@ export default function NeedMoneyPage() {
   const src = useMemo(() => {
     if (!mfHoldings || !otherInvList) return null
     return moneySources({ mfHoldings, mfPortfolios: resolvePortfolioOwners(mfPortfolios, investmentAccounts, members), mfTransactions, stockHoldings,
-      stockPortfolios, otherInvList, member: selectedMember, needBy, now })
-  }, [mfHoldings, mfPortfolios, mfTransactions, stockHoldings, stockPortfolios, otherInvList, investmentAccounts, members, selectedMember, needBy, now])
+      stockPortfolios, otherInvList, member: selectedMember, needBy, now, locked })
+  }, [mfHoldings, mfPortfolios, mfTransactions, stockHoldings, stockPortfolios, otherInvList, investmentAccounts, members, selectedMember, needBy, now, locked])
   // equity funds and stocks: a family with only stocks (no high on record) gets "Market not known", never "good"
   const market = useMemo(() => (src ? marketOf(src.sources.filter((s) => s.cls === 'equity' || s.cls === 'stock')) : null), [src])
   const ranked = useMemo(() => (src ? rankSources(src, market.state) : null), [src, market])
@@ -173,7 +178,7 @@ export default function NeedMoneyPage() {
           ))}
         </Group>}
 
-        {tab === 'not' && <Group title="Not used" tone="not" have={notUsed} note="locked in, property, gold, or a fund in a loss" empty="Nothing left out.">
+        {tab === 'not' && <Group title="Not used" tone="not" have={notUsed} note="locked in, kept for a goal, property, gold, or a fund in a loss" empty="Nothing left out.">
           {ranked.skipped.map((s) => (
             <Line key={s.key} name={nameParts(s.name).base} have={s.value} dim note={[s.sub, skipShort(s.why)].filter(Boolean).join(' · ')} />
           ))}

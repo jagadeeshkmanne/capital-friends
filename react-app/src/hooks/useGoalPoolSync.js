@@ -6,7 +6,7 @@ import { poolItems, sharePool, linksChanged } from '../utils/goalPool'
 import { resolvePortfolioOwners } from '../utils/fundsDashboard'
 import { withPortfolioSip, itemsMonthly } from '../utils/portfolioSip'
 import { withGoalExtras } from '../utils/goalExtras'
-import { readSetAside, nextSetAside, soldSinceOf } from '../utils/goalSetAside'
+import { readSetAside, nextSetAside, lockStatus } from '../utils/goalSetAside'
 
 /** The person's "Money for goals" switches, kept in the Settings tab as JSON { off: [ids], on: [ids] }. */
 export function readPoolChoice(settings) {
@@ -40,15 +40,18 @@ export function computeGoalPool(d) {
     return Object.fromEntries(goals.map((g) => [g.goalId, itemsMonthly(att[g.goalId]?.items)]))
   }
   const reserved = savedLinks || [] // goals past their date keep the shares saved in the sheet
-  const setAside = readSetAside(settings) // ... or, once set aside on their date, exactly those units
-  const soldSince = soldSinceOf(setAside, mfTransactions, stockTransactions) // what was sold since then
-  let shared = sharePool({ goals, items, reserved, setAside, soldSince }), sipOf = null
+  const setAside = readSetAside(settings) // ... or, once locked a month before their date, exactly those units
+  // what the statement shows since then: sold (withdrawn) or moved to another fund (still locked)
+  const ownerOf = (pid) => items.find((i) => i.id === pid)?.owner || ''
+  const lock = lockStatus({ setAside, mfTransactions, stockTransactions, ownerOf })
+  const otherKnown = Array.isArray(otherInvList) && otherInvList.length > 0 // a missing FD counts as closed only then
+  let shared = sharePool({ goals, items, reserved, setAside, lock, otherKnown }), sipOf = null
   for (let k = 0; k < 8; k++) {
     const next = sipFrom(shared.mappings)
     const merged = sipOf ? Object.fromEntries(Object.keys(next).map((id) => [id, (next[id] + sipOf[id]) / 2])) : next
     const same = sipOf && Object.keys(merged).every((id) => Math.abs(merged[id] - sipOf[id]) < 100)
     sipOf = merged
-    shared = sharePool({ goals, items, sipOf, reserved, setAside, soldSince })
+    shared = sharePool({ goals, items, sipOf, reserved, setAside, lock, otherKnown })
     if (same) break
   }
   // last pass: a goal is never left short while money is free — count only the SIP it surely gets
@@ -57,9 +60,9 @@ export function computeGoalPool(d) {
     const short = goals.some((g) => (act[g.goalId] || 0) < (sipOf[g.goalId] || 0) - 100)
     if (!short) break
     sipOf = Object.fromEntries(Object.keys(act).map((id) => [id, Math.min(act[id], sipOf[id])]))
-    shared = sharePool({ goals, items, sipOf, reserved, setAside, soldSince })
+    shared = sharePool({ goals, items, sipOf, reserved, setAside, lock, otherKnown })
   }
-  return { items, choice, eqOf, allocMap, ...shared }
+  return { items, choice, eqOf, allocMap, lock, ...shared }
 }
 
 export function useGoalPool() {

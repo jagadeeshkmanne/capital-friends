@@ -125,7 +125,7 @@ function useComputeActionItems() {
     // a goal's date has come; a goal's money heavy in equity for the time left (the glide path); goal money in cash
     for (const st of goalsTodo?.steps || []) {
       if (st.goal && !forMember(st.goal)) continue
-      if (st.t === 'ready') add('goals', 'todo', 1, `goal:ready:${st.goal.goalId}`, { title: `${st.goal.goalName}: date reached`, description: 'Its target date has come. Open Goals to see the money kept for it.', action: 'Open', to: '/goals' })
+      if (st.t === 'ready') add('goals', 'todo', 1, `goal:ready:${st.goal.goalId}`, { title: `${st.goal.goalName}: ready to withdraw`, description: 'Its money is locked for it. Sell the units listed in Goals when you pay, then tick what you used to close the goal.', action: 'Open', to: '/goals?tab=month' })
       else if (st.t === 'protect') add('goals', 'alert', 2, `goal:protect:${st.goal.goalId}`, { title: `${st.goal.goalName}: high equity for the time left`, description: `${st.eqNow}% is in equity. Your plan moves a goal to safer funds as its date comes near.`, action: 'View goal', to: '/goals' })
       else if (st.t === 'warn') add('goals', 'alert', 2, `goal:protect:${st.goal.goalId}`, { title: `${st.goal.goalName}: high equity for the time left`, description: `${st.eqNow}% is in equity (plan ${st.eqTarget}%). Move about ${formatINR(Math.round(st.total))} to safe funds yourself: it is in shares, ELSS or hybrid funds.`, action: 'View goal', to: '/goals' })
       else if (st.t === 'cash' && selectedMember === 'all') add('goals', 'alert', 3, 'goal:cash', { title: 'Goal money in cash', description: `${formatINR(Math.round(st.total))} kept for your goals is not invested.`, action: 'View', to: '/goals' })

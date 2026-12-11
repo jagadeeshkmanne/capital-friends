@@ -30,13 +30,17 @@ export function goalStatus(p, now = new Date()) {
   const tol = Math.max(1000, 0.02 * (p.target || 0))
   // paid over several years: on the date it needs this year's part + the later parts (p.need), not all of it
   const dueNeed = Number(g.payYears) > 1 && p.need > 0 ? p.need : (p.target || 0)
-  const dueShort = due ? Math.max(0, dueNeed - (p.has || 0)) : 0
+  // what the statement already shows withdrawn counts (utils/goalSetAside.js)
+  const dueShort = due ? Math.max(0, dueNeed - (p.has || 0) - (p.withdrawn || 0)) : 0
   const retShort = retired ? Math.max(0, (p.target || 0) - (p.has || 0)) : 0
   let tone = 'ok', badge = 'On track', gap = ['ok', 'On track'], gapNote = 'nothing to add', short = 0
+  // locked a month before its date: the date may still be ahead
+  const ahead = due && p.years > 0
+  const at = ahead ? 'Locked' : 'Date reached'
   if (due) {
-    if ((p.has || 0) < 1) { tone = 'warn'; badge = 'Date reached · nothing saved'; gap = ['warn', `${L(dueNeed)} short`]; gapNote = 'move the date or the amount'; short = dueNeed }
-    else if (dueShort > tol) { tone = 'warn'; badge = `Date reached · ${L(dueShort)} short`; gap = ['warn', `${L(dueShort)} short`]; gapNote = 'use it, or move the date'; short = dueShort }
-    else { tone = 'due'; badge = 'Money ready'; gap = ['ok', 'Ready']; gapNote = 'nothing to add' }
+    if ((p.has || 0) < 1) { tone = 'warn'; badge = `${at} · nothing saved`; gap = ['warn', `${L(dueNeed)} short`]; gapNote = 'move the date or the amount'; short = dueNeed }
+    else if (dueShort > tol) { tone = 'warn'; badge = `${at} · ${L(dueShort)} short`; gap = ['warn', `${L(dueShort)} short`]; gapNote = 'use it, or move the date'; short = dueShort }
+    else { tone = 'due'; badge = 'Ready to withdraw'; gap = ['ok', 'Ready']; gapNote = 'nothing to add' }
   } else if (retired) {
     if (retShort > 1000) { tone = 'warn'; badge = `Retired · ${L(retShort)} short`; gap = ['warn', `${L(retShort)} short`]; gapNote = 'of the goal amount'; short = retShort }
     else { badge = 'Retired · on track' }
@@ -48,6 +52,7 @@ export function goalStatus(p, now = new Date()) {
     badge = `On track · ${L(p.gap)} ahead`; gap = ['ok', `${L(p.gap)} ahead`]; gapNote = 'more than needed today'
   }
   const when = retired ? (past >= 12 ? `retired ${Math.floor(past / 12)} yr${past >= 24 ? 's' : ''} ago` : 'retired')
+    : ahead ? ((d) => `in ${d} day${d > 1 ? 's' : ''} · locked`)(Math.max(1, Math.round(p.years * 365.25)))
     : due ? `date reached ${agoText(past)}`
     : p.years < 1 ? ((m) => `${m} month${m > 1 ? 's' : ''} left`)(Math.max(1, Math.round(p.years * 12))) : ((y) => `${y} year${y > 1 ? 's' : ''} left`)(Math.round(p.years * 2) / 2)
   const ef = g.goalType === 'Emergency Fund'

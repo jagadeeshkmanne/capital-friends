@@ -24,6 +24,7 @@
 import { getGoalAllocation, spendsOverYears } from '../data/glidePath'
 import { openPortfolios } from './mfClosed'
 import { needTodayN } from './goalPlan'
+import { lockNeed } from './goalSetAside'
 
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
 const RET_ONLY = ['epf', 'ppf', 'nps', 'vpf', 'sukanya samriddhi', 'sukanya', 'ssy']
@@ -120,7 +121,7 @@ export function goalWant(g, now = new Date(), sip = 0) {
  * @param items  poolItems(...) (only included ones are used)
  * @returns { mappings: [{ goalId, portfolioId, allocationPct, investmentType }], byGoal: { [goalId]: { want, got, eq } }, left: ₹ not used }
  */
-export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved = [], setAside = {}, soldSince = {} }) {
+export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved = [], setAside = {}, lock = {}, otherKnown = true }) {
   const live = (goals || []).filter((g) => g.isActive !== false && validDate(g.targetDate) && Number(g.targetAmount) > 0)
   // a mutual fund portfolio is shared fund by fund: near goals take the debt / liquid funds first, a hybrid fund
   // counts with its own equity and debt (it cannot be split), far goals take the equity funds
@@ -168,37 +169,97 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
     }
   }
 
-  // a goal whose date has passed keeps exactly the shares it already had (its money is kept for it until you
-  // confirm). After you withdraw, those funds are smaller, so it simply gets less: nothing moves from other goals.
+  // a goal whose date has passed keeps exactly the shares it already had (its money is kept for it until it is
+  // sold). After you withdraw, those funds are smaller, so it simply gets less: nothing moves from other goals.
   const kept = new Set()
-  // set aside on its date (Settings → GoalSetAside): the goal keeps exactly those units / that cash. A fund is often
-  // shared, so what was sold is read from the transactions since that date (soldSince: units per fund), and a
-  // sale comes off the set-aside first, never off the other goals; market moves stay with each goal's own units.
+  // locked a month before its date (Settings → GoalSetAside): the goal keeps exactly those units / that cash. A fund is
+  // often shared, so what was sold is read from the statement (lock = lockStatus(): units still locked per fund, the
+  // lock moved to another fund by a switch), and a sale comes off the lock first, never off the other goals; market
+  // moves stay with each goal's own units. FDs and cash: what they lost since the lock comes off the lock first.
   const aside = {}
-  for (const g of live.filter(past)) {
+  const usedDrop = {} // an FD locked for two goals: what it lost comes off the earlier lock first, never twice
+  // a fund the import moved to another of the same person's portfolios (no sale): the lock follows it there
+  const lockItem = (id) => {
+    const it = its.find((i) => i.id === id)
+    if (it) return it
+    const k = id.indexOf('::'), pid = id.slice(0, k), code = id.slice(k + 2)
+    const who = norm(its.find((i) => i.parent === pid)?.owner || (items || []).find((i) => i.id === pid)?.owner)
+    return k > 0 && who ? its.find((i) => i.parent !== pid && i.id.slice(i.id.indexOf('::') + 2) === code && norm(i.owner) === who) : undefined
+  }
+  // money ticked as withdrawn when its goal was closed ('spent' holds): kept out of every goal until the statement
+  // shows it sold or the FD closed (the hold shrinks to nothing), for at most SPENT_DAYS (utils/goalSetAside.js).
+  // Older first, before the locks, so a sale comes off the oldest first.
+  const held = {}
+  for (const [key, sa] of Object.entries(setAside || {}).filter(([, x]) => x?.spent && Array.isArray(x.items)).sort((a, b) => String(a[1].date).localeCompare(String(b[1].date)))) {
+    const left = lock?.[key]?.units || Object.fromEntries(sa.items.filter((e) => e.units > 0).map((e) => [e.id, Number(e.units)]))
+    let now2 = 0
+    const rows = []
+    const hold = (it, v) => { const x = Math.min(it.left, v); if (x > 0.5) { it.left -= x; now2 += x } return x > 0.5 ? x : 0 }
+    for (const e of sa.items) {
+      if (e.units > 0) continue
+      const it = its.find((i) => i.id === e.id); if (!it) continue
+      const base = Number(e.value) || 0
+      const drop = Math.max(0, (Number(e.total) || base) - it.value - (usedDrop[e.id] || 0))
+      const gone = Math.min(base, drop); usedDrop[e.id] = (usedDrop[e.id] || 0) + gone
+      const v = hold(it, base - gone); if (v) rows.push({ id: e.id, kind: 'other', value: v })
+    }
+    for (const [id, u] of Object.entries(left)) {
+      if (!(u > 1e-4)) continue
+      const it = lockItem(id); const px = it && it.units > 0 ? it.value / it.units : 0
+      const v = px > 0 ? hold(it, Math.min(u, it.units) * px) : 0
+      if (v) rows.push({ id: it.id, kind: 'units', units: u, value: v, eq: it.eq })
+    }
+    held[key] = { spent: true, goalId: sa.goalId, goalName: sa.goalName, date: sa.date, now: now2, rows }
+  }
+  const dayOfLock = (g) => String(setAside?.[g.goalId]?.date || '')
+  for (const g of live.slice().sort((a, b) => dayOfLock(a).localeCompare(dayOfLock(b)))) {
     const sa = setAside?.[g.goalId]
-    if (!sa || !Array.isArray(sa.items) || !sa.items.length) continue
-    // a goal paid over several years: only this year's part is set aside; the later parts stay open and keep
+    if (!sa || sa.spent || !Array.isArray(sa.items) || !sa.items.length) continue
+    // a goal paid over several years: only this year's part is locked; the later parts stay open and keep
     // taking from the pool like any goal (with their own glide path), so they are not left short
     const multi = spendsOverYears(g)
     if (!multi) kept.add(g.goalId)
-    let was = 0, now2 = 0, gone = 0
+    const st = lock?.[g.goalId]
+    const left = st?.units || Object.fromEntries(sa.items.filter((e) => e.units > 0).map((e) => [e.id, Number(e.units)]))
+    let was = 0, now2 = 0, withdrawn = Number(st?.withdrawn) || 0, cashLeft = 0
+    const rows = []
     for (const e of sa.items) {
       const base = Number(e.value) || 0
       was += base
+      if (e.units > 0) continue
+      // an FD / cash: what it lost since the lock (closed, or lowered by hand) was withdrawn; interest stays with it
       const it = its.find((i) => i.id === e.id)
-      let leftShare
-      if (e.units > 0) leftShare = Math.max(0, 1 - (Number(soldSince?.[g.goalId]?.[e.id]) || 0) / e.units)
-      else leftShare = it ? Math.max(0, Math.min(1, 1 - Math.max(0, (Number(e.total) || base) - it.value) / (base || 1))) : 0
-      if (!it) leftShare = 0
-      gone += base * (1 - leftShare)
-      if (!it || leftShare <= 0) continue
-      const unitPx = it.units > 0 ? it.value / it.units : 0
-      const want = e.units > 0 && unitPx > 0 ? Math.min(e.units * leftShare, it.units) * unitPx : Math.min(base * leftShare, it.value)
-      now2 += give(g, it, Math.min(it.left, want))
+      if (!it) {
+        // not there any more: closed or deleted (when the deposits loaded at all; else not known yet, still locked)
+        if (otherKnown) withdrawn += base; else cashLeft += base
+        rows.push({ id: e.id, kind: 'other', locked: base, value: 0, gone: otherKnown ? base : 0 })
+        continue
+      }
+      const drop = Math.max(0, (Number(e.total) || base) - it.value - (usedDrop[e.id] || 0))
+      const gone = Math.min(base, drop)
+      usedDrop[e.id] = (usedDrop[e.id] || 0) + gone
+      withdrawn += gone
+      const v = give(g, it, Math.min(it.left, base - gone))
+      now2 += v; cashLeft += base - gone
+      rows.push({ id: e.id, kind: 'other', locked: base, value: v, gone })
     }
-    aside[g.goalId] = { was, now: now2, goneShare: was > 0 ? gone / was : 0, date: sa.date }
-    if (multi) meta[g.goalId].want = Math.max(0, meta[g.goalId].want - gone) // what was already paid out is not refilled
+    for (const [id, u] of Object.entries(left)) {
+      if (!(u > 1e-4)) continue
+      const it = lockItem(id)
+      const px = it && it.units > 0 ? it.value / it.units : 0
+      const v = px > 0 ? give(g, it, Math.min(it.left, Math.min(u, it.units) * px)) : 0
+      now2 += v
+      rows.push({ id: it ? it.id : id, kind: 'units', units: u, value: v, eq: it ? it.eq : 0, moved: !sa.items.some((e) => e.id === id) })
+    }
+    withdrawn = Math.round(withdrawn)
+    const unitsLeft = Object.values(left).reduce((t, u) => t + (u > 1e-4 ? u : 0), 0)
+    const need = lockNeed(g)
+    // done: everything locked is gone (the statement shows it sold, the FD closed), or the rupees withdrawn reach what
+    // the goal needed (prices rose and fewer units were enough: the rest goes back to the other goals)
+    const done = withdrawn > 0 && (withdrawn >= need * 0.98 || (unitsLeft <= 1e-3 && cashLeft < 1))
+    aside[g.goalId] = { was, now: now2, withdrawn, need, done, goneShare: was > 0 ? Math.min(1, withdrawn / was) : 0, date: sa.date,
+      rows: rows.sort((a, b) => (a.eq ?? 0) - (b.eq ?? 0) || b.value - a.value), sales: st?.sales || [], moved: st?.moved || [] }
+    if (multi) meta[g.goalId].want = Math.max(0, meta[g.goalId].want - withdrawn) // what was already paid out is not refilled
   }
   for (const g of live.filter(past)) {
     // a goal set aside already holds its set-aside; a goal paid over several years takes its later parts from the
@@ -286,7 +347,7 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
   const ex = {}
   for (const i of freeIts) { const e = ex[i.parent] || (ex[i.parent] = { id: i.parent, name: i.name, type: i.type, value: 0, eqv: 0 }); e.value += i.left; e.eqv += i.left * i.eq }
   const extraItems = Object.values(ex).map((e) => ({ id: e.id, name: e.name, type: e.type, value: e.value, eq: e.value > 0 ? e.eqv / e.value : 0 }))
-  return { mappings, take, bySub, aside, byGoal: meta, left: its.reduce((t, i) => t + i.left, 0), extra, extraEq, extraItems }
+  return { mappings, take, bySub, aside, held, byGoal: meta, left: its.reduce((t, i) => t + i.left, 0), extra, extraEq, extraItems }
 }
 
 /** True when two sets of links differ enough to be worth saving (a new / dropped link, or a share 2+ points off). */

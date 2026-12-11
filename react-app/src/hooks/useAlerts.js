@@ -88,7 +88,7 @@ export default function useAlerts() {
     // Goals that are short or whose date has come (same states as the Goals page)
     ;(goalsPlan?.goals || []).filter((p) => p.goal.goalType !== 'Emergency Fund' && (selectedMember === 'all' || !p.goal.familyMemberId || p.goal.familyMemberId === selectedMember)).forEach((p) => {
       if (p.state === 'short') items.push({ type: 'warning', title: `${p.goal.goalName} is short`, badge: formatINR(Math.round(-p.gap)), navigateTo: '/goals' })
-      else if (p.state === 'due' && !p.isRet) items.push({ type: 'info', title: `${p.goal.goalName}: date reached`, badge: 'Withdraw plan', navigateTo: '/goals' })
+      else if (p.state === 'due' && !p.isRet) items.push({ type: 'info', title: `${p.goal.goalName}: ready to withdraw`, badge: 'Withdraw plan', navigateTo: '/goals?tab=month' })
     })
 
     return items

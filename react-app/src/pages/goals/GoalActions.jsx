@@ -1,10 +1,9 @@
 // What to do for one goal, the same on the laptop and the phone: one card per action with what (title),
 // why (one line) and one button; the full steps (units, where to buy, the withdraw list) open in a window.
 import { useState } from 'react'
-import { ShieldCheck, CheckCircle2, TrendingUp, ListChecks, Layers } from 'lucide-react'
+import { ShieldCheck, TrendingUp, ListChecks, Layers } from 'lucide-react'
 import Modal from '../../components/Modal'
-import WithdrawPanel from './WithdrawPanel'
-import { Step, ShortStep, GOALS_HOME_CSS, AsideCtx } from './GoalsHome'
+import { Step, ShortStep, GOALS_HOME_CSS, AsideCtx, WithdrawStep } from './GoalsHome'
 import { L, StepRow, GP_CSS, realSteps } from './GoalsPlanPage'
 import { RetirementActions, useRetirementDue } from './RetirementBucketsPage'
 
@@ -34,14 +33,13 @@ export function goalActions(p, todo) {
 }
 
 /** All actions of one goal as cards, plus the window with the full steps. */
-export function GoalActionCards({ p, todo, ctx, onMoreTime, aside }) {
+export function GoalActionCards({ p, todo, ctx, aside }) {
   const { mt, navigate, pname } = ctx
   const g = p.goal
   const [detail, setDetail] = useState(null)
   const { own, st } = goalActions(p, todo)
   const refillDue = useRetirementDue(p.isRet ? g : null)
   const retired = p.isRet && p.years <= 0
-  const n = Math.max(1, Number(g.payYears) || 1)
   const left = p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} months` : `${Math.round(p.years * 2) / 2} years`
   const cover = 0   // moves between equity and debt: This month, for all goals
   const count = own.length + st.length + (refillDue ? 1 : 0)
@@ -61,7 +59,8 @@ export function GoalActionCards({ p, todo, ctx, onMoreTime, aside }) {
       {[...own, ...st].map((s, i) => {
         if (s.t === 'warn') return <ActionCard key={i} icon={ShieldCheck} color="#f59e0b" title={`Make it safer: move about ${L(s.total)} yourself`} why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. This money is in shares, ELSS or hybrid funds, so the app can't list the units: sell about ${L(s.total)} of them and put it in a liquid or short-term debt fund.`} />
         if (s.t === 'protect') return <ActionCard key={i} icon={ShieldCheck} color="#f59e0b" title={`Make it safer: move ${L(s.total)}`} why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. A market fall now could cut the money you need, so move this part to a safe fund.`} button="See the steps" onClick={() => setDetail(s)} />
-        if (s.t === 'ready') return <ActionCard key={i} icon={CheckCircle2} color="#3b82f6" title={n > 1 ? `Withdraw this year's part: ${L(Math.min(p.has, p.target / n))}` : `Withdraw ${L(p.has)}`} why={n > 1 ? `the payment year has come. Take out this year's part; the other ${n - 1} stay invested.` : 'the goal date has come. Take the money out when you need it; until then it is set aside, safe, and still in your net worth.'} button="Withdraw" onClick={() => setDetail({ ...s, withdraw: true })} />
+        // its money is locked: what to sell when you pay, and what the statement shows (no button marks it done)
+        if (s.t === 'ready') return <div key={i} className="g2 mb-3"><style>{GOALS_HOME_CSS}</style><WithdrawStep s={s} mt={mt} closeGoal={ctx.closeGoal} navigate={navigate} /></div>
         if (s.t === 'sip') {
           // the goals share one pot of money: extra money is added once, for all goals (this month's "Close the gap")
           const all = (todo?.steps || []).find((x) => x.t === 'short')
@@ -70,10 +69,8 @@ export function GoalActionCards({ p, todo, ctx, onMoreTime, aside }) {
         }
         return <ActionCard key={i} icon={ListChecks} color="#34d399" title={s.t === 'switch' ? 'Rebalance this goal' : 'Step to do'} why="the goal's mix is off its plan." button="See the steps" onClick={() => setDetail(s)} />
       })}
-      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.withdraw ? `Withdraw · ${mt(g.goalName)}` : detail?.t === 'short' ? 'Close the gap for all goals' : 'How to do it'} wide maxHeight="max-h-[92vh]">
-        {detail && (detail.withdraw
-          ? <div className="g2"><style>{GOALS_HOME_CSS}</style><WithdrawPanel s={detail} mt={mt} pname={pname} onDone={(how, opts) => { setDetail(null); ctx.closeGoal(g, how, opts) }} onMoreTime={() => { setDetail(null); onMoreTime?.(g) }} /></div>
-          : detail.t === 'short'
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.t === 'short' ? 'Close the gap for all goals' : 'How to do it'} wide maxHeight="max-h-[92vh]">
+        {detail && (detail.t === 'short'
             ? <div className="g2"><style>{GOALS_HOME_CSS}</style><ShortStep s={detail} pname={pname} mt={mt} /></div>
           : detail.t === 'protect'
             ? <div className="g2"><style>{GOALS_HOME_CSS}</style>

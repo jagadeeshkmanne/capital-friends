@@ -28,7 +28,7 @@ const navOf = (h) => Number(h.currentNav) || ((Number(h.currentValue) || 0) / (N
  * @param eqOf        holding => equity share 0..1
  */
 /** ownerOf: { portfolioId: person } (default: each portfolio is its own person); taxOf: familyTax.taxInfo() */
-export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, lockedIds = new Set(), ownerOf = null, taxOf = null }) {
+export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, lockedIds = new Set(), ownerOf = null, taxOf = null, lockedRs = {} }) {
   // retirement in its last 5 years and after follows its own 3 buckets (Income, Stability in hybrid / debt funds,
   // Growth): its money is not part of this equity / debt check, so the two never ask for opposite moves
   const buckets = (plans || []).filter((p) => p.has > 0 && p.bucketMode)
@@ -74,9 +74,10 @@ export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, 
   const H = (mfHoldings || []).filter((h) => included.has(h.portfolioId) && Number(h.units) > 0)
   for (const h of H) pv[h.portfolioId] = (pv[h.portfolioId] || 0) + (Number(h.currentValue) || 0)
   const F = H.map((h) => {
-    const v = Number(h.currentValue) || 0, t = Number(h.targetAllocationPct) || 0, sh = share[keyOf(h)] || 0
+    // units locked for a goal whose date is near (utils/goalSetAside.js) are never sold by a rebalance
+    const v = Number(h.currentValue) || 0, t = Number(h.targetAllocationPct) || 0, sh = share[keyOf(h)] || 0, free = Math.max(0, v - (Number(lockedRs[keyOf(h)]) || 0))
     const cur = pv[h.portfolioId] > 0 ? v / pv[h.portfolioId] * 100 : 0
-    return { h, v, mine: v * sh, sh, eq: eqOf(h), sip: (Number(h.ongoingSIP) || 0) * sh, sipAll: Number(h.ongoingSIP) || 0, over: t > 0 ? cur - t : 0, overRs: t > 0 ? Math.max(0, v - t / 100 * pv[h.portfolioId]) * sh : 0, underRs: t > 0 ? Math.max(0, t / 100 * pv[h.portfolioId] - v) : 0 }
+    return { h, v, mine: Math.min(v * sh, free), sh, eq: eqOf(h), sip: (Number(h.ongoingSIP) || 0) * sh, sipAll: Number(h.ongoingSIP) || 0, over: t > 0 ? cur - t : 0, overRs: t > 0 ? Math.max(0, v - t / 100 * pv[h.portfolioId]) * sh : 0, underRs: t > 0 ? Math.max(0, t / 100 * pv[h.portfolioId] - v) : 0 }
   })
   const start = Math.min(Math.abs(gapAll), giveGap)
   let left = start

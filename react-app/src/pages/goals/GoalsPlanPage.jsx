@@ -21,6 +21,7 @@ import { GoalActionCards, useGoalActionCount } from './GoalActions'
 import Modal from '../../components/Modal'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
+import { useGoalClose } from '../../hooks/useGoalClose'
 import MFRebalanceDialog from '../../components/forms/MFRebalanceDialog'
 import GoalForm from '../../components/forms/GoalForm'
 
@@ -42,10 +43,11 @@ export default function GoalsPlanPage() {
   const navigate = useNavigate()
   const mt = useMaskText()
   const { selectedMember } = useFamily()
-  const { goalList, mfHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, stockPortfolios, banks, liabilityList, updateGoal, updateGoalMappings, addGoal, deleteGoal, redeemMFBulk, sellStock, updateOtherInvestment } = useData()
+  const { goalList, mfHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, stockPortfolios, banks, liabilityList, updateGoal, addGoal, deleteGoal } = useData()
   const confirm = useConfirm()
   const { showToast, showBlockUI, hideBlockUI } = useToast()
-  const closing = useRef(false)
+  // closing a goal never records money: the statement already has the sales (hooks/useGoalClose.js)
+  const closeGoal = useGoalClose()
   // goals take their money from one shared pool (Money for goals): the links are worked out, not entered
   const pool = useGoalPool()
   const goalPortfolioMappings = pool.mappings
@@ -61,9 +63,7 @@ export default function GoalsPlanPage() {
   }, [mfHoldings, stockHoldings, otherInvList, banks, liabilityList, mfPortfolios, stockPortfolios])
 
   const { plan, todo } = useGoalsPlan()
-  // a goal closes only when the person presses Withdrawn / Done (never by itself); if the statement shows its
-  // set-aside money already sold, the goal card shows a hint with a button (GoalsHome ReadyStep)
-  const closeRef = useRef(null)
+  // a goal closes when the person ticks what they withdrew in its Withdraw step (pages/goals/GoalsHome.jsx LockView)
   const active = useMemo(() => (goalList || []).filter((g) => g.isActive !== false), [goalList])
   const [rebal, setRebal] = useState(null)
   // add / edit goals right here (no trip to the classic page): null | 'add' | 'list' | { edit: goal }
@@ -73,89 +73,6 @@ export default function GoalsPlanPage() {
   if (!plan) return <PageLoading title="Loading goals" />
   const shown = plan.goals.filter((p) => selectedMember === 'all' || !p.goal.familyMemberId || p.goal.familyMemberId === selectedMember)
   const pname = (pid) => mt(((mfPortfolios || []).find((x) => x.portfolioId === pid)?.portfolioName || '').replace(/^PFL-/, ''))
-  const closeGoal = async (g0, how, opts = {}) => {
-    // withdrawn / not needed: the goal stops taking money from the pool (its money goes back to the other goals)
-    // part: one year's payment of a goal paid over several years — the goal moves to next year with the rest
-    if (closing.current) return
-    const { repeatYears = 0, payYears = 1, origAmount, origPayYears, ...g } = g0
-    const used = how === 'used' || how === 'part'
-    const amount = Number(opts.amount) > 0 ? Number(opts.amount) : 0
-    const fmt = (v) => '₹' + Math.round(v).toLocaleString('en-IN')
-    // dates as the person's own calendar day (toISOString would give the UTC day: 1 Jan → 31 Dec in India)
-    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    const plusYears = (years) => { const d = new Date(g.targetDate); d.setFullYear(d.getFullYear() + years); return d }
-    const nextDate = (years) => ymd(plusYears(years))
-    // a repeat closed late: move on in steps until the date is ahead (yearly trip of Mar 2025 closed in Oct 2026 → Mar 2027)
-    let steps = repeatYears
-    if (repeatYears > 0) while (plusYears(steps) <= new Date() && steps < repeatYears * 50) steps += repeatYears
-    const target = Number(g.targetAmount) || 0
-    // paid over several years: what is left moves to next year, in next year's prices (fees rise with inflation)
-    const left = Math.max(0, target - amount) * (how === 'part' && payYears > 1 ? 1 + Math.max(0, Number(g.expectedInflation) || 0) : 1)
-    const acts = Array.isArray(opts.actions) ? opts.actions : []
-    const actTxt = acts.length ? `\n\nThe app will record:\n${acts.map((a) => `• ${a.kind === 'mf' ? `Redeem ${Number(a.redeem.units).toLocaleString('en-IN', { maximumFractionDigits: 4 })} units of ${a.label} ≈ ${fmt(a.amount)}` : a.kind === 'stock' ? `Sell ${a.sell.quantity} ${a.label} ≈ ${fmt(a.amount)}` : `${a.label}: take ${fmt(a.amount)}, its value becomes ${fmt(a.update.currentValue)}${a.update.currentValue < 1 ? ` (${a.update.status})` : ''}`}`).join('\n')}` : ''
-    const nextY = repeatYears ? plusYears(steps).getFullYear() : null
-    const ok = opts.auto ? true : await confirm((how === 'part'
-      ? `Mark this year's payment${amount ? ` of ${fmt(amount)}` : ''} as done? "${g.goalName}" moves to ${plusYears(1).getFullYear()} with ${fmt(left)} for the remaining ${payYears - 1} year${payYears - 1 > 1 ? 's' : ''}.${acts.length ? '' : opts.fromStatement ? ' The redemption is already in your statement, so nothing more is recorded.' : ' Also record the redemption in Mutual Funds, otherwise the money you took out still counts.'}`
-      : used
-        ? `Close "${g.goalName}" as withdrawn${amount ? ` (${fmt(amount)} used)` : ''}?${acts.length ? '' : opts.fromStatement ? ' The redemption is already in your statement, so nothing more is recorded.' : ' Also record the redemption in Mutual Funds (or update the holding), otherwise the money you took out still counts for your other goals.'}${repeatYears ? ` The next one is added for ${nextY}.` : ''}`
-        : `Close "${g.goalName}" as not needed? Its money goes back to your other goals.${repeatYears ? ` The next one is still added for ${nextY}.` : ''}`) + actTxt,
-    { title: how === 'part' ? "This year's payment" : used ? 'Money withdrawn' : 'Goal not needed', confirmLabel: how === 'part' ? 'Yes, move to next year' : 'Close goal', destructive: false })
-    if (!ok) return
-    closing.current = true
-    const today = new Date().toLocaleDateString('en-IN')
-    const failed = []
-    try {
-      // 1. record what was taken. Each part on its own: one that fails is reported, the rest still go through, and
-      //    the goal is closed / moved anyway — so trying again can never record the same withdrawal twice.
-      if (acts.length) {
-        showBlockUI('Recording the withdrawal...')
-        try {
-          const red = acts.filter((a) => a.kind === 'mf').map((a) => ({ ...a.redeem, notes: `For goal: ${g.goalName}` }))
-          if (red.length) { try { await redeemMFBulk(red) } catch (e) { failed.push(`Fund redemptions (${e.message}) — check Mutual Funds, some may be recorded`) } }
-          for (const a of acts.filter((x) => x.kind === 'stock')) { try { await sellStock({ ...a.sell, notes: `For goal: ${g.goalName}` }) } catch (e) { failed.push(`${a.label}: ${e.message}`) } }
-          for (const a of acts.filter((x) => x.kind === 'other')) {
-            const inv = a.update.inv
-            try {
-              await updateOtherInvestment(inv.investmentId, { ...inv, ...a.update.patch, familyMember: inv.familyMemberId || '',
-                notes: [inv.notes, `${fmt(a.amount)} used for ${g.goalName} on ${today}`].filter(Boolean).join(' · ') })
-            } catch (e) { failed.push(`${a.label}: ${e.message}`) }
-          }
-        } finally { hideBlockUI() }
-      }
-      const failTxt = failed.length ? ` Not recorded — please do these by hand: ${failed.join('; ')}.` : ''
-      if (how === 'part' && payYears > 1) {
-        const note = `Paid ${amount ? fmt(amount) : "this year's part"} on ${today}`
-        const scale = target > 0 ? left / target : 1
-        await updateGoal(g.goalId, { ...g, familyMember: g.familyMemberName || 'Self', targetDate: nextDate(1), targetAmount: left,
-          ...(Number(g.initialCost) > 0 ? { initialCost: Math.round(Number(g.initialCost) * scale) } : {}),
-          notes: [g.notes, note].filter(Boolean).join(' · '),
-          _extras: { repeat: repeatYears, payYears: payYears - 1, orig: { amount: origAmount || target, payYears: origPayYears || payYears } } })
-        showToast(`${g.goalName}: next payment in ${plusYears(1).getFullYear()}.${failTxt}`, failed.length ? 'error' : 'success', failed.length ? 12000 : undefined)
-        return
-      }
-      const note = `${used ? 'Withdrawn' : 'Not needed'} on ${today}${used && amount ? ` · used ${fmt(amount)}` : ''}`
-      // close first, then free its links (an open goal would just be given its share again)
-      await updateGoal(g.goalId, { ...g, familyMember: g.familyMemberName || 'Self', isActive: false, notes: [g.notes, note].filter(Boolean).join(' · '), _extras: { repeat: 0, payYears: 1 } })
-      await updateGoalMappings(g.goalId, [])
-      if (repeatYears > 0) {
-        // the next one: same goal (its full amount and years again), date moved on, amount grown by its inflation
-        const infl = Number(g.expectedInflation) || 0.06
-        const y0 = new Date(g.targetDate).getFullYear()
-        const base = origAmount || target, years = origPayYears || payYears
-        try {
-          await addGoal({
-            goalType: g.goalType, goalName: String(g.goalName || '').replace(String(y0), String(nextY)), familyMemberId: g.familyMemberId || '', familyMember: g.familyMemberName || 'Family',
-            targetAmount: Math.round(base * Math.pow(1 + infl, steps)), targetDate: nextDate(steps), priority: g.priority || 'Medium', notes: '',
-            expectedInflation: infl, expectedCAGR: Number(g.expectedCAGR) || 0.12, monthlyInvestment: 0, lumpsumInvested: 0, isRetirement: false,
-            _extras: { repeat: repeatYears, payYears: years },
-          })
-          showToast(`${opts.auto ? 'The money set aside was withdrawn: ' : ''}${g.goalName} closed. The next one is added for ${nextY}.${failTxt}`, failed.length ? 'error' : 'success', failed.length ? 12000 : undefined)
-        } catch (e) { showToast(`${g.goalName} is closed, but the next one could not be added (${e.message}). Add it in Edit goals.${failTxt}`, 'error', 12000) }
-      } else showToast(`${opts.auto ? 'The money set aside was withdrawn: ' : ''}${g.goalName} closed. Its money now goes to your other goals.${failTxt}`, failed.length ? 'error' : 'success', failed.length ? 12000 : undefined)
-    } catch (e) { showToast(`${e.message || 'Could not close the goal'}${failed.length ? '' : acts.length ? ' (the withdrawal was recorded: untick "Record these" if you try again)' : ''}`, 'error', 12000) }
-    finally { closing.current = false }
-  }
-  closeRef.current = closeGoal
   // old links to /goals/classic?add=1 / ?edit=ID now open the form on this page
   const go = (to, ...rest) => {
     if (typeof to === 'string' && to.startsWith('/goals/classic')) {
@@ -433,7 +350,6 @@ export function StepRow({ s, p, n, mt, pname, onRebalance, onClose, navigate }) 
     fr = [mt(p.goal.goalName), ready ? `Due ${new Date(p.goal.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · ${L(p.has)} kept for it` : `It already has its full ${L(p.target)}`]
     to = ready ? ['Withdraw when you need it', 'Its money stays safe and kept aside until then'] : ['Safe funds', 'The family plan above moves its equity to safe funds']
     am = ready ? <span className="gp-acts2">
-      <button className="gp-btn gp-btn-s" onClick={(e) => { e.stopPropagation(); onClose?.(p.goal, 'used') }}>Withdrawn</button>
       <button className="gp-btn gp-btn-s" onClick={(e) => { e.stopPropagation(); navigate?.('/goals/classic') }}>More time</button>
       <button className="gp-btn gp-btn-s" onClick={(e) => { e.stopPropagation(); onClose?.(p.goal, 'not-needed') }}>Not needed</button>
     </span> : L(p.has)
@@ -534,10 +450,9 @@ export function targetNow(p) {
  * Year by year · Buckets (retirement). The phone has the same in GoalsPhone (GoalScreen).
  */
 function GoalDetail({ p, ctx, todo, onEdit }) {
-  const { mt, navigate, pname } = ctx
+  const { mt, pname } = ctx
   const g = p.goal, gs = goalStatus(p)
   const nAct = useGoalActionCount(p, todo)
-  const moreTime = (g0) => navigate(`/goals/classic?edit=${encodeURIComponent(g0.goalId)}`)
   const n = Math.max(1, Number(g.payYears) || 1), y = new Date(g.targetDate).getFullYear()
   const short = p.state === 'short' && p.years > 0
   const [tab, setTab] = useState('today')
@@ -555,15 +470,17 @@ function GoalDetail({ p, ctx, todo, onEdit }) {
       {/* 2. its numbers on one strip */}
       <GoalsStrip cells={[
         { label: 'Goal amount', value: L(p.target), note: n > 1 ? `over ${n} years from ${y}` : `in ${y}` },
-        { label: 'Set aside today', value: L(p.has), note: short ? `of ${L(p.need)} needed` : gs.due ? 'kept for its date' : 'all it needs today', tone: short ? 'warn' : '' },
+        gs.due && !p.isRet
+          ? { label: 'Locked for it', value: L(ctx.aside?.[g.goalId]?.now ?? p.has), note: p.withdrawn > 0 ? `${L(p.withdrawn)} already withdrawn` : 'other goals don\'t count it' }
+          : { label: 'Set aside today', value: L(p.has), note: short ? `of ${L(p.need)} needed` : 'all it needs today', tone: short ? 'warn' : '' },
         { label: 'Status', value: gs.gap[1], note: short ? 'part of Close the gap for all goals' : gs.gapNote, tone: gs.gap[0] },
         { label: 'SIP a month', value: p.sip > 0 ? L(p.sip) : 'None', note: p.sip > 0 ? 'its share of your SIPs' : 'no SIP running' },
         { label: 'Target today', value: tg.value, note: tg.note },
       ]} />
       {/* 3. what to do now: a panel when there is something to do, one green line when not */}
       {nAct > 0
-        ? <div className="gp-panel gd-act"><div className="gp-ph"><h2>Action required · {nAct}</h2></div><GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={moreTime} /></div>
-        : <GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={moreTime} />}
+        ? <div className="gp-panel gd-act"><div className="gp-ph"><h2>Action required · {nAct}</h2></div><GoalActionCards p={p} todo={todo} ctx={ctx} /></div>
+        : <GoalActionCards p={p} todo={todo} ctx={ctx} />}
       {/* 4. tabs: the target today, the target year by year, and retirement's buckets */}
       <div className="gp-panel gd-body">
         <GoalTabs value={tab} onChange={setTab} options={[['today', 'Target today'], ['years', 'Year by year'], p.isRet && ['buckets', 'Buckets'], ['help', 'How it works']]} />
@@ -594,8 +511,8 @@ export function GoalHelp({ p }) {
       {!ret && <GlideTable yearsLeft={p.years} />}
       {ret && P(<>Retirement keeps 85% equity when more than 10 years away, easing to 75% between 10 and 5 years, then moves into its 3 buckets.{t.locked > 1 ? ' EPF / PPF count as debt, so it never holds more equity than the rest of its money.' : ''}</>)}</>],
     ef && ['Why is all of it in debt?', P(<>An emergency can come any day, so this money stays in liquid funds, FDs or savings, never in equity. It is filled first, before every other goal.</>)],
-    !ret && !ef && n > 1 && ['How is it paid out over the years?', P(<>One payment a year from {end}, each a little more than the last because fees rise every year. Each year's money is kept safe before it is paid, and later years stay in equity longer. After you pay a year, mark it done in the <b>Withdraw</b> step and the goal carries on with the years left. Paid all at once instead? Change <b>Withdraw</b> in Edit goal.</>)],
-    !ret && !ef && n === 1 && ['What happens on the date?', P(<>The Goals page shows <b>Withdraw</b>: which funds hold the goal's money, so you can sell them and use it. By then most of it is already in debt. Paid over a few years (like college fees)? Set <b>Withdraw</b> to "Over N years" in Edit goal, and only each year's part is kept safe.</>)],
+    !ret && !ef && n > 1 && ['How is it paid out over the years?', P(<>One payment a year from {end}, each a little more than the last because fees rise every year. Each year's money is kept safe before it is paid, and later years stay in equity longer. After you pay a year, tick what you used in the Withdraw step: the goal carries on with the years left. Paid all at once instead? Change <b>Withdraw</b> in Edit goal.</>)],
+    !ret && !ef && n === 1 && ['What happens on the date?', P(<>A month before the date, the app <b>locks</b> the goal's money: the exact units in each fund, plus any FD or cash, and your other goals stop counting it. <b>Withdraw</b> lists those units: sell them when you pay, then tick what you used and close the goal. By then most of it is already in debt. Paid over a few years (like college fees)? Set <b>Withdraw</b> to "Over N years" in Edit goal, and only each year's part is kept safe.</>)],
     ret && ['How do the 3 buckets work?', P(<>From 5 years before retiring, its money moves into <b>Income</b> (2 years of expenses, liquid funds), <b>Stability</b> (the next 5 years: hybrid and debt funds, FDs, EPF / PPF / NPS) and <b>Growth</b> (equity, for later years). They fill a little each quarter when the market is good. After retiring, monthly income comes from Income; once a year Income is refilled from Stability, and Stability from Growth after good years. In a market fall Growth is left alone to recover.</>)],
     ret && t.locked > 1 && ['Why do EPF and PPF count as debt?', P(<>They earn a fixed rate and can't be sold, so they count as safe money, for retirement only. That is why retirement can't hold more equity than the rest of its money.</>)],
     ['Where do I see which funds to sell or buy?', P(<>On the Goals page, under <b>Action needed</b> (This month): one list for all goals, with the exact funds and units in each portfolio, in the order to do them. It shows only when all goals together are more than 10 points away from their target. Smaller gaps close by themselves with your SIPs, so you don't sell (or pay tax) for nothing.</>)],
@@ -733,7 +650,7 @@ function yearNodes(p, cells, now) {
       else if (c.k === 'retired') Object.assign(n, { title: `Retired: ${L(c.income)} a month`, sub: 'paid from Income; refill it once a year', tone: 'rt' })
       else if (c.k === 'build') Object.assign(n, { title: `Building the 3 buckets (year ${c.step} of 5)`, sub: `by ${end}: ${bk(c.buckets)}`, tone: 'rt' })
       else if (c.k === 'retire') Object.assign(n, { title: `Retire: ${L(c.income)} a month starts`, sub: bk(c.buckets), tone: 'rt' })
-      else if (c.k === 'pay') Object.assign(n, { title: c.due ? `Withdraw ${L(c.pay)}: date reached` : `Pay ${L(c.pay)} this year`, sub: 'the step is in This month', tone: 'pd' })
+      else if (c.k === 'pay') Object.assign(n, { title: c.due ? `Withdraw ${L(c.pay)}: ready now` : `Pay ${L(c.pay)} this year`, sub: 'the step is in This month', tone: 'pd' })
       else Object.assign(n, { title: <><em className="e">{c.eq}% equity</em> · <em className="d">{100 - c.eq}% debt</em></>,
         sub: c.capped ? `EPF / PPF are debt and can't be sold, so ${100 - Math.round(lock * 100)}% is the most it can hold in equity` : t0.has > 0 ? `${L(t0.needEq)} in equity · ${L(t0.needDebt)} in debt` : '',
         extra: c.payThisYear ? `Pay ${L(c.payThisYear)} this year` : '' })
@@ -752,7 +669,7 @@ function yearNodes(p, cells, now) {
     } else if (k === 'retire') {
       out.push({ ...span(c, c), tone: 'rt', title: c.income > 0 ? `Retire: ${L(c.income)} a month starts` : 'Retire', sub: `paid from Income; refill it once a year. ${bk(c.buckets)}` })
     } else if (k === 'pay') {
-      out.push({ ...span(c, c), tone: 'pd', title: c.due ? `Withdraw ${L(c.pay)}: date reached` : c.of > 1 ? `Pay year ${c.part} of ${c.of}: ${L(c.pay)}` : `Pay ${L(c.pay)}`,
+      out.push({ ...span(c, c), tone: 'pd', title: c.due ? `Withdraw ${L(c.pay)}: ready now` : c.of > 1 ? `Pay year ${c.part} of ${c.of}: ${L(c.pay)}` : `Pay ${L(c.pay)}`,
         sub: c.due ? 'the step is in This month' : c.v > 0 && c.eq != null ? <>the rest, {L(c.v)}, stays invested: <em className="e">{c.eq}% equity</em> · <em className="d">{100 - c.eq}% debt</em></> : c.of > 1 ? 'the last payment: the goal is done' : 'the goal is done' })
     } else out.push({ ...span(c, c), tone: 'q', title: '—' })
     i = j

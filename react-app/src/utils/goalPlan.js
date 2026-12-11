@@ -16,6 +16,7 @@ import { itemsMonthly } from './portfolioSip'
  */
 import { getGoalAllocation, followsBucketPlan, spendsOverYears } from '../data/glidePath'
 import { getRetirementExpenseBasis } from './retirementBuckets'
+import { LOCK_DAYS } from './goalSetAside'
 
 export const BAND = 5                     // percentage points of equity before a switch is shown
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
@@ -186,8 +187,10 @@ export function buildGoalPlan({ goals, attribution, mfHoldings, mappings, eqOf, 
     // pool mode: a goal that already holds its full amount before its date is "achieved" (covered). Its mix still
     // follows its timeline (glide path): a goal 10 years away keeps growing in equity, one 1 year away is safe.
     const achieved = pool && years > 0 && target > 0 && has >= target * 0.98
-    const state = years <= 0 ? 'due' : achieved ? 'achieved' : gap < -tol ? 'short' : gap > tol ? 'extra' : 'onplan'
-    if (years <= 0 && !isRet && !spendsOverYears(g)) rec.equity = 0 // a retired person's money keeps its bucket mix; a goal paid over years keeps the later parts invested
+    // its money is locked from a month before its date (utils/goalSetAside.js): ready to withdraw from then
+    const lockSoon = !isRet && g.goalType !== 'Emergency Fund' && years > 0 && years * 365.25 <= LOCK_DAYS
+    const state = years <= 0 || lockSoon ? 'due' : achieved ? 'achieved' : gap < -tol ? 'short' : gap > tol ? 'extra' : 'onplan'
+    if ((years <= 0 || lockSoon) && !isRet && !spendsOverYears(g)) rec.equity = 0 // a retired person's money keeps its bucket mix; a goal paid over years keeps the later parts invested
     const steps = []
     if (pool) {
       // one family plan does the equity / safe moves; a goal only shows what is its own

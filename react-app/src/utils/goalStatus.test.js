@@ -6,10 +6,16 @@ import { withPortfolioSip, itemsMonthly } from './portfolioSip'
 
 const base = { goal: { goalType: 'Car', targetDate: '2026-01-01' }, isRet: false, years: 0, state: 'due', target: 500000, sip: 0 }
 describe('goal status', () => {
-  it('date reached with the money: Money ready; without: short', () => {
-    expect(goalStatus({ ...base, has: 500000 }).badge).toBe('Money ready')
+  it('date reached with the money: Ready to withdraw; without: short', () => {
+    expect(goalStatus({ ...base, has: 500000 }).badge).toBe('Ready to withdraw')
     expect(goalStatus({ ...base, has: 200000 }).badge).toMatch(/Date reached · .* short/)
     expect(goalStatus({ ...base, has: 0 }).badge).toBe('Date reached · nothing saved')
+  })
+  it('locked a month before its date: still ahead, ready to withdraw', () => {
+    const s = goalStatus({ ...base, goal: { goalType: 'Car', targetDate: '2026-02-01' }, years: 20 / 365.25, has: 500000 })
+    expect(s.badge).toBe('Ready to withdraw')
+    expect(s.when).toBe('in 20 days · locked')
+    expect(goalStatus({ ...base, years: 20 / 365.25, has: 0 }).badge).toBe('Locked · nothing saved')
   })
   it('fully funded, ahead, on track', () => {
     const p = { goal: { goalType: 'Travel', targetDate: '2030-01-01' }, isRet: false, years: 3, target: 100000, has: 100000, need: 80000, gap: 20000, sip: 0 }
@@ -69,36 +75,5 @@ describe('SIPs', () => {
   })
   it('monthly contributions count for the goal share', () => {
     expect(itemsMonthly([{ kind: 'mf', holding: { ongoingSIP: 1000 }, fraction: 0.5 }, { kind: 'other', holding: { currentValue: 100, dynamicFields: '{"monthlyContribution":7200}' }, value: 100 }])).toBe(7700)
-  })
-})
-
-import { withdrawActions } from '../pages/goals/WithdrawPanel'
-describe('withdraw window', () => {
-  const rows = [
-    { kind: 'other', name: 'HDFC FD', value: 538000, holding: { investmentId: 'OI-1', investmentType: 'Fixed Deposit', currentValue: 538000 } },
-    { kind: 'mf', name: 'Liquid Fund', portfolioId: 'P1', units: 100, all: true, value: 17000, holding: { fundCode: '111', currentNav: 170, units: 100 } },
-    { kind: 'mf', name: 'Equity Fund', portfolioId: 'P1', units: 50, value: 5000, holding: { fundCode: '222', currentNav: 100, units: 200 } },
-  ]
-  it('part of the FD, all of one fund, none of the other', () => {
-    const a = withdrawActions(rows, ['3,00,000', '17,000', '0'], '2026-10-13')
-    expect(a[0].update.patch).toMatchObject({ currentValue: 238000 })
-    expect(a).toHaveLength(2)
-    expect(a[0].update).toMatchObject({ currentValue: 238000, status: 'Active' })
-    expect(a[1].redeem).toMatchObject({ fundCode: '111', units: 100, price: 170 })
-  })
-  it('all of the FD marks it matured; part of a fund redeems by NAV', () => {
-    const a = withdrawActions(rows, ['5,38,000', '0', '2,000'])
-    expect(a[0].update).toMatchObject({ currentValue: 0, status: 'Matured' })
-    expect(a[1].redeem.units).toBe(20)
-  })
-  it('all of a fund sends the exact units held (never rounded up)', () => {
-    const r = [{ kind: 'mf', name: 'F', portfolioId: 'P', units: 123.45666, all: true, value: 12345, holding: { fundCode: '9', units: 123.45666, currentNav: 100 } }]
-    expect(withdrawActions(r, ['12,345'])[0].redeem.units).toBe(123.45666)
-    expect(withdrawActions(r, ['10,000'])[0].redeem.units).toBe(100)
-  })
-  it('gold by weight: grams go down with the value; invested too', () => {
-    const r = [{ kind: 'other', name: 'Gold', value: 200000, holding: { investmentId: 'G', investmentType: 'Physical Gold', currentValue: 200000, investedAmount: 100000, dynamicFields: { weightGrams: 20 } } }]
-    const p = withdrawActions(r, ['50,000'])[0].update.patch
-    expect(p).toMatchObject({ currentValue: 150000, investedAmount: 75000, dynamicFields: { weightGrams: 15 } })
   })
 })

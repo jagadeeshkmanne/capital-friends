@@ -286,9 +286,9 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
         <div className="mt-2 rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] px-4 pt-3 pb-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[12.5px] text-[var(--ion-color-medium)]">Set aside today</div>
-              <div className="text-[24px] font-bold leading-tight tracking-tight tabular-nums">{L(p.has)}</div>
-              <div className="text-[12.5px] text-[var(--ion-color-medium)]">{retired ? 'retirement money' : `${short ? `of ${L(p.need)} needed · ` : ''}goal ${L(p.target)}${n > 1 ? ` · paid over ${n} yrs` : ` in ${due.getFullYear()}`}`}</div>
+              <div className="text-[12.5px] text-[var(--ion-color-medium)]">{gs.due ? 'Locked for it' : 'Set aside today'}</div>
+              <div className="text-[24px] font-bold leading-tight tracking-tight tabular-nums">{L(gs.due ? ctx.aside?.[g.goalId]?.now ?? p.has : p.has)}</div>
+              <div className="text-[12.5px] text-[var(--ion-color-medium)]">{retired ? 'retirement money' : `${gs.due && p.withdrawn > 0 ? `${L(p.withdrawn)} withdrawn · ` : short ? `of ${L(p.need)} needed · ` : ''}goal ${L(p.target)}${n > 1 ? ` · paid over ${n} yrs` : ` in ${due.getFullYear()}`}`}</div>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <span className="rounded-full px-2.5 py-0.5 text-[12px] font-semibold" style={{ background: `${c}22`, color: c }}>{p.state === 'achieved' ? 'Fully funded' : t}</span>
@@ -305,7 +305,7 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
 
         {/* what to do now: everything for this goal in one place */}
         {nAct > 0 && <IonListHeader className="!pl-1 mt-1"><IonLabel className="cf-group">Action required · {nAct}</IonLabel></IonListHeader>}
-        <GoalActionCards p={p} todo={todo} ctx={ctx} onMoreTime={onEdit} />
+        <GoalActionCards p={p} todo={todo} ctx={ctx} />
 
         {/* tabs: the target today, the target year by year, and retirement's buckets */}
         <div className="gp mt-2"><style>{GP_CSS}</style>
@@ -318,7 +318,6 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
       </div>
       <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} header={mt(g.goalName)} buttons={[
         { text: 'Edit goal', handler: () => onEdit(g) },
-        p.state === 'due' && !p.isRet && { text: 'Money withdrawn: close goal', handler: () => ctx.closeGoal(g, 'used') },
         { text: 'Not needed: close goal', role: 'destructive', handler: () => ctx.closeGoal(g, 'not-needed') },
         { text: 'Cancel', role: 'cancel' },
       ].filter(Boolean)} />

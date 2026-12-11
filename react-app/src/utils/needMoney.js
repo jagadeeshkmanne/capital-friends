@@ -74,8 +74,16 @@ export function marketOf(equityFunds) {
  * profit in it), gainPct, below, over (₹ above its target), lt (share held over a year), reach (when the money lands),
  * maturity }. And what is left out, with why: skipped [{ key, name, sub, value, why }].
  */
-export function moneySources({ mfHoldings, mfPortfolios, mfTransactions, stockHoldings, stockPortfolios, otherInvList, member, needBy, now = new Date() }) {
+export function moneySources({ mfHoldings, mfPortfolios, mfTransactions, stockHoldings, stockPortfolios, otherInvList, member, needBy, now = new Date(), locked = {} }) {
   const sources = [], skipped = []
+  // money locked for a goal whose date is near (utils/goalSetAside.js: lockedValues(aside, goals)) is kept for it
+  const keep = (id, key, name, sub, value) => {
+    const lk = locked[id]
+    if (!lk || !(lk.value > 0) || !(value > 0)) return 0
+    const v = Math.min(value, lk.value)
+    skipped.push({ key: `${key}:goal`, name, sub, value: v, why: lk.spent ? `Used for ${lk.goals.join(', ')}: you closed that goal, so it is not counted here` : `Locked for ${lk.goals.join(', ')}: its date is near, so this money is kept for it` })
+    return v
+  }
   const mine = (owner) => !member || member === 'all' || owner === member
   const ports = new Map((mfPortfolios || []).filter((p) => p.status !== 'Inactive').map((p) => [p.portfolioId, p]))
   const tx = {}
@@ -104,6 +112,7 @@ export function moneySources({ mfHoldings, mfPortfolios, mfTransactions, stockHo
     }
     if (!cls) { skipped.push({ key, name, sub, value, why: 'Not sure what kind of fund it is, so it is left out' }); continue }
     if (cls === 'gold') { skipped.push({ key, name, sub, value, why: 'Gold moves with its own market, so it is not used here. Selling it takes 2 working days if you need to.' }); continue }
+    avail -= keep(`${h.portfolioId}::${code}`, key, name, sub, avail)
     if (!(avail > 0)) continue
     const target = num(h.targetAllocationPct), pv = portValue[h.portfolioId] || 0
     const over = target > 0 && pv > 0 ? Math.max(0, value - (pv * target) / 100) : 0
@@ -117,16 +126,19 @@ export function moneySources({ mfHoldings, mfPortfolios, mfTransactions, stockHo
   for (const s of stockHoldings || []) {
     const p = sports.get(s.portfolioId)
     if (!p || !(num(s.quantity) > 0) || !mine(p.ownerId)) continue
-    const value = num(s.currentValue), cost = num(s.totalInvestment) || num(s.avgBuyPrice) * num(s.quantity)
+    const all = num(s.currentValue), cost = num(s.totalInvestment) || num(s.avgBuyPrice) * num(s.quantity)
+    const value = all - keep(`${s.portfolioId}::${s.symbol}`, `st:${s.portfolioId}::${s.symbol}`, s.companyName || s.symbol, p.portfolioName || '', all)
+    if (!(value > 0)) continue
     sources.push({ key: `st:${s.portfolioId}::${s.symbol}`, kind: 'stock', cls: 'stock', name: s.companyName || s.symbol, sub: p.portfolioName || '', value,
-      gain: value - cost, gainPct: cost > 0 ? ((value - cost) / cost) * 100 : null, below: null, over: 0, lt: 0, reach: 'the next working day after you sell' })
+      gain: (all - cost) * (value / (all || 1)), gainPct: cost > 0 ? ((value - cost) / cost) * 100 : null, below: null, over: 0, lt: 0, reach: 'the next working day after you sell' })
   }
 
   for (const i of otherInvList || []) {
     if (i.status === 'Inactive' || !mine(i.familyMemberId)) continue
-    const type = String(i.investmentType || ''), name = i.investmentName || type, value = num(i.currentValue)
-    if (!(value > 0)) continue
+    const type = String(i.investmentType || ''), name = i.investmentName || type
     const key = `oi:${i.investmentId}`
+    const value = num(i.currentValue) - keep(i.investmentId, key, name, type, num(i.currentValue))
+    if (!(value > 0)) continue
     if (/cash|saving/i.test(type) || /sweep/i.test(type)) { sources.push({ key, kind: 'cash', cls: 'cash', name, sub: type, value, gain: 0, reach: 'today' }); continue }
     if (/fixed deposit|^fd$/i.test(type)) {
       if (/tax/i.test(`${type} ${name}`)) { skipped.push({ key, name, sub: type, value, why: 'Tax-saver FD: locked for 5 years' }); continue }

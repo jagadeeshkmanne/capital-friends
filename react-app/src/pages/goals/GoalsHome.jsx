@@ -2,20 +2,19 @@
 // timeline (nearest first) → a compact card per goal in the same order, 2 per row.
 // Numbers come from the goals pool (Money for goals), buildGoalPlan (pool mode), familyPlan and goalTodo.
 import { goalStatus, goalIcon, monthsPast, agoText } from '../../utils/goalStatus'
-import WithdrawPanel from './WithdrawPanel'
 import { useState, useRef, useLayoutEffect, useEffect, createContext, useContext } from 'react'
 import { formatINR, splitFundName } from '../../data/familyData'
 import Modal from '../../components/Modal'
 import { List, Layers, Pencil, ChevronRight, ChevronDown, Wallet, Flag, Target, Repeat, Scale, PiggyBank, ArrowLeftRight, TrendingUp, ListChecks, TreePalm, TrendingDown, UserCheck } from 'lucide-react'
 import PageSummary from '../../components/PageSummary'
-import { createPortal } from 'react-dom'
 import { RetirementActions } from './RetirementBucketsPage'
 import { bucketCheck, lastsYears, bucketReminders } from '../../utils/bucketCheck'
 import { readIncomePlan, readIncomeLog, readRefillLog, incomeStatus, defaultIncomePlan, lastRefill } from '../../utils/incomePlan'
 import { useData } from '../../context/DataContext'
 import * as api from '../../services/api'
 import { classifyRetirementHolding, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
-import { outsideSales } from '../../utils/goalOutsideSales'
+import { lockGroups } from '../../utils/goalLockView'
+import { useLastImport } from '../../hooks/useLastImport'
 import { goalToday } from '../../utils/familyRoad'
 import { FAMILY_BAND } from '../../utils/familyPlan'
 import { GLIDE_PATH } from '../../data/glidePath'
@@ -134,7 +133,7 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
   const dueGoals = dueOf(live, readyOf)
   const nMonth = monthCount({ steps, shortStep, readyOf, live })
   const firstTodo = steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? `Close the gap: ${L(shortStep.gap)} short` : dueGoals.length ? `Withdraw: ${mt(dueGoals[0].goal.goalName)}` : ''
-  const chips = [...Object.values(readyOf).map((r) => <button key={r.goal.goalId} type="button" className="g2-jump" onClick={() => setTab('month')}>{icon(r.goal)} {mt(r.goal.goalName)}: date reached ›</button>),
+  const chips = [...Object.values(readyOf).map((r) => <button key={r.goal.goalId} type="button" className="g2-jump" onClick={() => setTab('month')}>{icon(r.goal)} {mt(r.goal.goalName)}: ready to withdraw ›</button>),
     ...live.filter((p) => p.isRet).map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="chip" />)]
 
   return (
@@ -510,7 +509,7 @@ function GoalRow({ p, mt, navigate }) {
       <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`, { state: { cfFrom: 'goals' } })} title={`${g.goalName}: open it`}>
         <span className="gl-g"><span className="gl-ic">{icon(g)}</span>
           <span className="gl-nm"><b>{mt(g.goalName)}</b><small>{goalLine}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
-        <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><small>{shortNow ? `of ${L(p.need)} needed` : due ? 'kept for its date' : 'all it needs today'}</small></span>
+        <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><small>{shortNow ? `of ${L(p.need)} needed` : due ? 'locked for it' : 'all it needs today'}</small></span>
         {b ? <span className="gl-tg"><b className="gl-bk">3 buckets</b><small>{b.monthly > 0 ? `Income ${L(b.income)} · Stability ${L(b.stability)} · Growth ${L(b.growth)}` : 'add monthly expenses to the goal'}</small></span>
           : ep != null ? <TargetBar ep={ep} eq={t.needEq} debt={t.needDebt} note={t.capped ? 'the most it can hold' : t.locked > 1 ? `incl. EPF / PPF ${L(t.locked)}` : ''} />
           : <span className="gl-tg"><small>—</small></span>}
@@ -552,9 +551,9 @@ export function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, clo
       {due.map((p) => {
         const r = readyOf[p.goal.goalId], gs = goalStatus(p)
         return (
-          <TodoLine key={p.goal.goalId} n={++k} tone="amber" icon={Flag} title={`Withdraw: ${mt(p.goal.goalName)}`} text={gs.short > 0 ? `${L(gs.short)} short of its amount` : `${L(p.has)} is ready`} action="See how">
+          <TodoLine key={p.goal.goalId} n={++k} tone="amber" icon={Flag} title={`Withdraw: ${mt(p.goal.goalName)}`} text={p.withdrawn > 0 ? `${L(p.withdrawn)} withdrawn · ${L(p.has)} still locked` : gs.short > 0 ? `${L(gs.short)} short of its amount` : `${L(p.has)} is ready`} action="See how">
             <div className="g2-card g2-in">
-              {r && <ReadyStep s={r} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />}
+              {r && <WithdrawStep s={r} mt={mt} closeGoal={closeGoal} navigate={navigate} />}
               {gs.short > 0 && (
                 <div className="g2-rdy" style={{ marginTop: r ? 8 : 0 }}>
                   <div><b>{p.has >= 1 ? `Only ${L(p.has)} of ${L(p.target)} is set aside` : 'Nothing is set aside for it'}</b><span>{p.has >= 1 ? 'Use what is there, or give it more time.' : 'Move the date, lower the amount, or mark it not needed.'}</span></div>
@@ -613,7 +612,7 @@ export function GlideTable({ yearsLeft }) {
  * with the person's own goals (each goal's money × its target split).
  */
 export function GoalsHelp({ live, fam, mt = (x) => x }) {
-  const rows = (live || []).filter((p) => !(p.years <= 0 && !p.isRet) && !p.bucketMode && p.has > 0).map((p) => ({ p, t: goalToday(p) }))
+  const rows = (live || []).filter((p) => !(p.state === 'due' && !p.isRet) && !p.bucketMode && p.has > 0).map((p) => ({ p, t: goalToday(p) }))
   const has = rows.reduce((a, x) => a + x.t.has, 0), eq = rows.reduce((a, x) => a + (x.t.needEq || 0), 0)
   const ep = has > 0 ? Math.round((eq / has) * 100) : null
   const buckets = (live || []).filter((p) => p.bucketMode && p.has > 0)
@@ -647,8 +646,9 @@ export function GoalsHelp({ live, fam, mt = (x) => x }) {
       ['Why not fix every small gap?', <p>Selling can mean capital gains tax and exit loads. A gap under {FAMILY_BAND} points closes by itself as your SIPs go in, so the app waits instead of making you sell.</p>],
       ['What is "Close the gap"?', <p>When goals are short: one SIP increase, or one amount to invest once, for all short goals together. It shows the portfolios (and funds) to put it in. SIPs follow each portfolio's fund targets.</p>],
       ['SIP or one amount: what is the difference?', <p>Either one closes the gap. One amount starts working straight away. A SIP spreads it over the years, so it adds up to more in total, because the later money has less time to grow. Pick what suits your cash flow.</p>],
-      ['What happens when a goal\'s date comes?', <p><b>Withdraw</b> shows which funds hold its money, so you can sell and use it. By then most of it is already in debt.</p>],
-      ['How are fees paid over several years handled?', <p>Set <b>Withdraw</b> to "Over N years" in the goal (education goals start at 4 years). It pays once a year from the date, each payment a little more than the last as fees rise. Each year's money keeps its own glide path, so only the next payment needs to be safe. After paying, mark it done in Withdraw and the rest carries on.</p>],
+      ['What happens when a goal\'s date comes?', <p>A month before the date, the app <b>locks</b> the goal's money: the exact units in each fund, plus any FD or cash. Your other goals stop counting it, so nothing is counted twice. <b>Withdraw</b> lists those units: sell them when you pay, then tick what you used and press <b>I've withdrawn the ticked ones</b>. The goal closes. What you ticked stays out of your other goals until your statement shows it sold (60 days at most); what you didn't tick goes back to them at once.</p>],
+      ['What if I switch a locked fund to another fund?', <p>A switch your statement shows as a switch (within the same fund house) moves the lock to the new fund: still locked for the goal. Any other sale just shows as sold. The app never guesses what a sale was for: you tell it when you close the goal.</p>],
+      ['How are fees paid over several years handled?', <p>Set <b>Withdraw</b> to "Over N years" in the goal (education goals start at 4 years). It pays once a year from the date, each payment a little more than the last as fees rise. Each year's money keeps its own glide path, so only the next payment needs to be safe. After you pay, tick what you used: the goal moves on to the next year with the rest.</p>],
     ] },
     { title: 'Retirement', icon: TreePalm, items: [
       ['How do the 3 buckets work?', <p>From 5 years before retiring, its money moves into <b>Income</b> (2 years of expenses, in liquid funds), <b>Stability</b> (the next 5 years: hybrid and debt funds, FDs, EPF / PPF / NPS) and <b>Growth</b> (equity, for later years). They fill a little each quarter when the market is good, Stability first and Income in the last 2 years. After retiring, monthly income comes from Income; once a year Income is refilled from Stability, and Stability from Growth after good years.</p>],
@@ -732,45 +732,88 @@ export function ShortStep({ s, n, pname, mt = (x) => x }) {
   )
 }
 
-function ReadyStep({ s, mt, pname, closeGoal, navigate }) {
-  const [open, setOpen] = useState(false)
-  const g = s.goal, n = Math.max(1, Number(g.payYears) || 1)
-  const { mfTransactions, settings } = useData()
+const dayTxt = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/**
+ * The money locked for one goal (utils/goalSetAside.js): one table per place where it is sold, safest first, each
+ * with a tick. When the person has withdrawn, they tick what they used and close the goal: what they ticked stays out
+ * of the other goals until the statement shows it sold (60 days at most), what they did not tick goes back at once.
+ * The statement only informs (what it shows sold, a labelled switch); it never closes the goal.
+ */
+export function LockView({ s, mt, closeGoal, navigate }) {
+  const g = s.goal, multi = Math.max(1, Number(g.payYears) || 1) > 1
+  const d = useData()
   const aside = useContext(AsideCtx)[g.goalId]
-  // already redeemed on the platform (a CAS import brought it in) or cash / FD lowered by hand, without pressing Done here?
-  let cashOuts = []; try { cashOuts = JSON.parse(settings?.GoalCashOut || '[]') || [] } catch { cashOuts = [] }
-  const ids = [...new Set((s.rows || []).map((r) => (r.kind === 'other' ? r.holding?.investmentId : r.portfolioId)).filter(Boolean))]
-  const sold = outsideSales({ goal: g, portfolioIds: ids, mfTransactions, cashOuts })
-  const part = n > 1 ? Math.min(s.has, Math.round((Number(g.targetAmount) || 0) / n)) : s.has
-  const ago = monthsPast(g)
+  const last = useLastImport(true)
+  const view = lockGroups({ rows: aside ? aside.rows : s.rows, moved: aside?.moved || [], ...d })
+  const [off, setOff] = useState({})   // ids the person unticked (all are ticked to start with)
+  const out = aside?.withdrawn || 0
+  const sales = aside?.sales || [], moves = aside?.moved || []
+  const lastSale = sales.length ? sales[sales.length - 1].date : null
+  const rows = view.groups.flatMap((gr) => gr.rows)
+  const ticked = rows.filter((r) => !off[r.id]), tv = ticked.reduce((t, r) => t + r.value, 0)
+  const unitsTxt = (r) => (r.kind === 'other' ? '' : `${U(r.units)} ${r.kind === 'stock' ? 'shares' : 'units'} `)
+  const done = () => closeGoal(g, multi ? 'part' : 'used', {
+    amount: Math.round(tv + out), ticked,
+    list: [...ticked.map((r) => `${r.kind === 'other' ? mt(r.name) : r.name}: ${unitsTxt(r)}≈ ${L(r.value)}`), out > 0 && `already sold (statement): ${L(out)}`],
+  })
   return (
-    <div className="g2-rdy">
-      <div><b>{n > 1 ? `This year's payment · ${L(part)}` : `Date reached${ago >= 1 ? ` ${agoText(ago)}` : ''} · ${L(s.has)} ready to use`}</b><span>{n > 1 ? `Paid over ${n} years: pay this part, the rest stays invested for the next ${n - 1}.` : ago >= 2 ? 'Already used it? Mark the goal so this money counts for your other goals again.' : 'Withdraw it when you need it, then mark the goal.'}</span></div>
-      <button onClick={() => setOpen(true)} className="g2-pulse px-4 py-2.5 text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors">Withdraw ›</button>
-      {aside && aside.was > 0 && (
-        <div className="g2-sold">
-          <span>{aside.goneShare >= 0.02
-            ? <>Looks withdrawn? Your statement shows <b>{L(aside.was * aside.goneShare)}</b> of the <b>{L(aside.was)}</b> set aside already sold. If that was for this goal, mark it done: nothing is taken out twice.</>
-            : <>Set aside on {new Date(aside.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}: <b>{L(aside.now)}</b>. It is not used for your other goals and still counts in your net worth until you withdraw it.</>}</span>
+    <>
+      {view.groups.map((gr) => (
+        <div key={gr.key} className="rb-p">
+          <div className="rb-ph"><span className="rb-pn"><b>{gr.kind === 'other' ? 'Deposits & cash' : gr.platform || (gr.owner ? `${mt(gr.owner)}'s ${gr.kind === 'stock' ? 'shares' : 'funds'}` : gr.kind === 'stock' ? 'Shares' : 'Funds')}</b>{(gr.kind === 'other' || gr.platform) && gr.owner && <small>{mt(gr.owner)}</small>}</span><span>{L(gr.total)}</span></div>
+          {gr.rows.map((r) => (
+            <label key={r.id} className={`rb-r lk ${off[r.id] ? 'lk-off' : ''}`}>
+              <input type="checkbox" className="lk-ck" checked={!off[r.id]} onChange={(e) => setOff({ ...off, [r.id]: !e.target.checked })} aria-label={`Withdrawn: ${r.name}`} />
+              <span className="rb-k sell">{r.kind === 'other' ? 'CLOSE' : 'SELL'}</span>
+              <span className="rb-f"><b>{r.kind === 'other' ? mt(r.name) : r.name}</b>
+                <small>{[r.portfolio && (r.kind === 'other' ? r.portfolio : mt(r.portfolio)), r.moved && `switched here on ${dayTxt(r.moved)}`, r.eq >= 0.8 ? 'equity' : r.eq >= 0.2 ? 'hybrid' : null].filter(Boolean).join(' · ')}</small></span>
+              <span className="rb-v">{r.kind !== 'other' ? <span>{U(r.units)} <i>{r.kind === 'stock' ? 'shares' : 'units'}</i></span> : null}<small>≈ {L(r.value)}</small></span>
+            </label>
+          ))}
         </div>
-      )}
-      {!aside && sold.total >= 1000 && (
-        <div className="g2-sold">
-          <span>We see <b>{L(sold.total)}</b> redeemed from this goal's funds since {new Date(new Date(g.targetDate).getTime() - 30 * 864e5).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ({sold.items.length} {sold.items.every((x) => x.cash) ? `deposit${sold.items.length > 1 ? 's' : ''} lowered by you` : `redemption${sold.items.length > 1 ? 's' : ''}${sold.items.some((x) => x.cash) ? ' and deposits lowered by you' : ', from your statement'}`}). Was it for this goal?</span>
-          <button onClick={() => closeGoal(g, n > 1 ? 'part' : 'used', { amount: Math.round(sold.total), actions: [], fromStatement: true })} className="px-3 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">Yes, it was · {n > 1 ? "mark this year's part paid" : 'close the goal'}</button>
-        </div>
-      )}
-      {open && createPortal(<Modal open={open} onClose={() => setOpen(false)} title={`Withdraw · ${mt(g.goalName)}`} wide maxHeight="max-h-[92vh]">
-        <WithdrawPanel s={s} mt={mt} pname={pname}
-          onDone={(how, opts) => { setOpen(false); closeGoal(g, how, opts) }}
-          onMoreTime={() => { setOpen(false); navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`) }} />
-      </Modal>, document.body)}
+      ))}
+      {view.eq >= 1000 && <p className="rb-n lk-warn">About <b>{L(view.eq)}</b> of it is still in equity: its value can change until you sell.</p>}
+      <div className="rb-why">
+        {out > 0
+          ? <><b>Your statement shows {L(out)} sold{lastSale ? ` (last on ${dayTxt(lastSale)})` : ''}</b><p>{aside?.done ? 'All of its locked money shows sold: close the goal when you are done.' : 'It already counts for this goal. When you are done, tick what else you used and close the goal.'}</p></>
+          : <><b>When you have withdrawn</b><p>Tick what you used and press the button. What you tick stays out of your other goals until your statement shows it sold; what you don't tick goes back to them.{last ? <> Your last statement is from <span>{dayTxt(last)}</span>.</> : null}</p></>}
+        {moves.map((m, i) => <p key={i}>Switched to <span>{splitFundName(m.name || '').main || 'another fund'}</span> on {dayTxt(m.date)}: still locked for this goal.</p>)}
+        {view.groups.some((gr) => gr.kind === 'other') && <p>Close or lower a deposit in Other Investments too, once you take it out.</p>}
+      </div>
+      <div className="lk-acts">
+        {(ticked.length > 0 || out > 0) && <button type="button" className="p" onClick={done}>{ticked.length ? `✓ I've withdrawn the ticked ones${multi ? " (this year's part)" : ''}` : '✓ Close the goal'}</button>}
+        {out < 1 && <button type="button" onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)}>Need more time</button>}
+        <button type="button" className="q" onClick={() => closeGoal(g, 'not')}>Not needed</button>
+      </div>
+    </>
+  )
+}
+
+/** The goal whose money is locked: what to sell when you pay (This month). */
+export function WithdrawStep({ s, mt, closeGoal, navigate }) {
+  const g = s.goal, years = Math.max(1, Number(g.payYears) || 1)
+  const aside = useContext(AsideCtx)[g.goalId]
+  const out = aside?.withdrawn || 0, left = aside ? aside.now : s.has
+  const days = Math.round((new Date(g.targetDate) - new Date()) / 864e5)
+  const ago = monthsPast(g)
+  const when = days > 0 ? `due ${dayTxt(g.targetDate)} · in ${days} day${days > 1 ? 's' : ''}` : `date reached${ago >= 1 ? ` ${agoText(ago)}` : ''}`
+  return (
+    <div className="g2-mv">
+      <div className="g2-mvh">
+        <div className="g2-mvi">{icon(g)}</div>
+        <div className="g2-mvt"><small>{mt(g.goalName)} · {when}{years > 1 ? ` · year 1 of ${years}` : ''}</small>
+          <b>{out > 0 ? `${L(out)} withdrawn · ${L(left)} still locked` : years > 1 ? `Withdraw this year's payment when you pay` : 'Withdraw when you pay'}</b>
+          <span>{years > 1 ? `This year's part is locked; the other ${years - 1} stay invested for later years.` : 'Its money is locked for it: sell these when you pay.'}</span></div>
+        <div className="g2-mva"><b>{L(left)}</b><small>locked</small></div>
+      </div>
+      <div className="rb"><LockView s={s} mt={mt} closeGoal={closeGoal} navigate={navigate} /></div>
     </div>
   )
 }
 
 export function Step({ s, n, mt, pname, closeGoal, navigate }) {
-  if (s.t === 'ready') return <ReadyStep s={s} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
+  if (s.t === 'ready') return <WithdrawStep s={s} mt={mt} closeGoal={closeGoal} navigate={navigate} />
   if (s.t === 'short') return <ShortStep s={s} n={n} pname={pname} mt={mt} />
   if (s.t === 'cash') return (
     <div className="g2-step">
@@ -999,9 +1042,16 @@ ${SPLIT_CSS}
 .rb-f{display:flex;flex-direction:column;min-width:0}.rb-f b{font-size:13.5px;font-weight:600;color:var(--text-primary)}.rb-f small{font-size:11.5px;color:var(--text-dim)}
 .rb-v{display:flex;flex-direction:column;align-items:flex-end;font-size:13.5px;font-weight:700;color:var(--text-primary);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.rb-v i{font-style:normal;font-weight:500;font-size:12px;color:var(--text-muted)}.rb-v small{font-size:11.5px;font-weight:500;color:var(--text-dim)}
 .rb-x{padding:7px 12px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-muted)}
+.rb-n.lk-warn b{color:var(--accent-amber,#f59e0b)}
+.lk-acts{display:flex;flex-wrap:wrap;gap:8px}
+.lk-acts button.p{background:#059669;border-color:transparent;color:#fff}.lk-acts button.p:hover{filter:brightness(1.08)}
+.rb-r.lk{grid-template-columns:18px 46px minmax(0,1fr) auto;cursor:pointer}.rb-r.lk.lk-off .rb-f,.rb-r.lk.lk-off .rb-v{opacity:.45}
+.lk-ck{width:16px;height:16px;accent-color:var(--accent-green,#10b981);cursor:pointer}
+.lk-acts button{padding:8px 14px;border-radius:10px;font-size:13px;font-weight:600;border:1px solid var(--border);color:var(--text-secondary,var(--text-primary));background:var(--bg-card)}
+.lk-acts button:hover{border-color:var(--text-dim)}.lk-acts button.q{color:var(--text-muted)}
 .rb-tg{padding:0;border:0;background:none;font:inherit;font-weight:600;color:#5fe0bd;cursor:pointer}.rb-tg:hover{text-decoration:underline;text-underline-offset:3px}
 @media (max-width:640px){.rb{padding:10px}.rb-ph{align-items:flex-start;padding:9px 10px}.rb-pn{flex-direction:column;align-items:flex-start;gap:0}
-  .rb-ph>span:last-child{flex-direction:column;align-items:flex-end;gap:0;white-space:nowrap}.rb-r{grid-template-columns:40px minmax(0,1fr) auto;gap:8px;padding:8px 10px}.rb-why{padding:10px}}
+  .rb-ph>span:last-child{flex-direction:column;align-items:flex-end;gap:0;white-space:nowrap}.rb-r{grid-template-columns:40px minmax(0,1fr) auto;gap:8px;padding:8px 10px}.rb-r.lk{grid-template-columns:16px 40px minmax(0,1fr) auto}.rb-why{padding:10px}}
 .g2-band{margin:0;padding:8px 12px;border-radius:9px;background:var(--bg-inset);font-size:12.5px;line-height:1.5;color:var(--text-muted)}.g2-band b{color:var(--text-primary);font-weight:600}
 .g2-donel{padding:4px 16px}.g2-foot{text-align:center;margin:0}
 .ta-x{display:flex;align-items:center;font-size:12.5px;color:var(--text-dim)}.ta-x.ok{color:var(--ok,#34d399)}.ta-x.off b{font-size:13px;font-weight:700;color:#f59e0b}
