@@ -541,10 +541,7 @@ export function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, clo
       {steps.length > 0 && (
         <TodoLine n={++k} tone="amber" icon={ArrowLeftRight} title={`Rebalance: move ${moveText(steps)}`}
           text={[...new Set([...steps.map((x) => x.goal && mt(x.goal.goalName)), ...steps.flatMap((x) => (x.helps || []).map((g) => mt(g.goalName)))].filter(Boolean))].join(', ')} action="See steps">
-          <div className="g2-card g2-todo g2-in">
-            <p className="g2-hint" style={{ margin: '10px 0 0' }}>Before you act: import your latest CAS if you bought or sold since, so the units and amounts are today's. Do the steps in order.</p>
-            {steps.map((x, i) => <Step key={i} s={x} n={i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />)}
-          </div>
+          <RebalancePlan steps={steps} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
         </TodoLine>
       )}
       {shortStep && (
@@ -836,6 +833,62 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
   return null
 }
 
+/**
+ * Rebalance, opened: one line saying why (which goals it makes safer), then one small table per person — what to
+ * sell, what to buy, the tax — and the notes once at the end. Every sale and its buy stay in that person's name.
+ */
+function RebalancePlan({ steps, fam, mt, pname, closeGoal, navigate }) {
+  const sw = steps.filter((x) => x.t === 'switch'), other = steps.filter((x) => x.t !== 'switch')
+  const w = steps.find((x) => x.why?.length || x.whyRest >= 1000)
+  const tgts = [...new Set(sw.flatMap((x) => x.buys.filter((r) => r.portfolioId && (!r.fund || !(Number(r.fund.targetAllocationPct) > 0))).map((r) => r.portfolioId)))]
+  const total = sw.reduce((t, x) => t + (Number(x.total) || 0), 0), toSafe = sw.some((x) => x.toSafe)
+  const who = (x) => (x.owner ? mt(x.owner) : pname(x.portfolioId))
+  // whose tax-free gains each part uses (in plain words)
+  const taxWords = sw.filter((x) => x.tax).map((x) => (x.tax.tax >= 100 ? `${who(x)} pays about ${L(x.tax.tax)} on gains above ₹1.25 lakh` : `${who(x)}'s part stays within the ₹1.25 lakh of tax-free gains`))
+  return (
+    <div className="rb">
+      <p className="rb-n">Before you start, import your latest statement so the units are today's. In each portfolio, sell first, then buy with that money.</p>
+      {sw.map((x, i) => <PersonMove key={i} s={x} mt={mt} pname={pname} />)}
+      {other.map((x, i) => <Step key={`o${i}`} s={x} n={sw.length + i + 1} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />)}
+      {sw.length > 0 && (
+        <div className="rb-why">
+          <b>Why these funds and units</b>
+          <p><span>Why move:</span> {fam?.P > 0 ? `all goals together hold ${Math.round(fam.haveEq)}% in equity against a target of ${Math.round(fam.needEq)}%, so ${L(total)} moves ${toSafe ? 'to debt' : 'into equity'}` : `${L(total)} moves ${toSafe ? 'to debt' : 'into equity'}`}{w?.why?.length ? `: ${w.why.map((x) => `${mt(x.goal.goalName)} ${L(x.amount)}`).join(', ')}${w.whyRest >= 1000 ? `, all goals together ${L(w.whyRest)}` : ''}` : ''}.</p>
+          <p><span>Which funds:</span> each person's own {toSafe ? 'equity' : 'safe'} funds, units held over a year first (12.5% tax instead of 20%, and usually no exit load), and the funds most above their portfolio target first.{taxWords.length ? ` ${taxWords.join('; ')}.` : ''}</p>
+          <p><span>How many units:</span> each fund's ₹ amount at today's NAV. Fund houses sell the oldest units first. The tax is an estimate: other sales this year count too.</p>
+        </div>
+      )}
+      {tgts.length > 0 && navigate && (
+        <p className="rb-n">After the switch shows in your next statement, update the targets of {tgts.map((pid, i) => <span key={pid}>{i > 0 ? ' and ' : ''}<button type="button" className="rb-tg" onClick={() => navigate(`/investments/mutual-funds?p=${encodeURIComponent(pid)}&v=targets`)}>{pname(pid)}</button></span>)}.</p>
+      )}
+    </div>
+  )
+}
+
+/** One person's part of a rebalance: their sells and their buy, in their own name, with the tax on it. */
+function PersonMove({ s, mt, pname }) {
+  const who = s.owner ? mt(s.owner) : null
+  const pids = [...new Set([...s.sells.map((r) => r.portfolioId), ...s.buys.map((r) => r.portfolioId)].filter(Boolean))]
+  const one = pids.length === 1
+  const t = s.tax
+  return (
+    <div className="rb-p">
+      <div className="rb-ph"><span className="rb-pn"><b>{one ? pname(pids[0]) : who}</b>{one && who && <small>{who}</small>}</span><span>{L(s.total)}{t ? <em>{t.tax >= 100 ? `tax ≈ ${L(t.tax)}` : 'no tax'}</em> : null}</span></div>
+      {s.sells.map((r, i) => (
+        <div key={i} className="rb-r"><span className="rb-k sell">SELL</span>
+          <span className="rb-f"><b>{fname(r.fund)}</b><small>{[r.held && `held ${r.held}`, !one && pname(r.portfolioId)].filter(Boolean).join(' · ')}</small></span>
+          <span className="rb-v">{r.units != null ? <span>{r.all ? 'all ' : ''}{U(r.units)} <i>units</i></span> : null}<small>≈ {L(r.value)}</small></span></div>
+      ))}
+      {s.buys.map((r, i) => (
+        <div key={`b${i}`} className="rb-r"><span className="rb-k buy">BUY</span>
+          <span className="rb-f"><b>{r.fund ? fname(r.fund) : r.wantSafe ? 'A liquid fund of your choice' : 'An equity fund of your choice'}</b><small>{r.fund ? (one ? 'with the money from the sale' : `${pname(r.portfolioId)} · with the money from the sale`) : `${who ? `in ${who}'s name · ` : ''}with the money from the sale`}</small></span>
+          <span className="rb-v">{L(r.value)}<small>in ₹</small></span></div>
+      ))}
+      {t && t.other > 1000 && <div className="rb-x">Gains on non-equity funds here are taxed at the slab rate.</div>}
+    </div>
+  )
+}
+
 /** Why a move matters for one goal, in a few words: its date, its first payment, or its plan's equity. */
 function whyText(w) {
   const g = w.goal, n = Math.max(1, Number(g.payYears) || 1)
@@ -932,6 +985,23 @@ ${SPLIT_CSS}
 @media (max-width:640px){.gsum-r{grid-template-columns:minmax(0,1fr) auto;gap:0 10px}.gsum-r>span:nth-child(2){grid-column:1;grid-row:2;text-align:left;font-size:11.5px;color:var(--text-dim)}.gsum-r b{grid-column:2;grid-row:1/3;align-self:center}}
 .g2-tax{margin:8px 2px 0;padding:8px 12px;border-radius:8px;background:var(--bg-inset);font-size:12.5px;line-height:1.5;color:var(--text-muted)}.g2-tax b{color:var(--text-primary)}
 .g2-tgt{display:block;margin:6px 2px 0;padding:0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:600;color:#5fe0bd;text-align:left;cursor:pointer}.g2-tgt:hover{text-decoration:underline;text-underline-offset:4px}
+.rb{display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px;border-top:1px solid var(--border)}
+.rb-why{display:flex;flex-direction:column;gap:5px;padding:11px 13px;border:1px solid var(--border);border-radius:10px}
+.rb-why>b{font-size:13.5px;font-weight:600;color:var(--text-primary)}
+.rb-why p{margin:0;font-size:13px;line-height:1.55;color:var(--text-muted)}.rb-why p span{font-weight:600;color:var(--text-secondary,var(--text-primary))}
+.rb-n{margin:0;font-size:12.5px;line-height:1.5;color:var(--text-dim)}
+.rb-p{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg-card)}
+.rb-ph{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg-inset)}
+.rb-ph b{font-size:14px;color:var(--text-primary)}.rb-pn{display:flex;align-items:baseline;gap:8px;min-width:0}.rb-pn small{font-size:12px;color:var(--text-muted)}.rb-ph>span{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.rb-ph em{font-style:normal;font-size:12.5px;font-weight:500;color:var(--text-muted)}
+.rb-r{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--border)}
+.rb-k{font-size:10.5px;font-weight:700;letter-spacing:.05em;padding:3px 0;border-radius:5px;text-align:center;color:var(--text-muted);border:1px solid var(--border)}
+.rb-f{display:flex;flex-direction:column;min-width:0}.rb-f b{font-size:13.5px;font-weight:600;color:var(--text-primary)}.rb-f small{font-size:11.5px;color:var(--text-dim)}
+.rb-v{display:flex;flex-direction:column;align-items:flex-end;font-size:13.5px;font-weight:700;color:var(--text-primary);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.rb-v i{font-style:normal;font-weight:500;font-size:12px;color:var(--text-muted)}.rb-v small{font-size:11.5px;font-weight:500;color:var(--text-dim)}
+.rb-x{padding:7px 12px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-muted)}
+.rb-tg{padding:0;border:0;background:none;font:inherit;font-weight:600;color:#5fe0bd;cursor:pointer}.rb-tg:hover{text-decoration:underline;text-underline-offset:3px}
+@media (max-width:640px){.rb{padding:10px}.rb-ph{align-items:flex-start;padding:9px 10px}.rb-pn{flex-direction:column;align-items:flex-start;gap:0}
+  .rb-ph>span:last-child{flex-direction:column;align-items:flex-end;gap:0;white-space:nowrap}.rb-r{grid-template-columns:40px minmax(0,1fr) auto;gap:8px;padding:8px 10px}.rb-why{padding:10px}}
 .g2-band{margin:0;padding:8px 12px;border-radius:9px;background:var(--bg-inset);font-size:12.5px;line-height:1.5;color:var(--text-muted)}.g2-band b{color:var(--text-primary);font-weight:600}
 .g2-donel{padding:4px 16px}.g2-foot{text-align:center;margin:0}
 .ta-x{display:flex;align-items:center;font-size:12.5px;color:var(--text-dim)}.ta-x.ok{color:var(--ok,#34d399)}.ta-x.off b{font-size:13px;font-weight:700;color:#f59e0b}
