@@ -14,7 +14,9 @@
  *
  * A share split or bonus (more shares at a lower price) is not new money: when the number of shares changes by a usual
  * ratio (2, 3, 5, 10, 1.5 …) and the price has fallen by the same ratio since the shares last changed, the change is
- * taken as a split. Gold and silver count only items with a weight (grams), valued like the app (metalLiveValue_).
+ * taken as a split. A price that does not load (the sheet shows #N/A or Loading…) keeps the stock at its last price for up
+ * to 5 days, so a glitch is not taken as a sale and a buy back. Gold and silver count only items with a weight (grams),
+ * valued like the app (metalLiveValue_).
  *
  * Fixed income (FDs, RDs, EPF, VPF, PPF, Sukanya) has no market price but a known interest rate, so it is followed too,
  * when its details are complete (react-app/src/utils/fixedIncome.js has the same rules):
@@ -36,6 +38,7 @@ var FNAV_HEADERS_ = ['Date', 'Stocks', 'Stocks flow', 'Gold & silver', 'Gold & s
 // the official rates (% a year): EPF and VPF for 2025-26; PPF and Sukanya for Oct–Dec 2026. A rate set on the investment wins.
 var FNAV_RATES_ = { EPF: 8.25, VPF: 8.25, PPF: 7.1, SSY: 8.2 };
 var FNAV_SPLITS_ = [1.5, 2, 3, 4, 5, 10, 20, 50, 1 / 2, 1 / 5, 1 / 10];
+var FNAV_CARRY_DAYS_ = 5;   // a held stock whose price does not load keeps its last price this many days
 
 function fnavSheet_(create) {
   var sh = getSheet(FNAV_SHEET_);
@@ -149,15 +152,16 @@ function fnavFixed_(investments, prev, today) {
   return { value: value, flow: first ? value : flow, state: state };   // the first row: all of it joins
 }
 
-/** Today's stocks (exchange:symbol -> [quantity, price]) and gold & silver (value, and grams of 24K / 999 at today's price). */
+/** Today's stocks (exchange:symbol -> [quantity, price], price 0 when it did not load) and gold & silver (value, and grams
+ *  of 24K / 999 at today's price). */
 function fnavHoldings_(invs) {
   var stocks = {}, sv = 0;
   (getAllStockHoldingsData() || []).forEach(function (h) {
     var q = Number(h.quantity) || 0, p = Number(h.currentPrice) || 0;
-    if (!(q > 0) || !(p > 0) || !h.symbol) return;
+    if (!(q > 0) || !h.symbol) return;   // a price that did not load stays 0 here: fnavRecord_ carries the last one
     var k = String(h.exchange || 'NSE').toUpperCase() + ':' + String(h.symbol).toUpperCase();
     var cur = stocks[k];
-    stocks[k] = [(cur ? cur[0] : 0) + q, p];
+    stocks[k] = [(cur ? cur[0] : 0) + q, p > 0 ? p : (cur ? cur[1] : 0)];
   });
   Object.keys(stocks).forEach(function (k) { sv += stocks[k][0] * stocks[k][1]; });
   var prices = {};
@@ -200,7 +204,18 @@ function fnavRecord_() {
     if (!prev && !todayRow && !(h.sv > 0) && !(h.gv + h.agv > 0) && !(fx.value > 0)) return null;   // nothing to follow yet
     var ps = null;
     try { ps = prev ? JSON.parse(prev[5] || 'null') : null; } catch (e) { ps = null; }
-    var snap = { s: {}, a: {}, g: h.g24 ? h.gv / h.g24 : 0, ag: h.s999 ? h.agv / h.s999 : 0, fi: fx.state };
+    // a price that did not load today: the stock keeps yesterday's price (c: for how many days). Missing longer than
+    // FNAV_CARRY_DAYS_, or new today with no price yet: left out until it has one (it leaves or joins as money: no jump)
+    var carried = {};
+    Object.keys(h.stocks).forEach(function (k) {
+      if (h.stocks[k][1] > 0) return;
+      var was = ps && ps.s && ps.s[k], n = ((ps && ps.c && ps.c[k]) || 0) + 1;
+      if (was && was[1] > 0 && n <= FNAV_CARRY_DAYS_) { h.stocks[k][1] = was[1]; carried[k] = n; }
+      else delete h.stocks[k];
+    });
+    h.sv = 0;
+    Object.keys(h.stocks).forEach(function (k) { h.sv += h.stocks[k][0] * h.stocks[k][1]; });
+    var snap = { s: {}, a: {}, c: carried, g: h.g24 ? h.gv / h.g24 : 0, ag: h.s999 ? h.agv / h.s999 : 0, fi: fx.state };
     var sFlow = 0, gFlow = 0;
     Object.keys(h.stocks).forEach(function (k) {
       var now = h.stocks[k], was = ps && ps.s && ps.s[k];

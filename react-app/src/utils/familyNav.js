@@ -7,8 +7,10 @@
 // Mutual funds: units from the CAMS transactions × each day's NAV (AMFI's history, utils/navHistory.js); new money is the
 // units bought or sold that day × that day's NAV. Stocks and gold: the server keeps one row a day (quantity × price, and
 // what came in or went out) from the day it began (gas-webapp FamilyNav.js).
-// Left out on purpose: EPF, PPF, NPS, FDs and property. Their values are typed in once in a while, and every update would
-// look like a jump. Home's net worth has everything.
+// The server's rows also carry fixed income with complete details (FDs at their rate, EPF/PPF/VPF/Sukanya balance plus
+// the interest waiting to be credited). Left out: NPS, property, cash, and anything without the details its value needs.
+// A dividend reinvested is not new money: the fund's NAV falls by the dividend that day and the new units make up for it,
+// so they add units but no money in.
 
 export const START_NAV = 10
 const DAY = 86400
@@ -29,11 +31,14 @@ export function daySec(d) {
 export const todaySec = (now = new Date()) => daySec(now)
 const iso = (t) => new Date(t * 1000).toISOString().slice(0, 10)
 
-/** The app's fund transactions, as the NAV needs them: [{ day, code, units (+ bought, − sold), price }] by day. */
+/** The app's fund transactions, as the NAV needs them: [{ day, code, units (+ bought, − sold), price, money }] by day.
+    money: false for a dividend reinvested (units in, but no new money). */
 export function fundMoves(mfTransactions) {
   return (mfTransactions || []).map((t) => {
     const units = Number(t.units) || 0
-    return { day: daySec(t.date), code: String(t.fundCode || '').trim(), units: /^sell|redeem|switch.?out/i.test(String(t.type || '')) ? -units : units, price: Number(t.price) || 0 }
+    const out = /^sell|redeem|switch.?out/i.test(String(t.type || ''))
+    const reinvest = !out && /dividend|idcw|reinvest/i.test(String(t.transactionType || ''))
+    return { day: daySec(t.date), code: String(t.fundCode || '').trim(), units: out ? -units : units, price: Number(t.price) || 0, money: !reinvest }
   }).filter((t) => t.day && t.code && t.units).sort((a, b) => a.day - b.day)
 }
 
@@ -64,10 +69,10 @@ export function mfOnDays(days, moves, navMap) {
     let mi = 0, units = 0, last = 0, ni = 0, nav = 0
     days.forEach((day, k) => {
       if (h) while (ni < h.times.length && h.times[ni] <= day) { nav = h.navs[ni]; ni++ }
-      let du = 0
-      while (mi < list.length && list[mi].day <= day) { const m = list[mi++]; du += m.units; if (m.price > 0) last = m.price }
+      let du = 0, dm = 0   // units that came in or went out; dm: only those that were money (not a dividend reinvested)
+      while (mi < list.length && list[mi].day <= day) { const m = list[mi++]; du += m.units; if (m.money !== false) dm += m.units; if (m.price > 0) last = m.price }
       const px = nav || last
-      if (du) { units += du; if (Math.abs(units) < 1e-6) units = 0; flow[k] += du * px }
+      if (du) { units += du; if (Math.abs(units) < 1e-6) units = 0; flow[k] += dm * px }
       if (units > 0 && px > 0) value[k] += units * px
     })
   })

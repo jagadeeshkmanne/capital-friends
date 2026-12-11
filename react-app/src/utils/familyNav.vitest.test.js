@@ -91,4 +91,41 @@ describe('Family NAV', () => {
     expect(m[0].change).toBeCloseTo(11.55 / 10.5 - 1, 9)
     expect(m[0].high).toBe(12)
   })
+  it('a dividend reinvested adds units, not money: the NAV does not fall with it', () => {
+    // the fund pays 4 a unit: its NAV falls from 100 to 96 that day and the 100 units become 104.17
+    const navs = daily('2025-01-01', '2025-03-31', (i) => (i < 43 ? 100 : 96))
+    const navMap = new Map([['1', hist(navs)]])
+    const txns = [buy('2025-01-01', '1', 100, 100), { date: navs[43][0], fundCode: '1', type: 'BUY', transactionType: 'DIVIDEND', units: (100 * 4) / 96, price: 96 }]
+    const r = buildFamilyNav({ mfTransactions: txns, navMap, rows: [], today: D('2025-03-31') })
+    expect(r.last.nav).toBeCloseTo(10, 9)
+    expect(r.last.value).toBeCloseTo(10000, 6)
+    expect(r.years[0].moneyIn).toBeCloseTo(10000, 6)   // only the first buy
+  })
+
+  it('the NAV is the time-weighted return: SIPs, a sale, a switch, a full exit and a dividend change units only', () => {
+    const days = daily('2024-01-01', '2025-12-31', () => 0).map(([d]) => d)
+    const px = {   // B pays 1.2 a unit on day 300 (its NAV falls by that)
+      A: days.map((_, i) => 50 * (1 + 0.25 * Math.sin(i / 37)) * (1 + i / 1500)),
+      B: days.map((_, i) => 20 * (1 + 0.15 * Math.cos(i / 23)) - (i >= 300 ? 1.2 : 0)),
+    }
+    const navMap = new Map(['A', 'B'].map((k) => [k, hist(days.map((d, i) => [d, px[k][i]]))]))
+    const txns = [], h = { A: 0, B: 0 }, want = []
+    let I = START_NAV
+    days.forEach((d, i) => {
+      const add = (k, u, type, transactionType) => { txns.push({ date: d, fundCode: k, type, transactionType, units: Math.abs(u), price: px[k][i] }); h[k] += u }
+      if (i) {   // the answer worked out on its own: yesterday's units at today's prices (a dividend's units are part of it)
+        const div = i === 300 ? (h.B * 1.2) / px.B[i] : 0
+        I *= (h.A * px.A[i] + (h.B + div) * px.B[i]) / (h.A * px.A[i - 1] + h.B * px.B[i - 1])
+        if (div) add('B', div, 'BUY', 'DIVIDEND')
+      }
+      if (i % 21 === 0) { add('A', 10000 / px.A[i], 'BUY', 'SIP'); if (i < 250 || i > 280) add('B', 5000 / px.B[i], 'BUY', 'SIP') }
+      if (i === 150) add('A', -h.A * 0.3, 'SELL', 'WITHDRAWAL')
+      if (i === 200) { const u = h.A * 0.2; add('A', -u, 'SELL', 'SWITCH'); add('B', (u * px.A[i]) / px.B[i], 'BUY', 'SWITCH') }
+      if (i === 260) add('B', -h.B, 'SELL', 'WITHDRAWAL')   // all of B sold; its SIPs start again later
+      want.push(I)
+    })
+    const r = buildFamilyNav({ mfTransactions: txns, navMap, rows: [], today: D(days[days.length - 1]) })
+    expect(r.series.length).toBe(days.length)
+    r.series.forEach((p, i) => expect(p.nav).toBeCloseTo(want[i], 9))
+  })
 })
