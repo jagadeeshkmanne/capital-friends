@@ -24,7 +24,7 @@ export default function SettingsPage() {
 function SettingsDesktop() {
   const navigate = useNavigate()
   const { theme, toggle } = useTheme()
-  const { members, settings, updateSettings, updateMember, healthCheckCompleted, refreshData, isRefreshing, refreshSettings } = useData()
+  const { members, settings, updateSettings, updateMember, healthCheckCompleted, healthCheckSkipped, refreshData, isRefreshing, refreshSettings } = useData()
   // Daily updates: show whether they are on (the Turn on window installs them; check again when you come back)
   const [daily, setDaily] = useState(null) // null = checking, true / false
   const [jobs, setJobs] = useState(null)   // {sync, email, emailConfigured, reminders, lastEmail}
@@ -414,10 +414,10 @@ function SettingsDesktop() {
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-[var(--text-primary)]">Financial Health Check</p>
             <p className="text-xs text-[var(--text-dim)]">
-              {healthCheckCompleted ? 'Update your answers any time' : 'Take the health check questionnaire'}
+              {healthCheckCompleted && !healthCheckSkipped ? 'Update your answers any time' : 'Take the health check questionnaire'}
             </p>
           </div>
-          {healthCheckCompleted && <span className="text-xs font-bold text-emerald-400 px-1.5 py-0.5 rounded bg-emerald-500/10 shrink-0">Done</span>}
+          {healthCheckCompleted && !healthCheckSkipped && <span className="text-xs font-bold text-emerald-400 px-1.5 py-0.5 rounded bg-emerald-500/10 shrink-0">Done</span>}
           <ChevronRight size={14} className="text-[var(--text-dim)] shrink-0" />
         </div>
       </button>

@@ -7,7 +7,8 @@ import * as api from '../services/api'
 import Mascot from './Mascot'
 import { openFeedback } from './FeedbackForm'
 
-// "How did you hear about Capital Friends?" — asked once per family, after setup is finished.
+// "How did you hear about Capital Friends?" — asked once per family, as soon as the family's sheet is made (before the
+// Financial Checkup, so someone who stops there has still answered).
 // The answer is saved in the family's Settings tab (FoundUsVia), so nobody else in the family is asked again.
 // The little friend at the top reacts: waves, is happy when you pick, sad for an issue, thinks for a feature, cheers at the end.
 
@@ -24,15 +25,15 @@ export const FOUND_US_OPTIONS = [
 const HELLO = 'Hi! One quick question.'
 const CONFETTI = ['#8b5cf6', '#34d399', '#fbbf24', '#f472b6', '#60a5fa', '#f87171']
 // pages where someone is in the middle of a task: ask on the next page instead
-const BUSY = /^\/(health-check|import|investments\/stocks\/import-trades)/
+const BUSY = /^\/(import|investments\/stocks\/import-trades)/
 const LATER_KEY = 'cf_foundus_later'
 let answered = false   // answered in this page load: never ask again, even before the settings come back
 
 export default function FoundUsDialog() {
-  const { loading, healthCheckCompleted, settings, settingsAt, settling } = useData()
+  const { loading, settings, settingsAt, settling } = useData()
   const { pathname } = useLocation()
   const [show, setShow] = useState(false)
-  const ready = !loading && healthCheckCompleted === true && settingsAt > 0 && settings && !settings.FoundUsVia && !settling && !BUSY.test(pathname)
+  const ready = !loading && settingsAt > 0 && settings && !settings.FoundUsVia && !settling && !BUSY.test(pathname)
 
   // ask only when the screen has been calm for 2.5 s: no pop-up or sheet open (an import form, a confirm, the menu)
   useEffect(() => {

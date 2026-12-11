@@ -32,7 +32,7 @@ function ago(ts) {
 export default function SettingsPhone() {
   const navigate = useNavigate()
   const { theme, toggle } = useTheme()
-  const { members = [], settings, updateSettings, updateMember, healthCheckCompleted, refreshData, isRefreshing, refreshSettings, mfTransactions } = useData()
+  const { members = [], settings, updateSettings, updateMember, healthCheckCompleted, healthCheckSkipped, refreshData, isRefreshing, refreshSettings, mfTransactions } = useData()
   const { user, signOut } = useAuth()
   const { masked, toggleMask, mv } = useMask()
   const { showToast } = useToast()
@@ -180,7 +180,7 @@ export default function SettingsPhone() {
       <p className="px-5 pt-2 text-[12px] text-[var(--ion-color-medium)]">Separate short emails, only when something needs doing. The family report above is not changed. They need Daily updates ON.</p>
 
       <IonList inset lines="inset" className="cf-inset">
-        <IonItem button detail onClick={() => navigate('/health-check')}><Ico I={Zap} c="#fbbf24" /><IonLabel><h3 className="!text-[15px] !font-semibold">Financial Health Check</h3><p>{healthCheckCompleted ? 'Update your answers any time' : 'Take the health check questionnaire'}</p></IonLabel>{healthCheckCompleted && <IonNote slot="end" color="success">Done</IonNote>}</IonItem>
+        <IonItem button detail onClick={() => navigate('/health-check')}><Ico I={Zap} c="#fbbf24" /><IonLabel><h3 className="!text-[15px] !font-semibold">Financial Health Check</h3><p>{healthCheckCompleted && !healthCheckSkipped ? 'Update your answers any time' : 'Take the health check questionnaire'}</p></IonLabel>{healthCheckCompleted && !healthCheckSkipped && <IonNote slot="end" color="success">Done</IonNote>}</IonItem>
         <IonItem button detail onClick={() => setDonate(true)}><Ico I={Heart} c="#f59e0b" /><IonLabel><h3 className="!text-[15px] !font-semibold">Support the Developer</h3><p className="!whitespace-normal">Capital Friends is free. If it helps your family, consider a small donation!</p></IonLabel></IonItem>
       </IonList>
       <IonList inset lines="none" className="cf-inset">

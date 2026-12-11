@@ -848,7 +848,6 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
     const prot = s.t === 'protect'
     const buys = prot ? [{ fund: s.buy, value: s.total, wantSafe: true }] : s.buys
     const who = !prot && s.owner ? mt(s.owner) : null
-    const many = new Set([...(s.sells || []).map((r) => r.portfolioId), ...buys.map((r) => r.portfolioId)].filter(Boolean)).size > 1
     // the portfolio a new fund lands in: its targets need the new fund once your next statement shows it
     const newIn = buys.filter((r) => r.portfolioId && (!r.fund || !(Number(r.fund.targetAllocationPct) > 0))).map((r) => r.portfolioId)
     const t = s.tax
@@ -860,25 +859,10 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
           <div className="g2-mvt"><small>{prot ? `${mt(s.goal.goalName)} · ${left} left` : s.helps?.length ? `Makes ${s.helps.map((g) => mt(g.goalName)).join(', ')} safer · all goals' mix more than 10 points off` : 'All goals · mix more than 10 points off'}</small>
             <b>{prot ? 'Make it safer' : s.toSafe ? 'Move some equity to safe funds' : 'Move some safe money to equity'}</b>
             <span>{prot ? `${s.eqNow}% is in equity; with ${left} left its plan is ${s.eqTarget}%.` : who ? `In ${who}'s funds: the sale and the buy stay in ${who}'s name.` : `In ${pname(s.portfolioId)}, only between your own funds.`}</span></div>
-          <div className="g2-mva"><b>{L(s.total)}</b><small>to move</small></div>
         </div>
-        <div className="g2-two">
-          <div className="g2-pk sell">
-            <div className="g2-pkh"><span className="g2-chip sell">SELL</span><span>{who || pname(s.portfolioId)}</span></div>
-            {s.sells.map((r, i) => <div key={i} className="g2-pkr"><span>{fname(r.fund)}<small>{[r.units != null ? `${r.all ? 'all ' : ''}${U(r.units)} units` : '', (who || many) && pname(r.portfolioId), r.held && `held ${r.held}`].filter(Boolean).join(' · ')}</small></span><span className="v"><b>≈ {L(r.value)}</b></span></div>)}
-          </div>
-          <em className="g2-orw">→</em>
-          <div className="g2-pk buy">
-            <div className="g2-pkh"><span className="g2-chip buy">BUY</span><span>{who ? `in ${who}'s name` : 'same portfolio'}</span></div>
-            {buys.map((r, i) => <div key={i} className="g2-pkr"><span>{r.fund ? fname(r.fund) : (r.wantSafe ? 'A liquid fund of your choice' : 'An equity fund of your choice')}<small>{r.fund ? `${(who || many) ? `${pname(r.portfolioId)} · ` : ''}with the money from the sale` : `with the money from the sale${who ? `, in ${who}'s name` : ''}`}</small></span><span className="v"><b>{L(r.value)}</b></span></div>)}
-          </div>
-        </div>
-        {t ? <p className="g2-tax">{t.tax >= 100
-            ? <>Tax: about <b>{L(t.tax)}</b>{t.ltGain > 1000 ? ` (long-term gains about ${L(t.ltGain)}, tax-free up to ₹1.25 lakh a year${who ? ` for ${who}` : ''})` : ''}.</>
-            : <><b>No tax</b>{t.ltGain > 1000 ? `: the gains (about ${L(t.ltGain)}) are within ${who ? `${who}'s` : 'the'} ₹1.25 lakh tax-free limit this year` : ': these units have little or no gain'}.</>}
-          {t.other > 1000 ? ' Gains on non-equity funds are taxed at your slab rate.' : ''} An estimate: other sales this year count too.</p>
-          : <p className="g2-how">Sell in units, buy in ₹ (units depend on that day's NAV). Selling may have tax.</p>}
-        {t && <p className="g2-how">Sell in units, buy in ₹ (units depend on that day's NAV). Units held longest are sold first.</p>}
+        {/* one straight table, the same as the Rebalance window: what to sell (in units) and what to buy with that money */}
+        <div className="g2-mvp"><PersonMove s={{ ...s, sells: s.sells || [], buys: buys.map((r) => ({ portfolioId: r.portfolioId || (prot ? s.portfolioId : undefined), ...r })) }} mt={mt} pname={pname} /></div>
+        <p className="g2-how">Sell in units, buy in ₹ (units depend on that day's NAV).{t ? ' Units held longest are sold first.' : ' Selling may have tax.'}{t && t.other > 1000 ? ' Gains on non-equity funds are taxed at your slab rate.' : ''}</p>
         {newIn.length > 0 && navigate && [...new Set(newIn)].map((pid) => (
           <button key={pid} type="button" className="g2-tgt" onClick={() => navigate(`/investments/mutual-funds?p=${encodeURIComponent(pid)}&v=targets`)}>After the switch shows in your next statement, update {pname(pid)}'s targets ›</button>))}
         <WhyGoals s={s} mt={mt} />
@@ -1280,7 +1264,7 @@ ${SPLIT_CSS}
 .g2-wdmh{font-size:13.5px;color:var(--text-secondary);margin:0 0 6px}.g2-wdmh b{color:var(--text-primary)}.g2-wdf{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .g2-shs{margin-top:14px;padding-top:14px;border-top:1px dashed var(--border)}.g2-all .g2-two{margin-left:0}.g2-all .g2-step{padding:0;border:0}
 .g2-bkh{display:flex;justify-content:flex-end;margin-bottom:8px}
-.g2-mv{padding:14px 0 6px}.g2-mv+.g2-mv{border-top:1px solid var(--border)}
+.g2-mv{padding:12px 0 4px}.g2-mvp{margin:10px 0 0 52px}.g2-mvp .rb-p{margin:0}.g2-mv .g2-how{margin:6px 0 0 52px}.g2-mv+.g2-mv{border-top:1px solid var(--border)}
 .g2-mvh{display:flex;align-items:center;gap:12px}.g2-mvi{width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--bg-inset);border:1px solid var(--border)}
 .g2-mvt{flex:1;min-width:0}.g2-mvt small{display:block;font-size:12px;font-weight:600;color:var(--text-muted)}.g2-mvt b{display:block;font-size:16px;color:var(--text-primary);margin:4px 0}.g2-mvt span{display:block;font-size:12.5px;line-height:1.45;color:var(--text-secondary)}
 .g2-mva{text-align:right}.g2-mva b{display:block;font-size:18px;color:var(--text-primary)}.g2-mva small{font-size:11px;color:var(--text-muted)}
@@ -1319,6 +1303,7 @@ div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2du
 .g2-mx2 b{color:var(--text-primary);font-weight:600}.g2-mx2 small{color:var(--text-muted);font-size:12px}.g2-mx2 .sep{width:1px;height:14px;background:var(--border)}
 .g2-mx2 em{font-style:normal;font-size:12px;font-weight:600;margin-left:auto}.g2-mx2 em.ok{color:var(--ok)}.g2-mx2 em.warn{color:var(--warn)}.g2-mx2 em.soft{color:var(--text-muted);font-weight:500}.g2-mx2 .g2-mxn{flex-basis:100%;margin-top:2px}.g2-mx2 .g2-mxn{color:var(--text-muted)}
 @media(max-width:640px){
+ .g2-mvp,.g2-mv .g2-how{margin-left:0}
  .g2-mvh{flex-wrap:wrap;align-items:flex-start}.g2-mvt{flex:1 1 calc(100% - 52px)}.g2-mva{width:100%;padding-left:52px;text-align:left;display:flex;gap:6px;align-items:baseline}.g2-mva b{display:inline}
  .g2-gh{gap:10px;margin-top:34px}.g2-gt{padding-right:4px}.g2-gi{width:40px;height:40px;font-size:20px}.g2-ring{transform:scale(.85)}.g2-mt{padding:4px 7px;font-size:11.5px}
  .g2-two{grid-template-columns:1fr;margin-left:0}.g2-orw{text-align:center}

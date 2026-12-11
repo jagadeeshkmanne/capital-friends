@@ -59,7 +59,7 @@ const stableText = (s) => String(s || '').replace(/₹?\s?\d[\d,.]*\s*(Cr|L|K)?\
  */
 function useComputeActionItems() {
   const { selectedMember } = useFamily()
-  const { mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckAnswers } = useData()
+  const { mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers } = useData()
   const { plan: goalsPlan, todo: goalsTodo } = useGoalsPlan()
   const bucketItems = useBucketActions()   // retirement bucket steps; it also keeps the daily email's copy up to date
   const mt = useMaskText()
@@ -101,7 +101,7 @@ function useComputeActionItems() {
       const healthCover = policies.filter((p) => p.policyType === 'Health').reduce((t, p) => t + (Number(p.sumAssured) || 0), 0)
       if (healthCover > 0 && healthCover < 500000) add('insurance', 'todo', 3, 'ins:health-low', { title: 'Health cover is low', description: `${formatINR(healthCover)} may not cover one hospital stay.`, action: 'Open', to: '/accounts/insurance' })
       // the Checkup itself until it is answered (Snooze hides it for 30 days); then what it found
-      if (healthCheckCompleted === false) {
+      if (healthCheckCompleted === false || healthCheckSkipped) {
         add('checkup', 'todo', 3, 'chk:start', { title: 'Take the Financial Checkup', description: '7 quick questions on insurance, emergency fund, Will, nominees and goals. It shows what your family may be missing.', action: 'Start', to: '/health-check' })
       }
       if (answered) {
@@ -179,7 +179,7 @@ function useComputeActionItems() {
     return out
       .sort((a, b) => a.r - b.r || (a.kind === b.kind ? 0 : a.kind === 'todo' ? -1 : 1) || GROUP_AT[a.group] - GROUP_AT[b.group])
       .map((it) => ({ ...it, title: mt(it.title), description: mt(it.description || '') }))
-  }, [selectedMember, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt])
+  }, [selectedMember, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt])
 }
 
 /** Snoozes, saved in Settings (one JSON value): a snoozed item leaves Home, the bell and the list until its date,

@@ -20,7 +20,7 @@ const QUESTIONS = [
 
 export default function HealthCheckPage() {
   const navigate = useNavigate()
-  const { members, insurancePolicies, goalList, otherInvList, healthCheckCompleted, completeHealthCheck, addInsurance } = useData()
+  const { members, insurancePolicies, goalList, otherInvList, healthCheckCompleted, completeHealthCheck, addInsurance, healthCheckSkipped, skipHealthCheck } = useData()
   const { showToast, showBlockUI, hideBlockUI } = useToast()
   const activeMembers = (members || []).filter((m) => m.status === 'Active')
   const isFirstTime = healthCheckCompleted === false
@@ -170,7 +170,7 @@ export default function HealthCheckPage() {
         <div className="bg-violet-500/10 border border-violet-500/20 rounded-xl p-4">
           <h2 className="text-base font-bold text-violet-400 mb-1">Welcome to Capital Friends!</h2>
           <p className="text-sm text-[var(--text-secondary)]">
-            Before you start, please complete this quick Financial Health Check. It takes less than a minute and helps you understand where your family stands financially.
+            7 quick questions that show where your family stands. It takes a minute, or skip it for now and come back from the menu any time.
           </p>
         </div>
       )}
@@ -251,7 +251,7 @@ export default function HealthCheckPage() {
                     {autoDetected[q.id]
                       ? 'Auto-detected: policy found in your data'
                       : insType
-                        ? `Click Yes to add a ${insType} policy`
+                        ? `No ${insType.toLowerCase()} policy saved yet. Tap Yes to add one, or carry on.`
                         : 'Auto-set: add a policy under Insurance to update'}
                   </p>
                 )}
@@ -323,7 +323,7 @@ export default function HealthCheckPage() {
               <Loader2 size={16} className="animate-spin" />
               Saving...
             </>
-          ) : isFirstTime ? (
+          ) : isFirstTime || healthCheckSkipped ? (
             <>
               Save & Continue to Dashboard
               <ArrowRight size={16} />
@@ -335,6 +335,12 @@ export default function HealthCheckPage() {
             </>
           )}
         </button>
+        {isFirstTime && (
+          <button type="button" onClick={async () => { await skipHealthCheck(); navigate('/dashboard') }} disabled={saving}
+            className="w-full mt-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors">
+            Skip for now
+          </button>
+        )}
       </div>
     </div>
   )

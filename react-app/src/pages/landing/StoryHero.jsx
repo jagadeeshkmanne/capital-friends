@@ -4,6 +4,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { track } from '../../services/track'
 import { C, G, Disc, ART_CSS } from './LandingArt'
+import SeeTheApp from './SeeTheApp'
 
 // family members as simple flat busts (one style for everyone): tinted disc, shoulders, head, hair
 const FOLK = {
@@ -44,7 +45,9 @@ const CHAPTERS = [
 ]
 
 function Glyph({ name, color, size = 18 }) {
-  return <svg width={size} height={size} viewBox="-16 -16 32 32" aria-hidden="true" style={{ color }}>{name === 'play' ? <path d="M-6 -10 L11 0 L-6 10 Z" fill="currentColor" /> : G[name]}</svg>
+  const own = name === 'play' ? <path d="M-6 -10 L11 0 L-6 10 Z" fill="currentColor" />
+    : name === 'phone' ? <g><rect x="-7.5" y="-12" width="15" height="24" rx="3.5" fill="none" stroke="currentColor" strokeWidth="3" /><circle cx="0" cy="7.5" r="1.8" fill="currentColor" /></g> : null
+  return <svg width={size} height={size} viewBox="-16 -16 32 32" aria-hidden="true" style={{ color }}>{own || G[name]}</svg>
 }
 
 /* ───────── all five scenes are drawn wide (1100 × 420) so they fill the hero from edge to edge ───────── */
@@ -453,25 +456,15 @@ const memoScene = (f) => memo(f, () => true)
 const SCENES_RAW = { drive: SceneDrive, all: SceneAll, cas: SceneCas, ath: SceneAlerts, goals: SceneGoals, family: SceneFamily }
 const SCENES = Object.fromEntries(Object.entries(SCENES_RAW).map(([k, f]) => [k, memoScene(f)]))
 
-// the demo video as the last step: a thumbnail first (nothing loads from YouTube until it is pressed), then the player
-function DemoScene({ id, play, setPlay }) {
-  return (
-    <div className="st-demo">
-      {play
-        ? <iframe src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1`} title="Capital Friends: full app walkthrough" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
-        : <button type="button" className="st-demo-th" onClick={() => { track('demo_video_play', { from: 'hero_player' }); setPlay(true) }} aria-label="Play the demo video" style={{ backgroundImage: `url(https://i.ytimg.com/vi/${id}/hqdefault.jpg)` }}>
-            <span className="st-demo-p"><svg width="26" height="26" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="#fff" /></svg></span>
-            <span className="st-demo-t">Full app demo · 30 min</span>
-          </button>}
-    </div>
-  )
-}
+const DOWN = <svg width="14" height="14" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+const APP_FIRST = [{ k: 'app', ph: 'all in one app', icon: 'phone', c: '#ef4444', s: 'The app', t: 'Screens from the app', dur: 36000 }, ...CHAPTERS]   // 8 screens x 4.5 s
 
 function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, videoLabel = 'Watch the demo' }) {
   const [i, setI] = useState(0)
-  // with a demo video, it is the first step on the path: the page opens on the video, the scenes follow and loop back to it
-  const chapters = videoId ? [{ k: 'demo', ph: 'the whole app in 30 minutes', icon: 'play', c: '#ef4444', s: 'Demo', t: 'Watch the full app walkthrough', dur: 7000 }, ...CHAPTERS] : CHAPTERS
-  const [play, setPlay] = useState(false)   // the video is playing: the path stops rotating
+  // the first step shows the app itself (real screens, a made-up family); the drawn scenes follow and loop back to it
+  const chapters = APP_FIRST
+  const [hold, setHold] = useState(false)   // someone is looking at the screens (mouse over, or a finger just touched them): stay
+  const [appPh, setAppPh] = useState('')    // the app step's headline words, from the screen on show
   // the scenes play on by themselves; they only wait while the browser tab is hidden
   const [paused, setPaused] = useState(false)
   useEffect(() => {
@@ -480,12 +473,20 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
     return () => document.removeEventListener('visibilitychange', f)
   }, [])
   useEffect(() => {
-    if (paused || (play && chapters[i].k === 'demo')) return undefined
+    if (paused || (hold && chapters[i].k === 'app')) return undefined
     const t = setTimeout(() => setI((x) => (x + 1) % chapters.length), chapters[i].dur || DUR)
     return () => clearTimeout(t)
-  }, [i, paused, play, chapters])
+  }, [i, paused, hold, chapters])
   const ch = chapters[i]
   const Scene = SCENES[ch.k]
+  // "See all features": a smooth scroll to the features list under the hero
+  const goFeatures = (e) => {
+    const el = document.getElementById('features')
+    if (!el) return
+    e.preventDefault()
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    track('see_features', { from: 'hero' })
+  }
   // the scene leans towards the mouse (3D tilt), the floating things move the other way (depth)
   const ref = useRef(null)
   const onMove = (e) => {
@@ -500,7 +501,7 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
       {/* the whole hero is the stage: a soft glow in the scene's colour and floating things everywhere */}
       <div className="st-glow" aria-hidden="true" />
       <h1 className="st-eyebrow">Free family net worth tracker for India</h1>
-      <p className="st-h"><span className="st-h1a">Your family's money,</span> <span className="st-rot"><span key={ch.k} style={{ '--c': ch.c }}>{ch.ph}</span></span></p>
+      <p className="st-h"><span className="st-h1a">Your family's money,</span> <span className="st-rot"><span key={ch.k === 'app' ? `app ${appPh}` : ch.k} style={{ '--c': ch.c }}>{ch.k === 'app' && appPh ? appPh : ch.ph}</span></span></p>
       {/* social proof right under the headline (the header pill in the corner was easy to miss) */}
       {families ? (
         <div className="st-proof" title="Families using Capital Friends">
@@ -526,15 +527,25 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
         </ol>
         {/* the scene, edge to edge */}
         <div className="st-r">
-          {ch.k === 'demo' ? <div key="demo" className="st-scene st-scene-demo"><DemoScene id={videoId} play={play} setPlay={setPlay} /></div> : <div key={ch.k} className="st-scene" style={{ '--pd': `${ch.dur || DUR}ms` }}><Scene /></div>}
+          {ch.k === 'app' ? <div key="app" className="st-scene st-scene-app"><SeeTheApp isMobile={isMobile} onHold={setHold} onScreen={setAppPh} /></div> : <div key={ch.k} className="st-scene" style={{ '--pd': `${ch.dur || DUR}ms` }}><Scene /></div>}
         </div>
       </div>
       {/* one dock at the bottom: start, watch, and how many families */}
       <div className="st-dock">
         <button onClick={signIn} className="st-btn"><span className="st-g">{GoogleIcon}</span>Sign in with Google<span className="st-free">FREE</span></button>
-        {videoId ? <button type="button" className="st-btn2" onClick={() => { track('demo_video_play', { from: 'hero_button' }); setI(0); setPlay(true) }} aria-label={videoLabel}><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">{videoLabel}</span></button>
+        {videoId ? <a className="st-btn2" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" onClick={() => track('demo_video_play', { from: 'hero_button' })} aria-label={`${videoLabel} on YouTube`}><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">{videoLabel}</span></a>
           : videoUrl && <a className="st-btn2" href={videoUrl} target="_blank" rel="noopener noreferrer" aria-label="Watch on YouTube"><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">Watch on YouTube</span></a>}
+        {!isMobile && (
+          <a className="st-btn2 st-feat" href="#features" onClick={goFeatures}>
+            <span className="st-down" aria-hidden="true">{DOWN}</span>See all features
+          </a>
+        )}
       </div>
+      {isMobile && (
+        <a className="st-more" href="#features" onClick={goFeatures}>
+          <span className="st-down" aria-hidden="true">{DOWN}</span>See all features
+        </a>
+      )}
     </section>
   )
 }
@@ -575,14 +586,18 @@ const CSS = `
 @keyframes stFree{0%,100%{box-shadow:0 0 0 3px rgba(16,185,129,.22)}50%{box-shadow:0 0 0 6px rgba(16,185,129,.1)}}
 .st-btn:hover{transform:translateY(-1px);background:#1e293b;box-shadow:0 14px 28px -12px rgba(11,17,32,.6)}
 .st-g{width:36px;height:36px;border-radius:50%;background:#fff;display:inline-flex;align-items:center;justify-content:center}
-.st-scene-demo{display:flex;align-items:center;justify-content:center;height:100%}
-.st-demo{position:relative;width:min(900px,100%);aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#0b1120;box-shadow:0 30px 70px rgba(15,23,42,.25)}
-.st-demo iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.st-demo-th{position:absolute;inset:0;border:0;padding:0;cursor:pointer;background:#0b1120 center/cover no-repeat;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
-.st-demo-th::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,.15),rgba(2,6,23,.55))}
-.st-demo-p{position:relative;width:76px;height:76px;border-radius:50%;background:#ef4444;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(239,68,68,.45);padding-left:4px;transition:transform .2s}
-.st-demo-th:hover .st-demo-p{transform:scale(1.07)}
-.st-demo-t{position:relative;color:#fff;font:700 15px Inter,system-ui,sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.st-scene-app{transform:none!important;filter:none}
+.st-down{flex:none;width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#10b981;color:#fff;animation:stRing 2.2s ease-out infinite}
+.st-down svg{animation:stNudge 1.6s ease-in-out infinite}
+@keyframes stNudge{0%,100%{transform:translateY(-1px)}50%{transform:translateY(3px)}}
+@keyframes stRing{0%{box-shadow:0 0 0 0 rgba(16,185,129,.55)}70%{box-shadow:0 0 0 10px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
+.st-feat:hover{box-shadow:inset 0 0 0 1.5px #10b981}
+.st-feat:focus-visible{outline:2px solid #10b981;outline-offset:2px}
+.st-more{position:relative;z-index:3;align-self:center;display:inline-flex;align-items:center;gap:8px;margin:0 0 10px;padding:4px 14px 4px 4px;border-radius:999px;background:#ecfdf5;box-shadow:inset 0 0 0 1.5px #a7f3d0;font-family:Inter,system-ui,sans-serif;font-size:13.5px;font-weight:700;color:#047857;text-decoration:none}
+.st-more .st-down{width:26px;height:26px}
+.st-more:focus-visible{outline:2px solid #10b981;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.st-down,.st-down svg{animation:none}}
+.st.m .st-scene.st-scene-app{height:100%}
 button.st-btn2{border:0;cursor:pointer;font-family:inherit}
 .st-btn2{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 18px 0 6px;border-radius:999px;color:#0b1120;font-weight:700;font-size:14.5px;text-decoration:none;background:#fff;box-shadow:inset 0 0 0 1.5px #e2e8f0;transition:box-shadow .2s}
 .st-btn2:hover{box-shadow:inset 0 0 0 1.5px var(--c)}
@@ -698,7 +713,7 @@ button.st-btn2{border:0;cursor:pointer;font-family:inherit}
 .st.m .st-svg{height:100%;width:auto;max-width:none;animation:stPan var(--pd,7s) ease-in-out both}
 @keyframes stPan{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(calc(-100% + 100vw))}}
 .st.m .st-h{font-size:22px;padding:16px 16px 0}.st.m .st-proof{margin-top:10px;font-size:13px;padding:4px 12px 4px 5px;gap:7px}.st.m .st-proof b{font-size:14px}.st.m .st-rot{display:block}
-.st.m .st-legal{position:relative;right:auto;bottom:auto;justify-content:center;padding:0 0 14px}.st.m .st-dock{margin:0 0 10px;flex-wrap:nowrap}.st.m .st-btn{font-size:14px}.st.m .st-btn2t,.st.m .st-fam{display:none}
+.st.m .st-legal{position:relative;right:auto;bottom:auto;justify-content:center;padding:0 0 14px}.st.m .st-dock{margin:0 0 2px;flex-wrap:nowrap}.st.m .st-btn{font-size:14px}.st.m .st-btn2t,.st.m .st-fam{display:none}
 .st.m .st-glow{left:-30%;top:20%;width:160%;height:60%}
 @media (prefers-reduced-motion:reduce){.st-flow,.st-scan,.st-car,.st-env,.st-play::after,.st-am,.st-spark,.st-live,.st-proof{animation:none!important}.st-flow,.st-env,.st-spark{display:none}}
 `

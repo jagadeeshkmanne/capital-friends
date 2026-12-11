@@ -310,7 +310,8 @@ export function DataProvider({ children }) {
     try {
       // Step 1: Check IDB settings cache for the flag (fastest — set when saveHealthCheck runs)
       const cachedSettings = await idb.get('settings')
-      if (cachedSettings?.HealthCheckAnswered === 'true') {
+      // answered, or skipped for now ("Skip for now" on the Checkup): either way the app opens
+      if (cachedSettings?.HealthCheckAnswered === 'true' || cachedSettings?.HealthCheckSkipped) {
         setHealthCheckCompleted(true)
         setHCSession(true)
         return
@@ -318,7 +319,7 @@ export function DataProvider({ children }) {
 
       // Step 2: Fetch settings from API (new browser / cleared cache)
       const settingsData = await api.getSettings()
-      if (settingsData?.HealthCheckAnswered === 'true') {
+      if (settingsData?.HealthCheckAnswered === 'true' || settingsData?.HealthCheckSkipped) {
         setHealthCheckCompleted(true)
         setHCSession(true)
         // Update IDB settings cache with the flag so next login is fast
@@ -332,6 +333,15 @@ export function DataProvider({ children }) {
       setHCSession(false)
     }
   }, [])
+
+  // "Skip for now" on the Financial Checkup: the app opens now; the Checkup stays in the menu and in Action Items
+  // until it is answered. Saved in Settings, so a new browser opens the app too.
+  const skipHealthCheck = useCallback(async () => {
+    setHealthCheckCompleted(true)
+    setHCSession(true)
+    try { await updateSettings({ HealthCheckSkipped: new Date().toISOString().slice(0, 10) }) } catch { /* the app is open for this visit anyway */ }
+  }, [updateSettings])
+  const healthCheckSkipped = !!settings?.HealthCheckSkipped && settings?.HealthCheckAnswered !== 'true'
 
   const completeHealthCheck = useCallback(async (answers) => {
     const result = await api.saveHealthCheck(answers)
@@ -903,7 +913,7 @@ export function DataProvider({ children }) {
       // Settings
       settings, updateSettings, refreshSettings, updateManyGoalMappings, settling, refreshUntilSettled,
       // Health Check
-      healthCheckCompleted, healthCheckAnswers, completeHealthCheck,
+      healthCheckCompleted, healthCheckAnswers, completeHealthCheck, healthCheckSkipped, skipHealthCheck,
     }}>
       {children}
     </DataContext.Provider>

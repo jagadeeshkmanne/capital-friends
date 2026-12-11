@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { Users, LockKeyhole, Target } from 'lucide-react'
 import LandingHeader from './landing/LandingHeader'
 import StoryHero from './landing/StoryHero'
+import AppFeatures from './landing/AppFeatures'
 
 const LOGO_ICON = `${import.meta.env.BASE_URL}logo-new.png`
 
@@ -533,6 +534,16 @@ export default function LandingPage() {
     return () => window.removeEventListener('resize', h)
   }, [])
 
+  // Below 1024px the app's phone styles (Ionic, loaded for its toasts) pin the page body in place, because the app's own
+  // screens scroll inside themselves. The home page scrolls the normal way, so while it shows, the body may scroll;
+  // without this, a phone never got past the hero to the features, the About section and the footer links.
+  useEffect(() => {
+    const b = document.body.style
+    const was = { position: b.position, overflow: b.overflow, height: b.height, maxHeight: b.maxHeight, transform: b.transform, userSelect: b.userSelect }
+    Object.assign(b, { position: 'static', overflow: 'visible', height: 'auto', maxHeight: 'none', transform: 'none', userSelect: 'auto' })
+    return () => { Object.assign(b, was) }
+  }, [])
+
   useEffect(() => {
     if (!isAuthenticated) return
     // back to the page you were on when the sign-in ran out, else Home
@@ -546,6 +557,9 @@ export default function LandingPage() {
       {/* ─── HEADER + HERO: logo, families count, socials; then the animated story of what the app does ─── */}
       <LandingHeader signIn={signIn} isMobile={isMobile} youtube={YOUTUBE_URL} instagram={INSTAGRAM_URL} families={families?.families} />
       <StoryHero signIn={signIn} isMobile={isMobile} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} />
+
+      {/* ─── EVERYTHING IN ONE APP: the features, module by module ─── */}
+      <AppFeatures isMobile={isMobile} signIn={signIn} GoogleIcon={HERO_G} />
 
       {/* ─── ABOUT (collapsed): purpose of the app + how it uses Google data.
            Kept on the home page for Google OAuth verification, but folded away so the page stays clean. ─── */}
