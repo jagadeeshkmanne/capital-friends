@@ -81,8 +81,7 @@ export function nextSetAside({ current, goals, bySub, now = new Date() }) {
 }
 
 /**
- * What the statements say happened to each goal's locked units since its lock day (and to money ticked as withdrawn
- * since its goal was closed: the 'spent' holds).
+ * What the statements say happened to each goal's locked units since its lock day.
  *  - a sale of a locked fund comes off the lock first, unit for unit (the price that day does not matter)
  *  - a switch the statement labels as one moves the lock to the fund switched into, up to the money switched
  *  - what is left of the sale is withdrawn: the rupees the statement shows
@@ -103,7 +102,7 @@ export function lockStatus({ setAside, mfTransactions = [], stockTransactions = 
     .map((t) => ({ k: `${t.portfolioId}::${t.fundCode}`, pid: t.portfolioId, d: parseDate(t.date), u: num(t.units), name: t.fundName, sw: /switch/i.test(t.transactionType || ''), a: amt(t, num(t.units)) }))
     .filter((b) => b.d && b.u > 0 && b.a > 0).map((b) => ({ ...b, left: b.a }))
   const out = {}
-  const locks = Object.entries(setAside || {}).filter(([, sa]) => Array.isArray(sa?.items) && sa.items.length && dayOf(sa.date))
+  const locks = Object.entries(setAside || {}).filter(([, sa]) => !sa?.spent && Array.isArray(sa?.items) && sa.items.length && dayOf(sa.date))
     .sort((a, b) => dayOf(a[1].date) - dayOf(b[1].date))   // two goals locking the same fund: the earlier lock first
   for (const [gid, sa] of locks) {
     const from = dayOf(sa.date)
@@ -166,8 +165,10 @@ export function lockedValues(aside, goals = null) {
 
 /** The hold for money ticked as withdrawn when a goal is closed: from the lock's rows (pool aside.rows) that were ticked. */
 export function spentHold(goal, rows, now = new Date()) {
+  // unitsAt: the whole holding's units when the goal is closed; whatever it loses after that (a sale, even one dated
+  // before the close and imported later) comes off the hold first. An FD: its whole value (total), the same way.
   const items = (rows || []).map((r) => (r.kind === 'other'
     ? { id: r.id, units: 0, value: Math.round(r.value), total: Math.round(r.total ?? r.value) }
-    : { id: r.id, units: r.units, value: Math.round(r.value) })).filter((x) => x.value > 0)
+    : { id: r.id, units: r.units, unitsAt: Number(r.unitsAt) || r.units, value: Math.round(r.value) })).filter((x) => x.value > 0)
   return { key: `spent:${goal.goalId}:${ymd(now)}`, hold: { spent: true, goalId: goal.goalId, goalName: goal.goalName, date: ymd(now), items } }
 }

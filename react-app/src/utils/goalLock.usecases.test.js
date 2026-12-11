@@ -13,6 +13,7 @@ import { computeGoalsPlan } from '../hooks/useGoalsPlan'
 import { withGoalExtras } from './goalExtras'
 import { familyPlan } from './familyPlan'
 import { goalTodo } from './goalTodo'
+import { soldInStatement, goalsToAsk } from './goalLockView'
 
 const now = new Date(2026, 9, 14)   // 14 Oct 2026, local
 const day = (n) => { const d = new Date(now.getTime() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -161,7 +162,9 @@ describe('deposits (no statement: the value you keep in Other Investments)', () 
 describe('closing the goal: what was ticked as withdrawn', () => {
   // the person withdrew and ticked everything locked (the Withdraw step gives an FD row its whole value as total)
   const closed = [{ ...car, isActive: false }, house, ret]
-  const ticked = base.aside.CAR.rows.map((r) => (r.kind === 'other' ? { ...r, total: 300000 } : r))
+  // as the Withdraw step sends them: an FD with its whole value, a fund with the whole holding's units now
+  const unitsNow = (id) => HOLD().find((h) => `${h.portfolioId}::${h.schemeCode}` === id)?.units || 0
+  const ticked = base.aside.CAR.rows.map((r) => (r.kind === 'other' ? { ...r, total: 300000 } : { ...r, unitsAt: unitsNow(r.id) }))
   const { key, hold } = spentHold(car, ticked, now)
   const SP = { [key]: hold }
   const runC = ({ tx = [], o = {}, sp = SP } = {}) => sharePool({ goals: closed, items: items(o), now, setAside: sp, lock: lockStatus({ setAside: sp, mfTransactions: tx, ownerOf: owner }), otherKnown: true })
@@ -179,6 +182,12 @@ describe('closing the goal: what was ticked as withdrawn', () => {
     const r = runC({ tx, o })
     expect(r.held[key].now).toBeLessThan(1)
     expect(r.byGoal.HOUSE.got).toBeCloseTo(base.byGoal.HOUSE.got, -2)
+  })
+  it('a sale dated before the goal was closed but imported after still ends the hold (no dates needed)', () => {
+    const tx = SA.CAR.items.filter((x) => x.units > 0).map((x) => { const [pid, code] = x.id.split('::'); return T(pid, code, 'SELL', 'WITHDRAWAL', -5, x.units, x.value) })
+    const o = { liq: 3000 - lockedUnits('PF::LIQ'), eq: 20000 - lockedUnits('PF::EQ'), liq2: 2000 - lockedUnits('PA::LIQ2') }
+    const r = runC({ tx, o })
+    expect(r.held[key].rows.filter((x) => x.kind === 'units').length).toBe(0)
   })
   it('what was not ticked goes back to the other goals at once', () => {
     const big = ticked.slice().sort((a, b) => b.value - a.value)
@@ -272,5 +281,64 @@ describe('the sample family: a goal whose money is locked', () => {
       const h = H.find((x) => key(x) === k)
       expect(v).toBeLessThanOrEqual((Number(h?.currentValue) || 0) - (lv[k] || 0) + 1)
     }
+  })
+})
+
+describe('before a statement import: which goals to ask about', () => {
+  const aside = { CAR: { rows: [{ id: 'PF::LIQ', kind: 'units', units: 1000, value: 100000 }, { id: 'FD1', kind: 'other', value: 50000 }] } }
+  const step = (date) => ({ t: 'ready', goal: { ...car, targetDate: date }, has: 150000 })
+  it('the statement sells part of the locked fund: that part, in rupees and units', () => {
+    const preview = { funds: [{ portfolioId: 'PF', code: 'LIQ', before: { units: 3000 }, after: { units: 2600 } }] }
+    expect(soldInStatement(aside.CAR, preview)).toEqual({ rs: 40000, units: { 'PF::LIQ': 400 } })
+  })
+  it('a buy in the same fund is not a sale', () => {
+    const preview = { funds: [{ portfolioId: 'PF', code: 'LIQ', before: { units: 3000 }, after: { units: 3200 } }] }
+    expect(soldInStatement(aside.CAR, preview).rs).toBe(0)
+  })
+  it('asks when the date has come, or when the statement sells its locked money; not for a goal still ahead with nothing sold', () => {
+    const none = { funds: [] }, sells = { funds: [{ portfolioId: 'PF', code: 'LIQ', before: { units: 3000 }, after: { units: 2000 } }] }
+    expect(goalsToAsk({ steps: [step(day(-3))] }, aside, none, now).length).toBe(1)
+    expect(goalsToAsk({ steps: [step(day(20))] }, aside, none, now).length).toBe(0)
+    expect(goalsToAsk({ steps: [step(day(20))] }, aside, sells, now).length).toBe(1)
+    expect(goalsToAsk({ steps: [step(day(0))] }, aside, none, new Date(now.getTime() + 60e3)).length).toBe(1)   // due today
+    expect(goalsToAsk({ steps: [step(day(-400))] }, aside, none, now).length).toBe(1)                            // long past
+  })
+})
+
+describe('a goal due now that is short', () => {
+  // ₹15 L in all: a liquid fund ₹5 L and an equity fund ₹10 L
+  const small = poolItems({ mfPortfolios: P, mfHoldings: [fund('PF', 'LIQ', 5000, 100, 0), fund('PF', 'EQ', 5000, 200, 1)], otherInvList: [], eqOf })
+  const lowCar = { ...car, priority: 'Low', targetAmount: 600000 }
+  const highHouse = { ...house, priority: 'High', targetAmount: 3000000 }
+  const ef = { goalId: 'EF', goalName: 'EF', goalType: 'Emergency Fund', targetDate: day(200), targetAmount: 200000, isActive: true }
+  it('comes first after the emergency fund, even with a lower priority: it gets all it needs, in safe money', () => {
+    const r = sharePool({ goals: [lowCar, highHouse, ef], items: small, now })
+    expect(r.byGoal.EF.got).toBeCloseTo(200000, -2)
+    expect(r.byGoal.CAR.got).toBeCloseTo(600000, -2)
+    // the safe money first: all ₹3 L of liquid left after the emergency fund, the rest from equity
+    const carSafe = r.bySub.CAR.reduce((t, x) => t + x.value * (1 - x.eq), 0)
+    expect(carSafe).toBeCloseTo(300000, -2)
+  })
+  it('a lock that holds less than the goal takes what it misses from the money for goals, listed to withdraw too', () => {
+    const shortLock = { CAR: { date: day(0), items: [{ id: 'PF::LIQ', units: 2000, value: 200000, eq: 0 }] } }
+    const r = sharePool({ goals: [lowCar, highHouse, ef], items: small, now, setAside: shortLock, lock: lockStatus({ setAside: shortLock, mfTransactions: [] }) })
+    expect(r.aside.CAR.now).toBeCloseTo(600000, -2)
+    expect(r.aside.CAR.topUp).toBeCloseTo(400000, -2)
+    expect(r.aside.CAR.rows.some((x) => x.topUp)).toBe(true)
+    expect(r.byGoal.EF.got).toBeCloseTo(200000, -2)       // the emergency fund is never touched
+  })
+  it('a lock already holding all it needs takes nothing more', () => {
+    const fullLock = { CAR: { date: day(0), items: [{ id: 'PF::LIQ', units: 4000, value: 400000, eq: 0 }, { id: 'PF::EQ', units: 1000, value: 200000, eq: 1 }] } }
+    const r = sharePool({ goals: [lowCar, highHouse, ef], items: small, now, setAside: fullLock, lock: lockStatus({ setAside: fullLock, mfTransactions: [] }) })
+    expect(r.aside.CAR.topUp || 0).toBe(0)
+    expect(r.aside.CAR.now).toBeCloseTo(600000, -2)
+  })
+  it('money withdrawn already counts: it does not take that again', () => {
+    const shortLock = { CAR: { date: day(-5), items: [{ id: 'PF::LIQ', units: 5000, value: 500000, eq: 0 }] } }
+    const tx = [T('PF', 'LIQ', 'SELL', 'WITHDRAWAL', -1, 3000, 300000)]
+    const r = sharePool({ goals: [lowCar, highHouse, ef], items: poolItems({ mfPortfolios: P, mfHoldings: [fund('PF', 'LIQ', 2000, 100, 0), fund('PF', 'EQ', 5000, 200, 1)], otherInvList: [], eqOf }),
+      now, setAside: shortLock, lock: lockStatus({ setAside: shortLock, mfTransactions: tx }) })
+    expect(r.aside.CAR.withdrawn).toBe(300000)
+    expect(r.aside.CAR.now + r.aside.CAR.withdrawn).toBeCloseTo(600000, -2)   // ₹2 L still locked + ₹1 L topped up
   })
 })

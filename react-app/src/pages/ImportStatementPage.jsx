@@ -10,6 +10,7 @@ import Modal from '../components/Modal'
 import FollowCard from '../components/FollowCard'
 import { markImported } from '../components/MFTodo'
 import AddMissingMembers from './AddMissingMembers'
+import GoalsImportGate from './goals/GoalsImportGate'
 
 // Import a CAMS consolidated statement (beta). Steps: choose PDF -> Check (nothing is written) -> Import.
 const SAVED_KEY = 'cf_import_draft_v1'
@@ -95,6 +96,7 @@ export default function ImportStatementPage() {
   const [mapping, setMapping] = useState({})
   const [accounts, setAccounts] = useState({})
   const [preview, setPreview] = useState(null)
+  const [goalsOk, setGoalsOk] = useState(false)
   const [checking, setChecking] = useState(false)
   const [checkErr, setCheckErr] = useState('')
   const [saving, setSaving] = useState(false)
@@ -274,7 +276,8 @@ export default function ImportStatementPage() {
   const blockedFunds = (preview?.funds || []).filter((f) => f.blocked)
   const mustFix = preview && (preview.missingMembers.length > 0 || preview.needsBank)
   const helpOpen = showHelp
-  const canImport = preview && !preview.blocked && !saving && !checking
+  // a goal ready to withdraw is answered first (withdrawn or not yet), so its sales are read the right way
+  const canImport = preview && !preview.blocked && !saving && !checking && goalsOk
   const step = !parsed ? 1 : !preview ? 2 : 3
 
   const selectCls = 'w-full px-2.5 py-2 text-sm rounded-lg bg-[var(--bg-card)] border border-[var(--border-light)] text-[var(--text-primary)]'
@@ -548,6 +551,9 @@ export default function ImportStatementPage() {
         </div>
       )}
 
+      {/* goals ready to withdraw: one answer each before the import */}
+      {preview && !result && !mustFix && <GoalsImportGate preview={preview} onReady={setGoalsOk} />}
+
       {/* the one action */}
       {preview && !result && (
         <div className="sticky bottom-3 z-10">
@@ -555,6 +561,7 @@ export default function ImportStatementPage() {
             <p className="flex-1 text-xs text-[var(--text-muted)]">
               {mustFix ? 'Fix the red items above first.'
                 : checking ? 'Updating…'
+                : !goalsOk ? 'Answer the goal question above first.'
                 : preview.totals.funds ? <>Import <b className="text-[var(--text-primary)]">{preview.totals.funds} funds</b> into {Object.keys(byDest).length} portfolio{Object.keys(byDest).length > 1 ? 's' : ''}. You can undo it.</>
                 : 'Nothing to import.'}
             </p>

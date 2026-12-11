@@ -70,7 +70,8 @@ export default function NeedMoneyPage() {
   const { selectedMember } = useFamily()
   const { mv } = useMask()
   const budget = useBudget()
-  const [amount, setAmount] = useState('')
+  // ?amount=300000: opened from a goal that is short (the rest to find)
+  const [amount, setAmount] = useState(() => { try { const a = Number(new URLSearchParams(window.location.search).get('amount')); return a > 0 ? Math.round(a).toLocaleString('en-IN') : '' } catch { return '' } })
   const [when, setWhen] = useState('today')
   const [set, setSet] = useState({})
   const [tab, setTab] = useState('use')   // 'use': the plan and every place it can use · 'not': what is left out and why

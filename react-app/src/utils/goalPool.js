@@ -24,7 +24,7 @@
 import { getGoalAllocation, spendsOverYears } from '../data/glidePath'
 import { openPortfolios } from './mfClosed'
 import { needTodayN } from './goalPlan'
-import { lockNeed } from './goalSetAside'
+import { lockNeed, LOCK_DAYS } from './goalSetAside'
 
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
 const RET_ONLY = ['epf', 'ppf', 'nps', 'vpf', 'sukanya samriddhi', 'sukanya', 'ssy']
@@ -101,6 +101,9 @@ const isEF = (g) => g.goalType === 'Emergency Fund'
 const isRet = (g) => g.goalType === 'Retirement'
 // the goal's own Priority (High / Medium / Low) decides who is funded first when money is short
 const prio = (g) => ({ high: 0, medium: 1, low: 2 })[norm(g.priority)] ?? 1
+// a goal paid at once whose money is locked now (from a month before its date): it needs all of it, in safe money,
+// and it comes first after the emergency fund (the other goals still have time; utils/goalSetAside.js)
+const dueSoon = (g, years) => !isRet(g) && !isEF(g) && !spendsOverYears(g) && years * 365.25 <= LOCK_DAYS
 
 /** What a goal should hold today, and the equity share its glide path wants (0..1). */
 export function goalWant(g, now = new Date(), sip = 0) {
@@ -109,6 +112,7 @@ export function goalWant(g, now = new Date(), sip = 0) {
   const r = Number(g.expectedCAGR) || 0.12
   // the emergency fund must be there in full today (it is not invested to grow)
   // what it should hold today so that this + its running SIP reaches the amount (the same "Need today" the goal shows)
+  if (dueSoon(g, years)) return { want: target, eq: 0, years, target }
   const want = (years > 0 || Number(g.payYears) > 1) && !isEF(g) ? needTodayN({ target, years, annualReturn: r, sip: Number(sip) || 0, payYears: g.payYears, inflation: g.expectedInflation }) : target
   // a retirement goal keeps its mix after the date (the money must last for decades); other goals are spent then
   // (retirement in its last 5 years and after keeps its glide path here: its buckets then decide its own mix)
@@ -177,6 +181,7 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
   // lock moved to another fund by a switch), and a sale comes off the lock first, never off the other goals; market
   // moves stay with each goal's own units. FDs and cash: what they lost since the lock comes off the lock first.
   const aside = {}
+  const lockGiven = {} // goalId -> id -> ₹ its lock gave it (the rest it holds is the top-up)
   const usedDrop = {} // an FD locked for two goals: what it lost comes off the earlier lock first, never twice
   // a fund the import moved to another of the same person's portfolios (no sale): the lock follows it there
   const lockItem = (id) => {
@@ -191,23 +196,25 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
   // Older first, before the locks, so a sale comes off the oldest first.
   const held = {}
   for (const [key, sa] of Object.entries(setAside || {}).filter(([, x]) => x?.spent && Array.isArray(x.items)).sort((a, b) => String(a[1].date).localeCompare(String(b[1].date)))) {
-    const left = lock?.[key]?.units || Object.fromEntries(sa.items.filter((e) => e.units > 0).map((e) => [e.id, Number(e.units)]))
     let now2 = 0
     const rows = []
     const hold = (it, v) => { const x = Math.min(it.left, v); if (x > 0.5) { it.left -= x; now2 += x } return x > 0.5 ? x : 0 }
     for (const e of sa.items) {
-      if (e.units > 0) continue
-      const it = its.find((i) => i.id === e.id); if (!it) continue
+      const it = e.units > 0 ? lockItem(e.id) : its.find((i) => i.id === e.id)
+      if (!it) continue   // sold out / closed: nothing left to hold
+      if (e.units > 0) {
+        // what the holding lost since the close (unitsAt) comes off the hold first, whatever the sale's date
+        const drop = Math.max(0, (Number(e.unitsAt) || e.units) - it.units - (usedDrop[e.id] || 0))
+        const gone = Math.min(e.units, drop); usedDrop[e.id] = (usedDrop[e.id] || 0) + gone
+        const u = e.units - gone, px = it.units > 0 ? it.value / it.units : 0
+        const v = u > 1e-4 && px > 0 ? hold(it, Math.min(u, it.units) * px) : 0
+        if (v) rows.push({ id: it.id, kind: 'units', units: u, value: v, eq: it.eq })
+        continue
+      }
       const base = Number(e.value) || 0
       const drop = Math.max(0, (Number(e.total) || base) - it.value - (usedDrop[e.id] || 0))
       const gone = Math.min(base, drop); usedDrop[e.id] = (usedDrop[e.id] || 0) + gone
       const v = hold(it, base - gone); if (v) rows.push({ id: e.id, kind: 'other', value: v })
-    }
-    for (const [id, u] of Object.entries(left)) {
-      if (!(u > 1e-4)) continue
-      const it = lockItem(id); const px = it && it.units > 0 ? it.value / it.units : 0
-      const v = px > 0 ? hold(it, Math.min(u, it.units) * px) : 0
-      if (v) rows.push({ id: it.id, kind: 'units', units: u, value: v, eq: it.eq })
     }
     held[key] = { spent: true, goalId: sa.goalId, goalName: sa.goalName, date: sa.date, now: now2, rows }
   }
@@ -218,8 +225,8 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
     // a goal paid over several years: only this year's part is locked; the later parts stay open and keep
     // taking from the pool like any goal (with their own glide path), so they are not left short
     const multi = spendsOverYears(g)
-    if (!multi) kept.add(g.goalId)
     const st = lock?.[g.goalId]
+    const given = (lockGiven[g.goalId] = {})
     const left = st?.units || Object.fromEntries(sa.items.filter((e) => e.units > 0).map((e) => [e.id, Number(e.units)]))
     let was = 0, now2 = 0, withdrawn = Number(st?.withdrawn) || 0, cashLeft = 0
     const rows = []
@@ -240,7 +247,7 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
       usedDrop[e.id] = (usedDrop[e.id] || 0) + gone
       withdrawn += gone
       const v = give(g, it, Math.min(it.left, base - gone))
-      now2 += v; cashLeft += base - gone
+      now2 += v; cashLeft += base - gone; given[e.id] = (given[e.id] || 0) + v
       rows.push({ id: e.id, kind: 'other', locked: base, value: v, gone })
     }
     for (const [id, u] of Object.entries(left)) {
@@ -248,7 +255,7 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
       const it = lockItem(id)
       const px = it && it.units > 0 ? it.value / it.units : 0
       const v = px > 0 ? give(g, it, Math.min(it.left, Math.min(u, it.units) * px)) : 0
-      now2 += v
+      now2 += v; if (it) given[it.id] = (given[it.id] || 0) + v
       rows.push({ id: it ? it.id : id, kind: 'units', units: u, value: v, eq: it ? it.eq : 0, moved: !sa.items.some((e) => e.id === id) })
     }
     withdrawn = Math.round(withdrawn)
@@ -260,6 +267,12 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
     aside[g.goalId] = { was, now: now2, withdrawn, need, done, goneShare: was > 0 ? Math.min(1, withdrawn / was) : 0, date: sa.date,
       rows: rows.sort((a, b) => (a.eq ?? 0) - (b.eq ?? 0) || b.value - a.value), sales: st?.sales || [], moved: st?.moved || [] }
     if (multi) meta[g.goalId].want = Math.max(0, meta[g.goalId].want - withdrawn) // what was already paid out is not refilled
+    else {
+      // what was withdrawn is spent; if the lock holds less than the rest, the goal takes what it misses from the
+      // money for goals, first after the emergency fund (the top-up below); else it keeps exactly its lock
+      meta[g.goalId].want = Math.max(0, meta[g.goalId].want - withdrawn)
+      if (need - now2 - withdrawn <= Math.max(1000, need * 0.01)) kept.add(g.goalId)
+    }
   }
   for (const g of live.filter(past)) {
     // a goal set aside already holds its set-aside; a goal paid over several years takes its later parts from the
@@ -293,8 +306,9 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
   const poolLeft = its.filter((i) => i.kind !== 'retirement')
   let avail = poolLeft.reduce((t, i) => t + i.left, 0)
   for (const g of live.filter((x) => open(x) && isEF(x))) avail -= Math.min(avail, room(g))
-  for (const tier of [0, 1, 2]) {
-    const tg = live.filter((g) => open(g) && !isEF(g) && prio(g) === tier)
+  const tierOf = (g) => (dueSoon(g, yearsTo(g, now)) ? -1 : prio(g))   // a goal due now first, then by Priority
+  for (const tier of [-1, 0, 1, 2]) {
+    const tg = live.filter((g) => open(g) && !isEF(g) && tierOf(g) === tier)
     const want = tg.reduce((t, g) => t + room(g), 0)
     const give = Math.min(avail, want), f = want > 0 ? give / want : 0
     for (const g of tg) {
@@ -320,6 +334,23 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
   // money left over is NOT pushed into goals: each goal holds what it needs today (with its SIP), and the rest is
   // "extra" — shown once for the family (lower a SIP, or start a new goal). So no goal is ahead while another is
   // short; only EPF / PPF / NPS (retirement only, never moved) can leave retirement ahead.
+
+  // a locked goal that was short took what it missed from the money for goals: listed with its lock (to withdraw too)
+  for (const [gid, a] of Object.entries(aside)) {
+    const g = live.find((x) => x.goalId === gid)
+    if (!g || kept.has(gid) || spendsOverYears(g)) continue
+    for (const [id, v] of Object.entries(take[gid])) {
+      const extra = v - (lockGiven[gid]?.[id] || 0)
+      if (!(extra > 0.5)) continue
+      const it = its.find((i) => i.id === id); if (!it) continue
+      const u = it.units > 0 ? (extra / it.value) * it.units : 0
+      const same = a.rows.find((x) => x.id === id)   // more of a fund it already locks: one row
+      if (same) { same.value += extra; if (u) same.units = (Number(same.units) || 0) + u; same.topUp = (same.topUp || 0) + extra }
+      else a.rows.push(u ? { id, kind: 'units', units: u, value: extra, eq: it.eq, topUp: extra } : { id, kind: 'other', locked: extra, value: extra, gone: 0, topUp: extra })
+      a.now += extra; a.topUp = (a.topUp || 0) + extra
+    }
+    a.rows.sort((x, y) => (x.eq ?? 0) - (y.eq ?? 0) || y.value - x.value)
+  }
 
   // what each goal holds, by fund / share / deposit (used to set a goal aside on its date)
   const bySub = {}

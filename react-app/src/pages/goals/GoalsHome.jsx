@@ -14,6 +14,7 @@ import { useData } from '../../context/DataContext'
 import * as api from '../../services/api'
 import { classifyRetirementHolding, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
 import { lockGroups } from '../../utils/goalLockView'
+import { lockNeed } from '../../utils/goalSetAside'
 import { useLastImport } from '../../hooks/useLastImport'
 import { goalToday } from '../../utils/familyRoad'
 import { FAMILY_BAND } from '../../utils/familyPlan'
@@ -554,8 +555,8 @@ export function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, clo
           <TodoLine key={p.goal.goalId} n={++k} tone="amber" icon={Flag} title={`Withdraw: ${mt(p.goal.goalName)}`} text={p.withdrawn > 0 ? `${L(p.withdrawn)} withdrawn · ${L(p.has)} still locked` : gs.short > 0 ? `${L(gs.short)} short of its amount` : `${L(p.has)} is ready`} action="See how">
             <div className="g2-card g2-in">
               {r && <WithdrawStep s={r} mt={mt} closeGoal={closeGoal} navigate={navigate} />}
-              {gs.short > 0 && (
-                <div className="g2-rdy" style={{ marginTop: r ? 8 : 0 }}>
+              {gs.short > 0 && !r && (
+                <div className="g2-rdy">
                   <div><b>{p.has >= 1 ? `Only ${L(p.has)} of ${L(p.target)} is set aside` : 'Nothing is set aside for it'}</b><span>{p.has >= 1 ? 'Use what is there, or give it more time.' : 'Move the date, lower the amount, or mark it not needed.'}</span></div>
                   <button onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(p.goal.goalId)}`)} className="px-4 py-2.5 text-sm font-semibold rounded-lg border border-[var(--border-light)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors">Edit goal</button>
                 </div>
@@ -740,7 +741,7 @@ const dayTxt = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', 
  * of the other goals until the statement shows it sold (60 days at most), what they did not tick goes back at once.
  * The statement only informs (what it shows sold, a labelled switch); it never closes the goal.
  */
-export function LockView({ s, mt, closeGoal, navigate }) {
+export function LockView({ s, mt, closeGoal, navigate, closeOnly = false, soldNow = {} }) {
   const g = s.goal, multi = Math.max(1, Number(g.payYears) || 1) > 1
   const d = useData()
   const aside = useContext(AsideCtx)[g.goalId]
@@ -767,24 +768,25 @@ export function LockView({ s, mt, closeGoal, navigate }) {
               <input type="checkbox" className="lk-ck" checked={!off[r.id]} onChange={(e) => setOff({ ...off, [r.id]: !e.target.checked })} aria-label={`Withdrawn: ${r.name}`} />
               <span className="rb-k sell">{r.kind === 'other' ? 'CLOSE' : 'SELL'}</span>
               <span className="rb-f"><b>{r.kind === 'other' ? mt(r.name) : r.name}</b>
-                <small>{[r.portfolio && (r.kind === 'other' ? r.portfolio : mt(r.portfolio)), r.moved && `switched here on ${dayTxt(r.moved)}`, r.eq >= 0.8 ? 'equity' : r.eq >= 0.2 ? 'hybrid' : null].filter(Boolean).join(' · ')}</small></span>
+                <small>{[soldNow[r.id] > 0 && 'sold in this statement', r.topUp && 'added from Money for goals', r.portfolio && (r.kind === 'other' ? r.portfolio : mt(r.portfolio)), r.moved && `switched here on ${dayTxt(r.moved)}`, r.eq >= 0.8 ? 'equity' : r.eq >= 0.2 ? 'hybrid' : null].filter(Boolean).join(' · ')}</small></span>
               <span className="rb-v">{r.kind !== 'other' ? <span>{U(r.units)} <i>{r.kind === 'stock' ? 'shares' : 'units'}</i></span> : null}<small>≈ {L(r.value)}</small></span>
             </label>
           ))}
         </div>
       ))}
-      {view.eq >= 1000 && <p className="rb-n lk-warn">About <b>{L(view.eq)}</b> of it is still in equity: its value can change until you sell.</p>}
-      <div className="rb-why">
+      {!closeOnly && view.eq >= 1000 && <p className="rb-n lk-warn">About <b>{L(view.eq)}</b> of it is still in equity: its value can change until you sell.</p>}
+      {closeOnly && <p className="rb-n">Untick anything you didn't use. What you tick stays out of your other goals until your statement shows it sold; the rest goes back to them.</p>}
+      {!closeOnly && <div className="rb-why">
         {out > 0
           ? <><b>Your statement shows {L(out)} sold{lastSale ? ` (last on ${dayTxt(lastSale)})` : ''}</b><p>{aside?.done ? 'All of its locked money shows sold: close the goal when you are done.' : 'It already counts for this goal. When you are done, tick what else you used and close the goal.'}</p></>
           : <><b>When you have withdrawn</b><p>Tick what you used and press the button. What you tick stays out of your other goals until your statement shows it sold; what you don't tick goes back to them.{last ? <> Your last statement is from <span>{dayTxt(last)}</span>.</> : null}</p></>}
         {moves.map((m, i) => <p key={i}>Switched to <span>{splitFundName(m.name || '').main || 'another fund'}</span> on {dayTxt(m.date)}: still locked for this goal.</p>)}
         {view.groups.some((gr) => gr.kind === 'other') && <p>Close or lower a deposit in Other Investments too, once you take it out.</p>}
-      </div>
+      </div>}
       <div className="lk-acts">
         {(ticked.length > 0 || out > 0) && <button type="button" className="p" onClick={done}>{ticked.length ? `✓ I've withdrawn the ticked ones${multi ? " (this year's part)" : ''}` : '✓ Close the goal'}</button>}
-        {out < 1 && <button type="button" onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)}>Need more time</button>}
-        <button type="button" className="q" onClick={() => closeGoal(g, 'not')}>Not needed</button>
+        {!closeOnly && out < 1 && <button type="button" onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)}>Need more time</button>}
+        {!closeOnly && <button type="button" className="q" onClick={() => closeGoal(g, 'not')}>Not needed</button>}
       </div>
     </>
   )
@@ -795,6 +797,8 @@ export function WithdrawStep({ s, mt, closeGoal, navigate }) {
   const g = s.goal, years = Math.max(1, Number(g.payYears) || 1)
   const aside = useContext(AsideCtx)[g.goalId]
   const out = aside?.withdrawn || 0, left = aside ? aside.now : s.has
+  // still short after taking what it could from the money for goals (utils/goalPool.js): the rest is found elsewhere
+  const gap = years > 1 ? 0 : Math.max(0, lockNeed(g) - left - out)
   const days = Math.round((new Date(g.targetDate) - new Date()) / 864e5)
   const ago = monthsPast(g)
   const when = days > 0 ? `due ${dayTxt(g.targetDate)} · in ${days} day${days > 1 ? 's' : ''}` : `date reached${ago >= 1 ? ` ${agoText(ago)}` : ''}`
@@ -807,7 +811,15 @@ export function WithdrawStep({ s, mt, closeGoal, navigate }) {
           <span>{years > 1 ? `This year's part is locked; the other ${years - 1} stay invested for later years.` : 'Its money is locked for it: sell these when you pay.'}</span></div>
         <div className="g2-mva"><b>{L(left)}</b><small>locked</small></div>
       </div>
-      <div className="rb"><LockView s={s} mt={mt} closeGoal={closeGoal} navigate={navigate} /></div>
+      <div className="rb">
+        {gap >= 1000 && (
+          <div className="lk-gap">
+            <span><b>{L(gap)} short.</b> All your Money for goals is in use (the emergency fund stays). Use this and find the rest elsewhere, or give it more time.</span>
+            <span className="lk-acts"><button type="button" className="p" onClick={() => navigate(`/need-money?amount=${Math.round(gap)}`)}>Find {L(gap)}</button><button type="button" onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(g.goalId)}`)}>Edit goal</button></span>
+          </div>
+        )}
+        <LockView s={s} mt={mt} closeGoal={closeGoal} navigate={navigate} />
+      </div>
     </div>
   )
 }
@@ -1044,6 +1056,8 @@ ${SPLIT_CSS}
 .rb-x{padding:7px 12px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-muted)}
 .rb-n.lk-warn b{color:var(--accent-amber,#f59e0b)}
 .lk-acts{display:flex;flex-wrap:wrap;gap:8px}
+.lk-gap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,#f59e0b 40%,transparent);background:color-mix(in srgb,#f59e0b 7%,transparent)}
+.lk-gap>span:first-child{flex:1 1 320px;font-size:13px;line-height:1.5;color:var(--text-muted)}.lk-gap b{color:#fbbf24}
 .lk-acts button.p{background:#059669;border-color:transparent;color:#fff}.lk-acts button.p:hover{filter:brightness(1.08)}
 .rb-r.lk{grid-template-columns:18px 46px minmax(0,1fr) auto;cursor:pointer}.rb-r.lk.lk-off .rb-f,.rb-r.lk.lk-off .rb-v{opacity:.45}
 .lk-ck{width:16px;height:16px;accent-color:var(--accent-green,#10b981);cursor:pointer}
