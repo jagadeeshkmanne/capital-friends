@@ -109,9 +109,10 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
     const byCash = {}
     for (const s of lumps) { const k = s.from?.id || 'cash'; (byCash[k] = byCash[k] || { from: s.from, rows: [] }).rows.push(s) }
     for (const g of Object.values(byCash)) steps.push({ t: 'cash', from: g.from, rows: g.rows, total: g.rows.reduce((t, r) => t + r.amount, 0) })
-    const byPort = {}
-    for (const s of family.steps.filter((x) => x.t === 'sell' || x.t === 'buy')) (byPort[s.portfolioId] = byPort[s.portfolioId] || { sells: [], buys: [] })[s.t === 'sell' ? 'sells' : 'buys'].push(s)
-    for (const [pid, g] of Object.entries(byPort)) if (g.sells.length) steps.push({ t: 'switch', portfolioId: pid, sells: g.sells.map((s) => ({ ...s, units: s.units ?? (navOf(s.fund) ? s.value / navOf(s.fund) : null) })), buys: g.buys, total: g.sells.reduce((t, s) => t + s.value, 0), toSafe: !!g.buys[0]?.wantSafe })
+    // one switch per person (or per portfolio when owners are not known): all their sells and their one buy
+    const byWho = {}
+    for (const s of family.steps.filter((x) => x.t === 'sell' || x.t === 'buy')) (byWho[s.owner || s.portfolioId] = byWho[s.owner || s.portfolioId] || { owner: s.owner, sells: [], buys: [] })[s.t === 'sell' ? 'sells' : 'buys'].push(s)
+    for (const g of Object.values(byWho)) if (g.sells.length) steps.push({ t: 'switch', owner: g.owner, portfolioId: g.sells[0].portfolioId, sells: g.sells.map((s) => ({ ...s, units: s.units ?? (navOf(s.fund) ? s.value / navOf(s.fund) : null) })), buys: g.buys, total: g.sells.reduce((t, s) => t + s.value, 0), toSafe: !!g.buys[0]?.wantSafe, tax: g.buys[0]?.tax || null })
   }
 
   // value each fund is already sold for by the steps above (so two steps never sell the same units twice)

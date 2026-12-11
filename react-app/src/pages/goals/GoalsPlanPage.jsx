@@ -1,5 +1,5 @@
 import { goalStatus, goalIcon } from '../../utils/goalStatus'
-import { Wallet, Pencil, Plus, TrendingUp, ShieldCheck, ArrowLeft } from 'lucide-react'
+import { Wallet, Pencil, Plus, TrendingUp, ShieldCheck, ArrowLeft, Target, Lightbulb } from 'lucide-react'
 // Main Goals page (/goals, goal detail at /goals/plan/:goalId; the classic page is /goals/classic): one road for all goals, this month's steps from today's fund
 // values, and a page per goal with its own year-by-year road. The old Goals page is untouched.
 // All numbers come from utils/goalPlan.js (tested in goalPlan.test.js).
@@ -594,15 +594,18 @@ export function GoalHelp({ p }) {
       {!ret && <GlideTable yearsLeft={p.years} />}
       {ret && P(<>Retirement keeps 85% equity when more than 10 years away, easing to 75% between 10 and 5 years, then moves into its 3 buckets.{t.locked > 1 ? ' EPF / PPF count as debt, so it never holds more equity than the rest of its money.' : ''}</>)}</>],
     ef && ['Why is all of it in debt?', P(<>An emergency can come any day, so this money stays in liquid funds, FDs or savings, never in equity. It is filled first, before every other goal.</>)],
-    ['Where do I see which funds to sell or buy?', P(<>On the Goals page, under <b>Action needed</b> (This month): one list for all goals, with the exact funds and units in each portfolio, in the order to do them. It shows only when all goals together are more than 10 points away from their target. Smaller gaps close by themselves with your SIPs, so you don't sell (or pay tax) for nothing.</>)],
     !ret && !ef && n > 1 && ['How is it paid out over the years?', P(<>One payment a year from {end}, each a little more than the last because fees rise every year. Each year's money is kept safe before it is paid, and later years stay in equity longer. After you pay a year, mark it done in the <b>Withdraw</b> step and the goal carries on with the years left. Paid all at once instead? Change <b>Withdraw</b> in Edit goal.</>)],
     !ret && !ef && n === 1 && ['What happens on the date?', P(<>The Goals page shows <b>Withdraw</b>: which funds hold the goal's money, so you can sell them and use it. By then most of it is already in debt. Paid over a few years (like college fees)? Set <b>Withdraw</b> to "Over N years" in Edit goal, and only each year's part is kept safe.</>)],
     ret && ['How do the 3 buckets work?', P(<>From 5 years before retiring, its money moves into <b>Income</b> (2 years of expenses, liquid funds), <b>Stability</b> (the next 5 years: hybrid and debt funds, FDs, EPF / PPF / NPS) and <b>Growth</b> (equity, for later years). They fill a little each quarter when the market is good. After retiring, monthly income comes from Income; once a year Income is refilled from Stability, and Stability from Growth after good years. In a market fall Growth is left alone to recover.</>)],
     ret && t.locked > 1 && ['Why do EPF and PPF count as debt?', P(<>They earn a fixed rate and can't be sold, so they count as safe money, for retirement only. That is why retirement can't hold more equity than the rest of its money.</>)],
+    ['Where do I see which funds to sell or buy?', P(<>On the Goals page, under <b>Action needed</b> (This month): one list for all goals, with the exact funds and units in each portfolio, in the order to do them. It shows only when all goals together are more than 10 points away from their target. Smaller gaps close by themselves with your SIPs, so you don't sell (or pay tax) for nothing.</>)],
     ['What if the market falls?', P(<>Money you need soon is already in debt, so it is safe. Money needed later has years to recover. If the goal ends up short, Close the gap shows what to add.</>)],
     ['What do I need to do?', P(<>Keep your SIPs running, import your latest statements, and open the Goals page now and then. When it says <b>Action needed</b>, do the steps in order. More questions are answered on the Goals page, under <b>How it works</b>.</>)],
   ]
-  return <Faq sections={[{ items }]} />
+  // two topics side by side on a laptop: this goal, and what to know about the plan
+  const mid = items.filter(Boolean)
+  const k = mid.findIndex((x) => /Where do I see|What if the market/.test(x[0]))
+  return <Faq sections={[{ title: 'This goal', icon: Target, items: mid.slice(0, k > 0 ? k : mid.length) }, k > 0 && { title: 'Good to know', icon: Lightbulb, items: mid.slice(k) }].filter(Boolean)} />
 }
 
 /** A folded section: a title row that opens it. */
@@ -907,16 +910,20 @@ ${SPLIT_CSS}
 @media (max-width:640px){.gd-tabs button{padding:0 9px;font-size:13.5px}.gd-tabs button[aria-selected="true"]::after{left:9px;right:9px}}
 .gd-tn{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:var(--text-muted)}
 .gd-tf{margin:8px 2px 0;font-size:11.5px;line-height:1.45;color:var(--text-dim)}
-.gh{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.gh{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+@media (min-width:900px){.gh{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gh-sec{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg-card)}
 .gh-q+.gh-q{border-top:1px solid var(--border)}
-.gh-q summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;cursor:pointer;list-style:none;font-size:14px;font-weight:600;color:var(--text-primary)}
+.gh-q summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;cursor:pointer;list-style:none;font-size:15px;font-weight:600;line-height:1.35;color:var(--text-primary)}
 .gh-q summary::-webkit-details-marker{display:none}.gh-q summary:hover{background:var(--bg-hover)}
 .gh-q summary:focus-visible{outline:2px solid #00b386;outline-offset:-2px}
 .gh-q summary i{flex:none;font-style:normal;font-size:18px;line-height:1;color:var(--text-dim);transition:transform .15s}.gh-q[open] summary i{transform:rotate(45deg)}
-.gh-sec+.gh-sec{border-top:1px solid var(--border)}
-.gh-s{padding:9px 14px 7px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim);background:var(--bg-inset);border-bottom:1px solid var(--border)}
-.gh-a{display:flex;flex-direction:column;gap:6px;padding:0 14px 12px}
-.gh-a p{margin:0;font-size:13px;line-height:1.55;color:var(--text-muted)}.gh-a p b{color:var(--text-primary);font-weight:600}
+.gh-s{display:flex;align-items:center;gap:9px;padding:11px 16px;font-size:13.5px;font-weight:700;color:var(--text-primary);background:var(--bg-inset);border-bottom:1px solid var(--border)}
+.gh-s svg{flex:none;color:#00b386}
+.gh-a{display:flex;flex-direction:column;gap:8px;padding:0 16px 15px}
+.gh-a p{margin:0;font-size:14.5px;line-height:1.65;color:var(--text-secondary,var(--text-muted))}.gh-a p b{color:var(--text-primary);font-weight:600}
+.gh-a .gsum-r{font-size:13.5px}
+@media (max-width:640px){.gh-q summary{font-size:14.5px;padding:12px 14px}.gh-a{padding:0 14px 13px}.gh-a p{font-size:14px}}
 .yt{list-style:none;margin:0;padding:0;--sp-e:#34d399;--sp-d:#60a5fa;--sp-pd:#4ade80}
 [data-theme="light"] .yt{--sp-e:#059669;--sp-d:#2563eb;--sp-pd:#15803d}
 .yt-n{position:relative;display:grid;grid-template-columns:86px 22px minmax(0,1fr);gap:0 6px;padding:0 0 14px}

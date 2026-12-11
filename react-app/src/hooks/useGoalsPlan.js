@@ -7,6 +7,7 @@ import { goalTodo } from '../utils/goalTodo'
 import { useGoalPool } from './useGoalPoolSync'
 import { withPortfolioSip } from '../utils/portfolioSip'
 import { withGoalExtras } from '../utils/goalExtras'
+import { taxInfo } from '../utils/familyTax'
 
 /** The goals plan for all active goals (pool mode), the one family plan, and "To do this month" — shared by the
  *  Goals page and the app-wide "can't reach your goals" banner. */
@@ -31,7 +32,10 @@ export function computeGoalsPlan({ goalList: rawGoals, mfHoldings: rawHoldings, 
   const efTake = new Set(goalPortfolioMappings.filter((m) => active.find((g) => g.goalId === m.goalId)?.goalType === 'Emergency Fund').map((m) => m.portfolioId))
   const cashItems = pool.items.filter((i) => i.included && i.type === 'Other' && /cash|saving/i.test(i.otherType || '') && !efTake.has(i.id))
   // goals whose date has passed are waiting to be withdrawn: they take no part in the equity / safe moves
-  plan.family = familyPlan({ plans: plan.goals.filter((p) => !(p.years <= 0 && !p.isRet)), mfHoldings, included, cashItems, eqOf, lockedIds: new Set(pool.items.filter((i) => i.locked).map((i) => i.id)) })
+  // whose name each portfolio is in (a sale and its buy stay with one person), and what selling would cost in tax
+  const ownerOf = Object.fromEntries(pool.items.filter((i) => i.type === 'MF').map((i) => [i.id, String(i.owner || '').trim() || i.id]))
+  const taxOf = taxInfo({ mfHoldings, mfTransactions })
+  plan.family = familyPlan({ plans: plan.goals.filter((p) => !(p.years <= 0 && !p.isRet)), mfHoldings, included, cashItems, eqOf, lockedIds: new Set(pool.items.filter((i) => i.locked).map((i) => i.id)), ownerOf, taxOf })
   plan.extra = pool.extra || 0
   const todo = goalTodo({ plans: plan.goals, family: plan.family, poolItems: pool.items, mfHoldings, mfPortfolios, otherInvList })
   return { plan, todo, pool, active, allocMap }

@@ -6,7 +6,7 @@ import WithdrawPanel from './WithdrawPanel'
 import { useState, useRef, useLayoutEffect, useEffect, createContext, useContext } from 'react'
 import { formatINR, splitFundName } from '../../data/familyData'
 import Modal from '../../components/Modal'
-import { List, Layers, Pencil, ChevronRight, ChevronDown, Wallet, Flag, Target, Repeat, Scale, PiggyBank, ArrowLeftRight, TrendingUp } from 'lucide-react'
+import { List, Layers, Pencil, ChevronRight, ChevronDown, Wallet, Flag, Target, Repeat, Scale, PiggyBank, ArrowLeftRight, TrendingUp, ListChecks, TreePalm, TrendingDown, UserCheck } from 'lucide-react'
 import PageSummary from '../../components/PageSummary'
 import { createPortal } from 'react-dom'
 import { RetirementActions } from './RetirementBucketsPage'
@@ -584,7 +584,7 @@ export function Faq({ sections, openFirst }) {
     <div className="gh">
       {sections.map((sec, si) => (
         <div key={si} className="gh-sec">
-          {sec.title && <div className="gh-s">{sec.title}</div>}
+          {sec.title && <div className="gh-s">{sec.icon && <sec.icon size={16} />}<span>{sec.title}</span></div>}
           {sec.items.filter(Boolean).map(([q, a], i) => (
             <details key={i} className="gh-q" open={openFirst && si === 0 && i === 0 ? true : undefined}>
               <summary><span>{q}</span><i aria-hidden="true">+</i></summary>
@@ -621,13 +621,13 @@ export function GoalsHelp({ live, fam, mt = (x) => x }) {
   const ep = has > 0 ? Math.round((eq / has) * 100) : null
   const buckets = (live || []).filter((p) => p.bucketMode && p.has > 0)
   const sections = [
-    { title: 'How the plan works', items: [
+    { title: 'How the plan works', icon: Target, items: [
       ['How does the app plan my goals?', <p>For each goal you give an amount in today's money, a date, how fast its cost rises (inflation) and the return you expect. The app grows the amount by inflation up to the date, then works out how much is needed <b>today</b> so that this money, plus its SIP, reaches it. Every day it checks your goal money against that.</p>],
       ['Which money counts for goals?', <p>What you tick in <b>Allocate Money for Goals</b>: mutual funds, stocks, FDs, RDs, bonds, cash and savings. EPF, PPF, NPS, VPF and Sukanya count for retirement only. Real estate, physical gold, unlisted shares and crypto never count, because they can't be sold at a fair price on the day you need the money.</p>],
       ['How is the money shared between goals?', <p>No fund belongs to one goal. The app shares all of it in three steps: <b>safe money</b> goes to the nearest goals first (the emergency fund before everything), <b>equity</b> goes to the goals with the most time, and anything a goal still needs comes from what is left. When there isn't enough, the emergency fund is filled first, then High, Medium and Low priority goals.</p>],
       ['What do On track, ₹X short, Covered and ₹X ahead mean?', <p><b>On track</b>: what is set aside today, plus its SIP, reaches the goal amount by its date. <b>₹X short</b>: it needs ₹X more today, or a bigger SIP. <b>Covered</b>: the full amount is already set aside. <b>₹X ahead</b>: it has more than it needs today.</p>],
     ] },
-    { title: 'Equity, debt and the target', items: [
+    { title: 'Equity, debt and the target', icon: Scale, items: [
       ['What are equity and debt?', <p><b>Equity</b> (equity funds, stocks) grows more over many years but can fall 30–40% in a bad year. <b>Debt</b> (debt and liquid funds, FDs, cash, EPF / PPF) grows slowly but steadily. Hybrid funds hold some of each. Gold counts on the equity side: it is growth money whose price swings.</p>],
       ['Why does a goal move to debt as its date comes near?', <>
         <p>After a fall, equity can take a few years to recover. Money you need within 1–3 years doesn't have that time, so each goal moves a little to debt every year as its date comes near (the glide path):</p>
@@ -644,23 +644,24 @@ export function GoalsHelp({ live, fam, mt = (x) => x }) {
         {buckets.length > 0 && <p>Retirement in its last 5 years follows its own 3 buckets, so it is left out of this check.</p>}</>, ],
       ['How is "now" measured?', <p>From what each fund holds: equity funds and stocks count as equity, debt and liquid funds as debt, a hybrid fund by its own equity share, gold on the equity side. FDs and cash are debt. EPF / PPF / NPS count as debt, for retirement only.</p>],
     ] },
-    { title: 'What the app asks you to do', items: [
+    { title: 'What the app asks you to do', icon: ListChecks, items: [
       ['When does the app ask me to move money?', <p>Only when all goals together are more than {FAMILY_BAND} points away from their target{fam?.P > 0 ? ` (today ${Math.round(fam.haveEq)}% equity against ${Math.round(fam.needEq)}%)` : ''}. Then <b>Action needed</b> lists the cheapest way, with the exact funds and units. Too much equity: the extra moves to debt in as few portfolios as possible. Too little: equity is added only for goals 6+ years away, idle cash first.</p>],
+      ['Which funds does it sell, and in whose name?', <p>Each person's own funds: a sale and its buy always stay in the same person's name (their PAN). It sells units held over a year first (12.5% tax instead of 20%, and usually no exit load), and spreads the selling across family members so each one's long-term gains stay within their own ₹1.25 lakh tax-free limit where it can. Funds most above their portfolio target go first. It buys a safe fund that person already holds, or asks for a liquid fund of your choice in their name. If one spouse invested money the other gave them, the gains count as the giver's income, so the split saves tax only on each person's own money. The tax shown is an estimate: ask a CA for your case.</p>],
       ['Why not fix every small gap?', <p>Selling can mean capital gains tax and exit loads. A gap under {FAMILY_BAND} points closes by itself as your SIPs go in, so the app waits instead of making you sell.</p>],
       ['What is "Close the gap"?', <p>When goals are short: one SIP increase, or one amount to invest once, for all short goals together. It shows the portfolios (and funds) to put it in. SIPs follow each portfolio's fund targets.</p>],
       ['SIP or one amount: what is the difference?', <p>Either one closes the gap. One amount starts working straight away. A SIP spreads it over the years, so it adds up to more in total, because the later money has less time to grow. Pick what suits your cash flow.</p>],
       ['What happens when a goal\'s date comes?', <p><b>Withdraw</b> shows which funds hold its money, so you can sell and use it. By then most of it is already in debt.</p>],
       ['How are fees paid over several years handled?', <p>Set <b>Withdraw</b> to "Over N years" in the goal (education goals start at 4 years). It pays once a year from the date, each payment a little more than the last as fees rise. Each year's money keeps its own glide path, so only the next payment needs to be safe. After paying, mark it done in Withdraw and the rest carries on.</p>],
     ] },
-    { title: 'Retirement', items: [
+    { title: 'Retirement', icon: TreePalm, items: [
       ['How do the 3 buckets work?', <p>From 5 years before retiring, its money moves into <b>Income</b> (2 years of expenses, in liquid funds), <b>Stability</b> (the next 5 years: hybrid and debt funds, FDs, EPF / PPF / NPS) and <b>Growth</b> (equity, for later years). They fill a little each quarter when the market is good, Stability first and Income in the last 2 years. After retiring, monthly income comes from Income; once a year Income is refilled from Stability, and Stability from Growth after good years.</p>],
       ['Why do EPF / PPF / NPS have their own line?', <p>They are retirement's money, counted as debt, and they can't be sold. The steps never move them; they only mean retirement needs less debt elsewhere.</p>],
     ] },
-    { title: 'When markets move', items: [
+    { title: 'When markets move', icon: TrendingDown, items: [
       ['What if the market falls?', <p>Money you need soon is already in debt, so it is safe. Money needed later has years to recover, and the app doesn't ask you to sell equity in a fall to fix a short goal. If a goal ends up short, Close the gap shows what to add. In retirement, Growth is left alone in a fall and income comes from Income and Stability.</p>],
       ['Why do my numbers change every day?', <p>Fund prices change every day, so the money set aside, each goal's status and the targets in rupees move with them. The plan checks again with today's values each time.</p>],
     ] },
-    { title: 'Your part', items: [
+    { title: 'Your part', icon: UserCheck, items: [
       ['What do I need to do?', <p>Keep your SIPs running, import your latest statements, and open the Goals page now and then. When the tab says <b>Action needed</b>, do the steps in order. Nothing else.</p>],
       ['Is this investment advice?', <p>No. The app follows simple rules (the glide path, the buckets, the {FAMILY_BAND}-point check) on your own data, and it doesn't know your whole situation. For advice, talk to a SEBI-registered investment adviser.</p>],
     ] },
@@ -794,6 +795,11 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
   if (s.t === 'switch' || s.t === 'protect') {
     const prot = s.t === 'protect'
     const buys = prot ? [{ fund: s.buy, value: s.total, wantSafe: true }] : s.buys
+    const who = !prot && s.owner ? mt(s.owner) : null
+    const many = new Set([...(s.sells || []).map((r) => r.portfolioId), ...buys.map((r) => r.portfolioId)].filter(Boolean)).size > 1
+    // the portfolio a new fund lands in: its targets need the new fund once your next statement shows it
+    const newIn = buys.filter((r) => r.portfolioId && (!r.fund || !(Number(r.fund.targetAllocationPct) > 0))).map((r) => r.portfolioId)
+    const t = s.tax
     const left = prot ? (s.years < 1 ? `${Math.max(1, Math.round(s.years * 12))} months` : `${Math.round(s.years * 2) / 2} years`) : null
     return (
       <div className="g2-mv">
@@ -801,21 +807,28 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
           <div className="g2-mvi">{prot ? icon(s.goal) : '🔁'}</div>
           <div className="g2-mvt"><small>{prot ? `${mt(s.goal.goalName)} · ${left} left` : s.helps?.length ? `Makes ${s.helps.map((g) => mt(g.goalName)).join(', ')} safer · all goals' mix more than 10 points off` : 'All goals · mix more than 10 points off'}</small>
             <b>{prot ? 'Make it safer' : s.toSafe ? 'Move some equity to safe funds' : 'Move some safe money to equity'}</b>
-            <span>{prot ? `${s.eqNow}% is in equity; with ${left} left its plan is ${s.eqTarget}%.` : `In ${pname(s.portfolioId)}, only between your own funds.`}</span></div>
+            <span>{prot ? `${s.eqNow}% is in equity; with ${left} left its plan is ${s.eqTarget}%.` : who ? `In ${who}'s funds: the sale and the buy stay in ${who}'s name.` : `In ${pname(s.portfolioId)}, only between your own funds.`}</span></div>
           <div className="g2-mva"><b>{L(s.total)}</b><small>to move</small></div>
         </div>
         <div className="g2-two">
           <div className="g2-pk sell">
-            <div className="g2-pkh"><span className="g2-chip sell">SELL</span><span>{pname(s.portfolioId)}</span></div>
-            {s.sells.map((r, i) => <div key={i} className="g2-pkr"><span>{fname(r.fund)}<small>{r.units != null ? `${r.all ? 'all ' : ''}${U(r.units)} units` : ''}</small></span><span className="v"><b>≈ {L(r.value)}</b></span></div>)}
+            <div className="g2-pkh"><span className="g2-chip sell">SELL</span><span>{who || pname(s.portfolioId)}</span></div>
+            {s.sells.map((r, i) => <div key={i} className="g2-pkr"><span>{fname(r.fund)}<small>{[r.units != null ? `${r.all ? 'all ' : ''}${U(r.units)} units` : '', (who || many) && pname(r.portfolioId), r.held && `held ${r.held}`].filter(Boolean).join(' · ')}</small></span><span className="v"><b>≈ {L(r.value)}</b></span></div>)}
           </div>
           <em className="g2-orw">→</em>
           <div className="g2-pk buy">
-            <div className="g2-pkh"><span className="g2-chip buy">BUY</span><span>same portfolio</span></div>
-            {buys.map((r, i) => <div key={i} className="g2-pkr"><span>{r.fund ? fname(r.fund) : (r.wantSafe ? 'A liquid or short-term debt fund' : 'An equity fund')}<small>with the money from the sale</small></span><span className="v"><b>{L(r.value)}</b></span></div>)}
+            <div className="g2-pkh"><span className="g2-chip buy">BUY</span><span>{who ? `in ${who}'s name` : 'same portfolio'}</span></div>
+            {buys.map((r, i) => <div key={i} className="g2-pkr"><span>{r.fund ? fname(r.fund) : (r.wantSafe ? 'A liquid fund of your choice' : 'An equity fund of your choice')}<small>{r.fund ? `${(who || many) ? `${pname(r.portfolioId)} · ` : ''}with the money from the sale` : `with the money from the sale${who ? `, in ${who}'s name` : ''}`}</small></span><span className="v"><b>{L(r.value)}</b></span></div>)}
           </div>
         </div>
-        <p className="g2-how">Sell in units, buy in ₹ (units depend on that day's NAV). Selling may have tax.</p>
+        {t ? <p className="g2-tax">{t.tax >= 100
+            ? <>Tax: about <b>{L(t.tax)}</b>{t.ltGain > 1000 ? ` (long-term gains about ${L(t.ltGain)}, tax-free up to ₹1.25 lakh a year${who ? ` for ${who}` : ''})` : ''}.</>
+            : <><b>No tax</b>{t.ltGain > 1000 ? `: the gains (about ${L(t.ltGain)}) are within ${who ? `${who}'s` : 'the'} ₹1.25 lakh tax-free limit this year` : ': these units have little or no gain'}.</>}
+          {t.other > 1000 ? ' Gains on non-equity funds are taxed at your slab rate.' : ''} An estimate: other sales this year count too.</p>
+          : <p className="g2-how">Sell in units, buy in ₹ (units depend on that day's NAV). Selling may have tax.</p>}
+        {t && <p className="g2-how">Sell in units, buy in ₹ (units depend on that day's NAV). Units held longest are sold first.</p>}
+        {newIn.length > 0 && navigate && [...new Set(newIn)].map((pid) => (
+          <button key={pid} type="button" className="g2-tgt" onClick={() => navigate(`/investments/mutual-funds?p=${encodeURIComponent(pid)}&v=targets`)}>After the switch shows in your next statement, update {pname(pid)}'s targets ›</button>))}
         <WhyGoals s={s} mt={mt} />
       </div>
     )
@@ -917,6 +930,8 @@ ${SPLIT_CSS}
 .gsum-r.hd{background:var(--bg-inset);font-size:11.5px;font-weight:700;color:var(--text-dim)}.gsum-r.on{background:rgba(0,179,134,.1);color:var(--text-primary)}
 .gl-glide{max-width:460px}.gl-glide .gsum-r{grid-template-columns:minmax(0,1.6fr) 70px 70px}.gl-glide .e{color:var(--sp-e,#34d399);text-align:right}.gl-glide .d{color:var(--sp-d,#60a5fa)}
 @media (max-width:640px){.gsum-r{grid-template-columns:minmax(0,1fr) auto;gap:0 10px}.gsum-r>span:nth-child(2){grid-column:1;grid-row:2;text-align:left;font-size:11.5px;color:var(--text-dim)}.gsum-r b{grid-column:2;grid-row:1/3;align-self:center}}
+.g2-tax{margin:8px 2px 0;padding:8px 12px;border-radius:8px;background:var(--bg-inset);font-size:12.5px;line-height:1.5;color:var(--text-muted)}.g2-tax b{color:var(--text-primary)}
+.g2-tgt{display:block;margin:6px 2px 0;padding:0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:600;color:#5fe0bd;text-align:left;cursor:pointer}.g2-tgt:hover{text-decoration:underline;text-underline-offset:4px}
 .g2-band{margin:0;padding:8px 12px;border-radius:9px;background:var(--bg-inset);font-size:12.5px;line-height:1.5;color:var(--text-muted)}.g2-band b{color:var(--text-primary);font-weight:600}
 .g2-donel{padding:4px 16px}.g2-foot{text-align:center;margin:0}
 .ta-x{display:flex;align-items:center;font-size:12.5px;color:var(--text-dim)}.ta-x.ok{color:var(--ok,#34d399)}.ta-x.off b{font-size:13px;font-weight:700;color:#f59e0b}

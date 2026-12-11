@@ -1,3 +1,4 @@
+import { LTCG_FREE, taxOn } from './familyTax'
 /**
  * One family plan for all goals (instead of switch steps per goal or per portfolio).
  *
@@ -8,6 +9,9 @@
  *   3. last resort, ONE net switch in as few portfolios as possible: sell units of the funds most above
  *      your target, buy a safe (or equity) fund you already hold in the same portfolio
  * Never sells and buys the same kind of fund in two places; locked money (EPF, PPF, NPS, ELSS) is never sold.
+ * Per person (PAN): a sale and its buy are always in the same person's name. Selling equity, each person's units held
+ * over a year go first and their gains are kept within that person's ₹1.25 lakh where possible, so husband and wife
+ * each use their own tax-free limit; then other long-held units, newer units last. Funds most above your target first.
  * Funds and amounts are exact (sell in units, buy in ₹), so there is nothing to work out by hand.
  */
 export const FAMILY_BAND = 10 // points of the goals' money: smaller drifts fix themselves with new SIPs
@@ -23,7 +27,8 @@ const navOf = (h) => Number(h.currentNav) || ((Number(h.currentValue) || 0) / (N
  * @param cashItems   included cash / savings items [{ id, name, value }] (money not needed by the emergency fund)
  * @param eqOf        holding => equity share 0..1
  */
-export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, lockedIds = new Set() }) {
+/** ownerOf: { portfolioId: person } (default: each portfolio is its own person); taxOf: familyTax.taxInfo() */
+export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, lockedIds = new Set(), ownerOf = null, taxOf = null }) {
   // retirement in its last 5 years and after follows its own 3 buckets (Income, Stability in hybrid / debt funds,
   // Growth): its money is not part of this equity / debt check, so the two never ask for opposite moves
   const buckets = (plans || []).filter((p) => p.has > 0 && p.bucketMode)
@@ -117,30 +122,49 @@ export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, 
       left -= amt
     }
   }
-  // 3. last resort: one net switch, in as few portfolios as possible
+  // 3. last resort: one net switch, per person (a sale and its buy in the same name)
   if (left > band) {
-    const ports = Object.keys(pv).map((pid) => ({ pid, v: F.filter((f) => f.h.portfolioId === pid && fromKind(f) && !isLocked(f.h)).reduce((t, f) => t + f.mine, 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v)
-    for (const { pid } of ports) {
-      if (left <= 500) break
-      const src = F.filter((f) => f.h.portfolioId === pid && fromKind(f) && !isLocked(f.h)).sort((a, b) => (b.overRs - a.overRs) || (b.v - a.v))
-      const can = src.reduce((t, f) => t + f.mine, 0)
-      const sellAll = Math.min(left, can * 0.9)
-      const overSum = src.reduce((t, f) => t + f.overRs, 0)
-      // buy inside the same portfolio (same owner); if it has no fund of that kind, say what kind to pick there
-      const dest = destIn(pid)
-      let rest = sellAll
-      for (const f of src) {
-        if (rest < 500) break
-        // first what each fund has above your target, the rest in proportion to its value
-        const part = overSum >= sellAll ? f.overRs / overSum : (f.overRs + (sellAll - overSum) * f.mine / can) / sellAll
-        const sv = Math.min(f.mine, Math.max(0, sellAll * part), rest)
-        if (sv < 500) continue
-        const nav = navOf(f.h)
-        out.steps.push({ t: 'sell', fund: f.h, portfolioId: pid, value: sv, units: nav > 0 ? sv / nav : null, nav })
-        rest -= sv
+    const ownerKey = (pid) => (ownerOf && ownerOf[pid]) || pid
+    const tx = (f) => (taxOf && taxOf[keyOf(f.h)]) || { oldShare: 1, gOld: 0, gNew: 0 }
+    // what can be sold: the giving goals' share of each fund of that kind, never locked money
+    const C = F.filter((f) => fromKind(f) && !isLocked(f.h) && f.mine > 0)
+      .map((f) => { const t = tx(f); return { f, owner: ownerKey(f.h.portfolioId), old: f.mine * t.oldShare, gOld: t.gOld, gNew: t.gNew, sold: 0 } })
+    // inside a person: funds most above your target first, then the ones held longest
+    const order = (a, b) => (b.f.overRs - a.f.overRs) || (b.old - a.old) || (b.f.v - a.f.v)
+    let need = Math.min(left, C.reduce((t, c) => t + c.f.mine, 0) * 0.9)   // never every last unit
+    const take = (c, amount) => { const a = Math.max(0, Math.min(amount, c.f.mine - c.sold, need)); c.sold += a; need -= a; return a }
+    const owners = [...new Set(C.map((c) => c.owner))]
+    // a. selling equity: each person's units held over a year, while their gains stay inside their ₹1.25 lakh
+    if (tooMuchEq && taxOf) {
+      for (const o of owners) {
+        let room = LTCG_FREE
+        for (const c of C.filter((x) => x.owner === o).sort(order)) {
+          if (need < 500 || room <= 0) break
+          const avail = c.old - c.sold
+          if (avail > 0) room -= take(c, c.gOld > 0 ? Math.min(avail, room / c.gOld) : avail) * Math.max(0, c.gOld)
+        }
       }
-      const sold = sellAll - rest
-      if (sold >= 500) out.steps.push({ t: 'buy', fund: dest?.h || null, portfolioId: pid, value: sold, wantSafe: tooMuchEq })
+    }
+    // b. then other units held over a year (12.5% tax), c. newer units last (20%); the largest first, fewest sales
+    for (const c of [...C].sort(order)) { if (need < 500) break; take(c, c.old - c.sold) }
+    for (const c of [...C].sort(order)) { if (need < 500) break; take(c, c.f.mine - c.sold) }
+    // the sells, and for each person one buy of the same total in their own name
+    for (const o of owners) {
+      const mine = C.filter((c) => c.owner === o && c.sold >= 500)
+      if (!mine.length) continue
+      let lt = 0, st = 0, eqSold = 0
+      for (const c of mine) {
+        const nav = navOf(c.f.h), fromOld = Math.min(c.sold, c.old), fromNew = c.sold - fromOld
+        out.steps.push({ t: 'sell', fund: c.f.h, portfolioId: c.f.h.portfolioId, owner: ownerOf ? o : undefined, value: c.sold, units: nav > 0 ? c.sold / nav : null, nav, held: fromNew < 1 ? 'over a year' : fromOld < 1 ? 'under a year' : 'partly under a year' })
+        if (c.f.eq >= 0.65) { lt += fromOld * c.gOld; st += fromNew * c.gNew; eqSold += c.sold }
+      }
+      const sold = mine.reduce((t, c) => t + c.sold, 0)
+      const mainPid = mine.slice().sort((a, b) => b.sold - a.sold)[0].f.h.portfolioId
+      // buy: a fund of the needed kind the same person already holds (most below its target), else one of their choice
+      const dest = F.filter((f) => toKind(f) && !f.h.lumpsumRestricted && ownerKey(f.h.portfolioId) === o)
+        .sort((a, b) => (b.underRs - a.underRs) || ((b.h.portfolioId === mainPid) - (a.h.portfolioId === mainPid)) || (b.v - a.v))[0] || null
+      const tax = tooMuchEq && taxOf ? { ltGain: lt, stGain: st, tax: taxOn({ ltGain: lt, stGain: st }), other: sold - eqSold } : null
+      out.steps.push({ t: 'buy', fund: dest?.h || null, portfolioId: dest ? dest.h.portfolioId : mainPid, owner: ownerOf ? o : undefined, value: sold, wantSafe: tooMuchEq, tax })
       left -= sold
     }
   }
