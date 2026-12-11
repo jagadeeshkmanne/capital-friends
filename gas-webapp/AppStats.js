@@ -93,3 +93,24 @@ function getPaperLive_(symbols) {
   if (key.length < 240) { try { cache.put(key, JSON.stringify(out), 55); } catch (e) { /* ignore */ } }
   return out;
 }
+
+/**
+ * Admin page (/admin/users): everyone in the user registry with name, email, role, who invited them,
+ * the day they joined and the last time they signed in, newest first. Only the admin gets it (WebApp.js).
+ */
+function usersAdmin_() {
+  var all = PropertiesService.getScriptProperties().getProperties();
+  var users = [], fam = {};
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf('user:') !== 0) return;
+    var r;
+    try { r = JSON.parse(all[k]); } catch (e) { return; }
+    if (!r) return;
+    users.push({ email: k.slice(5), name: r.displayName || '', role: r.role || '', invitedBy: r.invitedBy || '',
+      status: r.status || '', created: r.createdDate || '', lastLogin: r.lastLogin || '', sheet: r.spreadsheetId || '' });
+    if (r.spreadsheetId) fam[r.spreadsheetId] = (fam[r.spreadsheetId] || 0) + 1;
+  });
+  users.forEach(function (u) { u.family = u.sheet ? fam[u.sheet] : 1; delete u.sheet; });   // the sheet id stays on the server
+  users.sort(function (a, b) { return a.created < b.created ? 1 : a.created > b.created ? -1 : 0; });
+  return { users: users, total: users.length, at: new Date().toISOString() };
+}

@@ -34,7 +34,7 @@ const GROUPS = [
     ['/accounts/insurance', 'Insurance', ShieldCheck, '#22d3ee'], ['/accounts/loans', 'Loans', CreditCard, '#fb7185'], ['/accounts/budget', 'Income & expenses', HandCoins, '#fbbf24']] },
 ]
 export { GROUPS as NAV_GROUPS }   // the phone's Menu page lists the same groups
-export const ADMIN_PAGES = [['/admin/paper', 'Stock rule', LineChart, '#a3e635'], ['/admin/fund-rule', 'Fund rule', FlaskConical, '#38bdf8'], ['/admin/found-us', 'Found us', Compass, '#34d399'], ['/admin/feedback', 'Feedback page', Inbox, '#a78bfa']]
+export const ADMIN_PAGES = [['/admin/paper', 'Stock rule', LineChart, '#a3e635'], ['/admin/fund-rule', 'Fund rule', FlaskConical, '#38bdf8'], ['/admin/found-us', 'Found us', Compass, '#34d399'], ['/admin/feedback', 'Feedback page', Inbox, '#a78bfa'], ['/admin/users', 'Users', Users, '#f472b6']]
 export const RESEARCH_PAGES = ADMIN_PAGES.slice(0, 2)   // research viewers: the two rule pages only
 
 // ── page override: a page with its own side panel asks for the thin strip ('rail') or no menu ('hidden') ──

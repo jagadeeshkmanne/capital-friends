@@ -223,6 +223,10 @@ function routeAction(action, params, userRecord) {
       if (Session.getActiveUser().getEmail() !== CONFIG.adminEmail) throw new Error('Not available');
       return foundUsStats_();
 
+    case 'admin:users':        // hidden admin page: everyone who signed up (AppStats.js)
+      if (Session.getActiveUser().getEmail() !== CONFIG.adminEmail) throw new Error('Not available');
+      return usersAdmin_();
+
     case 'auth:shared-members':
       return getSharedMembers(userRecord.spreadsheetId);
 

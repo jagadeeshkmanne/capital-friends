@@ -30,6 +30,7 @@ const ImportStatementPage = lazy(() => import('./pages/ImportStatementPage'))
 const PaperBookPage = lazy(() => import('./pages/PaperBookPage'))
 const FoundUsAdminPage = lazy(() => import('./pages/FoundUsAdminPage'))
 const FeedbackAdminPage = lazy(() => import('./pages/FeedbackAdminPage'))
+const UsersAdminPage = lazy(() => import('./pages/UsersAdminPage'))
 const FundRulePage = lazy(() => import('./pages/FundRulePage'))
 const NeedMoneyPage = lazy(() => import('./pages/NeedMoneyPage'))
 const FamilyNavPage = lazy(() => import('./pages/FamilyNavPage'))
@@ -90,6 +91,7 @@ export default function App() {
           <Route path="admin/paper" element={<Suspense fallback={<PageLoading />}><PaperBookPage /></Suspense>} />
           <Route path="admin/found-us" element={<Suspense fallback={<PageLoading />}><FoundUsAdminPage /></Suspense>} />
           <Route path="admin/feedback" element={<Suspense fallback={<PageLoading />}><FeedbackAdminPage /></Suspense>} />
+          <Route path="admin/users" element={<Suspense fallback={<PageLoading />}><UsersAdminPage /></Suspense>} />
           <Route path="admin/fund-rule" element={<Suspense fallback={<PageLoading />}><FundRulePage /></Suspense>} />
 
           {/* More (mobile) */}
