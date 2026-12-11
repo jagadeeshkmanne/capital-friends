@@ -109,6 +109,72 @@ function _secH(label, accent, badge) {
 }
 
 
+// ── In an emergency: for each health and life policy, whom to call, where the papers are, the holder's own note and
+// the plain steps. The steps hold for any insurer (no company's own process); the contacts are what the holder added
+// in the app's policy form (the policy's Dynamic Fields: agentName, agentPhone, helpline, papersAt, familyNote).
+var _SOS_STEPS = {
+  health: [
+    'Get treatment first. At a network hospital (one on the insurer\'s list) the covered bill can be settled directly with the insurer (cashless).',
+    'At the hospital\'s insurance (TPA) desk, show the health card or e-card and a photo ID, and ask for cashless. Call the claim helpline early and write down the claim number.',
+    'If cashless is not possible, pay and keep every original (bills, receipts, test reports, discharge summary), then file a reimbursement claim within the time the policy allows.'
+  ],
+  life: [
+    'Tell the insurer as soon as you can: on the claim helpline, at a branch or on their website. Anyone in the family can do this, and the agent can help.',
+    'Keep ready: the death certificate, the policy document or its number, the nominee\'s photo ID, address proof and a cancelled cheque. After an illness, the hospital records; after an accident, the FIR and post-mortem report.',
+    'Submit the insurer\'s claim form with copies of these and keep the claim number. If it is delayed, write to the insurer\'s grievance team; after that, the Insurance Ombudsman can help.'
+  ]
+};
+function _sosKind(t) {
+  t = String(t || '').toLowerCase();
+  if (t === 'health' || t === 'health insurance') return 'health';
+  if (t === 'term life' || t === 'life insurance' || t === 'term') return 'life';
+  return '';
+}
+function _telHref(n) { return 'tel:' + String(n || '').replace(/(?!^\+)[^\d]/g, ''); }
+function _emergencySection(policies, memNames, holder, cardStyle) {
+  var list = [];
+  for (var i = 0; i < (policies || []).length; i++) if (_sosKind(policies[i].policyType)) list.push(policies[i]);
+  if (!list.length) return '';
+  var lab = 'font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin:12px 0 6px';
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + cardStyle + '"><tbody><tr><td style="padding:20px">';
+  h += _secH('In an emergency', '#e11d48');
+  h += '<div style="font-size:13px;color:#475569;line-height:1.5;margin:-6px 0 14px">If ' + (holder ? _escHtml(holder) : 'the policy holder') + ' is in hospital or cannot speak, this is whom to call and what to do. The steps hold for any insurer.</div>';
+  for (var k = 0; k < list.length; k++) {
+    var p = list[k], df = p.dynamicFields || {}, kind = _sosKind(p.policyType);
+    var str = function (v) { return String(v == null ? '' : v).trim(); };
+    var agentName = str(df.agentName), agentPhone = str(df.agentPhone), helpline = str(df.helpline), papers = str(df.papersAt), note = str(df.familyNote);
+    var nominee = memNames[p.nominee] || p.nominee || '';
+    h += '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin-bottom:12px">';
+    h += '<div style="font-size:15px;font-weight:700;color:#1e293b">' + _escHtml(p.policyName || p.policyType) + '</div>';
+    h += '<div style="font-size:13px;color:#64748b;margin-top:2px">' + _escHtml([p.company, p.policyType, p.insuredMember ? 'Insured: ' + p.insuredMember : '', p.policyNumber ? 'Policy no. ' + p.policyNumber : '', nominee ? 'Nominee: ' + nominee : ''].filter(function (x) { return x; }).join(' \u00b7 ')) + '</div>';
+    h += '<div style="' + lab + '">Call first</div>';
+    var calls = [];
+    if (agentPhone) calls.push([(agentName || 'Agent') + ' (agent)', agentPhone]);
+    if (helpline) calls.push([(p.company || 'Insurer') + ' claim helpline', helpline]);
+    if (calls.length) {
+      for (var c = 0; c < calls.length; c++) {
+        h += '<div style="font-size:14px;color:#1e293b;margin:2px 0"><a href="' + _telHref(calls[c][1]) + '" style="color:#047857;font-weight:700;text-decoration:none">' + _escHtml(calls[c][1]) + '</a> &middot; ' + _escHtml(calls[c][0]) + '</div>';
+      }
+    } else {
+      h += '<div style="font-size:13px;color:#475569">Use the number on the ' + (kind === 'health' ? 'health card or the policy' : 'policy') + ', or the one on ' + _escHtml(p.company || 'the insurer') + '\'s own website. Be careful with numbers from search results: fake helplines are common.</div>';
+    }
+    h += '<div style="' + lab + '">Where the papers are</div>';
+    if (/^https?:\/\/\S+$/i.test(papers)) h += '<a href="' + _escHtml(papers) + '" style="font-size:14px;color:#047857;font-weight:600">Open the policy papers</a>';
+    else h += '<div style="font-size:14px;color:' + (papers ? '#1e293b' : '#94a3b8') + ';white-space:pre-wrap">' + (papers ? _escHtml(papers) : 'Not added yet.') + '</div>';
+    if (note) {
+      h += '<div style="' + lab + '">' + (holder ? 'A note from ' + _escHtml(holder) : 'A note for the family') + '</div>';
+      h += '<div style="font-size:14px;color:#1e293b;background:#f8fafc;border-left:3px solid #059669;padding:8px 12px;white-space:pre-wrap">' + _escHtml(note) + '</div>';
+    }
+    h += '<div style="' + lab + '">' + (kind === 'health' ? 'If someone is in hospital' : 'If the insured person passes away') + '</div>';
+    h += '<ol style="margin:0;padding-left:20px;font-size:13px;color:#334155;line-height:1.55">';
+    for (var s2 = 0; s2 < _SOS_STEPS[kind].length; s2++) h += '<li style="margin-bottom:4px">' + _escHtml(_SOS_STEPS[kind][s2]) + '</li>';
+    h += '</ol></div>';
+  }
+  h += '</td></tr></tbody></table>';
+  return h;
+}
+
+
 // ══════════════════════════════════════════════════════════════════════
 // MAIN TEMPLATE
 // ══════════════════════════════════════════════════════════════════════
@@ -1046,7 +1112,7 @@ function buildDashboardPDFHTML(data) {
       var ip = activeInsurance[ipi];
       var ipMN = ip.insuredMember || memNames[ip.memberId] || '-';
       var ipColor = insTypeColors[ip.policyType] || '#64748b';
-      var nominee = ip.nominee || (ip.dynamicFields ? (ip.dynamicFields['Nominee'] || ip.dynamicFields['nominee'] || '') : '') || '-';
+      var nominee = memNames[ip.nominee] || ip.nominee || (ip.dynamicFields ? (ip.dynamicFields['Nominee'] || ip.dynamicFields['nominee'] || '') : '') || '-';
       var premAmt = parseFloat(ip.premium) || 0;
       var premHtml = premAmt > 0 ? _fmtCur(premAmt) : '-';
       var premFreq = ip.premiumFrequency || '';
@@ -1072,6 +1138,11 @@ function buildDashboardPDFHTML(data) {
 
   h += _appCard();
   h += '</td></tr></tbody></table>'; // close Account Directory
+
+  // In an emergency: whom to call and what to do, for each health and life policy
+  var sosHolder = '';
+  for (var shi = 0; shi < familyMembers.length; shi++) if (familyMembers[shi].relationship === 'Self') { sosHolder = familyMembers[shi].memberName; break; }
+  h += _emergencySection(activeInsurance, memNames, sosHolder, _cs);
 
   // ══════════════════════════════════════════════════════════════════
   // FOOTER

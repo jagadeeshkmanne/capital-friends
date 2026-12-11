@@ -226,3 +226,40 @@
   .ie-main > .ie-tbl { grid-column: 1; grid-row: 1 }
   .ie-main > .ie-foot { grid-column: 1; grid-row: 2; margin-top: -4px }
 }
+
+/* ── Insurance: "In an emergency" ── */
+.ac-k.f { grid-row: span 4 }
+.ac-sos { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 44px; margin: 0; padding: 0 12px 0 16px; border: 0; border-top: 1px solid var(--border-light);
+  background: color-mix(in srgb, #f43f5e 7%, transparent); color: var(--text-primary); font: inherit; font-size: 13px; text-align: left; cursor: pointer }
+.ac-sos:hover { background: color-mix(in srgb, #f43f5e 12%, transparent) }
+.ac-sos:focus-visible { outline: 2px solid #fb7185; outline-offset: -2px }
+.ac-sos svg { flex: none; width: 16px; height: 16px; color: #fb7185 }
+.ac-sos b { flex: none; font-weight: 600 }
+.ac-sos span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; color: var(--text-muted) }
+.ac-sos span.add { color: #5fe0bd; font-weight: 600 }
+.ac-sos svg:last-child { color: var(--text-dim) }
+.ie { display: grid; gap: 18px; font-size: 14px; line-height: 1.5; color: var(--text-primary) }
+.ie h3 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-dim) }
+.ie-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 16px; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-inset) }
+.ie-facts dt { font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--text-dim) }
+.ie-facts dd { display: flex; align-items: center; gap: 4px; margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere }
+.ie-call { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card) }
+.ie-call + .ie-call { margin-top: 8px }
+.ie-ci { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #34d399; background: color-mix(in srgb, #10b981 16%, transparent) }
+.ie-ci svg { width: 17px; height: 17px }
+.ie-ct { flex: 1; min-width: 0 } .ie-ct b { display: block; font-size: 16px; font-weight: 700; letter-spacing: .2px } .ie-ct small { display: block; font-size: 12.5px; color: var(--text-muted) }
+.ie-cp { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer }
+.ie-cp:hover { background: var(--bg-hover); color: var(--text-primary) } .ie-cp svg { width: 14px; height: 14px }
+.ie-go { flex: none; padding: 8px 16px; border-radius: 999px; background: #00b386; color: #fff; font-weight: 600; font-size: 13.5px; text-decoration: none }
+.ie-go:hover { background: #00a07a }
+.ie-doc { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 14px; color: var(--text-primary); text-decoration: none; font-weight: 600 }
+.ie-doc:hover { border-color: #5fe0bd } .ie-doc svg { width: 17px; height: 17px; color: #5fe0bd } .ie-doc span { flex: 1 }
+.ie-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
+.ie-none { margin: 0; color: var(--text-muted) }
+.ie-note { margin: 0; padding: 10px 14px; border-left: 3px solid #5fe0bd; border-radius: 0 12px 12px 0; background: var(--bg-inset); white-space: pre-wrap; overflow-wrap: anywhere }
+.ie-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: ie }
+.ie-steps li { position: relative; padding-left: 34px; counter-increment: ie }
+.ie-steps li::before { content: counter(ie); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  font-size: 12px; font-weight: 700; color: #fb7185; background: color-mix(in srgb, #f43f5e 15%, transparent) }
+.ie-edit { display: inline-flex; align-items: center; justify-self: start; gap: 8px; padding: 0; border: 0; background: none; color: #5fe0bd; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer }
+.ie-edit svg { width: 14px; height: 14px }

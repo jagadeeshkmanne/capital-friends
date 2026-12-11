@@ -11,11 +11,11 @@ import { Copy, Pencil, ChevronDown, Plus } from 'lucide-react'
 import { useToast } from '../../context/ToastContext'
 import { copyText } from './accountKit'
 
-export function AccountCard({ badge, title, sub, chip, onEdit, fields, more = [] }) {
+export function AccountCard({ badge, title, sub, chip, onEdit, fields, more = [], foot }) {
   const shown = fields.filter(Boolean), extra = more.filter(Boolean)
   const Icon = badge.icon
   return (
-    <article className="ac-k">
+    <article className={foot ? 'ac-k f' : 'ac-k'}>
       <header className="ac-kh">
         <span className={`ac-lg${badge.icon ? ' sq' : ''}`} style={{ '--c': badge.color }} aria-hidden="true">{Icon ? <Icon /> : badge.text}</span>
         <span className="ac-t">
@@ -25,6 +25,7 @@ export function AccountCard({ badge, title, sub, chip, onEdit, fields, more = []
         <button type="button" className="ac-edit" onClick={onEdit} aria-label={`Edit ${title}`} title="Edit"><Pencil /></button>
       </header>
       <dl className="ac-kd">{shown.map((f) => <Field key={f.label} {...f} />)}</dl>
+      {foot}
       {extra.length > 0 ? (
         <details className="ac-more">
           <summary><span className="ac-mt" /><i className="n">{extra.length}</i><ChevronDown /></summary>

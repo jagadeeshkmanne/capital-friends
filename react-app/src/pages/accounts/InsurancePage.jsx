@@ -1,6 +1,7 @@
 // Family & accounts › Insurance: life cover, health cover and the premium for a year on top, then one card per policy.
 // Cover, who is insured, the policy number to copy and the premium; the nominee and notes under "More details".
-import { House, Car, Plane, HeartPulse, Shield, ShieldCheck, ShieldPlus } from 'lucide-react'
+import { useState } from 'react'
+import { House, Car, Plane, HeartPulse, Shield, ShieldCheck, ShieldPlus, LifeBuoy, ChevronRight } from 'lucide-react'
 import { formatINR } from '../../data/familyData'
 import { useData } from '../../context/DataContext'
 import { useMask } from '../../context/MaskContext'
@@ -9,6 +10,8 @@ import InsuranceForm from '../../components/forms/InsuranceForm'
 import PageLoading from '../../components/PageLoading'
 import { AccountCard, AccountsEmpty, Count, Stats, TabBar } from './AccountCard'
 import { exactINR, premiumText, useEditor, yearlyPremium } from './accountKit'
+import InsuranceEmergency from './InsuranceEmergency'
+import { emergencyOf } from '../../data/insuranceEmergency'
 
 // each policy type's picture and colour
 const TYPES = { 'Term Life': [Shield, '#22d3ee'], 'Life Insurance': [Shield, '#22d3ee'], Health: [HeartPulse, '#f472b6'], Motor: [Car, '#fbbf24'],
@@ -25,6 +28,8 @@ export default function InsurancePage({ list, member }) {
   const premium = rows.reduce((s, p) => s + yearlyPremium(p), 0)
   // the nominee is kept as a member's ID (older policies may have a name)
   const nameOf = (id) => (members || []).find((m) => m.memberId === id)?.memberName || id
+  const holder = (members || []).find((m) => m.relationship === 'Self')?.memberName || ''
+  const [sos, setSos] = useState(null)   // the policy whose "In an emergency" page is open
 
   return (<>
     <section id="ac-panel" className="ac-panel" role="tabpanel" aria-labelledby="ac-tab-insurance">
@@ -56,14 +61,33 @@ export default function InsurancePage({ list, member }) {
                 more={[
                   { label: 'Nominee', value: p.nominee ? mv(nameOf(p.nominee), 'name') : null },
                   p.notes && { label: 'Notes', value: p.notes, wide: true },
-                ]} />
+                ]}
+                foot={<SosBar p={p} onOpen={() => setSos(p)} />} />
             )
           })}
         </div>
       </>)}
     </section>
+    <Modal open={!!sos} onClose={() => setSos(null)} title={sos ? `In an emergency · ${sos.policyName || sos.policyType}` : ''}>
+      {sos && <InsuranceEmergency policy={sos} nominee={sos.nominee ? nameOf(sos.nominee) : ''} holder={holder} onEdit={() => { const p = sos; setSos(null); ed.edit(p) }} />}
+    </Modal>
     <Modal open={ed.open} onClose={ed.close} title={ed.editing ? 'Edit Insurance Policy' : 'Add Insurance Policy'} wide>
       <InsuranceForm key={ed.editing?.policyId || 'new'} initial={ed.editing || undefined} onSave={ed.save} onDelete={ed.editing ? ed.deactivate : undefined} onCancel={ed.close} />
     </Modal>
   </>)
+}
+
+/** the bar at the foot of a policy card: who to call, or a nudge to add it */
+function SosBar({ p, onOpen }) {
+  const { mv } = useMask()
+  const e = emergencyOf(p)
+  const who = e.agentPhone ? `${e.agentName ? mv(e.agentName, 'name') : 'Agent'} · ${mv(e.agentPhone, 'mobile')}`
+    : e.helpline ? `Helpline · ${mv(e.helpline, 'mobile')}` : ''
+  return (
+    <button type="button" className="ac-sos" onClick={onOpen}>
+      <LifeBuoy /><b>In an emergency</b>
+      <span className={who ? undefined : 'add'}>{who || 'Add who to call'}</span>
+      <ChevronRight />
+    </button>
+  )
 }
