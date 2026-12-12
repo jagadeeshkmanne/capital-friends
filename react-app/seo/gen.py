@@ -2,7 +2,7 @@
 """Generates the public SEO pages (calculators + feature pages) into react-app/public/<slug>/index.html,
 plus public/sitemap.xml and public/seo/{site.css,calc.js}. Run: python3 seo/gen.py  (from react-app/).
 Content lives in PAGES below; edit and re-run. The pages are plain HTML so Google indexes them fully."""
-import os, sys, json, re, datetime
+import os, sys, json, re, datetime, html
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from illus import art as _art, CSS as ART_CSS
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public')
@@ -112,8 +112,8 @@ def head(p, url):
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>{p['title']}</title>
-<meta name="description" content="{p['desc']}" />
+<title>{html.escape(p['title'])}</title>
+<meta name="description" content="{html.escape(p['desc'])}" />
 <link rel="canonical" href="{url}" />
 <meta name="robots" content="index, follow, max-image-preview:large" />
 <meta name="theme-color" content="#0a0f1f" />
@@ -121,9 +121,9 @@ def head(p, url):
 <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet" />
 <meta property="og:type" content="website" /><meta property="og:site_name" content="Capital Friends" />
-<meta property="og:url" content="{url}" /><meta property="og:title" content="{p['title']}" />
-<meta property="og:description" content="{p['desc']}" /><meta property="og:image" content="{SITE}/og-image.png" />
-<meta name="twitter:card" content="summary_large_image" /><meta name="twitter:title" content="{p['title']}" /><meta name="twitter:description" content="{p['desc']}" /><meta name="twitter:image" content="{SITE}/og-image.png" />
+<meta property="og:url" content="{url}" /><meta property="og:title" content="{html.escape(p['title'])}" />
+<meta property="og:description" content="{html.escape(p['desc'])}" /><meta property="og:image" content="{SITE}/og-image.png" />
+<meta name="twitter:card" content="summary_large_image" /><meta name="twitter:title" content="{html.escape(p['title'])}" /><meta name="twitter:description" content="{html.escape(p['desc'])}" /><meta name="twitter:image" content="{SITE}/og-image.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/seo/site.css" />
@@ -148,9 +148,21 @@ CSS += r"""
 .gside .dark a.go{display:block;background:#10b981;color:#06281b;font-weight:700;text-align:center;padding:10px;border-radius:10px}.gside .dark a.go:hover{background:#34d399}
 .pn{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}.pn a{display:block;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;font-weight:700;color:#0f172a}
 .pn a:hover{border-color:#10b981;text-decoration:none}.pn a small{display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:2px}.pn a.next{text-align:right}
-@media(max-width:1000px){.gwrap{grid-template-columns:1fr}.gside{position:static}.gside .box{columns:2;column-gap:8px}.gside .box b,.gside .dark{column-span:all}.gside .box a{break-inside:avoid}}
+@media(max-width:1000px){.gwrap{grid-template-columns:1fr}.gside{position:static;order:3;max-height:none}.gside .box{columns:2;column-gap:8px}.gside .box b,.gside .dark{column-span:all}.gside .box a{break-inside:avoid}}
 @media(max-width:560px){.gside .box{columns:1}.pn{grid-template-columns:1fr}.pn a.next{text-align:left}}
 .art-h{margin-top:34px}.art-h+.art{margin-top:12px}
+/* phones: the answer stays in view while you type; money boxes show the amount in words; two boxes a row */
+.rsticky{display:none}.calc label .amt{margin-left:6px;font-weight:700;color:#059669;white-space:nowrap}
+@media(max-width:820px){
+ .rsticky:not(:empty){display:flex;justify-content:space-between;align-items:baseline;gap:10px;position:sticky;top:60px;z-index:5;margin:-18px -18px 14px;padding:10px 16px;background:#0b1220;color:#cbd5e1;border-radius:14px 14px 0 0;font-size:12px;letter-spacing:.6px;text-transform:uppercase}
+ .rsticky b{font-family:'Poppins',sans-serif;font-size:20px;letter-spacing:0;text-transform:none;color:#34d399}
+ .calc .row{display:contents}.calc .f,.calc .row .f,.calc .row .f+.f{margin-top:12px!important;display:grid;grid-template-columns:minmax(0,1fr) 44%;align-items:center;justify-content:normal;column-gap:12px}
+ .calc>.rsticky+.f,.calc>.rsticky+.row>.f:first-child{margin-top:0!important}
+ .calc .f label{margin:0}.calc .f input,.calc .f select{padding:9px 10px}.calc .f .hint{grid-column:1/-1;margin-top:3px;padding-top:0}
+ .calc .hint{font-size:11px}.lead{font-size:15.5px;margin-bottom:18px}
+}
+@media(max-width:760px){.rsticky:not(:empty){top:54px}}
+
 h2[id]{scroll-margin-top:72px}
 """ + ART_CSS
 
@@ -206,7 +218,7 @@ def footer(tools, feats):
     return f"""<footer class="bot"><div class="in">
 <div><b>Free calculators</b>{t}</div>
 <div><b>Guides</b>{f}</div>
-<div><b>Capital Friends</b><a href="/goal-planner/">Goal planner (free)</a><a href="/">Open the app</a><a href="/donate">Support the project</a></div>
+<div><b>Capital Friends</b><a href="/goal-planner/">Goal planner (free)</a><a href="/">Open the app</a><a href="/donate" rel="nofollow">Support the project</a></div>
 <div><b>Trust</b><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms</a><a href="https://github.com/jagadeeshkmanne/capital-friends" rel="noopener">Open source on GitHub</a><a href="https://www.youtube.com/@capitalfriendsin" rel="noopener">YouTube channel</a></div>
 <div class="legal">Capital Friends is a free, open-source family portfolio tracker. Your data stays in your own Google Drive. Calculators and content are for information only and are not investment advice. Mutual fund investments are subject to market risks; read all scheme related documents carefully. © {datetime.date.today().year} Jagadeesh Manne.</div>
 </div></footer>"""
@@ -281,7 +293,7 @@ def calc_html(p):
 <div class="kv"><div><div class="lbl">{c['out'][1]}</div><b id="r-invested">—</b></div><div><div class="lbl">{c['out'][2]}</div><b id="r-gain">—</b></div></div>
 <div id="r-bar"></div><p class="note" id="r-note" style="margin-top:14px"></p></div>"""
     tbl = '<div class="tbl" id="r-table"></div>' if c.get('table', True) else ''
-    return f'<div class="grid"><form class="calc" data-calc="{c["id"]}" onsubmit="return false">{form}</form><div>{res}{tbl}</div></div>'
+    return f'<div class="grid"><form class="calc" data-calc="{c["id"]}" onsubmit="return false"><div class="rsticky" id="r-sticky" aria-hidden="true"></div>{form}</form><div>{res}{tbl}</div></div>'
 
 def page(slug, p, tools, feats):
     url = f'{SITE}/{slug}/'
@@ -335,13 +347,13 @@ add('sip-calculator', nav='SIP calculator', blurb='Monthly SIP → value after N
    field('f-years', 'Investment period (years)', 15, 1), '<div class="row">' + field('f-stepup', 'Yearly step-up (%)', 0, 1, 'Optional: raise the SIP every year, e.g. 10% with your salary.') + field('f-lump', 'Starting lumpsum (₹)', 0, 10000, 'Optional: money you invest today along with the SIP.') + '</div>']),
  body="""<h2>How the SIP calculator works</h2>
 <p>A SIP (Systematic Investment Plan) invests a fixed amount every month. Each instalment then compounds for the months left in your period, so early instalments grow the most. The calculator uses the standard SIP formula with monthly compounding:</p>
-<p><strong>Value = P × [((1 + r)<sup>n</sup> − 1) ÷ r] × (1 + r)</strong>, where P is the monthly SIP, r is the monthly rate (yearly return ÷ 12) and n is the number of months. With a step-up, the SIP amount is raised once a year and the same formula runs month by month.</p>
+<p><strong>Value = P × [((1 + r)<sup>n</sup> − 1) ÷ r] × (1 + r)</strong>, where P is the monthly SIP, r is the monthly rate that compounds to your yearly return (12% a year is 0.949% a month) and n is the number of months. Many calculators use 12 ÷ 12 = 1% a month, which is really 12.68% a year, so they show a little more: about ₹50.5 lakh instead of ₹47.6 lakh for ₹10,000 a month over 15 years. With a step-up, the SIP amount is raised once a year and the same formula runs month by month.</p>
 <h2>What the numbers mean</h2>
 <ul><li><strong>Total invested</strong> is only the money that left your bank account. It never includes profit that moved between funds.</li>
 <li><strong>Estimated returns</strong> is the growth on top of that, before tax and exit load.</li>
 <li>The year-by-year table shows when compounding starts doing the heavy lifting: in a 20-year SIP, more than half of the final value usually comes from returns, not instalments.</li></ul>
 <h2>Why a step-up SIP matters</h2>
-<p>Most people start a SIP they can afford today and never raise it. A 10% yearly step-up on a ₹10,000 SIP at 12% for 20 years adds roughly ₹70 lakh to the final value compared with a flat SIP. Try it above: switch the step-up between 0 and 10 and watch the difference.</p>
+<p>Most people start a SIP they can afford today and never raise it. A 10% yearly step-up on a ₹10,000 SIP at 12% for 20 years roughly doubles the final value: about ₹92 lakh becomes about ₹1.86 crore. Try it above: switch the step-up between 0 and 10 and watch the difference.</p>
 <h2>SIP calculator vs your real portfolio</h2>
 <p>A calculator assumes one steady return. Real funds rise and fall, SIPs get paused, and money is switched between funds. That is why the invested amount in most apps drifts away from what you actually put in. Capital Friends reads your CAMS statement and shows your real SIPs, real money-in and the XIRR you are actually earning, for every family member.</p>""",
  preview=(['funds','mail'], 'What this looks like with your real funds', 'A calculator assumes one steady return. In Capital Friends the same numbers come from your actual SIPs, with the real money-in, XIRR and CAGR for every fund and every family member.'),
@@ -349,7 +361,8 @@ add('sip-calculator', nav='SIP calculator', blurb='Monthly SIP → value after N
       ('What return should I assume for a SIP?', 'For diversified equity funds, 10–12% a year is a common long-term planning assumption. For hybrid funds 9–10%, and for debt funds 6–8%. Lower assumptions keep you safe.'),
       ('Is SIP better than lump sum?', 'A SIP spreads purchases over time, so you buy more units when prices are low. A lump sum works better when markets rise steadily. Most salaried investors use a SIP because income arrives monthly. Compare both with the <a href="/lumpsum-calculator/">lumpsum calculator</a>.'),
       ('How is SIP return calculated for an existing portfolio?', 'For money already invested, use XIRR, which accounts for the date of every instalment. The <a href="/xirr-calculator/">XIRR calculator</a> does this, and Capital Friends does it automatically from your CAMS statement.'),
-      ('Does the calculator include tax?', 'No. Equity fund gains above ₹1.25 lakh a year are taxed at 12.5% (long term), so your take-home value will be a little lower.')],
+      ('Does the calculator include tax?', 'No. Equity fund gains above ₹1.25 lakh a year are taxed at 12.5% (long term), so your take-home value will be a little lower.'),
+      ('Why is this a little lower than some other SIP calculators?', 'Because 12% a year here means exactly 12% a year: each instalment grows at 0.949% a month, which compounds to 12% in a year, the same rule the Capital Friends app and the lumpsum calculator use. Calculators that use 12 ÷ 12 = 1% a month are really assuming 12.68% a year.')],
  related=['lumpsum-calculator', 'xirr-calculator', 'retirement-corpus-calculator', 'cagr-calculator'])
 
 add('lumpsum-calculator', nav='Lumpsum calculator', blurb='One-time investment → future value at a given return.',
@@ -399,7 +412,7 @@ add('cagr-calculator', nav='CAGR calculator', blurb='Annualised growth from a st
  desc='Free CAGR calculator: enter the start value, end value and years to get the compound annual growth rate, absolute return and a year-wise projection. Works for mutual funds, stocks, FDs and property.',
  h1='CAGR Calculator', lead='CAGR (Compound Annual Growth Rate) turns a total return over several years into one yearly rate, so you can compare a fund, a stock, an FD and a flat you bought in different years.',
  calc=dict(id='cagr', out=['CAGR (per year)', 'Total gain', 'Absolute return'], fields=[
-   field('f-start', 'Starting value (₹)', 100000, 1000), field('f-end', 'Ending value (₹)', 250000, 1000), field('f-years', 'Number of years', 7, 0.5)]),
+   field('f-start', 'Starting value (₹)', 100000, 1000), field('f-end', 'Ending value (₹)', 250000, 1000), field('f-years', 'Number of years', 7, 0.5, 'Months count too: 2.5 is 2 years 6 months.')]),
  body="""<h2>The CAGR formula</h2>
 <p><strong>CAGR = (End value ÷ Start value)<sup>1 ÷ years</sup> − 1</strong>. ₹1 lakh becoming ₹2.5 lakh in 7 years is an absolute return of 150% but a CAGR of about 14% a year. CAGR is the rate at which a single lump sum would have had to grow every year to reach the same result.</p>
 <h2>CAGR vs XIRR: which one do I need?</h2>
@@ -423,7 +436,7 @@ add('xirr-calculator', nav='XIRR calculator', blurb='Your real annual return fro
  h1='XIRR Calculator', lead='XIRR is the one honest return number for money invested on different dates: SIPs, top-ups, bonuses. Enter your purchases and today\'s value; the calculator finds the annual rate that makes them match.',
  calc=dict(id='xirr', out=['XIRR (per year)', 'Total invested', 'Gain'], fields=xirr_fields, table=False), cta='xirr',
  body="""<h2>What XIRR is</h2>
-<p>XIRR (extended internal rate of return) finds the single yearly rate at which every purchase, compounded from its own date, adds up to today's value. It is what Excel's <code>=XIRR()</code> computes. A SIP of ₹50,000 a year for 4 years worth ₹2.8 lakh in late 2026 is an XIRR of about 11%, even though the absolute gain looks like 40%.</p>
+<p>XIRR (extended internal rate of return) finds the single yearly rate at which every purchase, compounded from its own date, adds up to today's value. It is what Excel's <code>=XIRR()</code> computes. ₹50,000 invested every January from 2022 to 2025, worth ₹2.8 lakh in December 2026, is an XIRR of about 10% a year, even though the absolute gain looks like 40%.</p>
 <h2>XIRR vs CAGR vs absolute return</h2>
 <ul><li><strong>Absolute return</strong> ignores time. 40% over 4 years and 40% over 10 years look the same.</li>
 <li><strong><a href="/cagr-calculator/">CAGR</a></strong> fixes time but assumes one lump sum at the start.</li>
@@ -450,7 +463,7 @@ add('retirement-corpus-calculator', nav='Retirement corpus calculator', blurb='C
    '<div class="row">' + field('f-prerate', 'Return till retirement (%)', 12, 0.5) + field('f-have', 'Already saved for retirement (₹)', 2000000, 50000) + '</div>']), cta='retire',
  body="""<h2>How the corpus is calculated</h2>
 <ol class="steps"><li>Today's monthly expenses are inflated to the retirement year: ₹60,000 at 6% for 20 years becomes about ₹1.9 lakh a month.</li>
-<li>The corpus is sized so that inflation-rising withdrawals last from retirement to the age you choose, while the remaining money earns the post-retirement return. This is more realistic than a flat "25× expenses" rule.</li>
+<li>The corpus is the bigger of two numbers: the app's safe-withdrawal rule (25× the first year's expenses for 25–34 years of retirement, more for longer), and the amount that lasts exactly till the age you choose at your return after retiring, with each year's withdrawal rising with inflation. A low return after retiring therefore never leaves you short, and the table shows the money left every year.</li>
 <li>What you have already saved is grown at the pre-retirement return. The gap is converted into a monthly SIP for the years left.</li></ol>
 <h2>What people get wrong</h2>
 <ul><li><strong>Ignoring inflation.</strong> At 6%, prices double every 12 years. A 35-year-old retiring at 55 needs more than 3× today's expenses per month.</li>
@@ -554,7 +567,7 @@ add('tools', nav='All calculators', blurb='',
  body='<div class="cards">' + ''.join(f'<div class="card"><a href="/{s}/">{PAGES[s]["nav"]}</a><p>{PAGES[s]["blurb"]}</p></div>' for s in TOOLS) + '</div>'
       '<h2>Plan a goal with the real planner</h2><div class="cards"><div class="card"><a href="/goal-planner/">Goal planner</a><p>Retirement, child education, a house or any goal: the app\'s own planner, free, no sign-in to plan.</p></div></div>',
  faq=[('Are these calculators free?', 'Yes, free with no login and no ads. They run in your browser; nothing you type is sent anywhere.'),
-      ('How accurate are they?', 'They use standard formulas (monthly-compounded SIP, compound growth, XIRR by bisection). Results depend on the return and inflation you assume.'),
+      ('How accurate are they?', 'They use standard formulas: a yearly return is applied month by month at the rate that compounds to exactly that return (the same rule as the Capital Friends app), compound growth, and XIRR from the exact dates. Results depend on the return and inflation you assume.'),
       ('Can I use the numbers for my own portfolio?', 'Yes: Capital Friends, the free app behind these pages, applies the same maths to your real mutual funds, stocks, EPF and FDs for the whole family.')],
  related=['mutual-fund-portfolio-tracker', 'family-net-worth-tracker', 'retirement-bucket-strategy'])
 add('guides', nav='All guides', blurb='',
@@ -568,20 +581,123 @@ add('guides', nav='All guides', blurb='',
       ('Is this investment advice?', 'No. The app and these guides show facts about your own money; what you do with them is your decision.')],
  related=['mutual-fund-portfolio-tracker', 'retirement-bucket-strategy', 'goal-based-investing'])
 
+# Titles, descriptions and h1s as they are on the live pages (the 11 Dec SEO pass edited the pages; kept here so a re-run keeps them)
+SEO_LIVE = {
+ "sip-calculator": {
+  "desc": "Free SIP calculator for Indian mutual funds: SIP value after 5–30 years with optional yearly step-up and a starting lumpsum, plus a year-by-year table.",
+  "title": "SIP Calculator – Step-up SIP and SIP + Lumpsum (Free)"
+ },
+ "swp-calculator": {
+  "title": "SWP Calculator – Monthly Income From Your Corpus (India)",
+  "desc": "Free SWP calculator: enter your corpus, monthly withdrawal, expected return and inflation to see how long the money lasts. For retirees and FIRE planners."
+ },
+ "cagr-calculator": {
+  "desc": "Free CAGR calculator: enter start value, end value and years to get the annual growth rate, absolute return and a year-wise table for funds, stocks or FDs."
+ },
+ "xirr-calculator": {
+  "desc": "Free XIRR calculator for mutual funds, SIPs and stocks: enter each purchase with its date and today's value to get your real annual return. No login needed."
+ },
+ "retirement-corpus-calculator": {
+  "desc": "Free retirement calculator for India: from today's expenses, age, retirement age and inflation, get the corpus you need and the monthly SIP to close the gap.",
+  "title": "Retirement Corpus Calculator India – Corpus & SIP Needed"
+ },
+ "fire-calculator": {
+  "desc": "Free FIRE calculator for India: your financial independence number from yearly expenses and a safe withdrawal rate, and the age you reach it."
+ },
+ "net-worth-calculator": {
+  "desc": "Free net worth calculator for India: add mutual funds, stocks, FDs, EPF, gold and property, subtract loans, and see your net worth and how much is liquid."
+ },
+ "your-data-in-your-google-drive": {
+  "title": "Portfolio Tracker With No Bank Login – Data in Your Drive",
+  "desc": "Capital Friends keeps your family's data in one Google Sheet in your own Drive: no server, no bank login. What the permissions mean and how to delete it all."
+ },
+ "family-members-and-accounts": {
+  "title": "Family Financial Records: Members, Banks and Accounts",
+  "desc": "One list of every family member, bank account and investment account (Zerodha, Groww, distributor) and its bank. No account numbers, no bank login."
+ },
+ "financial-health-check": {
+  "title": "Family Financial Health Check – 7 Questions Before You Invest",
+  "desc": "A free family financial health check: health cover, term cover, emergency fund, Will, nominees, family awareness and goals. Each gap becomes an action item."
+ },
+ "cams-cas-import": {
+  "title": "CAMS CAS Statement: Download and Import Every MF Transaction",
+  "desc": "Download the CAMS + KFintech CAS PDF for free and import it into Capital Friends: every fund, SIP and switch of every family member, with real XIRR."
+ },
+ "mutual-fund-portfolio-tracker": {
+  "title": "Mutual Fund Portfolio Tracker for Families – Free, CAS Import",
+  "desc": "Free mutual fund tracker: import your CAMS CAS and see real XIRR for every fund and family member, funds below their high, targets and what your funds hold."
+ },
+ "portfolio-rebalancing": {
+  "title": "Mutual Fund Portfolio Rebalancing: Targets, Drift and Fixes",
+  "desc": "Rebalance a mutual fund portfolio without guesswork: set a target per fund, see the drift, and fix it with SIP changes, a lump sum or switches."
+ },
+ "stock-portfolio-tracker": {
+  "title": "Stock Portfolio Tracker for Families – Import From Any Broker",
+  "desc": "Track the family's stocks next to mutual funds: import holdings from Zerodha, Groww or any broker, or a CDSL/NSDL statement. Value and profit per stock."
+ },
+ "track-fd-ppf-epf-gold-property": {
+  "title": "Track FD, PPF, EPF, NPS, Gold and Property in One Net Worth",
+  "desc": "Track FDs, PPF, EPF, NPS, bonds, gold and silver by weight, property and loans in one family net worth, and see how EPF and PPF count toward retirement."
+ },
+ "insurance-tracker": {
+  "title": "Family Insurance Tracker – Policies, Nominees, Cover Check",
+  "desc": "Every life and health policy of the family in one place, with nominee, premium and renewal date. Checks if the cover is enough and reminds you before renewal."
+ },
+ "goal-based-investing": {
+  "title": "Goal-Based Investing in India – Glide Path for Every Goal",
+  "desc": "Plan retirement, children's education and any goal: inflation-adjusted targets, the SIP needed, and a glide path that moves money to safe funds near the date."
+ },
+ "retirement-bucket-strategy": {
+  "title": "3-Bucket Retirement Strategy India: Income, Stability, Growth",
+  "desc": "The three-bucket retirement strategy with Indian examples: 2 years of expenses for income, 5 for stability, growth for the rest, refilled from your own funds."
+ },
+ "family-net-worth-tracker": {
+  "title": "Free Family Net Worth Tracker for India – Every Member & Asset",
+  "desc": "Track your whole family's net worth free: mutual funds, stocks, FDs, EPF, gold and loans for every member, updated daily, in a Google Sheet in your own Drive.",
+  "h1": "Free family net worth tracker for India"
+ },
+ "family-financial-blueprint-email": {
+  "title": "Family Financial Blueprint: Daily Email of Where Your Money Is",
+  "desc": "One morning email from your own Gmail to the family members you choose: net worth, accounts, funds, policies with nominees, loans, goals and alerts."
+ },
+ "best-free-portfolio-tracker-india": {
+  "title": "Best Free Portfolio Tracker in India – INDmoney vs Kuvera",
+  "desc": "Honest comparison of free portfolio trackers in India: Capital Friends, INDmoney, Kuvera and Value Research. Where your data lives, what it costs, who it suits."
+ },
+ "tools": {
+  "title": "Free Financial Calculators India – SIP, SWP, XIRR, Retirement",
+  "desc": "Free, no-login calculators for Indian investors: SIP, step-up SIP, lumpsum, SWP, CAGR, XIRR, retirement corpus, emergency fund, FIRE and net worth."
+ },
+ "guides": {
+  "title": "Free Guides: Track Mutual Funds, Stocks, Net Worth and Goals",
+  "desc": "Plain-English guides: track mutual funds and stocks for the whole family, import a CAMS statement, plan goals and retire with the three-bucket strategy."
+ },
+ "lumpsum-calculator": {
+  "title": "Lumpsum Calculator – Mutual Fund Lumpsum Returns (Free)"
+ }
+}
+for _s, _v in SEO_LIVE.items(): PAGES[_s].update(_v)
+
 # ─────────────────────────── write ───────────────────────────
 LLMS_HEAD = """# Capital Friends
 
-> Capital Friends (https://capitalfriends.in) is a free, open-source family portfolio tracker for India. It tracks mutual funds, stocks, fixed deposits, PPF, EPF, NPS, gold and silver, property, insurance and loans for every family member in one dashboard, and keeps all the data in one Google Sheet in the user's own Google Drive. No bank or broker login, no server database, no ads, no paid tier.
+> Capital Friends (https://capitalfriends.in) is a free, open-source family net worth and portfolio tracker for India. It tracks mutual funds, stocks (Indian and foreign), fixed deposits, PPF, EPF, NPS, gold and silver, property, insurance and loans for every family member in one dashboard, plans goals and retirement, and keeps all the data in one Google Sheet in the user's own Google Drive. No bank or broker login, no server database, no ads, no paid tier.
 
 - Who it is for: Indian families who want every member's money in one place without giving an app their bank or broker passwords, and people who want a tracker and planner rather than another investing app.
-- Mutual funds: import each member's CAMS + KFintech consolidated account statement (CAS) PDF. Every purchase, SIP, switch, STP and redemption comes in with its real date; switches are not counted as new money, so money-in, XIRR and CAGR are correct per fund, portfolio, member and family. NAVs update daily from AMFI.
-- Stocks: holdings from a broker Excel file or a CDSL/NSDL statement, per demat account; prices update daily.
-- Everything else: fixed deposits, PPF, EPF, NPS, bonds, gold and silver by weight at today's rate, property, loans with EMI and months left, and insurance policies with nominees and a coverage check.
-- Planning: a family net worth dashboard; funds below their own all-time high; target allocation with rebalancing by SIP split, lump sum or buy-and-sell; goal-based investing with a de-risk glide path; the three-bucket retirement strategy (Income: 2 years of expenses, Stability: the next 5 years, Growth: the rest) with refill rules for good, bad and recovery years; a financial health check.
+- Mutual funds: import each member's CAMS + KFintech consolidated account statement (CAS) PDF. Every purchase, SIP, switch, STP and redemption comes in with its real date; switches are not counted as new money, so money-in, XIRR and CAGR are correct per fund, portfolio, member and family. Shows what each fund really holds, overlap between funds, and how far each fund is below its own all-time high.
+- Stocks: holdings from a broker Excel file or a CDSL/NSDL statement, per demat account. US and other foreign stocks are valued in rupees at the day's exchange rate.
+- Automatic prices: mutual fund NAVs (from AMFI), Indian and foreign stock prices, and gold and silver prices update by themselves several times a day. FDs, PPF, EPF and NPS are updated by the user, and the app reminds them when a value is getting old.
+- Everything else: fixed deposits, PPF, EPF, NPS, bonds, gold and silver by weight at today's rate, property, loans with EMI and months left, bank accounts (including NRE and NRO), and insurance policies with nominees and a coverage check.
+- Family NAV: the family's net worth tracked like a mutual fund's NAV, so new money and withdrawals don't count as returns; shows the change over a day, week, month and years, and a year-by-year history.
+- Goals: one plan for all goals from the money set aside for them, with inflation-adjusted targets and a glide path. Each month it lists the exact switches (which fund, how many units) that keep every goal on track (de-risk alerts), and the extra SIP or lump sum needed when goals fall short. Goals paid over several years, like college fees over 4 years, keep the later years' money invested longer.
+- Retirement: the three-bucket strategy (Income: 2 years of expenses, Stability: the next 5 years, Growth: the rest) with refills based on how the market is doing; EPF, PPF and NPS count toward retirement.
+- Need money: when cash is needed suddenly, it shows which investments to withdraw from today based on the market (safer money first in a fall, skipping lock-ins), or borrowing against funds and FDs instead.
+- Income and expenses: monthly take-home income and expenses, with EMIs, insurance premiums and SIPs filled in; used for the emergency fund and retirement spending.
+- More planning: target allocation with rebalancing by SIP split, lump sum or switches; a financial health check; reminders and a monthly action list.
 - Family email: a daily or monthly email to the family members you choose, with where everything is.
-- Privacy: the app reads and writes the user's own Google Sheet as the signed-in user. There is no server database and the developer cannot see the data. The sheet can be downloaded as Excel any time.
+- Privacy: the app reads and writes the user's own Google Sheet as the signed-in user. There is no server database and the developer cannot see the financial data; the app keeps only a sign-in list (email, name, sign-up and last sign-in dates), and the website counts visits with Google Analytics. The sheet can be downloaded as Excel any time.
 - Cost: free forever, no ads, no paid tier; voluntary donations only. Source code: https://github.com/jagadeeshkmanne/capital-friends
-- Trade-offs: no direct link to banks, brokers or fund houses (data comes from statements, files or manual entry); a web app that works in mobile browsers, not a native app; India only; information and tracking only, not investment advice, and no investing through the app.
+- Trade-offs: no direct link to banks, brokers or fund houses (data comes from statements, files or manual entry); a web app that works in mobile browsers and can be installed on the home screen, not an app-store app; India only; information and tracking only, not investment advice, and no investing through the app.
 - Often compared with: INDmoney and Kuvera (investing apps that also track) and Value Research Online (fund research with a portfolio tracker). Capital Friends does tracking and planning only and can be used alongside any of them.
 - Made by: Jagadeesh Manne, an Indian investor who built it for his own family and shares it free. Demo videos: https://www.youtube.com/@capitalfriendsin
 """

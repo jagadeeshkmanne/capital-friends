@@ -29,6 +29,15 @@
   // true when any of these boxes is empty: the calculator then shows a prompt instead of a result built on zeros
   var blank = function (ids) { for (var i = 0; i < ids.length; i++) { var el = $(ids[i]); if (el && !isFinite(parseFloat(el.value))) return true; } return false; };
   var yrs = function (n) { return n + (n === 1 ? ' year' : ' years'); };
+  // A yearly return as the monthly rate that compounds to exactly that much in a year (12% a year = 0.949% a month,
+  // the same rule as the Capital Friends app). 12 ÷ 12 = 1% a month would really be 12.68% a year.
+  var mrate = function (annualPct) { return Math.pow(1 + annualPct / 100, 1 / 12) - 1; };
+  var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+  var ym = function (months, short) {   // 115 -> "9 years 7 months" (short: "9 yrs 7 mo")
+    var y = Math.floor(months / 12), m = months % 12;
+    var a = short ? [plural(y, 'yr', 'yrs'), plural(m, 'mo', 'mo')] : [plural(y, 'year', 'years'), plural(m, 'month', 'months')];
+    return y && m ? a[0] + ' ' + a[1] : y ? a[0] : a[1];
+  };
   var times = function (x) { return !isFinite(x) ? '' : ' (' + (x >= 1000 ? Math.round(x).toLocaleString('en-IN') : x.toFixed(1)) + 'x)'; };
   // cross-field rule (e.g. retirement age after today's age): correct the box too, unless the user is still typing in it
   var atLeast = function (id, v, min) { if (v > min) return v; var el = $(id); if (el && document.activeElement !== el) el.value = min + 1; return min + 1; };
@@ -41,7 +50,7 @@
 
   // ---------- maths ----------
   function sipFV(p, annualPct, years, stepUpPct, lump) {
-    var r = annualPct / 100 / 12, n = Math.round(years * 12), fv = lump || 0, inv = lump || 0, rows = [], m = p;
+    var r = mrate(annualPct), n = Math.round(years * 12), fv = lump || 0, inv = lump || 0, rows = [], m = p;
     for (var i = 1; i <= n; i++) {
       if (stepUpPct && i > 1 && (i - 1) % 12 === 0) m = m * (1 + stepUpPct / 100);
       fv = (fv + m) * (1 + r); inv += m;
@@ -55,7 +64,7 @@
     return { fv: p * Math.pow(1 + annualPct / 100, years), invested: p, rows: rows };
   }
   function swp(corpus, monthly, annualPct, years, inflPct) {
-    var r = annualPct / 100 / 12, bal = corpus, out = 0, rows = [], w = monthly, lastedMonths = 0, n = Math.round(years * 12);
+    var r = mrate(annualPct), bal = corpus, out = 0, rows = [], w = monthly, lastedMonths = 0, n = Math.round(years * 12);
     for (var i = 1; i <= n; i++) {
       if (inflPct && i > 1 && (i - 1) % 12 === 0) w = w * (1 + inflPct / 100);
       bal = bal * (1 + r) - w; out += w; lastedMonths = i;
@@ -107,8 +116,8 @@
     swp: function () {
       if (blank(['f-corpus', 'f-withdraw', 'f-rate', 'f-years'])) return prompt('Enter the starting corpus, the monthly withdrawal, the expected return and the number of years.');
       var c = num('f-corpus'), w = num('f-withdraw'), r = num('f-rate'), y = num('f-years'), inf = num('f-inflation'); var o = swp(c, w, r, y, inf);
-      setText('r-value', short(o.final)); setText('r-invested', short(o.withdrawn)); setText('r-gain', o.exhausted ? (Math.floor(o.lasted / 12) + ' yrs ' + (o.lasted % 12) + ' mo') : y + ' years');
-      setText('r-note', o.exhausted ? 'At ' + fmt(w) + ' a month the corpus runs out after ' + Math.floor(o.lasted / 12) + ' years and ' + (o.lasted % 12) + ' months. Lower the withdrawal or the inflation step-up.' :
+      setText('r-value', short(o.final)); setText('r-invested', short(o.withdrawn)); setText('r-gain', o.exhausted ? ym(o.lasted, true) : yrs(y));
+      setText('r-note', o.exhausted ? 'At ' + fmt(w) + ' a month' + (inf ? ' (rising ' + inf + '% a year)' : '') + ' the corpus runs out after ' + ym(o.lasted) + ', before the ' + yrs(y) + ' you want. Lower the withdrawal or the yearly rise, or start with more.' :
         'Withdraw ' + fmt(w) + ' a month' + (inf ? ' (rising ' + inf + '% a year)' : '') + ' for ' + yrs(y) + ' and about ' + fmt(o.final) + ' is still left, because the corpus keeps earning ' + r + '%.');
       bar('r-bar', o.withdrawn, Math.max(0, o.final), 'Withdrawn', 'Left');
       table('r-table', ['Year', 'Monthly withdrawal', 'Total withdrawn', 'Corpus left'], o.rows.map(function (x) { return [x.year, fmt(x.w), short(x.withdrawn), short(x.value)]; }));
@@ -135,18 +144,25 @@
       if (blank(['f-age', 'f-retire', 'f-life', 'f-expense'])) return prompt('Enter your age today, the retirement age, the age the money must last till and your monthly expenses.');
       var exp = num('f-expense'), age = num('f-age'), rage = num('f-retire'), life = num('f-life'), inf = num('f-inflation'), ret = num('f-rate'), pre = num('f-prerate'), have = num('f-have');
       rage = atLeast('f-retire', rage, age); life = atLeast('f-life', life, rage);   // retire after today, money lasts past retirement
-      var yrs0 = Math.max(0, rage - age), fexp = exp * Math.pow(1 + inf / 100, yrs0), years = Math.max(1, life - rage);
-      // Same rule as the Capital Friends app: a safe withdrawal rate by how long the money must last (post-retirement years)
-      // 40+ yrs 3.0% (33x) · 35+ 3.3% (30x) · 25+ 4.0% (25x) · 18+ 5.0% (20x) · else 6.0% (17x) of the first year's expenses
-      var swr = years >= 40 ? 0.030 : years >= 35 ? 0.033 : years >= 25 ? 0.040 : years >= 18 ? 0.050 : 0.060;
-      var corpus = fexp * 12 / swr;
+      var yrs0 = Math.max(0, rage - age), fexp = exp * Math.pow(1 + inf / 100, yrs0), years = Math.max(1, life - rage), w1 = fexp * 12;
+      // 1. The Capital Friends app's rule: a safe withdrawal rate by how long the money must last
+      //    40+ yrs 3.0% (33x) · 35+ 3.3% (30x) · 25+ 4.0% (25x) · 18+ 5.0% (20x) · else 6.0% (17x) of the first year's expenses
+      var swr = years >= 40 ? 0.030 : years >= 35 ? 0.033 : years >= 25 ? 0.040 : years >= 18 ? 0.050 : 0.060, byRule = w1 / swr;
+      // 2. What lasts exactly till that age at your return after retiring: each year's expenses (rising with inflation)
+      //    taken out at the start of the year, the rest earning the return. The plan uses the bigger of the two.
+      var q = (1 + inf / 100) / (1 + ret / 100), toLast = Math.abs(q - 1) < 1e-9 ? w1 * years : w1 * (1 - Math.pow(q, years)) / (1 - q);
+      var corpus = Math.max(byRule, toLast);
+      var run = function (start) { var bal = start, w = w1, rows = [], out = null; for (var k = 0; k < years; k++) { bal = (bal - w) * (1 + ret / 100); if (bal < 0 && out === null) out = rage + k; rows.push([rage + k + 1, short(w), short(Math.max(0, bal))]); w *= 1 + inf / 100; } return { rows: rows, out: out, left: bal }; };
+      var plan = run(corpus), rule = run(byRule);
       var haveFV = have * Math.pow(1 + pre / 100, yrs0), gap = Math.max(0, corpus - haveFV);
-      var r = pre / 100 / 12, n = yrs0 * 12, sip = n > 0 && r > 0 ? gap * r / ((Math.pow(1 + r, n) - 1) * (1 + r)) : (n > 0 ? gap / n : gap);
+      var r = mrate(pre), n = yrs0 * 12, sip = n > 0 && r > 0 ? gap * r / ((Math.pow(1 + r, n) - 1) * (1 + r)) : (n > 0 ? gap / n : gap);
       setText('r-value', short(corpus)); setText('r-invested', short(fexp)); setText('r-gain', short(sip));
-      setText('r-note', 'Today\'s ' + fmt(exp) + ' a month becomes ' + fmt(fexp) + ' a month at ' + inf + '% inflation when you retire at ' + rage + '. For ' + yrs(years) + ' of retirement the app plans a ' + (swr * 100).toFixed(1) + '% safe withdrawal rate, so you need about ' + fmt(corpus) + ' at retirement (' + Math.round(1 / swr) + 'x the first year\'s expenses)' + (have ? ', of which your current ' + fmt(have) + ' grows to ' + short(haveFV) : '') + '. The gap needs a SIP of about ' + fmt(sip) + ' a month for ' + yrs(yrs0) + '.');
-      bar('r-bar', haveFV, gap, 'From what you have', 'Still to build');
-      var rows = [], bal = corpus, w = fexp * 12; for (var k = 1; k <= Math.min(years, 40); k++) { bal = bal * (1 + ret / 100) - w; rows.push([rage + k, short(w), short(Math.max(0, bal))]); w *= 1 + inf / 100; }
-      table('r-table', ['Age', 'Yearly expenses', 'Corpus left'], rows);
+      var why = toLast > byRule
+        ? 'The usual rule for ' + yrs(years) + ' of retirement is ' + Math.round(1 / swr) + 'x the first year\'s expenses (' + short(byRule) + '), but at ' + ret + '% after retiring that runs out at age ' + (rule.out || life) + '. To last till ' + life + ' you need about ' + fmt(corpus) + '.'
+        : 'For ' + yrs(years) + ' of retirement the app plans a ' + (swr * 100).toFixed(1) + '% safe withdrawal rate: about ' + fmt(corpus) + ' (' + Math.round(1 / swr) + 'x the first year\'s expenses). At ' + ret + '% after retiring it lasts till ' + life + ' with about ' + short(Math.max(0, plan.left)) + ' left, a cushion for bad years.';
+      setText('r-note', 'Today\'s ' + fmt(exp) + ' a month becomes ' + fmt(fexp) + ' a month at ' + inf + '% inflation when you retire at ' + rage + '. ' + why + (have ? ' Your current ' + fmt(have) + ' grows to ' + short(haveFV) + ' by then.' : '') + (gap > 0 ? ' The gap needs a SIP of about ' + fmt(sip) + ' a month for ' + yrs(yrs0) + '.' : ' What you have already covers it.'));
+      bar('r-bar', Math.min(haveFV, corpus), gap, 'From what you have', 'Still to build');
+      table('r-table', ['Age', 'Yearly expenses', 'Corpus left'], plan.rows.slice(0, 40));
     },
     emergency: function () {
       if (blank(['f-expense', 'f-months'])) return prompt('Enter your monthly expenses and how many months to cover.');
@@ -161,7 +177,7 @@
       var real = (1 + ret / 100) / (1 + inf / 100) - 1, target = exp * 12 / (swr / 100), bal = have, yrs1 = 0, rows = [];
       while (bal < target && yrs1 < 60) { bal = bal * (1 + real) + save * 12; yrs1++; rows.push([age + yrs1, short(bal), short(target)]); }
       setText('r-value', short(target)); setText('r-invested', bal >= target ? yrs(yrs1) : '60+ years'); setText('r-gain', bal >= target ? 'age ' + (age + yrs1) : '—');
-      setText('r-note', 'Your FIRE number at a ' + swr + '% withdrawal rate is ' + fmt(target) + ' in today\'s money (' + (100 / swr).toFixed(0) + 'x yearly expenses). Saving ' + fmt(save) + ' a month at a real return of ' + pct(real) + ' (' + ret + '% minus ' + inf + '% inflation), you reach it in ' + (bal >= target ? yrs(yrs1) + ', at age ' + (age + yrs) : 'more than 60 years') + '.');
+      setText('r-note', 'Your FIRE number at a ' + swr + '% withdrawal rate is ' + fmt(target) + ' in today\'s money (' + (100 / swr).toFixed(0) + 'x yearly expenses). Saving ' + fmt(save) + ' a month at a real return of ' + pct(real) + ' (' + ret + '% minus ' + inf + '% inflation), you reach it ' + (bal >= target ? (yrs1 ? 'in ' + yrs(yrs1) + ', at age ' + (age + yrs1) : 'already: what you have today is enough') : 'only after more than 60 years') + '.');
       bar('r-bar', Math.min(have, target), Math.max(0, target - have), 'Have today', 'To build');
       table('r-table', ['Age', 'Corpus (today\'s money)', 'Target'], rows);
     },
@@ -169,7 +185,7 @@
       if (blank(['f-cost', 'f-years'])) return prompt('Enter what the goal costs today and in how many years you need it.');
       var cost = num('f-cost'), y = num('f-years'), inf = num('f-inflation'), ret = num('f-rate'), have = num('f-have');
       var fcost = cost * Math.pow(1 + inf / 100, y), haveFV = have * Math.pow(1 + ret / 100, y), gap = Math.max(0, fcost - haveFV);
-      var r = ret / 100 / 12, n = y * 12, sip = n > 0 && r > 0 ? gap * r / ((Math.pow(1 + r, n) - 1) * (1 + r)) : (n > 0 ? gap / n : gap), lump = gap / Math.pow(1 + ret / 100, y);
+      var r = mrate(ret), n = y * 12, sip = n > 0 && r > 0 ? gap * r / ((Math.pow(1 + r, n) - 1) * (1 + r)) : (n > 0 ? gap / n : gap), lump = gap / Math.pow(1 + ret / 100, y);
       setText('r-value', short(fcost)); setText('r-invested', short(sip)); setText('r-gain', short(lump));
       setText('r-note', 'Something that costs ' + fmt(cost) + ' today will cost about ' + fmt(fcost) + ' in ' + yrs(y) + ' at ' + inf + '% inflation. ' + (have ? 'Your ' + fmt(have) + ' grows to ' + short(haveFV) + ', so the gap is ' + short(gap) + '. ' : '') + 'Cover it with a SIP of ' + fmt(sip) + ' a month, or ' + fmt(lump) + ' invested today, at ' + ret + '% a year.');
       bar('r-bar', haveFV, gap, 'From what you have', 'Still to build');
@@ -179,17 +195,29 @@
       var a = ['f-mf', 'f-stocks', 'f-fd', 'f-epf', 'f-gold', 'f-property', 'f-cash', 'f-other'].reduce(function (s, id) { return s + num(id); }, 0);
       var l = ['f-home', 'f-car', 'f-personal', 'f-cc'].reduce(function (s, id) { return s + num(id); }, 0);
       setText('r-value', short(a - l)); setText('r-invested', short(a)); setText('r-gain', short(l));
-      setText('r-note', 'Assets ' + fmt(a) + ' minus loans ' + fmt(l) + ' gives a net worth of ' + fmt(a - l) + '.' + (a > 0 ? ' Liquid investments (funds, stocks, FD, EPF, gold, cash) are ' + pct((a - num('f-property')) / a) + ' of your assets.' : ''));
+      setText('r-note', 'Assets ' + fmt(a) + ' minus loans ' + fmt(l) + ' gives a net worth of ' + fmt(a - l) + '.' + (a > 0 ? ' Money you can sell within days (funds, stocks, FDs, gold, cash) is ' + pct(['f-mf', 'f-stocks', 'f-fd', 'f-gold', 'f-cash'].reduce(function (x, id) { return x + num(id); }, 0) / a) + ' of your assets; EPF is locked till retirement and property takes months to sell.' : ''));
       bar('r-bar', Math.max(0, a - l), l, 'Net worth', 'Loans');
     }
   };
 
-  function run() { var el = document.querySelector('[data-calc]'); if (!el) return; var fn = C[el.getAttribute('data-calc')]; if (fn) { try { fn(); } catch (e) { } } }
+  // next to each money box's label, the amount in words (₹1.5 Cr), so a long number is easy to check
+  function words() {
+    document.querySelectorAll('.calc input[type=number]').forEach(function (el) {
+      var lb = el.id && document.querySelector('label[for="' + el.id + '"]'); if (!lb || lb.textContent.indexOf('₹') < 0) return;
+      var sp = lb.querySelector('.amt'); if (!sp) { sp = document.createElement('span'); sp.className = 'amt'; lb.appendChild(sp); }
+      var v = parseFloat(el.value); sp.textContent = isFinite(v) && v >= 1000 ? short(v) : '';
+    });
+  }
+  // phones: a slim line that stays in view while you type, with the main answer
+  function sticky() { var s = $('r-sticky'), v = $('r-value'), l = document.querySelector('.result .lbl'); if (s && v) s.innerHTML = '<span>' + (l ? l.textContent : '') + '</span><b>' + v.textContent + '</b>'; }
+  function run() { var el = document.querySelector('[data-calc]'); if (!el) return; var fn = C[el.getAttribute('data-calc')]; if (fn) { try { fn(); } catch (e) { } } words(); sticky(); }
+  // XIRR: the value date starts as today, not a fixed date
+  function today() { var d = $('f-vdate'); if (!d || d.getAttribute('data-today') === 'done') return; var t = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; }; d.value = t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()); d.setAttribute('data-today', 'done'); d.max = d.value; }
   document.addEventListener('input', function (e) { if (e.target && e.target.matches('.calc input, .calc select')) run(); });
   document.addEventListener('focusout', function (e) { if (e.target && e.target.matches('.calc input[type=number]')) { num(e.target.id, true); run(); } }, true);
   document.addEventListener('click', function (e) {
     if (e.target && e.target.id === 'add-flow') { var t = document.querySelector('#flows .flow'); var c = t.cloneNode(true); c.querySelector('.fa').value = ''; $('flows').appendChild(c); }
     if (e.target && e.target.classList.contains('rm-flow')) { var rows = document.querySelectorAll('#flows .flow'); if (rows.length > 1) e.target.closest('.flow').remove(); run(); }
   });
-  document.addEventListener('DOMContentLoaded', run); run();
+  document.addEventListener('DOMContentLoaded', function () { today(); run(); }); today(); run();
 })();

@@ -10,6 +10,9 @@ F = "font-family:Inter,system-ui,sans-serif"
 CSS = r"""
 .art{margin:18px 0 26px;background:linear-gradient(180deg,#fff,#f8fafc);border:1px solid #e2e8f0;border-radius:18px;padding:10px 14px;overflow:hidden}
 .art svg{width:100%;height:auto;display:block}
+/* phones: the picture keeps a readable size and you swipe across it */
+.art-hint{display:none}
+@media(max-width:640px){.art{overflow-x:auto;overscroll-behavior-x:contain;padding:8px 0;scrollbar-width:thin}.art svg{width:820px;max-width:none}.art-hint{display:block;font-size:12px;color:#64748b;margin:-18px 0 22px;text-align:right}}
 .art .t{font-family:Inter,system-ui,sans-serif;font-weight:600}
 .a-rise{animation:aRise .9s cubic-bezier(.2,.8,.2,1) both}.a-d1{animation-delay:.15s}.a-d2{animation-delay:.3s}.a-d3{animation-delay:.45s}.a-d4{animation-delay:.6s}.a-d5{animation-delay:.75s}.a-d6{animation-delay:.9s}
 .a-float{animation:aFloat 5.5s ease-in-out infinite}
@@ -39,7 +42,7 @@ CSS = r"""
 """
 
 def svg(body, h=320, w=1000):
-    return f'<figure class="art" aria-hidden="true"><svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg">{body}</svg></figure>'
+    return f'<figure class="art" aria-hidden="true"><svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg">{body}</svg></figure><p class="art-hint" aria-hidden="true">Swipe to see the whole picture →</p>'
 
 def bust(x, y, who='you', r=28, cls=''):
     sk, sh, hr = SKIN[who], SHIRT[who], HAIR[who]
@@ -263,7 +266,7 @@ def sip_art():
     b += line(170, 193, 240, 193)
     b += _bars(250, 220, vals, [LILAC] * 7 + [EMERALD] * 3) + f'<path d="M250 220h400" stroke="{LINE}"/>'
     b += text(250, 240, 'year 1', 11, SLATE, 600) + text(640, 240, 'year 10', 11, SLATE, 600, 'end')
-    b += card(700, 60, 240, 150, 'a-rise a-d3') + text(720, 90, 'After 15 years at 12%', 12, SLATE, 700) + text(720, 122, '₹50.5 L', 26, NAVY, 800) + text(720, 146, 'invested ₹18 L', 12, '#6d28d9', 700) + text(720, 166, 'returns ₹32.5 L', 12, EMERALD, 700) + text(720, 192, 'step-up 10%/yr → ₹70 L+', 11, SLATE, 600)
+    b += card(700, 60, 240, 150, 'a-rise a-d3') + text(720, 90, 'After 15 years at 12%', 12, SLATE, 700) + text(720, 122, '₹47.6 L', 26, NAVY, 800) + text(720, 146, 'invested ₹18 L', 12, '#6d28d9', 700) + text(720, 166, 'returns ₹29.6 L', 12, EMERALD, 700) + text(720, 192, 'step-up 10%/yr → ₹82.7 L', 11, SLATE, 600)
     return svg(b, 260)
 
 def lumpsum_art():
@@ -294,17 +297,17 @@ def xirr_art():
     b = f'<path d="M80 150h600" stroke="{INK}" stroke-width="3"/>'
     for i, (x, l, a) in enumerate([(100, 'Jan 2020', '−₹2 L'), (240, 'Jul 2021', '−₹1 L'), (380, 'Mar 2023', '−₹3 L'), (520, 'Sep 2024', '−₹1 L')]):
         b += f'<g class="a-tick" style="animation-delay:{.2+i*.2:.1f}s"><circle cx="{x}" cy="150" r="10" fill="{LILAC}"/><path d="M{x} 141v18" stroke="#fff" stroke-width="2"/></g>' + text(x, 185, l, 11, SLATE, 600, 'middle') + text(x, 125, a, 12, '#6d28d9', 700, 'middle')
-    b += f'<g class="a-tick" style="animation-delay:1.1s"><circle cx="660" cy="150" r="14" fill="{EMERALD}"/><path d="M654 150l4 4 8-8" fill="none" stroke="#fff" stroke-width="2.5"/></g>' + text(660, 185, 'today', 11, SLATE, 600, 'middle') + text(660, 120, '+₹9.4 L', 13, EMERALD, 800, 'middle')
+    b += f'<g class="a-tick" style="animation-delay:1.1s"><circle cx="660" cy="150" r="14" fill="{EMERALD}"/><path d="M654 150l4 4 8-8" fill="none" stroke="#fff" stroke-width="2.5"/></g>' + text(660, 185, 'Dec 2026', 11, SLATE, 600, 'middle') + text(660, 120, '+₹11.4 L', 13, EMERALD, 800, 'middle')
     b += card(720, 70, 220, 160, 'a-rise a-d4') + text(740, 100, 'XIRR', 12, SLATE, 700) + text(740, 136, '10.6%', 28, NAVY, 800) + text(740, 164, 'every rupee weighed by', 11, INK, 600) + text(740, 180, 'how long it was invested', 11, INK, 600) + text(740, 208, 'the number to compare with an FD', 11, SLATE, 500)
     return svg(b, 260)
 
 def retire_art():
     b = bust(110, 110, 'you', 34, 'a-rise') + text(110, 160, 'age 42 · ₹50k/month', 12, NAVY, 700, 'middle') + text(110, 178, 'today', 11, SLATE, 600, 'middle')
     b += f'<path d="M160 110 C 260 60, 360 60, 460 110" fill="none" stroke="{AMBER}" stroke-width="2.5" class="a-dash"/>' + text(310, 70, '7% inflation · 10 years', 12, AMBER, 700, 'middle')
-    b += bust(510, 110, 'father', 34, 'a-rise a-d2') + text(510, 160, 'age 52 · ₹93k/month', 12, NAVY, 700, 'middle') + text(510, 178, 'at retirement', 11, SLATE, 600, 'middle')
+    b += bust(510, 110, 'father', 34, 'a-rise a-d2') + text(510, 160, 'age 52 · ₹98k/month', 12, NAVY, 700, 'middle') + text(510, 178, 'at retirement', 11, SLATE, 600, 'middle')
     b += line(560, 110, 640, 110)
-    b += f'<g class="a-rise a-d3"><rect x="650" y="40" width="120" height="150" rx="18" fill="#fff" stroke="{LINE}" stroke-width="2"/><clipPath id="rj"><rect x="652" y="42" width="116" height="146" rx="16"/></clipPath><g clip-path="url(#rj)"><rect x="650" y="75" width="120" height="115" fill="{VIOLET}" opacity=".85" class="a-fill"/></g>' + text(710, 130, '₹2.8 Cr', 18, '#fff', 800, 'middle') + text(710, 150, 'corpus', 11, '#fff', 600, 'middle') + '</g>' + text(710, 214, '25× yearly expenses (4% SWR)', 11, SLATE, 600, 'middle')
-    b += card(790, 60, 160, 110, 'a-rise a-d4') + text(810, 88, 'SIP needed', 12, SLATE, 700) + text(810, 120, '₹1.43 L', 22, NAVY, 800) + text(810, 146, 'a month, or ₹98 L today', 11, INK, 600)
+    b += f'<g class="a-rise a-d3"><rect x="650" y="40" width="120" height="150" rx="18" fill="#fff" stroke="{LINE}" stroke-width="2"/><clipPath id="rj"><rect x="652" y="42" width="116" height="146" rx="16"/></clipPath><g clip-path="url(#rj)"><rect x="650" y="75" width="120" height="115" fill="{VIOLET}" opacity=".85" class="a-fill"/></g>' + text(710, 130, '₹2.95 Cr', 18, '#fff', 800, 'middle') + text(710, 150, 'corpus', 11, '#fff', 600, 'middle') + '</g>' + text(710, 214, '25× yearly expenses (4% SWR)', 11, SLATE, 600, 'middle')
+    b += card(790, 60, 160, 110, 'a-rise a-d4') + text(810, 88, 'SIP needed', 12, SLATE, 700) + text(810, 120, '₹1.32 L', 22, NAVY, 800) + text(810, 146, 'a month at 12%, or ₹95 L today', 11, INK, 600)
     return svg(b, 250)
 
 def emergency_art():
@@ -322,9 +325,9 @@ def fire_art():
     road = 'M60 200 C 250 200, 350 120, 520 140 S 800 180, 940 90'
     b = f'<path d="{road}" fill="none" stroke="{INK}" stroke-width="22" stroke-linecap="round"/><path d="{road}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="12 12"/>'
     b += bust(70, 150, 'you', 26, 'a-rise') + text(70, 118, 'age 32', 12, NAVY, 700, 'middle')
-    for i, (x, y, l, s) in enumerate([(380, 140, '₹1.2 Cr', 'age 40'), (660, 160, '₹2 Cr', 'age 46')]):
+    for i, (x, y, l, s) in enumerate([(380, 140, '₹1.2 Cr', 'age 41'), (660, 160, '₹2 Cr', 'age 46')]):
         b += card(x - 55, y - 70, 110, 44, f'a-rise a-d{i+2}') + text(x, y - 50, l, 13, NAVY, 800, 'middle') + text(x, y - 34, s, 11, SLATE, 600, 'middle')
-    b += f'<g class="a-rise a-d4"><rect x="938" y="30" width="4" height="58" fill="{EMERALD}"/><path d="M942 30h-40l10 10-10 10h40z" fill="{EMERALD}"/></g>' + card(790, 40, 120, 44, 'a-rise a-d4') + text(850, 58, 'FIRE ₹2.57 Cr', 12, '#065f46', 800, 'middle') + text(850, 75, 'age 49', 11, SLATE, 600, 'middle')
+    b += f'<g class="a-rise a-d4"><rect x="938" y="30" width="4" height="58" fill="{EMERALD}"/><path d="M942 30h-40l10 10-10 10h40z" fill="{EMERALD}"/></g>' + card(790, 40, 120, 44, 'a-rise a-d4') + text(850, 58, 'FIRE ₹2.57 Cr', 12, '#065f46', 800, 'middle') + text(850, 75, 'age 50', 11, SLATE, 600, 'middle')
     b += f'<g class="a-car"><rect x="-16" y="-9" width="32" height="18" rx="5" fill="{AMBER}"/><rect x="-8" y="-15" width="16" height="8" rx="3" fill="{AMBER}"/><circle cx="-9" cy="9" r="4" fill="{NAVY}"/><circle cx="9" cy="9" r="4" fill="{NAVY}"/></g>'.replace("M60 250", "M60 200")
     b += text(500, 245, '25–33× yearly expenses, in today\'s money · then the three buckets pay you', 12, SLATE, 600, 'middle')
     return svg(b, 260).replace("offset-path:path('M60 250 C 220 250, 300 120, 470 150 S 760 230, 940 120')", f"offset-path:path('{road}')") if False else svg(b.replace('class="a-car"', f'class="a-car" style="offset-path:path(\'{road}\')"'), 260)

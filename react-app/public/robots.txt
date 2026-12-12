@@ -14,5 +14,13 @@ Disallow: /reminders
 Disallow: /health-check
 Disallow: /more
 Disallow: /gviz/
+Disallow: /donate
+Disallow: /login
+Disallow: /action-items
+Disallow: /need-money
+Disallow: /family-nav
+Disallow: /retirement-buckets
+Disallow: /sif
+Disallow: /admin
 
 Sitemap: https://capitalfriends.in/sitemap.xml
