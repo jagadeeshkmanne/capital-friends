@@ -5,6 +5,8 @@ window.CF_GA_ID = 'G-2W6YDJ8EZY';
 (function () {
   var id = window.CF_GA_ID;
   if (!id || !/^G-[A-Z0-9]+$/.test(id)) return;
+  // only the live site counts: local testing (localhost) and previews send nothing
+  if (!/(^|\.)capitalfriends\.in$/.test(location.hostname)) return;
   var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
   document.head.appendChild(s);
   window.dataLayer = window.dataLayer || [];

@@ -20,20 +20,28 @@
 - Often compared with: INDmoney and Kuvera (investing apps that also track) and Value Research Online (fund research with a portfolio tracker). Capital Friends does tracking and planning only and can be used alongside any of them.
 - Made by: Jagadeesh Manne, an Indian investor who built it for his own family and shares it free. Demo videos: https://www.youtube.com/@capitalfriendsin
 
-## Guides
+## Get started: using Capital Friends, step by step
+- [Family net worth tracker](https://capitalfriends.in/family-net-worth-tracker/): Every member, every asset and loan, one dashboard, one number.
 - [Your data in your own Google Drive](https://capitalfriends.in/your-data-in-your-google-drive/): No server, no bank login: one Google Sheet in your Drive holds everything.
 - [Family members, bank and investment accounts](https://capitalfriends.in/family-members-and-accounts/): Everything belongs to a person; every platform is mapped to its bank.
-- [Financial health check](https://capitalfriends.in/financial-health-check/): Seven yes/no questions most families miss, turned into action items.
 - [CAMS CAS import](https://capitalfriends.in/cams-cas-import/): Get your consolidated statement and import every transaction.
 - [Mutual fund portfolio tracker](https://capitalfriends.in/mutual-fund-portfolio-tracker/): All family funds from one CAS import, with real money-in, XIRR and CAGR.
-- [Portfolio rebalancing: three ways](https://capitalfriends.in/portfolio-rebalancing/): Target allocation, drift, and rebalancing by SIP, lump sum or buy-and-sell.
+- [Fund insights and overlap](https://capitalfriends.in/mutual-fund-overlap/): What your funds really hold: asset split, market caps, sectors, stocks and overlap.
 - [Stock portfolio tracker](https://capitalfriends.in/stock-portfolio-tracker/): Family stock holdings from a broker Excel or CDSL/NSDL statement.
 - [FDs, PPF, EPF, gold, property and loans](https://capitalfriends.in/track-fd-ppf-epf-gold-property/): Everything that is not a fund: gold by weight at today's rate, the house with its loan.
 - [Insurance tracker with coverage check](https://capitalfriends.in/insurance-tracker/): Every policy with its nominee, and whether the cover is enough.
+- [Income & expenses](https://capitalfriends.in/family-income-expense-tracker/): Your monthly money in and out, so the emergency fund, retirement and EMIs use real numbers.
+- [Family NAV](https://capitalfriends.in/family-nav/): Your family's money tracked like one mutual fund, so new money never looks like returns.
 - [Goal-based investing with a glide path](https://capitalfriends.in/goal-based-investing/): Goals on a road, funded from the money you already have, moved to safety on time.
-- [Retirement bucket strategy](https://capitalfriends.in/retirement-bucket-strategy/): Three buckets, refilled in good years, so you never sell in a crash.
-- [Family net worth tracker](https://capitalfriends.in/family-net-worth-tracker/): Every member, every asset and loan, one dashboard, one number.
+- [Need money: what to take out first](https://capitalfriends.in/which-investment-to-sell-first/): A sudden expense? Which investments to take out, in what order, and what it costs.
+- [Financial health check](https://capitalfriends.in/financial-health-check/): Seven yes/no questions most families miss, turned into action items.
 - [The daily family email](https://capitalfriends.in/family-financial-blueprint-email/): One email every morning: where everything is, for the people who would need it.
+
+## Learn
+- [Mutual fund tracker in Google Sheets](https://capitalfriends.in/mutual-fund-tracker-google-sheet/): Track funds in a sheet without the formulas: your own Google Sheet, filled from your CAMS statement.
+- [Net worth tracker spreadsheet](https://capitalfriends.in/net-worth-tracker-spreadsheet/): What to list, how to value it the Indian way, and a sheet that fills and updates itself.
+- [Retirement bucket strategy](https://capitalfriends.in/retirement-bucket-strategy/): Three buckets, refilled in good years, so you never sell in a crash.
+- [Portfolio rebalancing: three ways](https://capitalfriends.in/portfolio-rebalancing/): Target allocation, drift, and rebalancing by SIP, lump sum or buy-and-sell.
 - [Free portfolio trackers compared](https://capitalfriends.in/best-free-portfolio-tracker-india/): Capital Friends, INDmoney, Kuvera and Value Research: what each is for, and when to pick which.
 
 ## Free calculators (no sign-in)
