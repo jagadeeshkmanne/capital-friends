@@ -7,9 +7,9 @@ import { createPortal } from 'react-dom'
 // family already has and how the app answers it.
 // Laptop: the phones fill the step's scene, a cover-flow with the one being explained whole and in front, the others
 // smaller and turned away, ‹ › at the sides. The headline's red words say what each screen is.
-// Phone: the question and answer above, then the middle phone about two-thirds of the screen wide, the next ones
-// peeking in at the edges. When the slide is too short to show that phone whole (most phones, once the browser's own
-// bars are counted), its top part shows and fades out at the bottom.
+// Phone: the question and answer above, then the middle phone about two-thirds of the screen wide and whole, the next
+// ones peeking in at the edges. The page grows to fit it (the hero lets the sign-in button ride along at the bottom of
+// the window), and "See it full size" sits under the phone instead of over the screen.
 // It moves on by itself and loops; it waits while the mouse is over it or a finger has just touched it. People can also
 // click a phone, swipe or use the arrows. "See it full size" (or a click on the middle phone) opens the screen as tall
 // as the window; on a phone, as wide as the screen (the same size as in the app), scrolling down.
@@ -28,7 +28,8 @@ const SCREENS = [
   ['buckets', 'Retirement buckets', 'Will our retirement money last?', 'The next 2 years of spending kept safe, refilled from growth based on the market.', 'ready for retirement'],
 ]
 const N = SCREENS.length
-const EVERY = 4500                  // ms between moves
+const EVERY = 4500                  // ms between moves (laptop)
+const EVERY_M = 6500                // phone: a whole screen to read
 const FRAME = (w) => (w - 12) * (1169 / 540) + 12   // a phone's height for its width (the screen plus a 6px frame)
 const SIDE_L = [1, 0.8, 0.64, 0.52]   // laptop: each step away from the middle, as a share of the middle phone
 const SIDE_M = [1, 0.86, 0.74, 0.64]  // phone
@@ -58,9 +59,8 @@ export default function SeeTheApp({ isMobile, onHold, onScreen }) {
 
   // the widest whole phone the slide has room for
   const fitW = box.h ? Math.floor((box.h - 10) * (540 / 1169) + 5) : 0
-  const want = Math.min(Math.round(box.w * 0.64), 290)       // on a phone: about two-thirds of the screen
-  const rise = isMobile && fitW > 0 && fitW < want * 0.8     // too short to show it whole at that size: its top part
-  const w0 = !fitW ? 0 : !isMobile ? Math.max(120, fitW) : rise ? want : Math.min(fitW, want)
+  const want = Math.min(Math.round(box.w * 0.64), 290)       // on a phone: about two-thirds of the screen, always whole
+  const w0 = isMobile ? (box.w ? want : 0) : !fitW ? 0 : Math.max(120, fitW)
   const SIDE = isMobile ? SIDE_M : SIDE_L
   const wOf = (a) => w0 * SIDE[Math.min(a, 3)]
   // where each step's phone sits, from the middle. Laptop: just behind the one nearer the middle, spread out to fill
@@ -86,9 +86,9 @@ export default function SeeTheApp({ isMobile, onHold, onScreen }) {
     const id = setInterval(() => {
       if (over.current || nowMs() < until.current || document.hidden) return
       setPos((p) => ({ cur: norm(p.cur + 1), prev: p.cur }))
-    }, EVERY)
+    }, isMobile ? EVERY_M : EVERY)
     return () => clearInterval(id)
-  }, [])
+  }, [isMobile])
   useEffect(() => () => { clearTimeout(timer.current); onHold?.(false) }, [onHold])
 
   const go = (i, ms = 7000) => { wait(ms); setPos((p) => ({ cur: norm(i), prev: p.cur })) }
@@ -119,8 +119,8 @@ export default function SeeTheApp({ isMobile, onHold, onScreen }) {
         </div>
       )}
       <div ref={stage} className="sa-st" tabIndex={0} onKeyDown={key} onPointerDown={down} onPointerUp={up} onPointerCancel={() => { swipe.current = null }}
-        onTouchStart={() => wait(7000)}>
-        <div className={`sa-cl ${rise ? 'rise' : ''}`}>
+        onTouchStart={() => wait(9000)} style={isMobile && w0 ? { height: Math.ceil(FRAME(w0)) + 14 } : undefined}>
+        <div className="sa-cl">
           {w0 > 0 && SCREENS.map(([k, t, , d], i) => {
             const o = near(i, cur), a = Math.abs(o), show = a <= side
             const wrap = Math.abs(o - near(i, pos.prev)) > N / 2   // from one end to the other: no flight across
@@ -129,26 +129,25 @@ export default function SeeTheApp({ isMobile, onHold, onScreen }) {
             return (
               <figure key={k} className={`sa-c ${o === 0 ? 'on' : ''}`} aria-hidden={o !== 0 ? true : undefined}
                 style={{ width: w0, height: FRAME(w0), zIndex: 10 - a, opacity: show ? 1 : 0, pointerEvents: show ? 'auto' : 'none', transition: wrap ? (show ? 'opacity .45s ease' : 'none') : undefined,
-                  top: rise ? 6 : undefined, transformOrigin: rise ? '50% 0' : undefined,
-                  transform: `translate(-50%, ${rise ? '0px' : '-50%'}) translateX(${x}px) rotateY(${turn}deg) scale(${s})`,
+                  transform: `translate(-50%, -50%) translateX(${x}px) rotateY(${turn}deg) scale(${s})`,
                   '--dim': isMobile ? Math.min(0.45 * a, 0.7) : Math.min(0.16 * a, 0.5) }}
                 onClick={() => { if (o) go(i); else open() }}>
                 <div className="sa-p">
                   <div className="sa-s">
                     <img src={SRC(k)} alt={o === 0 ? `${t}: ${d}` : ''} width="540" height="1169" draggable="false" decoding="async" loading={a <= 2 ? 'eager' : 'lazy'} />
                   </div>
-                  {o === 0 && !rise && <button type="button" className="sa-fs" onClick={(e) => { e.stopPropagation(); open() }}>⤢ See it full size</button>}
+                  {o === 0 && !isMobile && <button type="button" className="sa-fs" onClick={(e) => { e.stopPropagation(); open() }}>⤢ See it full size</button>}
                 </div>
               </figure>
             )
           })}
         </div>
-        {rise && w0 > 0 && <button type="button" className="sa-fs sa-fs-r" onClick={open}>⤢ See it full size</button>}
         {!isMobile && w0 > 0 && <>
           <button type="button" className="sa-a sa-a-l" aria-label="Previous screen" onClick={() => go(cur - 1)}>‹</button>
           <button type="button" className="sa-a sa-a-r" aria-label="Next screen" onClick={() => go(cur + 1)}>›</button>
         </>}
       </div>
+      {isMobile && w0 > 0 && <button type="button" className="sa-fs sa-fs-m" onClick={open}>⤢ See it full size</button>}
       {full && <FullSize i={cur} onMove={(d) => setPos((p) => ({ cur: norm(p.cur + d), prev: p.cur }))} onClose={close} />}
     </div>
   )
@@ -210,7 +209,6 @@ const CSS = `
 .sa-st{position:relative;flex:1;min-width:0;min-height:0;touch-action:pan-y;outline:none}
 .sa-st:focus-visible{box-shadow:inset 0 0 0 2px #10b981;border-radius:12px}
 .sa-cl{position:absolute;inset:0;perspective:1600px}
-.sa-cl.rise{overflow:hidden;-webkit-mask-image:linear-gradient(#000 calc(100% - 64px),transparent);mask-image:linear-gradient(#000 calc(100% - 64px),transparent)}
 .sa-c{position:absolute;left:50%;top:50%;margin:0;cursor:pointer;transform-style:preserve-3d;user-select:none;-webkit-user-select:none;
   transition:transform .6s cubic-bezier(.2,.8,.2,1),opacity .45s ease}
 .sa-c.on{cursor:zoom-in}
@@ -221,7 +219,8 @@ const CSS = `
 .sa-s img{display:block;width:100%;height:auto;aspect-ratio:540/1169;pointer-events:none}
 .sa-fs{all:unset;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:2;white-space:nowrap;cursor:pointer;font-size:12.5px;font-weight:700;color:#0b1120;background:#fff;border-radius:999px;padding:7px 14px;box-shadow:0 10px 24px -10px rgba(2,6,23,.7)}
 .sa-fs:hover{background:#fef3c7}.sa-fs:focus-visible{outline:2px solid #10b981;outline-offset:2px}
-.sa-fs.sa-fs-r{bottom:10px;z-index:20;font-size:13px;padding:8px 16px;box-shadow:0 10px 24px -10px rgba(2,6,23,.55),0 0 0 1px rgba(15,23,42,.08)}
+.sa.m{height:auto}.sa.m .sa-st{flex:none}
+.sa-fs.sa-fs-m{position:relative;left:auto;bottom:auto;transform:none;align-self:center;margin:2px 0 6px;font-size:13px;padding:7px 15px;box-shadow:0 8px 20px -12px rgba(2,6,23,.5),0 0 0 1px rgba(15,23,42,.1)}
 .sa-a{position:absolute;top:50%;z-index:30;width:44px;height:44px;margin-top:-22px;border-radius:50%;border:0;background:#fff;color:#0b1120;font-size:24px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
   box-shadow:0 10px 24px -12px rgba(15,23,42,.5),0 0 0 1px rgba(15,23,42,.08)}
 .sa-a:hover{background:#f8fafc}.sa-a:focus-visible{outline:2px solid #10b981;outline-offset:2px}

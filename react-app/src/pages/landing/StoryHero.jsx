@@ -496,7 +496,7 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
     el.style.setProperty('--px', `${(-x * 18).toFixed(1)}px`); el.style.setProperty('--py', `${(-y * 14).toFixed(1)}px`)
   }
   return (
-    <section ref={ref} onMouseMove={onMove} className={`st ${isMobile ? 'm' : ''}`} style={{ '--c': ch.c }}>
+    <section ref={ref} onMouseMove={onMove} className={`st ${isMobile ? 'm' : ''} ${isMobile && ch.k === 'app' ? 'app' : ''}`} style={{ '--c': ch.c }}>
       <style>{ART_CSS + CSS}</style>
       {/* the whole hero is the stage: a soft glow in the scene's colour and floating things everywhere */}
       <div className="st-glow" aria-hidden="true" />
@@ -715,5 +715,10 @@ button.st-btn2{border:0;cursor:pointer;font-family:inherit}
 .st.m .st-h{font-size:22px;padding:16px 16px 0}.st.m .st-proof{margin-top:10px;font-size:13px;padding:4px 12px 4px 5px;gap:7px}.st.m .st-proof b{font-size:14px}.st.m .st-rot{display:block}
 .st.m .st-legal{position:relative;right:auto;bottom:auto;justify-content:center;padding:0 0 14px}.st.m .st-dock{margin:0 0 2px;flex-wrap:nowrap}.st.m .st-btn{font-size:14px}.st.m .st-btn2t,.st.m .st-fam{display:none}
 .st.m .st-glow{left:-30%;top:20%;width:160%;height:60%}
+/* phone, the app step: the hero grows to show the whole phone screen, and the sign-in button rides along at the bottom
+   of the window while it scrolls past (clip, not hidden, so the button can stick) */
+.st.m.app{height:auto;min-height:calc(100svh - 54px);overflow:hidden;overflow:clip}
+.st.m.app .st-mid{flex:none}.st.m.app .st-r{flex:none;overflow:visible}.st.m.app .st-scene.st-scene-app{height:auto}
+.st.m.app .st-dock{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px));margin-top:4px}
 @media (prefers-reduced-motion:reduce){.st-flow,.st-scan,.st-car,.st-env,.st-play::after,.st-am,.st-spark,.st-live,.st-proof{animation:none!important}.st-flow,.st-env,.st-spark{display:none}}
 `
