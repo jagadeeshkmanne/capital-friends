@@ -9,7 +9,7 @@ import { desktopTitle } from './Header'
 import useActionItems, { useUnseenActions } from '../hooks/useActionItems'
 import DonateDialog from './DonateDialog'
 import FamilyNavPill from './FamilyNavPill'
-import { YOUTUBE_URL, INSTAGRAM_URL } from './FollowCard'
+import { YOUTUBE_URL, LINKEDIN_URL } from './FollowCard'
 import './shell.css'
 
 // Web top bar: the page's name, then whose money you are viewing, Install app, the bell (opens the Action Items page,
@@ -91,7 +91,7 @@ export default function TopBar() {
               <Link to="/about">About</Link> · <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <button type="button" onClick={() => { setOpen(null); setDonate(true) }}>Donate</button>
             </p>
             <p className="tb-legal">
-              <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer">YouTube</a> · <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">Instagram</a>
+              <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer">YouTube</a> · <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">LinkedIn</a>
             </p>
           </div>
         )}

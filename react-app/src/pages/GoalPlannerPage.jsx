@@ -1,190 +1,134 @@
 import { useState } from 'react'
-import { Target, GraduationCap, Umbrella, Home, ShieldCheck, Route, BellRing, LogIn, RotateCcw, Mail, PieChart } from 'lucide-react'
+import { Target, GraduationCap, Umbrella, Home, ShieldCheck, RotateCcw, ArrowRight } from 'lucide-react'
 import GoalForm from '../components/forms/GoalForm'
-import { LogoMark } from './landing/Brand'
 import { buildGoalPlan } from '../utils/goalPlan'
-import { PlanByYear, GP_CSS, L } from './goals/GoalsPlanPage'
+import { PlanByYear, GoalHelp, GP_CSS, L } from './goals/GoalsPlanPage'
+import { GoalTabs, GoalsStrip, GOALS_HOME_CSS } from './goals/GoalsHome'
 
-// Public goal planner (/goal-planner/): the real Add Goal dialog, without a family member and without saving.
-// The last step shows the goal's year-by-year plan (the app's own glide path) computed as if no money is in it yet,
-// then what the app adds once signed in. Nothing is stored; nothing touches a signed-in user's data.
+// Public goal planner. It runs in a frame inside /goal-planner/, a static page made by seo/gen.py with the same
+// layout as the calculators. Inside: the app's own Add Goal form, then the goal's plan with the app's own tabs
+// (Year by year, How it works). Nothing is stored and nothing touches a signed-in user's data.
 const TYPES = [
-  ['Retirement', 'Retirement', Umbrella, 'Corpus from today\'s expenses, inflation and a safe withdrawal rate'],
-  ['Child Education', 'Child education', GraduationCap, 'Date set from the child\'s age and the course'],
-  ['Home Purchase', 'House', Home, 'Down payment or full cost, inflated to the year you buy'],
-  ['Emergency Fund', 'Emergency fund', ShieldCheck, 'Months of expenses, funded first from the safest money'],
-  ['Custom', 'Any goal', Target, 'Car, travel, wedding, a business'],
+  ['Retirement', 'Retirement', Umbrella],
+  ['Child Education', 'Education', GraduationCap],
+  ['Home Purchase', 'House', Home],
+  ['Emergency Fund', 'Emergency', ShieldCheck],
+  ['Custom', 'Any goal', Target],
 ]
-const AFTER = [
-  [PieChart, 'Your real money on the goal', 'Import your CAMS statement once, tick which funds, FDs and EPF are for goals, and this plan shows have-today vs need-today with the actual funds counted for it.'],
-  [Route, 'Each step with the exact units', 'Every "move to safe" year above becomes a step with the fund names and amounts, shown only in good markets, so nothing is sold at a low.'],
-  [BellRing, 'Alerts with action items', 'When the goal drifts off its path, or a fund it depends on falls below its high, the daily family email says what to do.'],
-  [Mail, 'Your family knows', 'The goal, the funds behind it and the plan are in the daily email your family receives. If something happens to you, they know.'],
-]
-// the plan the app would show for this goal if it held no money yet: the required SIP goes in from today
+
+// the plan the app would show for this goal if it held no money yet: the SIP it needs goes in from today
 function guestPlan(data) {
-  const goal = { ...data, goalId: 'guest', goalName: data.goalName || data.goalType, isActive: true, status: 'Active' }
+  // the form hands "Withdraw over N years" and "Repeats" as extras (the app keeps them in Settings, see goalExtras.js)
+  const { _extras: ex = {}, ...rest } = data
+  const goal = { ...rest, goalId: 'guest', goalName: data.goalName || data.goalType, isActive: true, status: 'Active',
+    payYears: Math.max(1, Math.round(Number(ex.payYears) || 1)), repeatYears: Math.max(0, Math.round(Number(ex.repeat) || 0)) }
   const plan = buildGoalPlan({ goals: [goal], attribution: {}, mfHoldings: [], mappings: [], eqOf: () => 0 })
   return plan.goals[0] || null
 }
 
-
-// What the signed-in app shows for a goal, drawn with sample numbers (labelled as such). Generic fund kinds only.
-const Bar = ({ pct, c = '#34d399', bg = 'rgba(255,255,255,.08)' }) => <span className="relative inline-block h-1.5 w-full overflow-hidden rounded-full" style={{ background: bg }}><span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${pct}%`, background: c }} /></span>
-function AppPreview({ p, name }) {
-  const target = p?.target || 36700000, have = Math.round(target * 0.27), need = Math.round(target * 0.26), year = p ? new Date(p.goal.targetDate).getFullYear() : 2039
-  const F = (v) => L(v)
-  const rows = [['Flexi cap fund', 'equity', 0.34], ['Multi asset fund', 'equity', 0.22], ['EPF', 'safe · retirement only', 0.26], ['Bank FD', 'safe', 0.12], ['Liquid fund', 'safe', 0.06]]
-  const safe = rows.filter((r) => r[1].startsWith('safe')).reduce((a, r) => a + r[2], 0)
-  const sw = Math.round(have * 0.11)
-  return (
-    <div className="mt-5">
-      <div className="flex items-center justify-between"><h4 className="text-[13px] font-bold uppercase tracking-wide text-emerald-300">After sign-in, this goal looks like this</h4><span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10.5px] text-[var(--text-dim)]">Sample numbers</span></div>
-      <div className="mt-3 grid gap-3 lg:grid-cols-3">
-        {/* 1. investments counted for the goal */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3.5">
-          <div className="flex items-baseline justify-between"><b className="text-[13.5px] text-white">{name} · {year}</b><span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">On track</span></div>
-          <div className="mt-2 grid grid-cols-2 gap-2 text-[12px]">
-            <div className="rounded-lg bg-[var(--bg-inset)] px-2.5 py-1.5"><div className="text-[10.5px] uppercase text-[var(--text-dim)]">Have today</div><b className="text-[14px] text-white">{F(have)}</b></div>
-            <div className="rounded-lg bg-[var(--bg-inset)] px-2.5 py-1.5"><div className="text-[10.5px] uppercase text-[var(--text-dim)]">Should have</div><b className="text-[14px] text-white">{F(need)}</b></div>
-          </div>
-          <div className="mt-3 text-[11.5px] font-semibold text-[var(--text-muted)]">Counted for this goal · {F(have)}</div>
-          <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full"><span style={{ width: `${Math.round((1 - safe) * 100)}%`, background: '#a78bfa' }} /><span style={{ width: `${Math.round(safe * 100)}%`, background: '#34d399' }} /></div>
-          <div className="mt-0.5 flex justify-between text-[10.5px] text-[var(--text-dim)]"><span>{Math.round((1 - safe) * 100)}% growth</span><span>{Math.round(safe * 100)}% safe</span></div>
-          <ul className="mt-2 space-y-1.5">
-            {rows.map(([n, k, sh]) => (
-              <li key={n} className="flex items-center justify-between gap-2 text-[12.5px]"><span className="flex min-w-0 items-center gap-2"><span className="h-6 w-6 shrink-0 rounded-md" style={{ background: k.startsWith('safe') ? 'rgba(52,211,153,.18)' : 'rgba(167,139,250,.18)' }} /><span className="truncate"><span className="text-white">{n}</span><span className="text-[var(--text-dim)]"> · {k}</span></span></span><b className="shrink-0 text-white">{F(have * sh)}</b></li>
-            ))}
-          </ul>
-          <p className="mt-2 text-[11px] text-[var(--text-dim)]">Imported from your CAMS statement. You tick what is for goals; the app shares it.</p>
-        </div>
-        {/* 2. the glide-path step with exact units */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3.5">
-          <div className="flex items-baseline justify-between"><b className="text-[13.5px] text-white">{year - 7} · 7 yrs left</b><span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">Step due</span></div>
-          <div className="mt-2 text-[14px] font-semibold text-amber-300">Move about {F(sw)} to safe funds</div>
-          <div className="mt-1 flex items-center gap-2 text-[11.5px] text-[var(--text-dim)]"><span>Equity</span><span className="w-12"><Bar pct={85} c="#64748b" /></span>85% → <span className="w-12"><Bar pct={79} c="#f59e0b" /></span><b className="text-white">79%</b></div>
-          <div className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--bg-inset)] p-2.5 text-[12.5px]">
-            <div className="text-[10.5px] uppercase text-[var(--text-dim)]">The step, with units</div>
-            <div className="mt-1 text-white">Switch <b>{F(sw)}</b> from <span className="text-violet-300">Flexi cap fund</span> → <span className="text-emerald-300">Liquid fund</span></div>
-            <div className="mt-1 text-[11.5px] text-[var(--text-dim)]">Shown only while the fund is near its high, so nothing is sold at a low. One tap records it.</div>
-          </div>
-          <div className="mt-3 flex gap-2"><span className="rounded-lg bg-violet-600 px-3 py-1.5 text-[12px] font-semibold text-white">Rebalance</span><span className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-muted)]">Later</span></div>
-          <p className="mt-2 text-[11px] text-[var(--text-dim)]">Every year in the plan above becomes a step like this.</p>
-        </div>
-        {/* 3. alerts in the daily email */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3.5">
-          <div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-md bg-sky-500/15 text-sky-300"><Mail size={14} /></span><div><b className="block text-[13px] text-white">Family Financial Blueprint</b><span className="text-[11px] text-[var(--text-dim)]">Daily, 9:00 · to you and your family</span></div></div>
-          <ul className="mt-3 space-y-2 text-[12.5px]">
-            <li className="flex gap-2"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-400" /><span><b className="text-white">{name}</b> is 4% off its path · 1 step due: move {F(sw)} to safe</span></li>
-            <li className="flex gap-2"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-sky-400" /><span><b className="text-white">Flexi cap fund</b> is 7% below its high · information, not advice</span></li>
-            <li className="flex gap-2"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-400" /><span><b className="text-white">SIP</b> {F(p?.sipNeeded || 116000)} due on the 5th · term policy renews in 12 days</span></li>
-            <li className="flex gap-2"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-violet-400" /><span><b className="text-white">Net worth</b>, every account, every fund, nominees, loans: where everything is</span></li>
-          </ul>
-          <p className="mt-2 text-[11px] text-[var(--text-dim)]">Sent from your own Gmail by a schedule in your sheet. No server in between.</p>
-        </div>
-      </div>
-    </div>
-  )
+// same rule as the app (AuthContext): a token, or a remembered user who did not sign out
+function signedIn() {
+  try { return !!localStorage.getItem('cf_access_token') || (!!localStorage.getItem('cf_user_profile') && localStorage.getItem('cf_idb_stale') !== '1') } catch { return false }
 }
+// analytics live in the page around the frame (public/ga.js); the frame itself sends nothing of its own
+function ga(...a) { try { (window.parent && window.parent.gtag ? window.parent.gtag : window.gtag)?.(...a) } catch { /* no analytics */ } }
+// ask the page around the frame to bring the planner's top into view (after the plan opens or the form comes back)
+function toTop() { try { if (window.parent !== window) window.parent.postMessage({ cfgp: 'top' }, location.origin) } catch { /* not framed */ } }
+
+const X_CSS = `
+.gpx{padding:14px;color:var(--text-primary)}
+.gpx-types{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
+.gpx-types button{display:flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font:inherit;font-size:13px;font-weight:600;white-space:nowrap}
+.gpx-types button:hover{color:var(--text-primary);border-color:rgba(0,179,134,.5)}
+.gpx-types button[aria-selected="true"]{border-color:#00b386;background:rgba(0,179,134,.16);color:#fff}
+.gpx-types svg{flex:none}
+.gpx-form{border:1px solid var(--border);border-radius:14px;background:var(--bg-card);padding:14px 16px}
+.gpx-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.gpx-h b{display:block;font-size:18px;font-weight:700;color:#fff;line-height:1.3}
+.gpx-h small{display:block;font-size:12.5px;color:var(--text-muted);margin-top:2px}
+.gpx-h button{display:inline-flex;align-items:center;gap:6px;flex:none;height:36px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;font-weight:600}
+.gpx-h button:hover{color:#fff;border-color:rgba(255,255,255,.3)}
+.gpx .gl-strip{margin-bottom:12px}
+.gpx .gp-panel.gd-body{margin:0}
+.gpx-go{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;margin-top:12px;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(0,179,134,.24),rgba(0,179,134,.08));border:1px solid rgba(0,179,134,.5);color:#fff;text-decoration:none}
+.gpx-go span{font-weight:700;font-size:14.5px}
+.gpx-go small{grid-row:2;font-size:12px;color:var(--text-muted)}
+.gpx-go svg{grid-row:1/3;grid-column:2;color:#5fe0bd}
+.gpx-go:hover{border-color:#00b386;text-decoration:none}
+@media(max-width:600px){
+ .gpx{padding:10px}
+ .gpx-types{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -10px 10px;padding:0 10px}
+ .gpx-types::-webkit-scrollbar{display:none}
+ .gpx-types button{flex:none}
+ .gpx-form{padding:12px}
+ .gpx-h{align-items:flex-start}
+ .gpx-h b{font-size:16.5px}
+}
+`
 
 export default function GoalPlannerPage() {
   const [type, setType] = useState('Retirement')
-  const [n, setN] = useState(0)        // remount key: "start over"
+  const [n, setN] = useState(0)          // remount key: a new type, or "plan another goal"
   const [done, setDone] = useState(null)
+  const [tab, setTab] = useState('years')
+  const signed = signedIn()
 
   const onSave = async (data) => {
     setDone({ data, p: guestPlan(data) })
-    try { window.gtag && window.gtag('event', 'goal_planner_plan', { goal_type: data.goalType }) } catch { /* no analytics */ }
-    setTimeout(() => document.getElementById('plan')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    setTab('years')
+    ga('event', 'goal_planner_plan', { goal_type: data.goalType })
+    setTimeout(toTop, 60)
   }
-  const signIn = () => { window.location.href = '/' }
+  const again = () => { setDone(null); setN(n + 1); setTimeout(toTop, 60) }
+
+  const p = done?.p, g = p?.goal
+  const yr = g ? new Date(g.targetDate).getFullYear() : null
+  const pay = Math.max(1, Number(g?.payYears) || 1)
+  const name = done ? (done.data.goalName || done.data.goalType) : ''
 
   return (
-    <div className="cf-app min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)]" style={{ fontFamily: "'Inter', sans-serif" }}>
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[#0a0f1f]/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-          <a href="/" className="flex items-center gap-2 no-underline"><LogoMark size={32} /><span className="text-[17px] font-bold text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>Capital <em className="not-italic text-emerald-400">Friends</em></span></a>
-          <nav className="flex items-center gap-2 text-[13px]">
-            <a href="/tools/" className="hidden px-2 text-slate-300 hover:text-white sm:inline">Calculators</a><a href="/guides/" className="hidden px-2 text-slate-300 hover:text-white sm:inline">Guides</a>
-            <a href="/goal-based-investing/" className="hidden px-2 text-slate-300 hover:text-white sm:inline">How goals work</a>
-            <button onClick={signIn} className="rounded-lg bg-emerald-500 px-3.5 py-1.5 font-semibold text-emerald-950 hover:bg-emerald-400">Sign in, it's free</button>
-          </nav>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-8">
-        <p className="text-[12px] text-[var(--text-dim)]"><a href="/" className="hover:underline">Capital Friends</a> › Goal planner</p>
-        <h1 className="mt-2 text-[28px] font-extrabold leading-tight tracking-tight text-white sm:text-[38px]" style={{ fontFamily: "'Poppins', sans-serif" }}>Goal Planner</h1>
-        <p className="mt-2 max-w-3xl text-[16px] leading-relaxed text-[var(--text-muted)]">Plan retirement, a child's education, a house or any goal with the same planner that runs inside the app. It inflates today's cost to the goal year, works out the corpus and the SIP, and suggests the equity–debt split for that horizon. No sign-in needed to plan; sign in only when you want your real investments counted against it.</p>
-
-        {/* goal type chooser */}
-        <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {TYPES.map(([k, label, Icon, sub]) => (
-            <button key={k} type="button" onClick={() => { setType(k); setN(n + 1); setDone(null) }}
-              className={`flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors ${type === k ? 'border-violet-500 bg-violet-500/15' : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-violet-500/50'}`}>
-              <span className="flex items-center gap-2 text-[13px] font-bold text-white"><Icon size={15} className="text-violet-300" />{label}</span>
-              <span className="text-[11px] leading-snug text-[var(--text-dim)]">{sub}</span>
-            </button>
+    <div className="cf-app gpx" style={{ fontFamily: "'Inter', sans-serif" }}>
+      <style>{GP_CSS + GOALS_HOME_CSS + X_CSS}</style>
+      {!done && (
+        <div className="gpx-types" role="tablist" aria-label="Goal type">
+          {TYPES.map(([k, label, Icon]) => (
+            <button key={k} type="button" role="tab" aria-selected={type === k} onClick={() => { setType(k); setN(n + 1) }}><Icon size={15} />{label}</button>
           ))}
         </div>
-
-        {/* the real Add Goal dialog, inline */}
-        <section className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3 sm:p-5" id="planner">
-          {done ? (
-            <div id="plan">
-              <style>{GP_CSS}</style>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-[22px] font-extrabold text-white">{done.data.goalName || done.data.goalType} · {new Date(done.data.targetDate).getFullYear()}</h2>
-                  <p className="mt-1 text-[13px] text-[var(--text-muted)]">This is the plan the app would run for this goal from today, with the SIP it needs going in every month.</p>
-                </div>
-                <button onClick={() => { setDone(null); setN(n + 1) }} className="flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-[13px] font-semibold text-[var(--text-muted)] hover:text-white"><RotateCcw size={14} /> Plan another goal</button>
+      )}
+      {done ? (
+        <div className="gpx-plan">
+          <div className="gpx-h">
+            <div><b>{name}{yr ? ` · ${yr}` : ''}</b><small>{p ? (pay > 1 ? `Paid over ${pay} years from ${yr}` : `Due in ${yr}`) + ` · ${p.yearsLeft} ${p.yearsLeft === 1 ? 'year' : 'years'} to go` : 'Set a target date to see the plan'}</small></div>
+            <button type="button" onClick={again}><RotateCcw size={14} /> Plan another goal</button>
+          </div>
+          {p ? (
+            <>
+              <GoalsStrip cells={[
+                { label: 'Goal amount', value: L(p.target), note: pay > 1 ? `over ${pay} years from ${yr}` : `in ${yr}, with inflation` },
+                { label: 'SIP needed', value: p.sipNeeded > 0 ? `${L(p.sipNeeded)}/mo` : 'None', note: 'from today, at the return you set' },
+                p.bucketMode
+                  ? { label: 'Equity today', value: '3 buckets', note: 'retirement is under 5 years away' }
+                  : { label: 'Equity today', value: `${p.eqTarget}%`, note: `${100 - p.eqTarget}% in debt and safe funds` },
+              ]} />
+              <div className="gp-panel gd-body">
+                <GoalTabs value={tab} onChange={setTab} options={[['years', 'Year by year'], ['help', 'How it works']]} />
+                {tab === 'years' && <PlanByYear p={p} bare />}
+                {tab === 'help' && <GoalHelp p={p} />}
               </div>
-              {done.p ? (
-                <>
-                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {[['Goal amount', L(done.p.target)], ['SIP needed', `${L(done.p.sipNeeded)} / mo`], ['Years to go', `${done.p.yearsLeft}`], ['Equity now', done.p.bucketMode ? 'Buckets' : `${done.p.eqTarget}%`]].map(([k, v]) => (
-                      <div key={k} className="rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] px-3 py-2.5"><div className="text-[11px] uppercase tracking-wide text-[var(--text-dim)]">{k}</div><div className="mt-0.5 text-[17px] font-bold text-white">{v}</div></div>
-                    ))}
-                  </div>
-                  <div className="mt-4"><PlanByYear p={done.p} /></div>
-                </>
-              ) : <p className="mt-4 text-[14px] text-[var(--text-muted)]">Set a target date to see the year-by-year plan.</p>}
-              <div className="mt-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5">
-                <h3 className="text-[18px] font-extrabold text-white">This plan, on your real money</h3>
-                <p className="mt-1 text-[14px] text-[var(--text-muted)]">Sign in with Google (free, your data stays in your own Google Drive) and the app runs this same plan on the funds, FDs and EPF you already have.</p>
-                <AppPreview p={done.p} name={done.data.goalName || done.data.goalType} />
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {AFTER.map(([Icon, t, d]) => (
-                    <div key={t} className="flex gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3.5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-violet-300"><Icon size={18} /></div>
-                      <div><div className="text-[14px] font-bold text-white">{t}</div><p className="mt-0.5 text-[13px] leading-relaxed text-[var(--text-muted)]">{d}</p></div>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-5 flex flex-wrap items-center gap-3">
-                  <button onClick={signIn} className="flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-[14px] font-bold text-emerald-950 hover:bg-emerald-400"><LogIn size={16} /> Open the app, free</button>
-                  <a href="https://www.youtube.com/@capitalfriendsin" target="_blank" rel="noopener noreferrer" className="text-[13px] font-semibold text-emerald-300 hover:underline">Watch the demo on YouTube →</a>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <GoalForm key={`${type}-${n}`} defaultType={type} onSave={onSave} onCancel={() => setN(n + 1)} submitLabel="See the year-by-year plan →" />
-          )}
-        </section>
-
-        <h2 className="mt-12 text-[22px] font-extrabold text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>How the planner calculates</h2>
-        <div className="prose-cf mt-2 max-w-3xl space-y-3 text-[14px] leading-relaxed text-[var(--text-muted)]">
-          <p><b className="text-white">Retirement.</b> Today's monthly expenses are inflated to the retirement year. The corpus is sized with a safe withdrawal rate that depends on how long the money must last: about 3% if you retire before 45, 4% around 55, up to 6% after 68. The gap after your existing savings becomes a monthly SIP, and the suggested split leans to equity for far dates and to debt for near ones.</p>
-          <p><b className="text-white">Child education.</b> Enter the child's age and the course; the start date is set for you. Today's fee is inflated at education inflation (10% by default), and the SIP or lumpsum needed is shown with the split for that horizon.</p>
-          <p><b className="text-white">Any goal.</b> Cost today, years away, inflation and expected return give the future cost, the SIP and the lumpsum. Goals paid over several years (a 4-year course) are handled as a series.</p>
-          <p>Results are estimates from the inputs you enter; returns are not guaranteed. Capital Friends is a tracking tool, not a SEBI-registered adviser.</p>
+            </>
+          ) : null}
+          <a className="gpx-go" href={signed ? '/dashboard' : '/#signin'} target="_top" onClick={() => ga('event', 'app_cta', { place: 'planner', signed: signed ? 'yes' : 'no' })}>
+            <span>{signed ? 'Add this goal in your app' : 'Run this plan on your real funds'}</span>
+            <small>{signed ? 'Goals → Add goal: the same form, counted against your own money' : 'Sign in free with Google · your data stays in your own Google Drive'}</small>
+            <ArrowRight size={18} />
+          </a>
         </div>
-
-        <div className="mt-10 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-[var(--text-dim)]">
-          <a href="/sip-calculator/" className="hover:text-white">SIP calculator</a><a href="/retirement-corpus-calculator/" className="hover:text-white">Retirement corpus calculator</a><a href="/retirement-bucket-strategy/" className="hover:text-white">Three-bucket strategy</a><a href="/goal-based-investing/" className="hover:text-white">Goal-based investing</a><a href="/tools/" className="hover:text-white">All calculators</a><a href="/guides/" className="hover:text-white">Guides</a><a href="/privacy/" className="hover:text-white">Privacy</a>
+      ) : (
+        <div className="gpx-form">
+          <GoalForm key={`${type}-${n}`} defaultType={type} onSave={onSave} onCancel={again} submitLabel="See the year-by-year plan →" />
         </div>
-      </main>
+      )}
     </div>
   )
 }

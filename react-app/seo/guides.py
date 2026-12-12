@@ -7,11 +7,23 @@ def table(head, rows):
     return '<div class="tbl"><table><tr>' + ''.join(f'<th>{h}</th>' for h in head) + '</tr>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows) + '</table></div>'
 def steps(items): return '<ol class="steps">' + ''.join(f'<li>{x}</li>' for x in items) + '</ol>'
 def defs(items): return '<dl class="defs">' + ''.join(f'<dt>{k}</dt><dd>{v}</dd>' for k, v in items) + '</dl>'
+# A screen from the app with a made-up sample family: the laptop picture, and on phones the phone picture
+def fig(src, alt, cap=''):
+    return (f'<figure class="shot wide"><a href="{src}" target="_blank" rel="noopener"><img src="{src}" alt="{alt}" loading="lazy" /></a>'
+            + (f'<figcaption>{cap} Tap to see it full size.</figcaption>' if cap else '') + '</figure>')
+def shot(name, alt, cap=''):
+    return (f'<figure class="shot"><picture><source media="(max-width:640px)" srcset="/guides-img/{name}-phone.webp" width="780" height="1170" />'
+            f'<img src="/guides-img/{name}.webp" alt="{alt}" loading="lazy" width="1440" height="900" /></picture>'
+            + (f'<figcaption>{cap}</figcaption>' if cap else '') + '</figure>')
 
-ORDER = ['your-data-in-your-google-drive', 'family-members-and-accounts', 'financial-health-check', 'cams-cas-import', 'mutual-fund-portfolio-tracker',
-         'portfolio-rebalancing', 'stock-portfolio-tracker', 'track-fd-ppf-epf-gold-property', 'insurance-tracker', 'goal-based-investing',
-         'retirement-bucket-strategy', 'family-net-worth-tracker', 'family-financial-blueprint-email',
-         'best-free-portfolio-tracker-india']
+# Get started: using Capital Friends, step by step, in the order a new family sets it up
+START = ['family-net-worth-tracker', 'your-data-in-your-google-drive', 'family-members-and-accounts', 'cams-cas-import',
+         'mutual-fund-portfolio-tracker', 'mutual-fund-overlap', 'stock-portfolio-tracker', 'track-fd-ppf-epf-gold-property',
+         'insurance-tracker', 'family-income-expense-tracker', 'family-nav', 'goal-based-investing', 'which-investment-to-sell-first',
+         'financial-health-check', 'family-financial-blueprint-email']
+# Learn: money topics, with the app as the example
+LEARN = ['mutual-fund-tracker-google-sheet', 'net-worth-tracker-spreadsheet', 'retirement-bucket-strategy', 'portfolio-rebalancing', 'best-free-portfolio-tracker-india']
+ORDER = START + LEARN
 
 def register(add, feat):
     # ───────────────────────── 1. data & privacy ─────────────────────────
@@ -40,6 +52,7 @@ def register(add, feat):
 <li>sends the family email, if you have enabled it.</li></ul>
 <p>Because the script runs in your account, it keeps working even if you never open the app that day, and you can switch it off from the same settings page at any time.</p>
 <h2 id="masking">Masking on screen</h2>
+""" + shot('settings', 'Settings in Capital Friends: hide amounts, sync data, daily updates and email reports', 'Settings: hide amounts, refresh the data, daily updates and email reports.') + """
 <p>The eye icon in the header hides names, PAN, Aadhaar, account numbers and email addresses on every screen. Turn it on whenever you share your screen or sit in a cafe. PAN and Aadhaar are optional fields in the first place; if you add them they are saved only in your sheet and always masked in the family email.</p>
 <h2 id="phone">On your phone</h2>
 <p>There is no Android or iOS app and you do not need one. Open capitalfriends.in in your phone's browser; every screen is built for mobile. Add it to your home screen and it opens like an app.</p>
@@ -51,7 +64,7 @@ def register(add, feat):
 <ul><li>It cannot move money. There is no connection to a bank, broker or AMC; every number is read from statements you provide.</li>
 <li>It cannot see your other Drive files, your contacts or your inbox.</li>
 <li>It cannot sell your data. There is no server that holds it.</li></ul>""",
-     preview=(['networth', 'mail'], 'What that sheet turns into', 'The dashboard and the daily email are built from the rows in your own sheet.'),
+     preview=(['networth', 'mail'], 'What that sheet turns into', 'Home and the daily email are built from the rows in your own sheet.'),
      faq=[('Where exactly is my data stored?', 'In one Google Sheet in your Google Drive, created on your first sign-in. The app reads and writes that sheet through Google\'s own APIs; there is no Capital Friends database.'),
           ('Does Capital Friends need my bank or Zerodha login?', 'No. Mutual funds come from a CAMS statement PDF, stocks from your broker\'s holdings Excel or a CDSL/NSDL statement. Bank accounts are just a list of which accounts exist.'),
           ('Why does it ask to send email on my behalf?', 'So the daily family summary can go out from your own Gmail to the family members you choose. You pick who receives it and how often, or leave it off.'),
@@ -68,7 +81,8 @@ def register(add, feat):
      body="""<h2 id="why">Why start with people, not money</h2>
 <p>A mutual fund is not just a fund; it is your mother's fund, in her Groww account, linked to her Axis bank account, with your father as nominee. When the app knows the people first, every later entry (a fund, a policy, a loan) is tied to the right person, the family net worth splits correctly, and the daily email can say <em>where everything is</em> for each member.</p>
 <h2 id="members">Family members</h2>
-""" + steps(['Open <strong>Family Members → Add Member</strong>. Name, relationship (Self, Spouse, Son, Daughter, Father, Mother…), date of birth and email are the main fields.',
+""" + shot('family', 'Family & accounts in Capital Friends: four family members with their accounts', 'Family & accounts for a sample family: one card per member.') + """
+""" + steps(['Open <strong>Family &amp; accounts → Family → Add Member</strong>. Name, relationship (Self, Spouse, Son, Daughter, Father, Mother…), date of birth and email are the main fields.',
             'PAN, Aadhaar and mobile are optional. If something happens to you, these are the first things a bank or AMC asks your family for, so adding them saves a search; they are stored only in your sheet and masked on screen.',
             'Tick <strong>Include in email reports</strong> for the members who should receive the daily family email.',
             'Repeat for everyone. Kids are added as members too; their minor mutual fund accounts become their own portfolios when you import your CAMS statement.']) + """
@@ -93,8 +107,8 @@ def register(add, feat):
     # ───────────────────────── 3. health check ─────────────────────────
     add('financial-health-check', guide=True, nav='Financial health check', blurb='Seven yes/no questions most families miss, turned into action items.',
      title='Family Financial Health Check – 7 Questions Before You Invest Another Rupee',
-     desc='A free family financial health check: health insurance, term cover (10–15x income), emergency fund (6–12 months), Will, nominees, family awareness and goals. Each "no" becomes an action item on your dashboard until it is fixed.',
-     h1='Financial health check', lead='The first screen after sign-in is not a portfolio. It is seven yes/no questions about the things that protect a family: insurance, an emergency fund, a Will, nominees. They matter more than which fund you pick, and most families have at least two gaps. Every "no" becomes an action item that stays on your dashboard until you fix it.',
+     desc='A free family financial health check: health insurance, term cover (10–15x income), emergency fund (6–12 months), Will, nominees, family awareness and goals. Each "no" becomes an Action Item on Home until it is fixed.',
+     h1='Financial health check', lead='The first screen after sign-in is not a portfolio. It is seven yes/no questions about the things that protect a family: insurance, an emergency fund, a Will, nominees. They matter more than which fund you pick, and most families have at least two gaps. Every "no" becomes an action item that stays on Home until you fix it.',
      body="""<h2 id="questions">The seven questions and the benchmark behind each</h2>
 """ + table(['Question', 'Benchmark the app uses', 'Why it comes first'], [
     ['Does your family have health insurance?', 'A ₹50 L to ₹1 Cr family floater, considering medical inflation', 'One hospital bill can undo ten years of SIPs.'],
@@ -105,9 +119,10 @@ def register(add, feat):
     ['Have you updated nominees on all accounts?', 'Bank, demat, MF, insurance, PF, PPF: all of them', 'At claim time this is the very first question.'],
     ['Do you have clearly defined financial goals?', 'Retirement, education, home, with amounts and dates', 'A goal turns "invest more" into a number and a date.']]) + """
 <h2 id="how">How it works in the app</h2>
-""" + steps(['Answer the seven questions with yes or no. It takes a minute. Insurance questions can also be answered automatically once you add your policies.',
+""" + shot('checkup', 'Financial Checkup in Capital Friends: a score and seven yes or no questions', 'The Financial Checkup for a sample family: the score and the seven questions.') + """
+""" + steps(['Open <strong>Planning → Financial Checkup</strong> and answer the seven questions with yes or no. It takes a minute. Not sure yet? <strong>Skip for now</strong>, and it waits for you. Insurance questions are also answered automatically once you add your policies.',
             'The app shows a score (for example 4 of 7) and a list of recommendations: get health insurance, get term insurance, write a Will.',
-            'Click <strong>Save &amp; continue</strong>. The recommendations become <strong>Action required</strong> cards at the top of your dashboard, with a link to the right screen (for example Add policy).',
+            'Save. The recommendations become <strong>Action Items</strong> at the top of Home, with a link to the right screen (for example Add policy).',
             'They disappear only when the gap is closed: adding a health policy answers the health question, and so on. The same items appear as critical alerts in the daily family email.']) + """
 <h2 id="insurance">How the insurance answers become real checks</h2>
 <p>Once you add your policies on the <a href="/insurance-tracker/">Insurance</a> page, the app computes coverage adequacy on its own: total life cover against the 10–15× income guideline, and health cover against the family-floater guideline. The health check then reads from your actual policies instead of your memory.</p>
@@ -118,7 +133,7 @@ def register(add, feat):
      faq=[('Is the health check mandatory?', 'It is the first screen after sign-in because it matters most, but you can skip it and come back from the More menu.'),
           ('How much term insurance should I have?', 'The app uses the common guideline of 10–15 times your annual income, enough to replace your income for your dependants. Read the policy\'s terms; this is a planning benchmark, not advice.'),
           ('How big should my emergency fund be?', 'Six to twelve months of household expenses in liquid or safe assets (savings, liquid funds, short FDs). The emergency fund calculator works it out from your monthly expenses.'),
-          ('Where do the action items go?', 'To the top of your dashboard as Action required cards, and into the daily family email as critical alerts, until each one is closed.'),
+          ('Where do the action items go?', 'To the top of Home as Action Items, and into the daily family email as critical alerts, until each one is closed.'),
           ('Why does it ask about a Will?', 'Without a Will, assets pass by succession law, which is slow and can split families. A registered Will is the single cheapest piece of financial planning most people skip.')],
      related=['insurance-tracker', 'emergency-fund-calculator', 'goal-based-investing', 'family-financial-blueprint-email'])
 
@@ -134,13 +149,13 @@ def register(add, feat):
             'Choose <strong>Detailed</strong>, period <strong>Specific period</strong>, from a date before your first investment (1 Jan 2000 is safe) to today, and tick <strong>With zero balance folios</strong> so closed funds and their history come too.',
             'Enter the email registered with your funds and set a password for the PDF. Submit.',
             'The PDF arrives by email, usually within a few minutes (up to a day when the registrars are busy). One PDF covers every AMC; you need one per PAN, so one per family member.']) + """
-<p>The app shows this guide with screenshots on the import page itself, with the four steps numbered on the CAMS form.</p>
+""" + fig('/help/cams-cas-1.jpg', 'The CAMS website: CAS - CAMS+KFintech, Detailed, Specific period from 01-Jan-2000, With zero balance folios', 'On the CAMS website: steps 1 to 5.') + fig('/help/cams-cas-2.jpg', 'The CAMS form: your email, a password for the PDF, then Submit', 'Steps 6 to 8: your email, a password you will remember, then Submit.') + """
 <h2 id="import">Import it into Capital Friends</h2>
-""" + steps(['Go to <strong>Mutual Funds → Import statement</strong>, click <strong>Choose PDF</strong>, pick the file and type the password you set.',
-            'The app reads the statement in your browser and reports what it found, for example 74 funds and 839 transactions from 2000 to today.',
-            'It lists every account in the statement and proposes a portfolio for each: your own, your distributor account, and minor accounts of your children as their own portfolios. Accounts that are fully sold can be imported for their history or skipped.',
-            'A summary shows how many funds go into how many portfolios. Click <strong>Yes, import</strong>. Nothing is saved until this click, and every import can be undone with one click from <strong>Past imports</strong>.',
-            'Repeat with your spouse\'s and parents\' statements. Each one adds portfolios; nothing is duplicated.']) + """
+""" + steps(['Open <strong>Mutual Funds</strong> and press <strong>Import</strong>. Under <strong>Choose your statement PDF</strong>, pick the PDF from your email and type the password you set on the CAMS form.',
+            'The app reads the statement in your browser and shows what it found, for example <em>12 funds, 744 transactions, 1 Apr 2021 to 10 Dec 2026</em>.',
+            'Under <strong>Pick a portfolio for each account</strong>, every account in the statement (for example <em>Ravi Verma · Zerodha Coin</em>) gets the best-matching portfolio. Change it if needed. A child\'s minor account becomes the child\'s own portfolio. An account that is fully sold can be imported for its history or left out, and a portfolio you deleted stays out.',
+            'Under <strong>Check and import</strong>, see what each portfolio will look like, then press <strong>Import</strong>. Nothing is saved until you press it, and every import can be undone from <strong>Past imports</strong>.',
+            'Repeat with your spouse\'s and parents\' statements. Each one adds their portfolios, and nothing is counted twice.']) + shot('cas-import', 'Importing a CAMS statement in Capital Friends: choose the PDF, pick a portfolio for each account, check and import', 'Importing a sample family\'s statement: three steps, and nothing is saved until you press Import.') + """
 <h2 id="after">What you get</h2>
 """ + feat([('Real money-in', 'The money that actually left your bank account, separate from holdings cost. A switch moves profit between funds; it is not new money.'),
             ('XIRR and CAGR for every fund', 'From the exact date and amount of every transaction, for each fund, each portfolio and the family total.'),
@@ -149,7 +164,7 @@ def register(add, feat):
             ('Kids\' minor accounts', 'A minor\'s folio under a parent becomes the child\'s own portfolio, so each child\'s education fund is visible on its own.'),
             ('Undo', 'Every import is listed under Past imports with an undo. Importing a fresh statement next quarter adds only the new transactions.')]) + """
 <h2 id="refresh">Keeping it current</h2>
-<p>New SIP instalments and purchases are added by importing a fresh statement every month or quarter; the app merges it, adding only what is new. Daily NAVs, all-time-high prices and the below-high alerts update on their own through the daily update in your Google account, so values are current every morning.</p>
+<p>New SIP instalments and purchases are added by importing a fresh statement every month or quarter; the app merges it, adding only what is new. Daily NAVs, all-time-high prices and the below-high alerts update on their own through the daily update in your Google account, so values are current every morning. A portfolio you deleted, like an old account that is fully sold, stays out on the next import instead of coming back empty. Specialised investment fund (SIF) folios are skipped for now.</p>
 <h2 id="privacy">Privacy</h2>
 <p>The PDF is parsed in your browser. The transactions are saved to the Capital Friends sheet in your own Google Drive and nowhere else. Read <a href="/your-data-in-your-google-drive/">how your data is stored</a>.</p>""",
      preview=(['funds'], 'After the import', 'Money-in, current value, XIRR and CAGR for the whole family, every fund compared with its own high.'),
@@ -188,11 +203,13 @@ def register(add, feat):
 """ + steps(['<strong>Mutual Funds page</strong>: the family total (money-in, holdings cost, current value, unrealised and realised P&amp;L, XIRR, CAGR, monthly SIP), the asset-class split, the investment journey chart from your first purchase, and every portfolio with its money-in, value and return.',
             '<strong>A portfolio</strong>: the same tiles for that member or account; holdings with units, today\'s NAV and your average NAV, distance below the all-time high, current versus target allocation; the Below high box; and Rebalance needed when targets drift.',
             '<strong>A fund</strong>: invested amount, units, NAV, below-high, its monthly SIP, its own journey chart, and every transaction with the profit or loss on each.',
-            '<strong>Fund breakdown tab</strong>: the asset-class, market-cap and geography split of the portfolio, once the funds are classified.']) + """
+            '<strong>Insights tab</strong>: what the money holds, read from each fund house\'s monthly portfolio: asset class, market cap, sectors, stocks, fund houses and overlap. See <a href="/mutual-fund-overlap/">fund insights and overlap</a>.']) + """
 <h2 id="high">Funds below their all-time high</h2>
-<p>Every fund has the highest NAV it has ever reached. The daily update checks today\'s NAV against it. A fund 5% or more below its high appears in the <strong>Below high</strong> box; 10% or more is highlighted further, and both reach you in the daily email. Nifty might be 15% down while your fund is only 5% below its own high; here you see your own fund, not the headline. The app only shows the fact. What you do with it is your decision.</p>
+""" + shot('mf-below-high', "Below high in Capital Friends: each fund's NAV, its all-time high and how far below it is", 'Below high: each fund against its own all-time high.') + """
+<p>Every fund has the highest NAV it has ever reached. The daily update checks today\'s NAV against it. A fund 5% or more below its high appears under <strong>Below high</strong>; 10% or more is highlighted further, and both reach you in the daily email. Nifty might be 15% down while your fund is only 5% below its own high; here you see your own fund, not the headline. The app only shows the fact. What you do with it is your decision.</p>
 <h2 id="breakdown">Fund breakdown: large, mid, small, global</h2>
-<p>A fund is a mix: some equity, some debt; large, mid or small cap; India or global. The app cannot get this for free, so you copy it once per fund from Morningstar (asset class, market cap, geography; a minute per fund) and refresh it every few months. After that the Fund breakdown tab shows how much of the family\'s money is large cap, mid cap, small cap, debt, gold and outside India, and the goal planner uses the equity/debt split to decide which funds are safe money and which are growth money.</p>
+<p>A fund is a mix: some equity, some debt; large, mid or small cap; India or abroad. The app reads each fund\'s split from the portfolio its fund house publishes every month, so you never type it in, and it looks through a fund of funds to the funds inside it. Only a fund that is not in the data yet can have its split added by hand from Morningstar, a minute per fund. The <a href="/mutual-fund-overlap/">Insights tab</a> then shows how much of the family\'s money is large, mid and small cap, debt, gold and abroad, which stocks you own through all your funds, and which funds overlap. The goals use the same split to tell safe money from growth money.</p>
+""" + shot('mf-portfolio', 'The Mutual Funds page in Capital Friends with current value, profit, XIRR and CAGR', 'The Mutual Funds page for a sample family: value, profit, XIRR and CAGR on top, then portfolios, funds, insights and transactions.') + """
 <h2 id="import">How the funds get in</h2>
 <p>From one CAMS consolidated statement per family member; the <a href="/cams-cas-import/">CAS import guide</a> has the steps. Fresh statements merge, so a monthly import keeps the history complete while NAVs update daily on their own.</p>""",
      cta='xirr', preview=(['funds', 'goal'], 'The whole family, one page', 'Real money-in, XIRR and CAGR, funds below their high, and goals funded from the same money.'),
@@ -218,7 +235,8 @@ def register(add, feat):
             'Save. Every holding now shows current next to target, and you can see at a glance which fund is above or below.']) + """
 <p>Targets are your decision. The app cannot know how much risk you want; it only measures the distance from what you chose.</p>
 <h2 id="drift">Step 2: watch the drift</h2>
-<p>Drift is current minus target. When any fund drifts more than the portfolio\'s threshold (5% by default, adjustable per portfolio) the portfolio shows <strong>Rebalance needed</strong> with each fund\'s current → target, the drift in points, a bar, the rupee amount and the action: reduce or add. The same portfolio appears under Rebalance needed on the dashboard and in the daily family email.</p>
+""" + shot('mf-rebalance', 'Rebalance in Capital Friends: each portfolio against its target, with the fix', 'Rebalance for a sample family: where each portfolio drifted, and the fix.') + """
+<p>Drift is current minus target. When any fund drifts more than the portfolio\'s threshold (5% by default, adjustable per portfolio) the portfolio shows <strong>Rebalance needed</strong> with each fund\'s current → target, the drift in points, a bar, the rupee amount and the action: reduce or add. The same portfolio appears under Rebalance needed on Home and in the daily family email.</p>
 <h2 id="ways">Step 3: fix it one of three ways</h2>
 """ + table(['Method', 'What the app computes', 'When to use it'], [
     ['Adjust SIP', 'Next month\'s SIP split: the overweight fund gets ₹0, the funds that are short get more, the total stays your monthly SIP (for example ₹22,000 + ₹18,000 = ₹40,000).', 'The default for most families. Nothing is sold, no tax, no exit load; it takes a few months.'],
@@ -243,7 +261,7 @@ def register(add, feat):
     add('stock-portfolio-tracker', guide=True, nav='Stock portfolio tracker', blurb='Family stock holdings from a broker Excel or CDSL/NSDL statement.',
      title='Stock Portfolio Tracker for Families – Import Holdings From Your Broker or CDSL',
      desc='Track the family\'s direct stock holdings next to mutual funds: import a holdings Excel from Zerodha, Groww or any broker, or a CDSL/NSDL statement, see current value and profit per stock and per member, and count it in the family net worth and goals. No broker login.',
-     h1='Stock portfolio tracker', lead='Direct stocks sit in the same family picture as mutual funds: import your holdings from your broker\'s Excel or a depository statement, see the value and profit of every stock for every member, and let the dashboard, net worth and goals count them. No broker login, nothing automated against your demat account.',
+     h1='Stock portfolio tracker', lead='Direct stocks sit in the same family picture as mutual funds: import your holdings from your broker\'s Excel or a depository statement, see the value and profit of every stock for every member, and let Home, net worth and goals count them. No broker login, nothing automated against your demat account.',
      body="""<h2 id="why">Why stocks belong next to the funds</h2>
 <p>A family that holds ₹20 lakh of stocks in two demat accounts and ₹2 crore of mutual funds does not have two problems; it has one net worth and one set of goals. Keeping stocks in a separate app means the family email, the goal planner and the retirement buckets all miss them. Here the stock holdings are one more tab under the investment account they live in.</p>
 <h2 id="import">How to import</h2>
@@ -252,12 +270,13 @@ def register(add, feat):
             'Check the preview (symbol, quantity, average cost) and confirm. Holdings for the same account are updated, not duplicated.',
             'Add a few shares by hand with Add stock when you buy between imports.']) + """
 <h2 id="see">What you see</h2>
+""" + shot('stocks', 'Stocks in Capital Friends: holdings with quantity, average price, current price and returns', 'Stocks for a sample family: holdings, returns, and the Buy, Sell and Import buttons.') + """
 """ + feat([('Per stock', 'Quantity, average price, current price, invested, current value, profit and percentage.'),
             ('Per member and per account', 'Which demat account holds what, mapped to the bank it pays into.'),
-            ('In the family total', 'Stocks count in the dashboard\'s asset allocation, the net worth, and the daily family email.'),
+            ('In the family total', 'Stocks count in Home\'s asset allocation, the net worth, and the daily family email.'),
             ('In goals', 'Stocks can be included in the money for goals like any other investment.')]) + """
 <h2 id="prices">Prices</h2>
-<p>Stock prices are refreshed with the daily update in your own Google account, alongside mutual fund NAVs and the gold rate, so the value on the dashboard and in the morning email is current.</p>
+<p>Stock prices are refreshed with the daily update in your own Google account, alongside mutual fund NAVs and the gold rate, so the value on Home and in the morning email is current.</p>
 <h2 id="limits">What it is not</h2>
 <p>It is a holdings tracker, not a trading app. There is no order placement, no intraday feed and no broker API. For traders that is a limitation; for a family record, it is the point: nothing in the app can move your money.</p>""",
      preview=(['networth'], 'In the family picture', 'Stocks, funds, gold, property and loans, added up for the whole family.'),
@@ -272,8 +291,9 @@ def register(add, feat):
     add('track-fd-ppf-epf-gold-property', guide=True, nav='FDs, PPF, EPF, gold, property and loans', blurb='Everything that is not a fund: gold by weight at today\'s rate, the house with its loan.',
      title='Track FD, PPF, EPF, NPS, Gold and Property in One Family Net Worth (Free)',
      desc='How to track fixed deposits, PPF, EPF, NPS, bonds, gold and silver by weight at today\'s rate, property with its home loan, and every other loan in one family net worth. What the family needs to know about each, and how EPF and PPF are used in retirement goals.',
-     h1='FDs, PPF, EPF, gold, property and loans', lead='For most families the biggest numbers are not mutual funds: the house, the home loan, EPF after twenty years, the gold in the locker. Capital Friends tracks all of it under Other Investments and Liabilities, revalues gold every day, links a loan to the property it bought, and uses EPF and PPF correctly in the retirement plan.',
+     h1='FDs, PPF, EPF, gold, property and loans', lead='For most families the biggest numbers are not mutual funds: the house, the home loan, EPF after twenty years, the gold in the locker. Capital Friends tracks all of it under Other Investments and Loans, revalues gold every day, links a loan to the property it bought, and uses EPF and PPF correctly in the retirement plan.',
      body="""<h2 id="types">What goes under Other Investments</h2>
+""" + shot('other-investments', 'Other Investments in Capital Friends: EPF, PPF, an FD, NPS and gold at live rates', "Other Investments for a sample family: EPF, PPF, an FD, NPS and gold at today's rate.") + """
 """ + table(['Type', 'What you enter', 'What the app does'], [
     ['Fixed deposit', 'Name, member, amount, bank, maturity date', 'Counts as safe money; reminds you before maturity; feeds near-term goals.'],
     ['PPF, EPF, NPS', 'Name, member, current value (update it when the statement comes)', 'Counted for the retirement goal only, never for a sell or switch step; marked Received when paid out.'],
@@ -287,13 +307,15 @@ def register(add, feat):
 """ + steps(['Add Investment → type <strong>Real Estate</strong>; a name and whose it is.',
             'What you paid (say ₹1.25 Cr) and roughly what it is worth today (₹1.6 Cr).',
             'Under <strong>Linked loans</strong>, click Create new loan and enter the lender, outstanding balance, EMI and interest rate, right in the same form.',
-            'Add. The house appears in the assets with its loan linked, the loan appears under Liabilities with the EMI, rate and months left, and net worth is assets minus loans.']) + """
-<h2 id="loans">Liabilities</h2>
-<p>Home loan, car loan, personal loan, a loan from a relative: each with the lender, outstanding amount, EMI, interest rate and the number of months left, computed from the EMI. The dashboard shows total assets, total loans and net worth separately, and the daily email tells the family exactly what is owed and to whom; the loan nobody knew about is a common and expensive surprise.</p>
+            'Add. The house appears in the assets with its loan linked, the loan appears under Loans with the EMI, rate and months left, and net worth is assets minus loans.']) + """
+<h2 id="loans">Loans</h2>
+<p>Home loan, car loan, personal loan, a loan from a relative: each with the lender, outstanding amount, EMI, interest rate and the number of months left, computed from the EMI. Home shows total assets, total loans and net worth separately, and the daily email tells the family exactly what is owed and to whom; the loan nobody knew about is a common and expensive surprise.</p>
+<h2 id="details">Dates and rates keep the value current</h2>
+<p>Give an FD its start date, rate and maturity date, and EPF or PPF its balance and interest rate. The app then counts the interest as it builds up, even though EPF and PPF credit it once a year, so <a href="/family-nav/">Family NAV</a>, goals and <a href="/which-investment-to-sell-first/">Need money</a> use today\'s value and know when an FD matures. Gold and silver need their grams, so their value moves with the day\'s rate.</p>
 <h2 id="retirement">EPF, PPF and NPS in retirement</h2>
 <p>These are retirement money with their own rules, so the goal planner treats them accordingly: they count towards the <a href="/goal-based-investing/">retirement goal</a> only, they are never part of a switch or sell step in the <a href="/retirement-bucket-strategy/">bucket plan</a>, and when one is paid out you press <strong>Received</strong> and tell the app which liquid or debt fund the money went to.</p>
-<h2 id="dashboard">On the dashboard</h2>
-<p>After adding an FD, EPF and gold the dashboard shows the split the first time most people see it: for example mutual funds 73% of the family\'s money, gold 12%, EPF 11%, FD 4%. Many families discover how much is in one place only here.</p>""",
+<h2 id="dashboard">On Home</h2>
+<p>After adding an FD, EPF and gold Home shows the split the first time most people see it: for example mutual funds 73% of the family\'s money, gold 12%, EPF 11%, FD 4%. Many families discover how much is in one place only here.</p>""",
      preview=(['networth'], 'Everything in one number', 'Gold at today\'s rate, the house with its loan, EPF and FDs, with the funds.'),
      faq=[('How is gold valued?', 'By weight and purity at the live market rate, refreshed daily. Enter 250 g of 22K and the app does the rest; you can override with a value if you prefer.'),
           ('Can I link a loan to the property it bought?', 'Yes. Create the loan inside the property form under Linked loans. The property shows its loan and the loan shows its asset.'),
@@ -308,7 +330,8 @@ def register(add, feat):
      desc='Keep every life and health policy of the family in one place with the nominee, premium and renewal date. Capital Friends checks coverage adequacy (term cover 10–15x income, ₹50 L–1 Cr health floater), reminds you before renewal, and puts policies and nominees in the daily family email.',
      h1='Insurance tracker', lead='At claim time the first question is "which policy, with whom, and who is the nominee?". The Insurance page answers it for every member: term and health policies, sum assured, premium and renewal date, the nominee on each, and a coverage check that tells you in red when the family is under-insured.',
      body="""<h2 id="add">Adding a policy</h2>
-""" + steps(['Insurance → <strong>Add Policy</strong>. Type (term life, health, endowment, ULIP, vehicle, other), the insurer and a policy name the family will recognise.',
+""" + shot('insurance', 'Insurance in Capital Friends: life and health cover, two policies with the In an emergency note', 'Insurance for a sample family: total cover, each policy, and its In an emergency note.') + """
+""" + steps(['<strong>Family &amp; accounts → Insurance → Add Policy</strong>. Type (term life, health, endowment, ULIP, vehicle, other), the insurer and a policy name the family will recognise.',
             'Whose life or health it covers (the insured member) and the <strong>nominee</strong>. The nominee field is on every policy on purpose.',
             'Sum assured, premium and frequency; the policy number is optional (even the last few digits make a claim faster).',
             'Add. Renewal reminders are created from the frequency; the premium date reaches you by email before it is due.']) + """
@@ -317,9 +340,11 @@ def register(add, feat):
 """ + table(['Cover', 'Guideline', 'Shown as'], [
     ['Life (term) cover', '10–15× the earner\'s annual income', 'Covered, or the gap in rupees'],
     ['Health cover', '₹50 L to ₹1 Cr family floater, considering medical inflation', 'Covered, or Not covered in red']]) + """
-<p>The same two checks drive the <a href="/financial-health-check/">financial health check</a> and the Action required cards on the dashboard: add a health policy and the "No health insurance" card goes away by itself.</p>
+<p>The same two checks drive the <a href="/financial-health-check/">financial health check</a> and the Action Items on Home: add a health policy and the "No health insurance" card goes away by itself.</p>
 <h2 id="family">What the family sees</h2>
 <p>In the daily email each member\'s section lists their policies with insurer, type, cover, premium and nominee. If something happens, the family opens one email and knows which company to call and who the nominee is, instead of searching cupboards for policy documents.</p>
+<h2 id="emergency">In an emergency: a note for your family</h2>
+<p>Each policy can carry what your family needs on a bad day: the agent\'s name and phone, the insurer\'s helpline, <strong>where the papers are</strong> (a cupboard, a locker, or a link to the policy PDF in your Drive) and a short note. The policy then shows the general steps for <strong>if someone is in hospital</strong>, <strong>if the insured person passes away</strong> and <strong>if you need to make a claim</strong>. The steps hold for any insurer in India, not one company\'s process, and the same details reach the family email.</p>
 <h2 id="tips">Three things worth checking today</h2>
 <ul><li>Every policy has a nominee, and the nominee knows.</li>
 <li>Term cover is in the 10–15× income range while there are dependants and loans.</li>
@@ -344,18 +369,27 @@ def register(add, feat):
             'The app shows the future cost, the corpus needed, and the answer: the monthly SIP from today, or the lump sum needed today, with the suggested equity/debt split for that horizon.',
             'Review and create. The goal appears on the road with its year, have-today, need-today and status.']) + """
 <h2 id="retirement">Retirement: inflation and the safe withdrawal rate</h2>
-<p>Today\'s ₹50,000 a month at 7% inflation is ₹93,000 a month in nine years. The corpus has to pay that for the rest of your life, so the app sizes it with a <strong>safe withdrawal rate</strong> (SWR): the share you can take out in the first year, with the rest staying invested, so the money lasts until 85.</p>
+<p>Today\'s ₹50,000 a month at 7% inflation is about ₹92,000 a month in nine years. The corpus has to pay that for the rest of your life, so the app sizes it with a <strong>safe withdrawal rate</strong> (SWR): the share you can take out in the first year, with the rest staying invested, so the money lasts until 85.</p>
 """ + table(['Years the money must last', 'SWR', 'Corpus = yearly expenses ×'], [
     ['40 or more (retire before 45)', '3.0%', '33'], ['35–39', '3.3%', '30'], ['25–34 (around 55)', '4.0%', '25'], ['18–24', '5.0%', '20'], ['under 18 (retire after 68)', '6.0%', '17']]) + """
-<p>Retire at 52 on ₹93,000 a month and the corpus is about ₹2.8 crore. The <a href="/retirement-corpus-calculator/">retirement corpus calculator</a> runs the same maths without sign-in, and the <a href="/retirement-bucket-strategy/">three-bucket guide</a> explains how the corpus is spent.</p>
+<p>Retire at 52 on ₹92,000 a month and the corpus is about ₹2.8 crore. The <a href="/retirement-corpus-calculator/">retirement corpus calculator</a> runs the same maths without sign-in, and the <a href="/retirement-bucket-strategy/">three-bucket guide</a> explains how the corpus is spent.</p>
 <h2 id="money">Which money is for which goal</h2>
 <p>You do not link funds to goals one by one. Click <strong>Money for goals</strong>, and you see every investment of the family. Tick the ones that are for goals in general: your funds, the FD, the EPF; leave out the kids\' own portfolios and the house. The app then shares that pool across all goals by itself: the near goal gets the safe money (the FD, the hybrid funds), the far goals get the equity, EPF and PPF go to retirement only. Open <strong>Investments</strong> on any goal to see exactly which funds and how much of each it uses.</p>
+""" + shot('goals-money', 'Allocate Money for Goals in Capital Friends: ticking which investments are for goals', 'Allocate Money for Goals: tick what counts, and the app shares it across all goals.') + """
 <h2 id="glide">The glide path</h2>
 <p>A goal ten years away can sit in equity. The same goal one year away should not, because a bad year right before the date cuts the corpus with no time to recover. The glide path is the equity share the app targets for a goal by the years left:</p>
 """ + table(['Years to the goal', 'Equity target'], [['more than 10', '85%'], ['7–10', '75%'], ['5–7', '65%'], ['3–5', '50%'], ['1–3', '30%'], ['under 1', '10%'], ['Emergency fund', '0% (all safe)']]) + """
-<p>Retirement eases from 85% to 75% between ten and five years out, and in the last five years follows the <a href="/retirement-bucket-strategy/">bucket plan</a> instead. When a goal\'s equity is a few points above its path, the goal card shows the step: for example <em>2029: move ₹4.2 L from the flexicap fund to the FD</em>, with the fund names and units. Steps only trigger while the market is near its high, so you are never told to sell at a low. Goals paid over several years (four years of college fees) glide each year\'s part separately.</p>
+<p>Retirement eases from 85% to 75% between ten and five years out, and in the last five years follows the <a href="/retirement-bucket-strategy/">bucket plan</a> instead. When the goals together hold more equity than their dates allow, the Goals page shows one list for all of them, <strong>Action needed this month</strong>, with the exact switches (which fund, how many units) and the goal each one is for. Steps only trigger while the market is near its high, so you are never told to sell at a low. Goals paid over several years (four years of college fees) glide each year\'s part separately.</p>
 <h2 id="status">On track or not</h2>
 <p>Each goal shows <strong>Have today</strong> (its share of the pool), <strong>Need today</strong> (what, growing at the expected return, reaches the target by the date) and the gap. On track means nothing to add. If it drifts, the gap is shown as an extra SIP or lump sum, and the daily email carries it until it is closed.</p>
+<h2 id="month">This month: one list for all goals</h2>
+<p>You do not manage each goal separately. One list covers them all: the switches that move money from equity to safe funds as dates come near, and, when goals are short, one SIP increase or one amount to invest once for all of them together, with the portfolios to put it in. A small gap closes by itself as your SIPs go in, so the app waits instead of making you sell.</p>
+""" + shot('goals-month', 'Action needed this month on the Goals page: the switches for all goals together', 'Action needed this month for a sample family: every switch, with the units.') + """
+<h2 id="years">Year by year, and fees paid over several years</h2>
+<p>Each goal has a <strong>Year by year</strong> view: what its money should hold every year until its date, so nothing at the end is a surprise. College fees are not paid in one go. Set <strong>Withdraw</strong> to <em>Over N years</em> (education goals start at 4 years): the goal pays once a year from its date, each payment a little more as fees rise, and each year\'s money keeps its own glide path, so only the next payment needs to be safe.</p>
+""" + shot('goals-road', 'Year by year for a goal: the equity and debt it should hold each year until its date', 'Year by year: what the money should hold each year, and the switch due in each.') + """
+<h2 id="date">When the date comes</h2>
+<p>A month before the date, the app <strong>locks</strong> the goal\'s money: the exact units in each fund, plus any FD or cash. Your other goals stop counting it, so nothing is counted twice. <strong>Withdraw</strong> lists those units. Sell them when you pay, tick what you used and press <strong>I\'ve withdrawn the ticked ones</strong>, and the goal closes.</p>
 <h2 id="public">Try it without signing in</h2>
 <p>The <a href="/goal-planner/">public goal planner</a> runs the same calculations for a retirement, education or custom goal and shows the year-by-year plan. Sign in to run it on your real investments with the glide path and alerts.</p>""",
      cta='goal', preview=(['goal', 'buckets'], 'A goal on the road', 'Funded from your own funds, with the next step on the glide path.'),
@@ -389,6 +423,7 @@ def register(add, feat):
     ['A long fall (years)', 'Stability keeps at least 2 years of expenses safe. If Income cannot be refilled, the app warns you so you can spend a little less for a while.']]) + """
 <p>The idea in one line: you never have to sell equity in a crash, because the next seven years of expenses are already safe.</p>
 <h2 id="app">What the app does</h2>
+""" + shot('buckets', 'Retirement buckets in Capital Friends: Income, Stability and Growth', 'Retirement buckets for a sample family: Income, Stability and Growth.') + """
 """ + steps(['Create a retirement goal; the corpus comes from today\'s expenses, inflation and a safe withdrawal rate (see <a href="/goal-based-investing/#retirement">goal-based investing</a>).',
             'Tick the money for goals. Your equity funds fill Growth, hybrid and debt funds fill Stability, EPF and PPF count in Stability but are never switched; when they are paid out you record where the money went.',
             'Open <strong>Buckets today</strong> on the goal: the three jars with their current amounts and the date filling starts, and <strong>How buckets work</strong> for the rules with pictures.',
@@ -417,7 +452,7 @@ def register(add, feat):
             ('Loans', 'Home, car and personal loans with EMI and months left; net worth is assets minus loans.'),
             ('Insurance', 'Not an asset, but listed with cover and nominees so the family knows.'),
             ('Bank and investment accounts', 'Which accounts exist and which platform is mapped to which bank.')]) + """
-<h2 id="dashboard">The dashboard, section by section</h2>
+<h2 id="dashboard">Home, section by section</h2>
 """ + steps(['<strong>Net worth</strong>: assets, loans and the net figure, with a bar of the split (equity, debt, real estate, gold, commodities).',
             '<strong>Asset allocation</strong>: a donut with every asset type and its share; the first time most families see that 73% of their money is in one place.',
             '<strong>Action required</strong>: the open items from the financial health check, until each is fixed.',
@@ -425,6 +460,9 @@ def register(add, feat):
             '<strong>Rebalance needed</strong>: portfolios whose funds have drifted from their targets, with the amounts.',
             '<strong>Fund and portfolio performance</strong>: top gainers by rupee and percentage, best portfolios by return.',
             '<strong>Financial goals</strong>: every goal with have-today, the target, years left and on-track status.']) + """
+<h2 id="nav">Family NAV and your monthly budget</h2>
+<p>Net worth rises whenever you add money, so on its own it cannot tell you how your investments did. <a href="/family-nav/">Family NAV</a> follows the same money like one mutual fund, where only the market moves the price, and sits in the app\'s top bar on every page. <a href="/family-income-expense-tracker/">Income &amp; expenses</a> adds the money coming in and going out each month, so the emergency fund, retirement and a new EMI are checked against real numbers.</p>
+""" + shot('home', 'Home in Capital Friends: family net worth, assets, loans and the split across every asset type', 'Home for a sample family: net worth, assets, loans and the split across every kind of asset.') + """
 <h2 id="daily">Kept current without you</h2>
 <p>NAVs, stock prices and the gold rate refresh daily through the scheduled update that runs in your own Google account; the net worth on the dashboard and in the morning email is today\'s. Only things without a market price (an FD, EPF, the house) are updated when you choose.</p>
 <h2 id="privacy">Private by design</h2>
@@ -458,6 +496,7 @@ def register(add, feat):
     ['Reminders', 'SIP dates, insurance premiums, FD maturities and loan EMIs coming up.'],
     ['Performance', 'Top funds and portfolios, so the family also sees what is going well.']]) + """
 <h2 id="setup">Setting it up</h2>
+""" + shot('settings', 'Settings in Capital Friends with the email reports section', 'Email reports are at the end of Settings: how often, and who gets it.') + """
 """ + steps(['Add your family members and tick <strong>Include in email reports</strong> for those who should receive it. Each needs an email address.',
             'Switch on <strong>Daily updates</strong> in Settings → Data &amp; Sync, so the email can go out from a schedule in your own Google account.',
             'In Settings → <strong>Email reports</strong>, choose daily or monthly and the send time, pick the recipients and save. <strong>Send Report Now</strong> sends a test immediately.',
@@ -495,6 +534,7 @@ def register(add, feat):
     ['Open source', 'Yes, on GitHub', 'No', 'No', 'No'],
     ['Cost', 'Free, no ads, no paid tier', 'Free to use; see their site for charges', 'Free to use; see their site for charges', 'Free tracker; some research tools are paid']]) + NOTE('Details about the other apps are from their own websites as of November 2026. Features and fees change, so check <a href="https://www.indmoney.com/" rel="nofollow noopener" target="_blank">INDmoney</a>, <a href="https://kuvera.in/" rel="nofollow noopener" target="_blank">Kuvera</a> and <a href="https://www.valueresearchonline.com/" rel="nofollow noopener" target="_blank">Value Research Online</a> before you decide. Capital Friends is not connected with any of them.') + """
 <h2 id="different">What Capital Friends does differently</h2>
+""" + shot('home', 'Home in Capital Friends: family net worth, assets and loans', 'Home for a sample family: net worth, assets, loans and every kind of asset.') + """
 """ + feat([('The whole family, everything', 'Every member\'s mutual funds and stocks, plus FDs, PPF, EPF, NPS, bonds, gold and silver by weight, property, insurance and loans, in one family net worth.'),
             ('Real numbers from your statement', 'Import a CAMS + KFintech CAS PDF and every purchase, SIP, switch and redemption comes in with its date. Switches are not counted as new money, so money-in, XIRR and CAGR are right.'),
             ('Your data in your Drive', 'No bank or broker password and no server database. The app works on one Google Sheet in your own Drive; download it as Excel any time.'),

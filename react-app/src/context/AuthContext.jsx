@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef } f
 import * as api from '../services/api'
 import * as idb from '../services/idb'
 import { track, markInternalTraffic } from '../services/track'
+import BrandedLoading from '../components/BrandedLoading'
 
 const AuthContext = createContext(null)
 
@@ -309,6 +310,7 @@ export function AuthProvider({ children }) {
   // again, so nothing on the page is lost, and every call waiting on it carries on once signed in. Sign out instead
   // goes to the home page as usual.
   const [sessionEnded, setSessionEnded] = useState(null)   // null | { error, busy }
+  const [signingOut, setSigningOut] = useState(false)
   const sessionPending = useRef(null)
   const userRef = useRef(user)
   useEffect(() => { userRef.current = user }, [user])
@@ -409,10 +411,14 @@ export function AuthProvider({ children }) {
     api.clearToken()
     clearCachedUser()
     try { localStorage.setItem('cf_idb_stale', '1') } catch {}
-    setUser(null)
     // a window asking to sign in again: closed, and whatever waited on it stops
     const p = sessionPending.current
     if (p) { sessionPending.current = null; setSessionEnded(null); p.reject(new Error('Signed out')) }
+    // Then open the home page afresh. Switching to it inside the open app went wrong on phones: the sheet or dialog that
+    // held the Sign out button takes its Back entry off as it closes (utils/backClose.js), which landed back on the app
+    // page after the sign-out and left a blank screen. A fresh page also keeps none of this family's data in memory.
+    setSigningOut(true)
+    setTimeout(() => { try { window.location.replace(import.meta.env.BASE_URL || '/') } catch { window.location.href = '/' } }, 250)
   }, [])
 
   const value = {
@@ -429,7 +435,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {children}
+      {signingOut ? <BrandedLoading phase="out" /> : children}
       {sessionEnded && user && (
         <div className="fixed inset-0 z-[75] flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="cf-again-t">
           <div className="fixed inset-0 bg-[#020617]/75 backdrop-blur-[2px]" />

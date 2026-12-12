@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { CircleAlert, Lightbulb, MessageCircle, Paperclip, X, FileText, Frown, Annoyed, Meh, Smile, Laugh, Youtube, Instagram, Share2 } from 'lucide-react'
+import { CircleAlert, Lightbulb, MessageCircle, Paperclip, X, FileText, Frown, Annoyed, Meh, Smile, Laugh, Youtube, Linkedin, Share2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import * as api from '../services/api'
 import Mascot from './Mascot'
-import { YOUTUBE_URL, INSTAGRAM_URL } from './FollowCard'
+import { YOUTUBE_URL, LINKEDIN_URL } from './FollowCard'
 
 // Feedback from anywhere in the app: openFeedback('rate' | 'issue' | 'feature', opts). One screen for everything:
 // the five faces on top (one tap is enough), then an optional message marked as a problem, an idea or a comment,
@@ -187,14 +187,14 @@ function FeedbackSheet({ req, onClose }) {
             {done?.message ? (
               <p>{done.kind === 'issue' ? "We'll look into it and reply to you by email." : "We'll think about it and reply to you by email."}{user?.email ? <><br /><span className="cff-dim">Replies go to {user.email}</span></> : null}</p>
             ) : score >= 4 ? (
-              <p>Glad it helps your family. New features and money tips come out on YouTube and Instagram first.</p>
+              <p>Glad it helps your family. New features and money tips come out on YouTube first, and you can connect with me on LinkedIn.</p>
             ) : (
               <p>Thanks for telling us. We read every answer and work on what people find hard.{msg && user?.email ? <><br /><span className="cff-dim">We may email {user.email} to understand more.</span></> : null}</p>
             )}
             {score >= 4 && (<>
               <div className="cff-follow">
                 <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer" className="yt"><Youtube size={16} />YouTube</a>
-                <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="ig"><Instagram size={16} />Instagram</a>
+                <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" className="li"><Linkedin size={16} />LinkedIn</a>
               </div>
               <button type="button" className="cff-link" onClick={share}><Share2 size={14} />{shared ? 'Link copied' : 'Share Capital Friends with a friend'}</button>
             </>)}
@@ -344,7 +344,7 @@ const CSS = `
 .cff-follow { display:flex; gap:8px; margin:0 0 10px }
 .cff-follow a { flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding:10px; border-radius:10px; color:#fff; font-size:13.5px; font-weight:600; text-decoration:none }
 .cff-follow a.yt { background:#dc2626 }
-.cff-follow a.ig { background:linear-gradient(45deg,#f59e0b,#ec4899,#8b5cf6) }
+.cff-follow a.li { background:#0a66c2 }
 .cff-foot .cff-later { margin:0 0 4px; padding:4px 10px; border:0; background:transparent; color:var(--text-muted); font-size:13px; font-weight:600; text-decoration:underline }
 .cff-ico { display:inline; vertical-align:-2px }
 .cff-ok .cff-link { margin-bottom:4px }

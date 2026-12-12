@@ -346,7 +346,7 @@ export default function Header() {
               <span className={`text-[13px] font-extrabold tabular-nums ${nw.netWorth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{formatINR(nw.netWorth)}</span>
               <ChevronRight size={12} className={nw.netWorth >= 0 ? 'text-emerald-400/60' : 'text-rose-400/60'} />
             </button>
-            {/* YouTube + Instagram — eye-catching pills (on phones they live in More) */}
+            {/* YouTube + LinkedIn — eye-catching pills (on phones they live in More) */}
             <span className="hidden lg:contents"><HeaderSocial /></span>
             {phoneBar?.right && <span className="lg:hidden flex items-center">{phoneBar.right}</span>}
             <span className={phoneBar?.right ? 'hidden lg:contents' : 'contents'}>

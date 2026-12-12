@@ -1,7 +1,7 @@
-import { Youtube, Instagram } from 'lucide-react'
-import { YOUTUBE_URL, INSTAGRAM_URL } from './FollowCard'
+import { Youtube, Linkedin } from 'lucide-react'
+import { YOUTUBE_URL, LINKEDIN_URL } from './FollowCard'
 
-// YouTube + Instagram in the top bar.
+// YouTube + LinkedIn in the top bar.
 // Phones: two brand-coloured round buttons with a soft glow.
 // Desktop: one quiet segmented chip (brand-coloured icons, neutral text) with a small live dot on YouTube.
 // outline: white-outlined version for the dark landing-page header (no app theme there).
@@ -22,9 +22,9 @@ function OutlineSocial() {
           <span className="relative inline-flex h-full w-full rounded-full bg-red-500 border-2 border-[#0a0f1f]" />
         </span>
       </a>
-      <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" title="Follow on Instagram" aria-label="Follow on Instagram" className={base}>
-        <Instagram size={15} strokeWidth={2.2} />
-        <span className="hidden sm:inline">Instagram</span>
+      <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" title="Connect on LinkedIn" aria-label="Connect on LinkedIn" className={base}>
+        <Linkedin size={15} strokeWidth={2.2} />
+        <span className="hidden sm:inline">LinkedIn</span>
       </a>
     </div>
   )
@@ -39,15 +39,15 @@ export default function HeaderSocial({ outline = false }) {
       <style>{`
         .hs-btn{overflow:hidden;isolation:isolate}
         .hs-btn::after{content:'';position:absolute;inset:0 auto 0 -70%;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg);animation:hsShine 5s ease-in-out infinite;z-index:-1}
-        .hs-ig::after{animation-delay:2.5s}
+        .hs-li::after{animation-delay:2.5s}
         .hs-yt{background:linear-gradient(135deg,#ff2d2d,#c4000f);animation:hsGlowYt 3.2s ease-in-out infinite}
-        .hs-ig{background:linear-gradient(45deg,#f58529,#dd2a7b 55%,#8134af);animation:hsGlowIg 3.2s ease-in-out infinite 1.6s}
+        .hs-li{background:#0a66c2;animation:hsGlowLi 3.2s ease-in-out infinite 1.6s}
         @keyframes hsShine{0%,65%{left:-70%}100%{left:140%}}
         @keyframes hsGlowYt{0%,100%{box-shadow:0 0 0 0 rgba(255,45,45,0)}50%{box-shadow:0 0 16px 2px rgba(255,45,45,.55)}}
-        @keyframes hsGlowIg{0%,100%{box-shadow:0 0 0 0 rgba(221,42,123,0)}50%{box-shadow:0 0 16px 2px rgba(221,42,123,.5)}}
+        @keyframes hsGlowLi{0%,100%{box-shadow:0 0 0 0 rgba(10,102,194,0)}50%{box-shadow:0 0 16px 2px rgba(10,102,194,.55)}}
         .hs-seg{background:var(--bg-inset);border:1px solid var(--border);box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
         .hs-seg-yt:hover{background:rgba(255,45,45,.10)}
-        .hs-seg-ig:hover{background:rgba(221,42,123,.10)}
+        .hs-seg-li:hover{background:rgba(10,102,194,.12)}
         @media (prefers-reduced-motion:reduce){.hs-btn,.hs-btn::after,.hs-ping{animation:none}}
       `}</style>
 
@@ -60,8 +60,8 @@ export default function HeaderSocial({ outline = false }) {
             <span className="relative inline-flex h-full w-full rounded-full bg-white" />
           </span>
         </a>
-        <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" aria-label="Follow on Instagram" className={`${circle} hs-ig`}>
-          <Instagram size={16} strokeWidth={2.4} />
+        <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" aria-label="Connect on LinkedIn" className={`${circle} hs-li`}>
+          <Linkedin size={16} strokeWidth={2.4} />
         </a>
       </div>
 
@@ -76,9 +76,9 @@ export default function HeaderSocial({ outline = false }) {
           </span>
         </a>
         <span className="w-px h-4 bg-[var(--border)]" aria-hidden="true" />
-        <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" title="Follow on Instagram" className={`${seg} hs-seg-ig`}>
-          <Instagram size={15} className="text-[#e1306c] transition-transform group-hover:scale-110" />
-          Instagram
+        <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" title="Connect on LinkedIn" className={`${seg} hs-seg-li`}>
+          <Linkedin size={15} className="text-[#4a9be8] transition-transform group-hover:scale-110" />
+          LinkedIn
         </a>
       </div>
     </>

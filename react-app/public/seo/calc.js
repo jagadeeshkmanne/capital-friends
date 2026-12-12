@@ -204,7 +204,8 @@
   function words() {
     document.querySelectorAll('.calc input[type=number]').forEach(function (el) {
       var lb = el.id && document.querySelector('label[for="' + el.id + '"]'); if (!lb || lb.textContent.indexOf('₹') < 0) return;
-      var sp = lb.querySelector('.amt'); if (!sp) { sp = document.createElement('span'); sp.className = 'amt'; lb.appendChild(sp); }
+      var host = el.parentNode && el.parentNode.classList && el.parentNode.classList.contains('inp') ? el.parentNode : lb;   // inside the box when it has room
+      var sp = host.querySelector('.amt'); if (!sp) { sp = document.createElement('span'); sp.className = 'amt'; host.appendChild(sp); }
       var v = parseFloat(el.value); sp.textContent = isFinite(v) && v >= 1000 ? short(v) : '';
     });
   }

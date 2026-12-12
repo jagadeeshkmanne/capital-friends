@@ -3,7 +3,7 @@ import { LogoMark } from './Brand'
 import { Bust } from './StoryHero'
 
 // Landing header: just our logo, plus a Sign in button that appears once you scroll past the hero, on a light glass bar that gains a shadow once you scroll.
-export default function LandingHeader({ signIn, isMobile, youtube, instagram, families }) {
+export default function LandingHeader({ signIn, isMobile, youtube, linkedin, families }) {
   const [scrolled, setScrolled] = useState(false)
   const [past, setPast] = useState(false)   // the hero has its own button; the header one shows once you scroll past it
   useEffect(() => {
@@ -29,7 +29,7 @@ export default function LandingHeader({ signIn, isMobile, youtube, instagram, fa
             </span>
           ) : null}
           {youtube && <a className="lh-ic yt" href={youtube} target="_blank" rel="noopener noreferrer" aria-label="YouTube"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.2 3.6-6.2 3.6z" /></svg></a>}
-          {instagram && <a className="lh-ic ig" href={instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg></a>}
+          {linkedin && <a className="lh-ic li" href={linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9.5 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.78 2.65 4.78 6.1V21h-4v-5.6c0-1.34-.02-3.06-1.86-3.06-1.87 0-2.15 1.46-2.15 2.96V21h-4z" /></svg></a>}
           <button className={`lh-go ${past ? 'on' : ''}`} onClick={signIn} tabIndex={past ? 0 : -1} aria-hidden={!past}>Sign in</button>
         </div>
         <i className="lh-line" aria-hidden="true" />
@@ -41,9 +41,9 @@ export default function LandingHeader({ signIn, isMobile, youtube, instagram, fa
 // Free calculators and guides (static HTML under /public): two dropdowns on desktop, plain links on phones
 const TOOLS = [['/sip-calculator/', 'SIP (+ step-up, + lumpsum)'], ['/lumpsum-calculator/', 'Lumpsum'], ['/swp-calculator/', 'SWP'], ['/xirr-calculator/', 'XIRR'], ['/cagr-calculator/', 'CAGR'],
   ['/retirement-corpus-calculator/', 'Retirement corpus'], ['/fire-calculator/', 'FIRE'], ['/emergency-fund-calculator/', 'Emergency fund'], ['/net-worth-calculator/', 'Net worth']]
-const GUIDES = [['/your-data-in-your-google-drive/', 'Your data, your Drive'], ['/family-members-and-accounts/', 'Family & accounts'], ['/financial-health-check/', 'Health check'], ['/cams-cas-import/', 'CAMS CAS import'],
-  ['/mutual-fund-portfolio-tracker/', 'Mutual fund tracker'], ['/portfolio-rebalancing/', 'Rebalancing'], ['/stock-portfolio-tracker/', 'Stock tracker'], ['/track-fd-ppf-epf-gold-property/', 'FD, EPF, gold, property'],
-  ['/insurance-tracker/', 'Insurance'], ['/goal-based-investing/', 'Goals & glide path'], ['/retirement-bucket-strategy/', 'Retirement buckets'], ['/family-net-worth-tracker/', 'Family net worth'], ['/family-financial-blueprint-email/', 'The family email']]
+const GUIDES = [['/family-net-worth-tracker/', 'Start here: what it does'], ['/cams-cas-import/', 'Import your CAMS statement'], ['/mutual-fund-portfolio-tracker/', 'Mutual fund tracker'],
+  ['/mutual-fund-overlap/', 'Fund insights & overlap'], ['/goal-based-investing/', 'Goals & glide path'], ['/which-investment-to-sell-first/', 'Need money'],
+  ['/family-income-expense-tracker/', 'Income & expenses'], ['/family-nav/', 'Family NAV'], ['/insurance-tracker/', 'Insurance & emergency note'], ['/retirement-bucket-strategy/', 'Retirement buckets']]
 function Drop({ href, label, items, all }) {
   const [open, setOpen] = useState(false)
   return (
@@ -90,13 +90,13 @@ const CSS = `
 .lh-ic{width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.18);transition:transform .15s,box-shadow .15s}
 /* filled brand circles with white marks, so they stand out on the dark bar */
 .lh-ic.yt{background:#ff0000}
-.lh-ic.ig{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fdf497 5%,#fd5949 45%,#d6249f 60%,#285aeb 90%)}
+.lh-ic.li{background:#0a66c2}
 .lh-ic:hover{transform:translateY(-1px);box-shadow:0 0 0 3px rgba(255,255,255,.35)}
 .lh-go{display:inline-flex;align-items:center;height:36px;padding:0 16px;margin-left:6px;border-radius:999px;border:0;cursor:pointer;color:#0b1120;font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:13.5px;background:#fff;opacity:0;width:0;padding:0;margin:0;overflow:hidden;pointer-events:none;transition:opacity .25s,width .25s,padding .25s,margin .25s}
 .lh-go.on{opacity:1;width:auto;padding:0 16px;margin-left:6px;pointer-events:auto}
 .lh-line{display:none;background:linear-gradient(90deg,#14b8a6,#7c3aed,#0ea5e9,#f59e0b,#10b981,#14b8a6);background-size:200% 100%;animation:lhLine 12s linear infinite;opacity:.9}
 @keyframes lhLine{to{background-position:200% 0}}
 .lh.m .lh-in{height:54px;padding:0 12px}.lh.m .lh-ic{width:34px;height:34px}.lh.m .lh-r{gap:6px}.lh.m .lh-fam{margin-right:2px}.lh.m .lh-wm{font-size:15.5px}
-@media (max-width:380px){.lh.m .lh-ic.ig{display:none}}
+@media (max-width:380px){.lh.m .lh-ic.li{display:none}}
 @media (prefers-reduced-motion:reduce){.lh-line{animation:none}}
 `

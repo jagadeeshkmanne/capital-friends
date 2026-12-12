@@ -41,3 +41,14 @@ export const MODULES = [
   ] },
 ]
 
+// Each feature's guide (the static pages under /<slug>/), so a card says how it works in the app, step by step
+export const FEATURE_GUIDE = {
+  'Family net worth': '/family-net-worth-tracker/', 'CAS import': '/cams-cas-import/', 'Mutual funds': '/mutual-fund-portfolio-tracker/',
+  'Fund insights': '/mutual-fund-overlap/', 'Stocks, gold and more': '/track-fd-ppf-epf-gold-property/', 'Family NAV': '/family-nav/',
+  Goals: '/goal-based-investing/', 'Money for goals': '/goal-based-investing/#money', 'Year by year': '/goal-based-investing/#years',
+  'Retirement buckets': '/retirement-bucket-strategy/', Rebalance: '/portfolio-rebalancing/', 'Need money': '/which-investment-to-sell-first/',
+  Insurance: '/insurance-tracker/', 'In an emergency': '/insurance-tracker/#emergency', 'Family email': '/family-financial-blueprint-email/',
+  'Financial checkup': '/financial-health-check/', Reminders: '/family-financial-blueprint-email/#reminders', 'Income & expenses': '/family-income-expense-tracker/',
+  'Your own Google Drive': '/your-data-in-your-google-drive/', 'No bank logins': '/your-data-in-your-google-drive/', 'Hide amounts': '/your-data-in-your-google-drive/#masking',
+  'Phone and laptop': '/your-data-in-your-google-drive/#phone', 'Free and open source': 'https://github.com/jagadeeshkmanne/capital-friends',
+}

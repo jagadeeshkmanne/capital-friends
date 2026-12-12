@@ -5,6 +5,7 @@ import { Users, LockKeyhole, Target } from 'lucide-react'
 import LandingHeader from './landing/LandingHeader'
 import StoryHero from './landing/StoryHero'
 import AppFeatures from './landing/AppFeatures'
+import SiteFooter from './landing/SiteFooter'
 
 const LOGO_ICON = `${import.meta.env.BASE_URL}logo-new.png`
 
@@ -500,7 +501,7 @@ export const YOUTUBE_URL = 'https://www.youtube.com/@capitalfriendsin'
 // Demo video: the full app walkthrough on YouTube (the id is the part after watch?v=). Shown as the last step of the hero story.
 export const DEMO_VIDEO_ID = '9M205N5lUIo'
 export const DEMO_VIDEO_LABEL = 'Watch the demo · 30 min'
-export const INSTAGRAM_URL = 'https://www.instagram.com/jags.manne/'
+export const LINKEDIN_URL = 'https://www.linkedin.com/in/jagadeesh-manne/'
 
 // Live usage count: plain numbers the server publishes to the public master sheet (App_Stats tab).
 const MASTER_DB_ID = '1pSvGDFTgcCkW6Fk9P2mZ5FSpROVClz7Vu0sW9JnPz9s'
@@ -555,7 +556,7 @@ export default function LandingPage() {
   return (
     <div style={{ fontFamily: "'Inter', sans-serif", background: '#f8fafc', color: '#0f172a', WebkitFontSmoothing: 'antialiased' }}>
       {/* ─── HEADER + HERO: logo, families count, socials; then the animated story of what the app does ─── */}
-      <LandingHeader signIn={signIn} isMobile={isMobile} youtube={YOUTUBE_URL} instagram={INSTAGRAM_URL} families={families?.families} />
+      <LandingHeader signIn={signIn} isMobile={isMobile} youtube={YOUTUBE_URL} linkedin={LINKEDIN_URL} families={families?.families} />
       <StoryHero signIn={signIn} isMobile={isMobile} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} />
 
       {/* ─── EVERYTHING IN ONE APP: the features, module by module ─── */}
@@ -598,42 +599,7 @@ export default function LandingPage() {
       </section>
 
       {/* ─── FOOTER ─── */}
-      <section style={{ background: '#080d1a', padding: 0, textAlign: 'center' }}>
-        {/* Footer */}
-        <div style={{ padding: '14px 0' }}>
-          <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'center' : 'space-between', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 8 : 10, flexWrap: 'wrap', padding: '0 24px', textAlign: isMobile ? 'center' : 'left' }}>
-            <a href="#" style={{ display: 'flex', alignItems: 'center', gap: 7, textDecoration: 'none' }}>
-              <img src={LOGO_ICON} alt="" style={{ height: 28 }}
-                onError={e => { e.target.style.display = 'none'; e.target.nextElementSibling.style.display = 'flex' }} />
-              <div style={{ display: 'none', width: 24, height: 24, fontSize: 9, borderRadius: 5, background: 'linear-gradient(135deg,#6d28d9,#0284c7)', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800 }}>CF</div>
-              <span style={{ fontFamily: "'Poppins',sans-serif", fontSize: 14, opacity: 0.4 }}>
-                <b style={{ color: '#fff', fontWeight: 700 }}>Capital</b> <em style={{ color: '#34d399', fontWeight: 800, fontStyle: 'normal' }}>Friends</em>
-              </span>
-            </a>
-            <div style={{ fontSize: 11.5, color: '#334155', textAlign: 'center' }}>
-              Built with <span style={{ color: '#f43f5e' }}>♥</span> by <span style={{ color: '#475569', fontWeight: 600 }}>Jagadeesh Manne</span>
-              <span style={{ color: '#1e293b', margin: '0 6px' }}>·</span>
-              <span style={{ color: '#334155' }}>Free &amp; open source</span>
-            </div>
-            <div>
-              <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: '#64748b', textDecoration: 'none', padding: '4px 10px', borderRadius: 5 }}>YouTube</a>
-              <span style={{ color: '#1e293b', fontSize: 12 }}>·</span>
-              <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: '#64748b', textDecoration: 'none', padding: '4px 10px', borderRadius: 5 }}>Instagram</a>
-              <span style={{ color: '#1e293b', fontSize: 12 }}>·</span>
-              <a href="https://capitalfriends.in/privacy" style={{ fontSize: 12, color: '#64748b', textDecoration: 'none', padding: '4px 10px', borderRadius: 5 }}>Privacy Policy</a>
-              <span style={{ color: '#1e293b', fontSize: 12 }}>·</span>
-              <a href="https://capitalfriends.in/terms" style={{ fontSize: 12, color: '#64748b', textDecoration: 'none', padding: '4px 10px', borderRadius: 5 }}>Terms &amp; Conditions</a>
-            </div>
-          </div>
-          {/* Free tools and feature pages (static, indexable): the SEO funnel into the app */}
-          <div style={{ maxWidth: 1400, margin: '6px auto 0', padding: '8px 20px 0', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '2px 4px' }}>
-            {[['/goal-planner/', 'Goal planner'], ['/tools/', 'Free calculators'], ['/sip-calculator/', 'SIP'], ['/lumpsum-calculator/', 'Lumpsum'], ['/swp-calculator/', 'SWP'], ['/xirr-calculator/', 'XIRR'], ['/cagr-calculator/', 'CAGR'], ['/retirement-corpus-calculator/', 'Retirement corpus'], ['/fire-calculator/', 'FIRE'], ['/emergency-fund-calculator/', 'Emergency fund'], ['/net-worth-calculator/', 'Net worth'],
-              ['/mutual-fund-portfolio-tracker/', 'Mutual fund tracker'], ['/stock-portfolio-tracker/', 'Stock tracker'], ['/family-net-worth-tracker/', 'Family net worth'], ['/cams-cas-import/', 'CAMS CAS import'], ['/retirement-bucket-strategy/', 'Retirement buckets'], ['/goal-based-investing/', 'Goal planning']].map(([h, t]) => (
-              <a key={h} href={h} style={{ fontSize: 11.5, color: '#475569', textDecoration: 'none', padding: '3px 8px', borderRadius: 5 }}>{t}</a>
-            ))}
-          </div>
-        </div>
-      </section>
+      <SiteFooter isMobile={isMobile} />
     </div>
   )
 }

@@ -5,11 +5,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './ionic-setup'
-import { FileUp, Layers, Settings, Info, Heart, Youtube, Instagram, Lock, FileText, CircleAlert, Lightbulb, Smile } from 'lucide-react'
+import { FileUp, Layers, Settings, Info, Heart, Youtube, Linkedin, Lock, FileText, CircleAlert, Lightbulb, Smile } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import DonateDialog from '../components/DonateDialog'
 import { openFeedback } from '../components/FeedbackForm'
-import { YOUTUBE_URL, INSTAGRAM_URL } from '../components/FollowCard'
+import { YOUTUBE_URL, LINKEDIN_URL } from '../components/FollowCard'
 import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES } from '../components/SideNav'
 import { useCanTakeOut, useHasMarketMoney } from '../hooks/useBudget'
 
@@ -28,7 +28,7 @@ const Tile = ({ label, I, c, onClick, soon, href }) => {
       <span className="cf-menu-lb">{label}{soon && <em>Soon</em>}</span>
     </>
   )
-  // a link that leaves the app (YouTube, Instagram) opens in a new tab
+  // a link that leaves the app (YouTube, LinkedIn) opens in a new tab
   if (href) return <a href={href} target="_blank" rel="noopener noreferrer" className="cf-menu-tile">{inner}</a>
   return <button type="button" onClick={soon ? undefined : onClick} className={`cf-menu-tile${soon ? ' soon' : ''}`} aria-disabled={soon || undefined}>{inner}</button>
 }
@@ -73,7 +73,7 @@ export default function PhoneMore() {
       <Head>Capital Friends</Head>
       <div className="cf-menu-grid">
         <Tile label="YouTube" I={Youtube} c="#ef4444" href={YOUTUBE_URL} />
-        <Tile label="Instagram" I={Instagram} c="#ec4899" href={INSTAGRAM_URL} />
+        <Tile label="LinkedIn" I={Linkedin} c="#4a9be8" href={LINKEDIN_URL} />
         <Tile label="Support us" I={Heart} c="#f59e0b" onClick={() => setDonate(true)} />
         <Tile label="About" I={Info} c="#c4b5fd" onClick={() => navigate('/about')} />
         <Tile label="Privacy" I={Lock} c="#94a3b8" onClick={() => navigate('/privacy')} />

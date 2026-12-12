@@ -37,25 +37,37 @@ header.top .in{position:relative;max-width:1360px;margin:0 auto;display:flex;ali
 .live{width:7px;height:7px;border-radius:50%;background:#34d399;animation:livePulse 1.8s infinite}
 @keyframes livePulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.6)}70%{box-shadow:0 0 0 6px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
 .ic{width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.18);transition:transform .15s,box-shadow .15s}
-.ic.yt{background:#ff0000}.ic.ig{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fdf497 5%,#fd5949 45%,#d6249f 60%,#285aeb 90%)}
+.ic.yt{background:#ff0000}.ic.li{background:#0a66c2}
 .ic:hover{transform:translateY(-1px);box-shadow:0 0 0 3px rgba(255,255,255,.35);text-decoration:none}
-a.go{display:inline-flex;align-items:center;height:36px;padding:0 16px;margin-left:6px;border-radius:999px;color:#0b1120;font-weight:700;font-size:13.5px;background:#fff;white-space:nowrap}a.go:hover{background:#d1fae5;text-decoration:none}
+a.go{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px 0 5px;margin-left:6px;border-radius:999px;color:#04231a;font-weight:800;font-size:13.5px;letter-spacing:-.01em;white-space:nowrap;background:linear-gradient(135deg,#6ee7b7,#10b981);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 6px 20px -6px rgba(16,185,129,.8)}
+a.go:hover{background:linear-gradient(135deg,#a7f3d0,#34d399);text-decoration:none}
+a.go .gg{width:28px;height:28px;flex:none;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 1px 3px rgba(4,35,26,.25)}
+a.go .gg svg{display:block}a.go .gg .ar{display:none;color:#047857}
+a.go::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.65),transparent);transform:translateX(-160%);animation:goShine 6s ease-in-out 1.5s infinite;pointer-events:none}
+@keyframes goShine{0%,72%{transform:translateX(-160%)}100%{transform:translateX(260%)}}
+.t-in{display:none}.signed .t-in{display:inline}.signed .t-out{display:none}
+.signed a.go .gg .g{display:none}.signed a.go .gg .ar{display:block}
+@media(prefers-reduced-motion:reduce){a.go::after{animation:none;display:none}}
 @media(prefers-reduced-motion:reduce){.fam,.live{animation:none}}
+.sheet .soc2{display:none}
 .burger{display:none}
 @media(max-width:760px){
- header.top .in{height:54px;padding:0 12px}.brand img{height:30px}.brand span{display:none}.ic{width:34px;height:34px}.hr{gap:6px}.fam{margin-right:2px}.famt span{display:none}a.go{display:none}
+ header.top .in{height:54px;padding:0 12px}.brand img{height:30px}.brand span{display:none}.ic{width:34px;height:34px}.hr{gap:6px}.fam{margin-right:2px}.famt span{display:none}a.go{height:36px;padding:0 13px 0 4px;margin-left:2px;font-size:13px;gap:7px}a.go .gg{width:28px;height:28px}
  .nav{display:none}
  .burger{display:block;position:relative}.burger summary{list-style:none;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:8px;color:#e2e8f0}.burger summary::-webkit-details-marker{display:none}
  .burger[open] summary{background:rgba(255,255,255,.1)}
  .burger .sheet{position:absolute;right:0;top:48px;width:min(92vw,340px);max-height:calc(100vh - 70px);overflow:auto;background:#fff;border-radius:14px;box-shadow:0 18px 40px -12px rgba(15,23,42,.45),0 0 0 1px #e2e8f0;padding:10px}
  .burger .sheet b{display:block;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;padding:10px 10px 4px}
  .burger .sheet a{display:block;font-size:14px;color:#0f172a;padding:8px 10px;border-radius:8px}.burger .sheet a:hover{background:#f1f5f9;text-decoration:none}.burger .sheet a.cur{background:#ecfdf5;color:#047857;font-weight:700}
- .burger .sheet a.go{background:#10b981;color:#06281b;font-weight:700;text-align:center;margin:8px 0 2px}
+ .burger .sheet a.go{display:flex;justify-content:center;height:auto;padding:9px 12px;margin:8px 0 2px;border-radius:10px;font-size:14px}.burger .sheet a.go .gg{width:24px;height:24px}
+ .sheet .soc2{display:flex;gap:8px;padding:8px 10px 2px}.sheet .soc2 a{flex:1;text-align:center;font-weight:600;font-size:13px;color:#334155;background:#f1f5f9}
 }
-main{max-width:1100px;margin:0 auto;padding:28px 16px 56px}
-.crumbs{font-size:12.5px;font-weight:500;color:#64748b;margin-bottom:16px}.crumbs a{color:#64748b}
-h1{font-family:'Poppins',sans-serif;font-weight:700;font-size:clamp(26px,3.4vw,34px);line-height:1.2;letter-spacing:-.02em;margin-bottom:12px;max-width:860px}
-.lead{font-size:17px;line-height:1.65;color:#475569;max-width:720px;margin-bottom:26px}
+@media(max-width:520px){.hr .ic{display:none}.fam{gap:6px;margin-right:0;padding:3px 10px 3px 3px}.fam svg{width:46px;height:22px}.live{display:none}.famt b{font-size:14px}}
+@media(max-width:380px){.fam{display:none!important}}
+main{max-width:1180px;margin:0 auto;padding:18px 16px 56px}
+.crumbs{font-size:12.5px;font-weight:500;color:#64748b;margin-bottom:12px}.crumbs a{color:#64748b}
+h1{font-family:'Poppins',sans-serif;font-weight:700;font-size:clamp(24px,2.8vw,32px);line-height:1.2;letter-spacing:-.02em;margin-bottom:8px;max-width:860px;text-wrap:balance}
+.lead{font-size:16.5px;line-height:1.6;color:#475569;max-width:860px;margin-bottom:18px}
 h2{font-family:'Poppins',sans-serif;font-weight:700;font-size:21px;line-height:1.3;margin:38px 0 12px;letter-spacing:-.01em}
 h3{font-size:16.5px;font-weight:700;margin:22px 0 6px;letter-spacing:-.005em}
 p{margin-bottom:14px;color:#334155}li{color:#334155;margin:5px 0 5px 18px}article p,article li{max-width:72ch}
@@ -73,7 +85,7 @@ p{margin-bottom:14px;color:#334155}li{color:#334155;margin:5px 0 5px 18px}articl
 .result{background:linear-gradient(135deg,#0b1220,#13233b);color:#fff;border-radius:14px;padding:20px}
 .result .big{font-family:'Poppins',sans-serif;font-size:clamp(28px,5vw,40px);font-weight:800;line-height:1.1;color:#34d399}
 .result .lbl{font-size:11.5px;letter-spacing:1.2px;text-transform:uppercase;color:#94a3b8;margin-bottom:4px}
-.result .kv{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}.result .kv div{background:rgba(255,255,255,.06);border-radius:10px;padding:10px 12px}
+.result .kv{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}.result .kv>div{background:rgba(255,255,255,.06);border-radius:10px;padding:10px 12px}
 .result .kv b{display:block;font-size:19px;font-weight:700}.result .note{font-size:14px;color:#cbd5e1;line-height:1.55}
 .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin-top:14px;background:rgba(255,255,255,.08)}.bar-a{background:#38bdf8}.bar-b{background:#34d399}
 .bar-l{display:flex;justify-content:space-between;font-size:12px;color:#cbd5e1;margin-top:6px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.dot-a{background:#38bdf8}.dot-b{background:#34d399}
@@ -99,12 +111,33 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th{background:#f1f5f9
 .pv .note{font-size:11px;color:#64748b;margin:10px 0 0}.pv .step{background:#0b1220;border-radius:8px;padding:9px 10px;margin-top:10px}.pv .step b{color:#fff}.pv .amber{color:#fcd34d;font-weight:600;font-size:14px;margin-top:6px}
 .pv .btn{display:inline-block;background:#7c3aed;color:#fff;font-weight:600;font-size:12px;padding:6px 12px;border-radius:8px;margin-top:10px}.pv .jar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.pv .jar div{background:#0b1220;border-radius:8px;padding:8px}.pv .jar small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:#64748b}.pv .jar b{display:block;color:#fff;font-size:14px;margin-top:2px}.pv .jar em{display:block;font-style:normal;font-size:10.5px;color:#94a3b8;margin-top:2px}
 .pv .mail li{justify-content:flex-start}.pv .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:6px}
-footer.bot{background:#080d1a;color:#64748b;font-size:12.5px}footer.bot .in{max-width:1100px;margin:0 auto;padding:26px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px}
+footer.bot{background:#080d1a;color:#64748b;font-size:13px}footer.bot .in{max-width:1100px;margin:0 auto;padding:36px 16px 22px;display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:28px}
+@media(max-width:820px){footer.bot .in{grid-template-columns:1fr 1fr;gap:22px 16px}footer.bot .fb{grid-column:1/-1}}
+footer.bot a.brand{display:inline-flex;align-items:center;gap:10px;margin:0}footer.bot .fb .brand{font-size:16px}footer.bot .fb .brand img{height:30px}footer.bot .fb p{color:#94a3b8;font-size:13px;line-height:1.55;margin:10px 0 12px;max-width:34ch}
+footer.bot .soc{display:flex;gap:8px;flex-wrap:wrap}footer.bot .soc a{display:inline-block;margin:0;padding:5px 12px;border-radius:999px;border:1px solid rgba(148,163,184,.25);color:#cbd5e1;font-size:12.5px}footer.bot .soc a:hover{border-color:#34d399;color:#fff;text-decoration:none}
+footer.bot a.all{color:#34d399;font-weight:600}footer.bot .legal i{color:#f43f5e;font-style:normal}
+footer.bot .legal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 18px}footer.bot .legal span a{display:inline;margin:0 0 0 14px}footer.bot .legal small{flex-basis:100%;font-size:11.5px;color:#475569;line-height:1.5}
+.shot{margin:18px 0 24px}.shot img{width:100%;height:auto;display:block;border-radius:14px;border:1px solid #e2e8f0;box-shadow:0 14px 34px -20px rgba(15,23,42,.5)}.shot figcaption{font-size:12.5px;color:#64748b;margin-top:8px}
+@media(max-width:640px){.shot img{max-width:320px;margin:0 auto}.shot.wide img{max-width:100%}.shot figcaption{text-align:center}}
+.gside .box a.all{color:#059669;font-weight:700}
+.hubsec{margin-top:30px}.hubsec h2{margin-top:0}.hubsec>p{color:#475569;margin:-4px 0 14px;max-width:72ch}
+.cards.num{counter-reset:c}.cards.num .card{position:relative;padding-left:52px}.cards.num .card::before{counter-increment:c;content:counter(c);position:absolute;left:14px;top:14px;width:26px;height:26px;border-radius:50%;background:#0b1220;color:#34d399;font-size:12.5px;font-weight:700;display:grid;place-items:center}
 footer.bot b{color:#94a3b8;display:block;margin-bottom:8px;font-size:12px;letter-spacing:1px;text-transform:uppercase}footer.bot a{color:#94a3b8;display:block;margin:4px 0}footer.bot .legal{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.06);padding-top:14px;color:#475569}
 """
 
 GA = """<script src="/ga.js" defer></script>"""
 
+# Signed in already (the app's own rule, src/context/AuthContext.jsx: a token, or a remembered user who did not sign
+# out)? Then the header says "Open my app" and every app link on the page opens the app itself, no second sign-in.
+SIGNED = "<script>try{if(localStorage.getItem('cf_access_token')||(localStorage.getItem('cf_user_profile')&&localStorage.getItem('cf_idb_stale')!=='1'))document.documentElement.className+=' signed'}catch(e){}</script>"
+APPJS = """<script>(function(){var s=/\\bsigned\\b/.test(document.documentElement.className);[].forEach.call(document.querySelectorAll('a[data-app]'),function(a){if(s)a.href='/dashboard';a.addEventListener('click',function(){try{window.gtag&&window.gtag('event','app_cta',{place:a.getAttribute('data-app'),signed:s?'yes':'no',page_path:location.pathname})}catch(e){}})})})();</script>"""
+# "Free app" card: what signing in gives, in one line, with the sign-in button (signed in: "Open my app")
+def _fapp(place, cls=''):
+    return (f'<div class="dcard{cls}"><div class="dct"><b>Free app</b><p>Everything here runs on your own family\'s numbers in Capital Friends. '
+            'Your data stays in your Google Drive.</p></div>'
+            f'<a data-app="{place}" href="/#signin"><span class="gg">' + G_SVG + AR_SVG + '</span><span class="t-out">Sign in free</span><span class="t-in">Open my app</span><em>→</em></a></div>')
+# The goal planner runs in a frame (goal-planner/app/index.html): it says how tall it is, and asks to be scrolled into view
+GPJS = """<script>(function(){var f=document.getElementById('gpf');if(!f)return;addEventListener('message',function(e){if(e.origin!==location.origin||!e.data)return;if(e.data.cfgp==='h'&&e.data.h>200)f.style.height=e.data.h+'px';if(e.data.cfgp==='top'){var t=f.getBoundingClientRect().top;if(t<70||t>innerHeight*0.6)scrollTo({top:scrollY+t-78,behavior:'smooth'})}})})();</script>"""
 def head(p, url):
     ld = json.dumps(p['ld'], ensure_ascii=False)
     return f"""<!doctype html>
@@ -112,6 +145,7 @@ def head(p, url):
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+{SIGNED}
 <title>{html.escape(p['title'])}</title>
 <meta name="description" content="{html.escape(p['desc'])}" />
 <link rel="canonical" href="{url}" />
@@ -151,6 +185,86 @@ CSS += r"""
 @media(max-width:1000px){.gwrap{grid-template-columns:1fr}.gside{position:static;order:3;max-height:none}.gside .box{columns:2;column-gap:8px}.gside .box b,.gside .dark{column-span:all}.gside .box a{break-inside:avoid}}
 @media(max-width:560px){.gside .box{columns:1}.pn{grid-template-columns:1fr}.pn a.next{text-align:left}}
 .art-h{margin-top:34px}.art-h+.art{margin-top:12px}
+/* docs layout: the site map on the left (sticky), the page, and "On this page" on the right on wide screens */
+main.docs{max-width:1440px;display:grid;grid-template-columns:248px minmax(0,1fr);gap:40px;align-items:start;padding-top:22px}
+main.docs .dmain{min-width:0;max-width:900px}.rside{display:none}
+main.docs.notoc .dmain{max-width:1100px}
+@media(min-width:1280px){main.docs{grid-template-columns:248px minmax(0,1fr) 210px}main.docs.notoc{grid-template-columns:248px minmax(0,1fr)}.rside{display:block;position:sticky;top:78px;max-height:calc(100vh - 96px);overflow:auto;scrollbar-width:thin}.rside .dcard{margin-top:18px}main.docs:not(.notoc) .dnav .dcard{display:none}.rtoc{display:block;font-size:13px}.dmain .toc{display:none}
+ .rtoc b{display:block;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;margin-bottom:8px}.rtoc a{display:block;color:#475569;padding:4px 0 4px 12px;border-left:2px solid #e2e8f0;line-height:1.35}.rtoc a:hover{color:#047857;border-color:#10b981;text-decoration:none}}
+.dnav{position:sticky;top:76px;max-height:calc(100vh - 92px);overflow:auto;scrollbar-width:thin;padding-right:6px;font-size:13.5px}
+.dnav .dg{margin:0 0 14px}.dnav summary{list-style:none;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;padding:4px 8px;display:flex;justify-content:space-between}
+.dnav summary::-webkit-details-marker{display:none}.dnav summary::after{content:'▾';font-size:11px;transition:transform .15s}.dnav details:not([open]) summary::after{transform:rotate(-90deg)}
+.dnav a{display:flex;align-items:center;gap:9px;color:#0f172a;padding:6px 8px;border-radius:8px;line-height:1.3}.dnav a:hover{background:#f1f5f9;text-decoration:none}
+.dnav a i{flex:none;width:21px;height:21px;border-radius:50%;background:#f1f5f9;color:#64748b;font-size:10.5px;font-weight:700;font-style:normal;display:grid;place-items:center}
+.dnav a.cur{background:#ecfdf5;color:#047857;font-weight:700}.dnav a.cur i{background:#10b981;color:#06281b}
+.dcard{background:#0b1220;border-radius:14px;padding:14px;margin-top:6px}.dcard b{display:block;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#94a3b8;margin-bottom:6px}.dcard p{color:#cbd5e1;font-size:12.5px;line-height:1.5;margin:0 0 10px}
+.dcard a{display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#6ee7b7,#10b981);color:#04231a;font-weight:800;font-size:14px;padding:7px 12px 7px 7px;border-radius:10px}.dcard a:hover{background:linear-gradient(135deg,#a7f3d0,#34d399);text-decoration:none}
+.dcard a .gg{width:26px;height:26px;flex:none;border-radius:50%;background:#fff;display:grid;place-items:center}.dcard a .gg svg{display:block}.dcard a .gg .ar{display:none;color:#047857}
+.signed .dcard a .gg .g{display:none}.signed .dcard a .gg .ar{display:block}.dcard a em{font-style:normal;margin-left:auto}
+/* laptops: pinned to the bottom of the left menu, so it is in sight on every screen of the page */
+.dnav .dcard{position:sticky;bottom:0;z-index:3;margin-top:10px;box-shadow:0 -18px 18px 4px #f8fafc}
+.dcard.top{display:none}
+main.docs .grid{grid-template-columns:minmax(0,400px) minmax(0,1fr)}
+@media(max-width:1180px){main.docs .grid{grid-template-columns:1fr}}
+@media(max-width:1000px){.dnav .dcard{display:none}.dcard.top{display:flex;align-items:center;gap:16px;margin:6px 0 18px;padding:14px 16px}.dcard.top .dct{flex:1;min-width:0}.dcard.top p{margin:0;font-size:13.5px}.dcard.top a{flex:none;min-width:190px}main.docs{grid-template-columns:1fr;gap:26px}.dnav{position:static;max-height:none;order:3;border-top:1px solid #e2e8f0;padding-top:18px;columns:2;column-gap:18px}.dnav .dg{break-inside:avoid}.dcard{break-inside:avoid}}
+@media(max-width:560px){.dnav{columns:1}.dcard.top{flex-direction:column;align-items:stretch;gap:10px}.dcard.top a{min-width:0}}
+/* calculators: amounts in words inside the money boxes, no number spinners, rows lined up, the result stays in view */
+.inp{position:relative;display:block}.inp input{padding-right:78px}.inp .amt{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:12.5px;font-weight:700;color:#059669;white-space:nowrap}
+.calc input[type=number]{-moz-appearance:textfield;appearance:textfield}.calc input::-webkit-outer-spin-button,.calc input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.calc .row{align-items:end}
+@media(min-width:1181px){main.docs .grid>div:last-child{position:sticky;top:76px}}
+
+/* ── docs design: menu with icons and the Get started road ── */
+.dnav .dg{margin:0 0 18px}.dnav summary{display:flex;align-items:center;gap:9px;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1e293b;padding:4px 6px 8px}
+.dnav summary::after{margin-left:6px}.dnav summary small{margin-left:auto;font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;color:#94a3b8;white-space:nowrap}
+.dnav .dgi{flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;color:#fff}.dnav .dgi svg{width:14px;height:14px}
+.dg.road .dgi{background:#10b981}.dg.calcs .dgi{background:#6366f1}.dg.learn .dgi{background:#f59e0b}
+.dnav a{display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:9px;color:#334155;font-size:13.5px;line-height:1.3;position:relative}
+.dnav a span{min-width:0}.dnav a:hover{background:#f1f5f9;color:#0f172a}
+.dnav a em{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:#f1f5f9;color:#475569}.dnav a em svg{width:15px;height:15px}
+.dg.calcs a em{background:#eef2ff;color:#4f46e5}.dg.learn a em{background:#fffbeb;color:#b45309}
+.dnav a.cur{background:#ecfdf5;color:#065f46;font-weight:700;box-shadow:inset 3px 0 0 #10b981}
+.dg.road a i{flex:none;width:24px;height:24px;margin:1px;border-radius:50%;border:2px solid #cbd5e1;background:#fff;color:#64748b;font-size:10.5px;font-weight:800;font-style:normal;display:grid;place-items:center;position:relative;z-index:1}
+.dg.road a:not(:last-child)::after{content:'';position:absolute;left:20px;top:29px;height:calc(100% - 22px);width:2px;background:#e2e8f0}
+.dg.road a.done i{border-color:#10b981;background:#ecfdf5;color:#047857}.dg.road a.done::after{background:#a7f3d0}
+.dg.road a.cur i{border-color:#10b981;background:#10b981;color:#fff;box-shadow:0 0 0 4px rgba(16,185,129,.18)}
+/* ── article rhythm ── */
+.dmain h2{font-size:21px;margin:38px 0 12px}.dmain h2+p,.dmain h2+.tbl,.dmain h2+.steps,.dmain h2+figure{margin-top:0}
+.dmain .art{margin:6px 0 20px}.dmain .toc{margin:0 0 8px}.dmain .tbl{margin:10px 0 16px}
+.dmain .steps{margin:8px 0 16px}.dmain ul{margin:6px 0 14px}
+.gpw{margin:4px 0 14px;border-radius:16px;overflow:hidden;background:#0f1629;box-shadow:0 0 0 1px #1e293b,0 28px 56px -30px rgba(15,23,42,.6)}
+.gpw-bar{display:flex;align-items:center;gap:6px;padding:9px 14px;background:#111a30;border-bottom:1px solid rgba(255,255,255,.06);font-size:12.5px;font-weight:600;color:#cbd5e1}
+.gpw-bar i{width:10px;height:10px;border-radius:50%;background:#334155}.gpw-bar i:first-child{background:#f87171}.gpw-bar i:nth-child(2){background:#fbbf24}.gpw-bar i:nth-child(3){background:#34d399;margin-right:8px}
+.gpw-bar em{margin-left:auto;font-style:normal;font-weight:600;font-size:11.5px;color:#a7f3d0;background:rgba(52,211,153,.12);padding:2px 9px;border-radius:999px;white-space:nowrap}
+.gpw iframe{display:block;width:100%;height:880px;border:0;background:#0f1629}
+.gpw-ns{margin:0;padding:24px;color:#e2e8f0}.gpw-ns a{color:#6ee7b7}
+@media(max-width:640px){.gpw{margin-left:-16px;margin-right:-16px;border-radius:0}.gpw-bar span{display:none}.gpw-bar em{margin-left:6px}.gpw iframe{height:1100px}}
+/* ── On this page: the section you are reading is marked ── */
+.rtoc a.on{color:#047857;border-color:#10b981;font-weight:600}
+/* ── previous / next ── */
+.pn{gap:14px;margin-top:26px}.pn a{display:flex;flex-direction:column;justify-content:center;min-height:68px;padding:12px 16px;border-radius:14px;transition:border-color .15s,box-shadow .15s}
+.pn a:hover{box-shadow:0 10px 26px -18px rgba(15,23,42,.4)}.pn a small{color:#059669}
+/* ── see it in the app ── */
+.pv2{margin-top:36px}.pv2 h2{margin-top:0}.pv2 .sub{color:#475569;font-size:14.5px;margin:-4px 0 14px}
+.smp{display:inline-block;vertical-align:middle;font-size:11px;font-weight:600;color:#64748b;border:1px solid #cbd5e1;border-radius:999px;padding:1px 8px;margin-left:4px}
+.pvg{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pvg.one{grid-template-columns:1fr}.pvg .shot{margin:0}
+@media(max-width:820px){.pvg{grid-template-columns:1fr}}
+/* ── read next: each guide with its own app screen ── */
+.rnx{margin-top:36px}.rng{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rng .rn:last-child:nth-child(odd){grid-column:1/-1}@media(max-width:640px){.rng{grid-template-columns:1fr}}
+.rn{display:flex;flex-direction:row;align-items:stretch;background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;color:#0f172a;transition:border-color .15s,box-shadow .15s,transform .15s}
+.rn:hover{border-color:#10b981;box-shadow:0 16px 32px -20px rgba(15,23,42,.45);transform:translateY(-2px);text-decoration:none}
+.rn-p{flex:none;display:block;width:150px;min-height:96px;background:#0b1220;overflow:hidden;border-right:1px solid #e2e8f0}@media(max-width:400px){.rn-p{width:112px}}.rn-p img{width:100%;height:100%;object-fit:cover;object-position:0 0;display:block}
+.rn-i{display:grid;place-items:center;height:100%;background:linear-gradient(135deg,#eef2ff,#ecfdf5);color:#4f46e5}.rn-i svg{width:36px;height:36px}
+.rn-b{display:flex;flex-direction:column;gap:3px;padding:12px 14px 14px;flex:1}.rn-b small{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#059669}
+.rn-b b{font-size:15px;line-height:1.3}.rn-b>span{font-size:13px;color:#64748b;line-height:1.45}.rn-b em{margin-top:auto;padding-top:6px;font-style:normal;font-size:13px;font-weight:700;color:#059669}
+/* ── questions ── */
+.faq h2{margin-top:36px}.faq details{border-radius:12px;padding:0;margin:8px 0;transition:border-color .15s}.faq details[open]{border-color:#10b981}
+.faq summary{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 16px;font-size:15px}.faq summary::after{content:'+';flex:none;width:24px;height:24px;border-radius:50%;background:#f1f5f9;color:#475569;display:grid;place-items:center;font-weight:700}
+.faq details[open] summary::after{content:'−';background:#10b981;color:#fff}.faq details p{padding:0 16px 14px;margin:0}
+/* ── the app call to action ── */
+.cta{margin:36px 0 8px;border-radius:18px;padding:24px 26px;background:linear-gradient(135deg,#0b1220,#13233b 70%,#0f2f2a)}
+
+
 /* phones: the answer stays in view while you type; money boxes show the amount in words; two boxes a row */
 .rsticky{display:none}.calc label .amt{margin-left:6px;font-weight:700;color:#059669;white-space:nowrap}
 @media(max-width:820px){
@@ -177,7 +291,7 @@ MENU_TOOLS, MENU_GUIDES = _menu_lists()
 
 # Same social links and live count as the app's landing header (src/pages/LandingPage.jsx)
 YOUTUBE = 'https://www.youtube.com/@capitalfriendsin'
-INSTAGRAM = 'https://www.instagram.com/jags.manne/'
+LINKEDIN = 'https://www.linkedin.com/in/jagadeesh-manne/'
 MASTER = '1pSvGDFTgcCkW6Fk9P2mZ5FSpROVClz7Vu0sW9JnPz9s'
 def _bust(k, r=14):
     folk = {'you': ('#d9a27a', '#2b2131', '#7c3aed', 'short'), 'spouse': ('#f1c7a1', '#2b2131', '#f43f5e', 'long'), 'mother': ('#d9a27a', '#94a3b8', '#f59e0b', 'bun')}
@@ -189,6 +303,10 @@ def _bust(k, r=14):
             + ('<circle cy="-21" r="5.5" fill="%s"/>' % hair if look == 'bun' else '')
             + f'<path d="{hairp}" fill="{hair}"/><circle cx="-4" cy="-5" r="1.3" fill="#0f172a"/><circle cx="4" cy="-5" r="1.3" fill="#0f172a"/><path d="M-3.5 0 Q0 2.6 3.5 0" fill="none" stroke="#0f172a" stroke-width="1.3" stroke-linecap="round"/></g></g>')
 BUSTS = '<svg width="64" height="30" viewBox="-16 -16 84 32" aria-hidden="true">' + ''.join(f'<g transform="translate({n * 24} 0)"><circle r="15.5" fill="#25215e"/>{_bust(k)}</g>' for n, k in enumerate(['mother', 'spouse', 'you'])) + '</svg>'
+G_SVG = '<svg class="g" width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>'
+AR_SVG = '<svg class="ar" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+# Sign-in button (header, menu): "Sign in free" with Google's G; a visitor already signed in sees "Open my app" (see SIGNED)
+GO_BTN = '<a class="go" data-app="header" href="/#signin"><span class="gg">' + G_SVG + AR_SVG + '</span><span class="t-out">Sign in free</span><span class="t-in">Open my app</span></a>'
 CHEV = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
 def header(cur=''):
     here = f'/{cur}/' if cur else ''
@@ -198,33 +316,63 @@ def header(cur=''):
         on = ' on' if here == href or any(h == here for h, _ in lst) else ''
         return f'<div class="menu"><a href="{href}" class="{on.strip()}" aria-haspopup="true">{label} {CHEV}</a><div class="dd"><div class="col">{items(lst, href, allt)}</div></div></div>'
     sheet = ('<b>Plan</b><a href="/goal-planner/">Goal planner (free)</a><b>Free calculators</b>' + ''.join(f'<a href="{h}"{" class=cur" if h == here else ""}>{t}</a>' for h, t in MENU_TOOLS) + '<a href="/tools/">All calculators →</a>'
-             '<b>Guides</b>' + ''.join(f'<a href="{h}"{" class=cur" if h == here else ""}>{t}</a>' for h, t in MENU_GUIDES) + '<a href="/guides/">All guides →</a><a class="go" href="/#signin">Sign in · open the free app</a>')
+             '<b>Guides</b>' + ''.join(f'<a href="{h}"{" class=cur" if h == here else ""}>{t}</a>' for h, t in MENU_GUIDES) + '<a href="/guides/">All guides →</a>' + GO_BTN.replace('data-app="header"', 'data-app="menu"').replace('Sign in free<', 'Sign in free · open the app<')
+             + f'<span class="soc2"><a href="{YOUTUBE}" target="_blank" rel="noopener noreferrer">YouTube</a><a href="{LINKEDIN}" target="_blank" rel="noopener noreferrer">LinkedIn</a></span>')
     return f"""<header class="top"><div class="in">
 <a class="brand" href="/" aria-label="Capital Friends home"><img src="/logo-mark.png" alt="" /><span>Capital <em>Friends</em></span></a>
 <nav class="nav" aria-label="Site"><a href="/goal-planner/" class="gp{' on' if here == '/goal-planner/' else ''}">Goal planner</a>{drop('/tools/', 'Free calculators', MENU_TOOLS, 'All calculators')}{drop('/guides/', 'Guides', MENU_GUIDES, 'All guides')}</nav>
 <div class="hr">
 <span class="fam" id="fam" title="Families using Capital Friends">{BUSTS}<span class="famt"><b id="famn"></b><span> families use it</span><i class="live"></i></span></span>
 <a class="ic yt" href="{YOUTUBE}" target="_blank" rel="noopener noreferrer" aria-label="YouTube"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.2 3.6-6.2 3.6z"/></svg></a>
-<a class="ic ig" href="{INSTAGRAM}" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
-<a class="go" href="/#signin">Sign in</a>
+<a class="ic li" href="{LINKEDIN}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9.5 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.78 2.65 4.78 6.1V21h-4v-5.6c0-1.34-.02-3.06-1.86-3.06-1.87 0-2.15 1.46-2.15 2.96V21h-4z"/></svg></a>
+{GO_BTN}
 <details class="burger"><summary aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary><div class="sheet">{sheet}</div></details>
 </div>
 <script>fetch('https://docs.google.com/spreadsheets/d/'+{MASTER!r}+'/gviz/tq?tqx=out:json&sheet=App_Stats&headers=1&tq='+encodeURIComponent('select A, B limit 1')).then(r=>r.text()).then(t=>{{var j=JSON.parse(t.slice(t.indexOf('{{'),t.lastIndexOf('}}')+1));if(String((j.table.cols[0]||{{}}).label||'').toLowerCase()!=='families')return;var n=Number(((j.table.rows[0]||{{}}).c||[])[0].v);if(n>0){{document.getElementById('famn').textContent=n.toLocaleString('en-IN');document.getElementById('fam').classList.add('on')}}}}).catch(function(){{}})</script>
 </div></header>"""
 
 def footer(tools, feats):
-    t = ''.join(f'<a href="/{s}/">{PAGES[s]["nav"]}</a>' for s in tools)
-    f = ''.join(f'<a href="/{s}/">{PAGES[s]["nav"]}</a>' for s in feats)
+    col = lambda title, items, more=None: f'<div><b>{title}</b>' + ''.join(f'<a href="/{x}/">{PAGES[x]["nav"]}</a>' for x in items) + (f'<a class="all" href="{more[0]}">{more[1]} →</a>' if more else '') + '</div>'
+    start = ['family-net-worth-tracker', 'cams-cas-import', 'mutual-fund-portfolio-tracker', 'mutual-fund-overlap', 'goal-based-investing', 'which-investment-to-sell-first', 'family-nav']
+    calcs = ['sip-calculator', 'lumpsum-calculator', 'swp-calculator', 'retirement-corpus-calculator', 'fire-calculator', 'xirr-calculator']
     return f"""<footer class="bot"><div class="in">
-<div><b>Free calculators</b>{t}</div>
-<div><b>Guides</b>{f}</div>
-<div><b>Capital Friends</b><a href="/goal-planner/">Goal planner (free)</a><a href="/">Open the app</a><a href="/donate" rel="nofollow">Support the project</a></div>
-<div><b>Trust</b><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms</a><a href="https://github.com/jagadeeshkmanne/capital-friends" rel="noopener">Open source on GitHub</a><a href="https://www.youtube.com/@capitalfriendsin" rel="noopener">YouTube channel</a></div>
-<div class="legal">Capital Friends is a free, open-source family portfolio tracker. Your data stays in your own Google Drive. Calculators and content are for information only and are not investment advice. Mutual fund investments are subject to market risks; read all scheme related documents carefully. © {datetime.date.today().year} Jagadeesh Manne.</div>
+<div class="fb"><a class="brand" href="/"><img src="/logo-mark.png" alt="Capital Friends" /><span>Capital <em>Friends</em></span></a>
+<p>Free, open-source family net worth and portfolio tracker for India. Your data stays in your own Google Drive.</p>
+<div class="soc"><a href="{YOUTUBE}" rel="noopener" target="_blank">YouTube</a><a href="{LINKEDIN}" rel="noopener" target="_blank">LinkedIn</a><a href="https://github.com/jagadeeshkmanne/capital-friends" rel="noopener" target="_blank">GitHub</a></div></div>
+{col('Get started', start, ('/guides/', 'All guides'))}
+{col('Calculators', calcs, ('/tools/', 'All calculators'))}
+<div><b>Plan and learn</b><a href="/goal-planner/">Goal planner (free)</a>{''.join(f'<a href="/{x}/">{PAGES[x]["nav"]}</a>' for x in LEARN)}<a data-app="foot" href="/#signin"><span class="t-out">Sign in · open the free app</span><span class="t-in">Open my app</span></a></div>
+<div class="legal"><span>Built with <i>♥</i> by Jagadeesh Manne · Free &amp; open source · © {datetime.date.today().year}</span><span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/donate" rel="nofollow">Support the project</a></span>
+<small>Calculators and content are for information only and are not investment advice. Mutual fund investments are subject to market risks; read all scheme related documents carefully.</small></div>
 </div></footer>"""
 
+ICONS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons.json')))
+ICON_OF = {'family-net-worth-tracker': 'LayoutDashboard', 'your-data-in-your-google-drive': 'HardDrive', 'family-members-and-accounts': 'Users', 'cams-cas-import': 'FileUp',
+    'mutual-fund-portfolio-tracker': 'PieChart', 'mutual-fund-overlap': 'ScanSearch', 'stock-portfolio-tracker': 'CandlestickChart', 'track-fd-ppf-epf-gold-property': 'Gem',
+    'insurance-tracker': 'ShieldCheck', 'family-income-expense-tracker': 'HandCoins', 'family-nav': 'Activity', 'goal-based-investing': 'Target',
+    'which-investment-to-sell-first': 'Banknote', 'financial-health-check': 'ClipboardCheck', 'family-financial-blueprint-email': 'Mail',
+    'sip-calculator': 'Repeat', 'lumpsum-calculator': 'Coins', 'swp-calculator': 'ArrowDownToLine', 'cagr-calculator': 'TrendingUp', 'xirr-calculator': 'CalendarClock',
+    'retirement-corpus-calculator': 'TreePalm', 'emergency-fund-calculator': 'LifeBuoy', 'fire-calculator': 'Flame', 'net-worth-calculator': 'Scale', 'goal-planner': 'Route',
+    'mutual-fund-tracker-google-sheet': 'FileSpreadsheet', 'net-worth-tracker-spreadsheet': 'Table', 'retirement-bucket-strategy': 'Layers',
+    'portfolio-rebalancing': 'ArrowLeftRight', 'best-free-portfolio-tracker-india': 'Award'}
+# each guide's own app screen, for its card under "Read next"
+THUMB = {'goal-planner': 'goals-road', 'family-net-worth-tracker': 'home', 'your-data-in-your-google-drive': 'settings', 'family-members-and-accounts': 'family', 'cams-cas-import': 'cas-import',
+    'mutual-fund-portfolio-tracker': 'mf-portfolio', 'mutual-fund-overlap': 'fund-overlap', 'stock-portfolio-tracker': 'stocks', 'track-fd-ppf-epf-gold-property': 'other-investments',
+    'insurance-tracker': 'insurance', 'family-income-expense-tracker': 'income-expenses', 'family-nav': 'family-nav', 'goal-based-investing': 'goals-month',
+    'which-investment-to-sell-first': 'need-money', 'financial-health-check': 'checkup', 'family-financial-blueprint-email': 'settings', 'mutual-fund-tracker-google-sheet': 'mf-portfolio',
+    'net-worth-tracker-spreadsheet': 'home', 'retirement-bucket-strategy': 'buckets', 'portfolio-rebalancing': 'mf-rebalance', 'best-free-portfolio-tracker-india': 'home'}
+ico = lambda slug, fallback='BookOpen': ICONS.get(ICON_OF.get(slug, fallback), ICONS.get(fallback, ''))
+def _h2_ids(body):
+    """every h2 gets an id, so every page has its own "On this page" list"""
+    seen = set(re.findall(r'<h2 id="([^"]+)"', body))
+    def f(m):
+        i = re.sub(r'[^a-z0-9]+', '-', re.sub('<[^>]+>', '', m.group(1)).lower()).strip('-')[:42] or 'section'
+        while i in seen: i += '-2'
+        seen.add(i); return f'<h2 id="{i}">{m.group(1)}</h2>'
+    return re.sub(r'<h2>(.*?)</h2>', f, body)
+
 def faq_html(faq):
-    return '<section class="faq"><h2>Frequently asked questions</h2>' + ''.join(f'<details><summary>{q}</summary><p>{a}</p></details>' for q, a in faq) + '</section>'
+    return '<section class="faq"><h2 id="faq">Questions people ask</h2>' + ''.join(f'<details><summary>{q}</summary><p>{a}</p></details>' for q, a in faq) + '</section>'
 
 def faq_ld(faq):
     return {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": re.sub('<[^>]+>', '', a)}} for q, a in faq]}
@@ -236,10 +384,13 @@ def crumbs_ld(name, url):
 
 EXTRA = {'goal-planner': ('Goal planner', 'Plan retirement, education or any goal with the app\'s own planner, no sign-in.')}
 def related(slugs, title='More free tools'):
-    def c(s):
-        n, b = (PAGES[s]['nav'], PAGES[s]['blurb']) if s in PAGES else EXTRA[s]
-        return f'<div class="card"><a href="/{s}/">{n}</a><p>{b}</p></div>'
-    return f'<h2>{title}</h2><div class="cards">' + ''.join(c(s) for s in slugs) + '</div>'
+    def c(s_):
+        n, b = (PAGES[s_]['nav'], PAGES[s_]['blurb']) if s_ in PAGES else EXTRA[s_]
+        kind = 'Calculator' if (s_ in TOOLS or s_ == 'goal-planner') else ('Learn' if s_ in LEARN else 'Get started')
+        th = THUMB.get(s_)
+        pic = f'<img src="/guides-img/{th}.webp" alt="" loading="lazy" width="1440" height="900" />' if th else f'<span class="rn-i">{ico(s_, "Calculator")}</span>'
+        return f'<a class="rn" href="/{s_}/"><span class="rn-p">{pic}</span><span class="rn-b"><small>{kind}</small><b>{n}</b><span>{b}</span><em>{"Open" if kind == "Calculator" else "Read"} →</em></span></a>'
+    return f'<section class="rnx"><h2 id="next">{title}</h2><div class="rng">' + ''.join(c(x) for x in slugs) + '</div></section>'
 
 CTA = {
  'default': ("Track the real thing, not just the estimate", "Capital Friends is a free, open-source portfolio tracker for Indian families. Import your CAMS statement, see XIRR and CAGR for every fund, plan goals and retirement, and let your family get one summary email. Your data stays in your own Google Drive.", "Open the free app"),
@@ -272,8 +423,13 @@ PV = {
 <ul><li><span class="dot" style="background:#fbbf24"></span><span><b>Retirement</b> is 4% off its path · 1 step due</span></li><li><span class="dot" style="background:#38bdf8"></span><span><b>Flexi cap fund</b> is 7% below its high · information, not advice</span></li><li><span class="dot" style="background:#34d399"></span><span><b>SIP</b> ₹40,000 due on the 5th · term policy renews in 12 days</span></li><li><span class="dot" style="background:#a78bfa"></span><span><b>Net worth</b>, every account, every fund, nominees, loans: where everything is</span></li></ul>
 <p class="note">Sent every morning from your own Gmail to the family members you choose. If something happens to you, they know where everything is.</p></div>""",
 }
-def preview(kinds, title, sub):
-    return f'<section class="pv"><h2>{title}</h2><p class="sub">{sub}</p><div class="wrap">' + ''.join(PV[k] for k in kinds) + '</div></section>'
+SCREENS = {'funds': ('mf-portfolio', 'Mutual funds: value, profit, XIRR and CAGR for the whole family'), 'buckets': ('buckets', 'Retirement buckets: Income, Stability and Growth'),
+           'goal': ('goals-road', 'A goal year by year, with the switch due each year'), 'networth': ('home', 'Home: family net worth, assets and loans')}
+def preview(kinds, title, sub, used=''):
+    shots = [SCREENS[k] for k in kinds if k in SCREENS and f'/guides-img/{SCREENS[k][0]}.webp' not in used]
+    if not shots: return ''
+    figs = ''.join(f'<figure class="shot"><picture><source media="(max-width:640px)" srcset="/guides-img/{n}-phone.webp" width="780" height="1170" /><img src="/guides-img/{n}.webp" alt="{c}" loading="lazy" width="1440" height="900" /></picture><figcaption>{c}</figcaption></figure>' for n, c in shots)
+    return f'<section class="pv2"><h2 id="in-the-app">{title}</h2><p class="sub">{sub} <span class="smp">Sample family, made-up numbers</span></p><div class="pvg{" one" if len(shots) == 1 else ""}">{figs}</div></section>'
 
 # Sane ranges per field (also enforced in calc.js, since a typed value ignores min/max): ages 1-100, rates 0-50 %, years 1-80, money 0-1000 Cr
 LIMITS = {'f-age': (1, 100), 'f-retire': (1, 100), 'f-life': (1, 110), 'f-years': (1, 60), 'f-months': (1, 60),
@@ -284,7 +440,9 @@ def field(id, label, val, step=None, hint=None, typ='number', attrs=''):
     h = f'<div class="hint">{hint}</div>' if hint else ''
     lim = LIMITS.get(id, (0, MONEY_MAX) if '(₹)' in label else None)
     mm = f' min="{lim[0]}" max="{lim[1]}"' if lim and typ == 'number' else ''
-    return f'<div class="f"><label for="{id}">{label}</label><input id="{id}" type="{typ}" value="{val}" inputmode="decimal"{st}{mm} {attrs}/>{h}</div>'
+    money = '(₹)' in label and typ == 'number'
+    box = f'<input id="{id}" type="{typ}" value="{val}" inputmode="decimal"{st}{mm} {attrs}/>'
+    return f'<div class="f"><label for="{id}">{label}</label>' + (f'<span class="inp">{box}</span>' if money else box) + f'{h}</div>'
 
 def calc_html(p):
     c = p['calc']
@@ -295,10 +453,12 @@ def calc_html(p):
     tbl = '<div class="tbl" id="r-table"></div>' if c.get('table', True) else ''
     return f'<div class="grid"><form class="calc" data-calc="{c["id"]}" onsubmit="return false"><div class="rsticky" id="r-sticky" aria-hidden="true"></div>{form}</form><div>{res}{tbl}</div></div>'
 
+# marks the section being read in "On this page" (wide screens)
+SPY = """<script>(function(){var l=[].slice.call(document.querySelectorAll('.rtoc a'));if(!l.length||!('IntersectionObserver' in window))return;var m={};l.forEach(function(a){m[a.getAttribute('href').slice(1)]=a});var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){l.forEach(function(a){a.classList.remove('on')});var a=m[e.target.id];if(a)a.classList.add('on')}})},{rootMargin:'-80px 0px -70% 0px'});Object.keys(m).forEach(function(i){var h=document.getElementById(i);if(h)o.observe(h)})})();</script>"""
 def page(slug, p, tools, feats):
     url = f'{SITE}/{slug}/'
     ld = [crumbs_ld(p['h1'], url)]
-    if p.get('calc'):
+    if p.get('calc') or p.get('app'):
         ld.append({"@context": "https://schema.org", "@type": "SoftwareApplication", "name": p['h1'], "applicationCategory": "FinanceApplication", "operatingSystem": "Web", "url": url, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "description": p['desc'], "publisher": {"@type": "Organization", "name": "Capital Friends", "url": SITE}})
     elif p.get('guide'):
         ld.append({"@context": "https://schema.org", "@type": "Article", "headline": p['h1'], "description": p['desc'], "url": url, "datePublished": "2026-10-15", "dateModified": TODAY,
@@ -310,27 +470,51 @@ def page(slug, p, tools, feats):
     p = dict(p, ld=ld)
     t, d, b = CTA[p.get('cta', 'default')]
     pvk = p.get('preview')
-    body = p['body'] + (preview(*pvk) if pvk else '')
-    side = ''
-    if p.get('guide'):
-        heads = re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body)
-        toc = '<nav class="toc" aria-label="In this guide"><b>In this guide</b>' + ''.join(f'<a href="#{i}">{re.sub("<[^>]+>", "", t)}</a>' for i, t in heads) + '</nav>'
-        k = feats.index(slug) if slug in feats else -1
-        prev_ = feats[k - 1] if k > 0 else None; next_ = feats[k + 1] if 0 <= k < len(feats) - 1 else None
-        pn = '<nav class="pn" aria-label="Guides">' + (f'<a class="prev" href="/{prev_}/"><small>← Previous guide</small>{PAGES[prev_]["nav"]}</a>' if prev_ else '<span></span>') + \
-             (f'<a class="next" href="/{next_}/"><small>Next guide →</small>{PAGES[next_]["nav"]}</a>' if next_ else '<span></span>') + '</nav>'
-        body = _art(slug) + toc + body
-        body += f'<p class="upd">Last updated {datetime.date.today().strftime("%d %b %Y")} · by Jagadeesh Manne, who built Capital Friends for his own family.</p>' + pn
-        side = '<aside class="gside"><div class="box"><b>All guides</b>' + ''.join(f'<a href="/{g}/"{" class=cur" if g == slug else ""}><i>{n + 1}</i>{PAGES[g]["nav"]}</a>' for n, g in enumerate(feats)) + '</div>' + \
-               '<div class="box dark"><b>Free app</b><p>Everything in these guides is in Capital Friends. Your data stays in your Google Drive.</p><a class="go" href="/">Open the free app →</a></div></aside>'
-    html = head(p, url) + '<body>' + header(slug) + '<main>' + \
-        f'<div class="crumbs"><a href="/">Capital Friends</a> › {"<a href=/tools/>Calculators</a> › " if p.get("calc") else ("<a href=/guides/>Guides</a> › " if slug in FEATS else "")}{p["h1"]}</div>' + \
-        f'<h1>{p["h1"]}</h1><p class="lead">{p["lead"]}</p>' + ('<div class="gwrap"><article>' if side else '') + \
-        (calc_html(p) + '<h2 class="art-h">How it works, in one picture</h2>' + _art(slug) if p.get('calc') else ('' if p.get('guide') else _art(slug))) + body + \
-        f'<div class="cta"><div><h2>{t}</h2><p>{d}</p></div><a href="{APP_CTA}">{b} →</a></div>' + \
-        faq_html(p['faq']) + related(p['related'], 'Read next' if p.get('guide') else 'More free tools') + \
+    body = _h2_ids(p['body'] + (preview(*pvk, used=p['body']) if pvk else ''))
+    is_g, is_c, is_a = bool(p.get('guide')), bool(p.get('calc')), bool(p.get('app'))
+    FAPP, FTOP = _fapp('side'), _fapp('top', ' top')
+    sec, sec_t = (START, 'Get started') if slug in START else ((LEARN, 'Learn') if slug in LEARN else ((tools, 'Calculators') if slug in tools else (None, '')))
+    # left: the whole site's map, like a docs site (every page in sight, this one marked)
+    ks = START.index(slug) if slug in START else -1
+    def item(g, n=None):
+        cls = ' class="cur" aria-current="page"' if g == slug else (' class="done"' if n is not None and n < ks else '')
+        mark = f'<i>{n + 1}</i>' if n is not None else f'<em>{ico(g)}</em>'
+        label = PAGES[g]['nav'] if g in PAGES else EXTRA[g][0]
+        return f'<a href="/{g}/"{cls}>{mark}<span>{label}</span></a>'
+    def group(cls, icon, title, note, inner):
+        return f'<details class="dg {cls}" open><summary><span class="dgi">{ICONS[icon]}</span>{title}<small>{note}</small></summary>{inner}</details>'
+    dnav = ('<aside class="dnav" aria-label="All guides and calculators">'
+            + group('road', 'Rocket', 'Get started', f'{len(START)} steps', ''.join(item(g, n) for n, g in enumerate(START)))
+            + group('calcs', 'Calculator', 'Calculators', f'{len(tools) + 1} tools', ''.join(item(g) for g in tools) + item('goal-planner'))
+            + group('learn', 'BookOpen', 'Learn', f'{len(LEARN)} topics', ''.join(item(g) for g in LEARN))
+            + FAPP + '</aside>')
+    # right: this page's sections (wide screens); the same list sits at the top of the article on smaller ones
+    heads = re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body) + [('faq', 'Questions people ask')]
+    toc_links = ''.join(f'<a href="#{i}">{re.sub("<[^>]+>", "", h)}</a>' for i, h in heads)
+    toc = f'<nav class="toc" aria-label="On this page"><b>On this page</b>{toc_links}</nav>' if heads else ''
+    rtoc = f'<aside class="rside"><nav class="rtoc" aria-label="On this page"><b>On this page</b>{toc_links}</nav>{_fapp("right")}</aside>' if heads else ''
+    # previous / next inside the page's own section
+    pn = ''
+    if sec and slug in sec:
+        k = sec.index(slug); prev_ = sec[k - 1] if k > 0 else None; next_ = sec[k + 1] if k < len(sec) - 1 else None
+        kind = 'calculator' if sec is tools else 'guide'
+        pn = '<nav class="pn" aria-label="Previous and next">' + (f'<a class="prev" href="/{prev_}/"><small>← Previous {kind}</small>{PAGES[prev_]["nav"]}</a>' if prev_ else '<span></span>') + \
+             (f'<a class="next" href="/{next_}/"><small>Next {kind} →</small>{PAGES[next_]["nav"]}</a>' if next_ else '<span></span>') + '</nav>'
+    crumb = '<a href="/">Capital Friends</a> › ' + ('<a href="/tools/">Calculators</a> › ' if (is_c or is_a) else (f'<a href="/guides/">Guides</a> › <a href="/guides/#{"start" if sec is START else "learn"}">{sec_t}</a> › ' if is_g else '')) + p.get('nav', p['h1']) if (is_c or is_g or is_a) else '<a href="/">Capital Friends</a> › ' + p['h1']
+    if is_g:
+        top = FTOP + _art(slug) + toc + body + f'<p class="upd">Last updated {datetime.date.today().strftime("%d %b %Y")} · by Jagadeesh Manne, who built Capital Friends for his own family.</p>' + pn
+    elif is_c:
+        top = calc_html(p) + FTOP + '<h2 class="art-h">How it works, in one picture</h2>' + _art(slug) + body + pn
+    elif is_a:
+        top = body.replace('</noscript></div>', '</noscript></div>' + FTOP, 1)
+    else:
+        top = FTOP + _art(slug) + body
+    html = head(p, url) + '<body>' + header(slug) + ('<main class="docs">' if heads else '<main class="docs notoc">') + dnav + '<article class="dmain">' + \
+        f'<div class="crumbs">{crumb}</div><h1>{p["h1"]}</h1><p class="lead">{p["lead"]}</p>' + top + \
+        f'<div class="cta"><div><h2>{t}</h2><p>{d}</p></div><a data-app="cta" href="{APP_CTA}">{b} →</a></div>' + \
+        faq_html(p['faq']) + related(p['related'], 'Read next' if is_g else 'More free tools') + \
         '<p class="disc">Calculators use the inputs you enter and standard formulas; results are estimates, not guarantees. Returns from mutual funds, stocks and other investments are not fixed and can be lower than assumed. Capital Friends is a tracking tool and is not a SEBI-registered investment adviser; nothing here is a recommendation to buy or sell any security.</p>' + \
-        ('</article>' + side + '</div>' if side else '') + '</main>' + footer(tools, feats) + ('<script src="/seo/calc.js" defer></script>' if p.get('calc') else '') + '</body></html>'
+        '</article>' + rtoc + '</main>' + footer(tools, feats) + ('<script src="/seo/calc.js" defer></script>' if is_c else '') + SPY + APPJS + (GPJS if is_a else '') + '</body></html>'
     return html
 
 # ─────────────────────────── pages ───────────────────────────
@@ -553,8 +737,48 @@ STEPS_IMPORT = """<ol class="steps"><li>On the CAMS website choose a <strong>Det
 <li>Open Capital Friends, go to Mutual Funds, click <strong>Import from CAMS statement</strong>, choose the PDF and type the password.</li>
 <li>The app reads every fund and every transaction, creates one portfolio per account (including minor accounts for your kids), and asks you to confirm before importing. You can undo an import any time.</li></ol>"""
 
-from guides import register as _register_guides, ORDER as GUIDE_ORDER
+from guides import register as _register_guides, ORDER as GUIDE_ORDER, START, LEARN
+from guides_more import register_more as _register_more, register_sheets as _register_sheets
 _register_guides(add, feat)
+_register_more(add)
+_register_sheets(add)
+
+# The goal planner: the app's own Add Goal form and plan, in a frame (goal-planner/app/index.html, built by Vite), inside
+# the same layout as the calculators. Everything around the frame is plain HTML, so search engines read it all.
+from guides import table as _tbl, shot as _shot
+add('goal-planner', app=True, nav='Goal planner', blurb='Plan retirement, education or any goal with the app\'s own planner, no sign-in.',
+ title='Goal Planner India – Retirement, Education & Any Goal (Free)',
+ desc='Free goal planner: the goal amount with inflation, the SIP it needs and the equity–debt split for each year till the goal. Retirement, education or any goal.',
+ h1='Goal Planner',
+ lead='Plan retirement, a child\'s education, a house or any goal with the same planner that runs inside the Capital Friends app. Pick the goal, fill in the form, and see the amount, the SIP it needs, and how its money should move from equity to safe funds each year.',
+ cta='goal',
+ body='<div class="gpw" id="planner"><div class="gpw-bar"><i></i><i></i><i></i><span>Capital Friends · Add a goal</span><em>Nothing you type is saved</em></div>'
+  '<iframe id="gpf" src="/goal-planner/app/" title="Goal planner from the Capital Friends app"></iframe>'
+  '<noscript><p class="gpw-ns">The planner needs JavaScript. Meanwhile, try the <a href="/retirement-corpus-calculator/">retirement corpus calculator</a> or the <a href="/sip-calculator/">SIP calculator</a>.</p></noscript></div>'
+  '<h2>Run this plan on your real money</h2>'
+  '<p>The planner above assumes nothing is saved for the goal yet. Inside the app the same goal is counted against what your family already holds: you tick which mutual funds, FDs, EPF and cash are for goals, and the app shares that money across your goals, nearest goal first.</p>'
+  + _shot('goals-road', 'A goal year by year in the Capital Friends app', 'In the app: the goal year by year, with the switch due each year. A made-up sample family.') +
+  '<ul><li><b>Have and need, every day.</b> Each goal shows what is set aside for it today and what it should have by now.</li>'
+  '<li><b>One action list for all goals.</b> When money should move to safer funds, the app says how much, from which fund and in how many units.</li>'
+  '<li><b>Your family knows.</b> The goals and the money behind them are in the daily email your family can receive.</li></ul>'
+  '<h2>How the planner works it out</h2>'
+  '<h3>Retirement</h3><p>Your monthly expenses today are grown at inflation to the year you retire. The corpus is sized with a safe withdrawal rate that depends on how many years it must last:</p>'
+  + _tbl(['You retire at', 'Withdrawal rate', 'Corpus'], [['45 or earlier', '3.0% a year', '33× the first year\'s expenses'], ['46 to 50', '3.3%', '30×'], ['51 to 60', '4.0%', '25×'], ['61 to 67', '5.0%', '20×'], ['68 or later', '6.0%', '17×']]) +
+  '<p>What you have already saved grows at the expected return; the rest becomes the SIP. In the last 5 years before retiring the money moves into three buckets (Income, Stability, Growth) instead of following one equity percentage. See the <a href="/retirement-bucket-strategy/">three-bucket strategy</a>.</p>'
+  '<h3>Child education</h3><p>Enter the child\'s age and the course, and the start year is set for you. Today\'s fee grows at education inflation (10% a year by default). A course paid over 4 years is planned as 4 yearly payments: only the first year\'s fee has to be in safe money when the course starts, and the later years stay invested a little longer.</p>'
+  '<h3>A house, a car or any goal</h3><p>The cost today, the year, inflation and the expected return give the amount in that year, the SIP that gets you there, and the lumpsum that would do it in one go.</p>'
+  '<h3>Emergency fund</h3><p>A number of months of expenses, kept in safe money from day one, because it can be needed any day.</p>'
+  '<h2>The glide path it follows</h2>'
+  '<p>As a goal comes near, its money moves from equity to debt and safe funds a little at a time, so a market fall just before the goal cannot cut it badly. These are the targets the app uses:</p>'
+  + _tbl(['Years to the goal', 'Equity', 'Debt and safe funds'], [['More than 10', '85%', '15%'], ['7 to 10', '75%', '25%'], ['5 to 7', '65%', '35%'], ['3 to 5', '50%', '50%'], ['1 to 3', '30%', '70%'], ['1 or less', '10%', '90%']]) +
+  '<p>Retirement eases from 85% equity (10 years away) to 75% (5 years away) and then follows the three buckets. The emergency fund stays fully in safe money. In the app these moves show up in the monthly action list, with the exact fund and units.</p>',
+ faq=[('Is the goal planner free?', 'Yes. Planning needs no sign-in and nothing you type is saved. Signing in (free, with Google) lets the app count your real mutual funds, FDs and EPF against the goal and keep the plan up to date; your data stays in a Google Sheet in your own Drive.'),
+      ('How is the retirement corpus calculated?', 'Today\'s monthly expenses are grown at inflation to the retirement year. A safe withdrawal rate that depends on how long the money must last (3% if you retire at 45 or earlier, 4% between 51 and 60, up to 6% at 68 or later) sizes the corpus. The gap after what you have already saved becomes the SIP.'),
+      ('What is a glide path?', 'A plan to move a goal\'s money from equity to safer funds as the date comes near, a little each year, so a bad year just before the goal does not cut it badly. The table above shows the targets the app uses for each number of years left.'),
+      ('How does it plan a goal paid over several years, like a 4-year course?', 'As one payment a year. Only the first year\'s amount has to be in safe money when the goal starts; the later years\' money stays invested a little longer and moves to safe funds as each payment comes near.'),
+      ('Why does the plan assume nothing is saved yet?', 'The planner does not know your investments. After you sign in, the app counts the funds, FDs, EPF and cash you mark for goals, so each goal shows what it already has, what it still needs and whether the SIP you run is enough.'),
+      ('Do I need to link each fund to a goal?', 'No. You tick which investments are for goals in general and the app shares them: the emergency fund and near goals get the safe money first, far goals the equity.')],
+ related=['goal-based-investing', 'retirement-corpus-calculator', 'sip-calculator', 'retirement-bucket-strategy', 'emergency-fund-calculator'])
 
 TOOLS = ['sip-calculator', 'lumpsum-calculator', 'swp-calculator', 'cagr-calculator', 'xirr-calculator', 'retirement-corpus-calculator', 'emergency-fund-calculator', 'fire-calculator', 'net-worth-calculator']
 FEATS = GUIDE_ORDER
@@ -574,7 +798,8 @@ add('guides', nav='All guides', blurb='',
  title='Guides – Track Mutual Funds, Stocks, Family Net Worth, Goals and Retirement (Free)',
  desc='Plain-English guides from Capital Friends: how to track mutual funds and stocks for the whole family, import a CAMS statement, plan goals, and run retirement with the three-bucket strategy. Free, open source, your data in your own Google Drive.',
  h1='Guides', lead='How each part of Capital Friends works and why, in plain English. Every guide ends with the free app doing it on your real numbers.',
- body='<div class="cards">' + ''.join(f'<div class="card"><a href="/{s}/">{PAGES[s]["nav"]}</a><p>{PAGES[s]["blurb"]}</p></div>' for s in FEATS) + '</div>'
+ body='<section class="hubsec" id="start"><h2>Get started, step by step</h2><p>How to use Capital Friends, in the order a family usually sets it up: from your Google Drive and your family to funds, goals and the family email.</p><div class="cards num">' + ''.join(f'<div class="card"><a href="/{s}/">{PAGES[s]["nav"]}</a><p>{PAGES[s]["blurb"]}</p></div>' for s in START) + '</div></section>'
+      '<section class="hubsec" id="learn"><h2>Learn</h2><p>Money topics for Indian families, with the app as the worked example.</p><div class="cards">' + ''.join(f'<div class="card"><a href="/{s}/">{PAGES[s]["nav"]}</a><p>{PAGES[s]["blurb"]}</p></div>' for s in LEARN) + '</div></section>'
       '<h2>Try the numbers first</h2><div class="cards"><div class="card"><a href="/goal-planner/">Goal planner</a><p>Plan retirement, child education or any goal with the app\'s own planner, no sign-in.</p></div><div class="card"><a href="/tools/">Free calculators</a><p>SIP, lumpsum, SWP, XIRR, CAGR, retirement corpus, FIRE, emergency fund and net worth.</p></div></div>',
  faq=[('Is Capital Friends free?', 'Yes. It is open source and free for any family. You sign in with Google and your data is saved in one Google Sheet in your own Drive.'),
       ('Do I need to type in every fund?', 'No. Import one CAMS statement per family member and every fund and transaction comes in; the guide on CAMS import shows the steps.'),
@@ -712,13 +937,15 @@ def main():
         d = os.path.join(ROOT, slug); os.makedirs(d, exist_ok=True)
         open(os.path.join(d, 'index.html'), 'w').write(page(slug, p, TOOLS, FEATS))
         urls.append((slug + '/', TODAY, '0.8' if slug in TOOLS or slug in ('tools', 'guides') else '0.9'))
-    urls += [('goal-planner/', TODAY, '0.9'), ('privacy/', TODAY, '0.3'), ('terms/', TODAY, '0.3')]
+    urls += [('privacy/', TODAY, '0.3'), ('terms/', TODAY, '0.3')]
     sm = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(
         f'  <url><loc>{SITE}/{u}</loc><lastmod>{m}</lastmod><priority>{pr}</priority></url>\n' for u, m, pr in urls) + '</urlset>\n'
     open(os.path.join(ROOT, 'sitemap.xml'), 'w').write(sm)
     # llms.txt: a plain-text summary for AI assistants (llmstxt.org)
-    L = [LLMS_HEAD.strip(), '', '## Guides']
-    L += [f'- [{PAGES[s]["nav"]}]({SITE}/{s}/): {PAGES[s]["blurb"]}' for s in FEATS]
+    L = [LLMS_HEAD.strip(), '', '## Get started: using Capital Friends, step by step']
+    L += [f'- [{PAGES[s]["nav"]}]({SITE}/{s}/): {PAGES[s]["blurb"]}' for s in START]
+    L += ['', '## Learn']
+    L += [f'- [{PAGES[s]["nav"]}]({SITE}/{s}/): {PAGES[s]["blurb"]}' for s in LEARN]
     L += ['', '## Free calculators (no sign-in)']
     L += [f'- [{PAGES[s]["nav"]}]({SITE}/{s}/): {PAGES[s]["blurb"]}' for s in TOOLS]
     L += ['', '## Optional', f'- [Goal planner]({SITE}/goal-planner/): plan retirement, child education or any goal, no sign-in',

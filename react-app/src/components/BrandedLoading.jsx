@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 // money jars that fill as coins drop in, a growth line drawing itself, and short messages that change as it works.
 // No libraries, works in light and dark, and stays still for people who turn off motion.
 
-const LOGO_ICON = `${import.meta.env.BASE_URL}logo-new.png`
+const LOGO_ICON = `${import.meta.env.BASE_URL}logo-mark.png`   // 74 KB; the C and F are white, so it sits on the dark page
 
 const SETUP_STEPS = [
   { text: 'Signing you in…',                              pct: 5 },
@@ -19,6 +19,7 @@ const SETUP_STEPS = [
 const SETUP_DELAYS = [0, 5000, 13000, 21000, 29000, 37000, 45000, 53000]
 const MSG = {
   auth: ['Connecting to your Google account…', 'Checking it is you…', 'Almost in…'],
+  out: ['Signing you out…'],
   load: ['Opening your private sheet in Google Drive…', 'Loading your family’s investments…', 'Checking today’s fund prices…', 'Working out your goals…'],
 }
 const TIPS = ['Your data stays in your own Google Drive.', 'Free and open source, made for Indian families.', 'One place for funds, stocks, goals and insurance.']
@@ -81,7 +82,7 @@ export default function BrandedLoading({ phase }) {
     return () => timers.forEach(clearTimeout)
   }, [isSetup])
   useEffect(() => { const t = setInterval(() => setI((v) => v + 1), 2200); return () => clearInterval(t) }, [])
-  const list = phase === 'auth' ? MSG.auth : MSG.load
+  const list = phase === 'auth' ? MSG.auth : phase === 'out' ? MSG.out : MSG.load
   const msg = isSetup ? SETUP_STEPS[step].text : list[Math.min(i, list.length - 1)]
   const tip = TIPS[Math.floor(i / 2) % TIPS.length]
   const pct = isSetup ? SETUP_STEPS[step].pct : null
@@ -91,6 +92,7 @@ export default function BrandedLoading({ phase }) {
       <style>{CSS}</style>
       <div className="cfl-in">
         <svg className="cfl-scene" viewBox="0 0 260 170" aria-hidden="true">
+          <defs><radialGradient id="cfl-glow"><stop offset="0" stopColor="#10b981" stopOpacity=".22" /><stop offset="1" stopColor="#10b981" stopOpacity="0" /></radialGradient></defs>
           <polyline className="cfl-line" points="20,124 70,108 110,114 150,88 190,92 240,60" fill="none" stroke="#14b8a6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" opacity=".5" />
           <line x1="22" y1="151" x2="238" y2="151" stroke="currentColor" strokeOpacity=".25" strokeWidth="2" strokeLinecap="round" />
           <Jar x={56} color="#14b8a6" fillCls="" />
@@ -100,9 +102,8 @@ export default function BrandedLoading({ phase }) {
           <Coin x={130} cls="cfl-c2" />
           <Coin x={184} cls="cfl-c3" />
           <g className="cfl-float">
-            <circle cx="130" cy="36" r="32" fill="#ffffff" />
-            <circle cx="130" cy="36" r="37" fill="none" stroke="#10b981" strokeOpacity=".35" strokeWidth="2" />
-            <image href={LOGO_ICON} x="104" y="12" width="52" height="48" preserveAspectRatio="xMidYMid meet" />
+            <ellipse cx="130" cy="30" rx="62" ry="30" fill="url(#cfl-glow)" />
+            <image href={LOGO_ICON} x="80" y="6" width="100" height="48" preserveAspectRatio="xMidYMid meet" />
           </g>
         </svg>
 

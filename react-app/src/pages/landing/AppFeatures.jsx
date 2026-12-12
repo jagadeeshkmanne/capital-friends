@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MODULES } from './featureList'
+import { MODULES, FEATURE_GUIDE } from './featureList'
 
 // Under the hero: everything the app does, module by module, as cards (the list is in featureList.js). Laptop: the four
 // modules side by side (two on a tablet). Phone: one module at a time, picked with tabs, so the page stays short.
@@ -42,8 +42,10 @@ export default function AppFeatures({ isMobile, signIn, GoogleIcon }) {
                     const FIcon = icon
                     return (
                       <li key={title}>
-                        <span className="af-fi" aria-hidden="true"><FIcon /></span>
-                        <span><b>{title}{badge && <em className="af-new">{badge}</em>}</b><span>{text}</span></span>
+                        <a className="af-row" href={FEATURE_GUIDE[title] || '/guides/'} {...(String(FEATURE_GUIDE[title]).startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+                          <span className="af-fi" aria-hidden="true"><FIcon /></span>
+                          <span><b>{title}{badge && <em className="af-new">{badge}</em>}<i className="af-go" aria-hidden="true">→</i></b><span>{text}</span></span>
+                        </a>
                       </li>
                     )
                   })}
@@ -52,6 +54,7 @@ export default function AppFeatures({ isMobile, signIn, GoogleIcon }) {
             )
           })}
         </div>
+        <p className="af-more"><a href="/guides/">Every feature, step by step: the guides →</a></p>
         {signIn && (
           <div className="af-cta">
             <button type="button" className="af-btn" onClick={signIn}>
@@ -80,10 +83,15 @@ const CSS = `
 .af-mh h3{margin:0;font-size:17px;font-weight:750;letter-spacing:-.01em;color:#0b1120}
 .af-mh small{display:block;margin-top:1px;font-size:12.5px;color:#64748b}
 .af-f{margin:0;padding:0;list-style:none}
-.af-f li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:11px;align-items:start;padding:11px 4px;border-top:1px solid #eef2f7}
+.af-f li{border-top:1px solid #eef2f7}
+.af-row{display:grid;grid-template-columns:32px minmax(0,1fr);gap:11px;align-items:start;padding:11px 6px;margin:0 -2px;border-radius:12px;color:inherit;text-decoration:none;transition:background .15s}
+.af-row:hover{background:color-mix(in srgb,var(--c) 7%,#fff)}.af-row:focus-visible{outline:2px solid var(--c);outline-offset:1px}
+.af-go{margin-left:auto;font-style:normal;color:var(--c);opacity:0;transform:translateX(-4px);transition:.15s}.af-row:hover .af-go,.af-row:focus-visible .af-go{opacity:1;transform:none}
+.af.m .af-go{opacity:.7;transform:none}
 .af-fi{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:var(--c);background:color-mix(in srgb,var(--c) 11%,transparent)}
 .af-fi svg{width:16px;height:16px}
 .af-f b{display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:650;color:#0b1120}
+.af-more{text-align:center;margin:18px 0 0}.af-more a{color:#047857;font-weight:600;text-decoration:none}.af-more a:hover{text-decoration:underline}
 .af-f b + span{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:#64748b}
 .af-new{padding:2px 7px;border-radius:999px;background:#e11d48;color:#fff;font-size:10px;font-style:normal;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .af-cta{display:flex;justify-content:center;margin-top:28px}
