@@ -339,6 +339,9 @@ function casBuildPlan_(statement, data, mapping) {
     return best;
   }
 
+  // the folio's history is in the sheet, but only in portfolios the user has deleted
+  function deletedOnly(f) { return !!loc[f.folio + '|' + f._code] && !currentPlace(f); }
+
   // ---- 3. groups: one person + one platform
   // One salesperson (EUIN) under two agent codes is one agent: their folios form one group (PCASON + MUMB8059 ->
   // the platform of the first one seen).
@@ -365,6 +368,7 @@ function casBuildPlan_(statement, data, mapping) {
     if (f.demat) g.demat = true;
     var cp = f._code ? currentPlace(f) : '';
     if (cp) g.pinned[cp] = (g.pinned[cp] || 0) + 1;
+    else if (f._code && deletedOnly(f)) g.gone = (g.gone || 0) + 1;
   });
   Object.keys(groups).forEach(function (key) {
     var g = groups[key];
@@ -382,6 +386,8 @@ function casBuildPlan_(statement, data, mapping) {
     // everything already sold: still imported (its profit counts in the totals); the app lists it under Closed portfolios.
     // An agent's own group gets its own portfolio, never mixed into another one.
     // its own new portfolio: never mixed into a portfolio that is in use (that would change its money in and history)
+    // ...but not again once the user has deleted that portfolio: it stays out, and nothing is added twice
+    else if (!g.live && g.gone) g.suggestion = 'skip';
     else if (!g.live) g.suggestion = 'new';
     else if (byPlatform.length === 1) g.suggestion = byPlatform[0].portfolioId;
     else if (mine.length === 1) g.suggestion = mine[0].portfolioId;

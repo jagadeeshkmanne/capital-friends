@@ -414,7 +414,7 @@ export default function ImportStatementPage() {
                         {g.accounts.filter((a) => !(a.match && g.accounts.filter((x) => x.match).length === 1)).map((a) => <option key={a.accountId} value={a.accountId}>Investment account: {a.name}</option>)}
                       </select>
                     )}
-                    {!g.live && <p className="text-[11px] text-[var(--text-dim)]">{destOf(g) === 'skip' ? 'Everything here is sold. Import it to keep its profit or loss in your totals.' : 'Everything here is sold: imported for your profit history and shown under Closed portfolios on the Mutual Funds page.'}</p>}
+                    {!g.live && <p className="text-[11px] text-[var(--text-dim)]">{destOf(g) === 'skip' ? (g.gone ? 'Everything here is sold, and you deleted its portfolio before, so it stays out. Pick a portfolio above to bring its history back.' : 'Everything here is sold. Import it to keep its profit or loss in your totals.') : 'Everything here is sold: imported for your profit history and shown under Closed portfolios on the Mutual Funds page.'}</p>}
                     {Object.keys(g.pinned || {}).length > 0 && <p className="text-[11px] text-sky-400">Imported before – those funds stay where they are.</p>}
                   </div>
                 ))}
