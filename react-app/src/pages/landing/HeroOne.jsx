@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity, ArrowLeftRight, BellRing, Briefcase, CalendarCheck, CandlestickChart, CalendarRange, ChevronLeft, ChevronRight, CirclePlus, Coins, Copy,
-  FileSpreadsheet, FileUp, Flag, FolderLock, Gauge, Github, GraduationCap, HandCoins, Heart, Hourglass, IndianRupee, Landmark,
+  FileSpreadsheet, FileUp, Flag, FolderLock, Gauge, Github, GraduationCap, HandCoins, Hourglass, IndianRupee, Landmark,
   Layers, LineChart, ListChecks, Mail, Maximize2, PieChart, RefreshCw, Repeat, Scale, ShieldCheck, SquareCheck, Target,
   TreePalm, TrendingDown, TrendingUp, Users, Wallet,
 } from 'lucide-react'
 import { track } from '../../services/track'
 import { FullSize, SCREENS } from './SeeTheApp'
-import { Count, Faces, SceneDrive, SceneFamily, TxK } from './StoryHero'
+import { Faces, SceneDrive, SceneFamily, TxK } from './StoryHero'
 
 // The new home page's hero, three columns on a laptop, all three starting and ending level with the phone:
 //   Left: what Capital Friends is, one button (Sign in with Google) with the maker's card beside it, and the live home
@@ -144,7 +144,7 @@ function useNarrow() {
   return narrow
 }
 
-export default function HeroOne({ signIn, GoogleIcon, families, videoUrl, videoId }) {
+export default function HeroOne({ signIn, GoogleIcon, families, familiesPlus, videoUrl, videoId }) {
   const narrow = useNarrow()
   const [pos, setPos] = useState({ cur: 0, prev: -1, dir: 1 })   // the screen on show, the one sliding out, which way
   const [hold, setHold] = useState(false)    // the mouse is over the phone, the card or the index, or a finger on the phone
@@ -175,12 +175,15 @@ export default function HeroOne({ signIn, GoogleIcon, families, videoUrl, videoI
 
   const demo = videoId ? `https://www.youtube.com/watch?v=${videoId}` : videoUrl
   const k = SCREENS[cur][0]
-  const [short, Icon, title, desc, rows] = FEATS[k] || [SCREENS[cur][1], Layers, SCREENS[cur][2], SCREENS[cur][3], []]
+  const [short, Icon, title] = FEATS[k] || [SCREENS[cur][1], Layers, SCREENS[cur][2]]
   const paused = hold || open >= 0
 
   const head = (
     <div className="ho-top">
-      <p className="ho-k">Free for Indian families</p>
+      <div className="ho-kr">
+        <p className="ho-k">Free for Indian families</p>
+        {families ? <p className="ho-live"><Faces w={46} h={20} /><b className="ho-num">{families}{familiesPlus ? '+' : ''}</b><span>families use it today</span></p> : null}
+      </div>
       <h1 id="ho-h" className="ho-h"><span>Family net worth tracker,</span> <em>in your own Google&nbsp;Sheet</em></h1>
       <p className="ho-sub">Every member's mutual funds, stocks, gold, FDs, EPF and loans in one place, with goal plans and alerts that tell you exactly what to do.</p>
     </div>
@@ -198,11 +201,7 @@ export default function HeroOne({ signIn, GoogleIcon, families, videoUrl, videoI
   const strip = (
     <div className="ho-strip">
       <ul>
-        {families ? (
-          <li><Faces w={54} h={23} /><span><b><Count n={Number(families)} /> families<i className="ho-heart" aria-hidden="true"><Heart /></i></b><small>use it today</small></span></li>
-        ) : (
-          <li><i className="ho-pi"><Users aria-hidden="true" /></i><span><b>Free</b><small>for every family</small></span></li>
-        )}
+        <li><i className="ho-pi"><Users aria-hidden="true" /></i><span><b>Free</b><small>for every family</small></span></li>
         <li><a href={REPO} target="_blank" rel="noopener noreferrer" onClick={() => track('github', { from: 'hero' })}>
           <i className="ho-pi"><Github aria-hidden="true" /></i><span><b>Open source</b><small>on GitHub</small></span></a></li>
         <li><i className="ho-pi"><FolderLock aria-hidden="true" /></i><span><b>Private</b><small>in your Drive</small></span></li>
@@ -224,14 +223,22 @@ export default function HeroOne({ signIn, GoogleIcon, families, videoUrl, videoI
           <button type="button" className="ho-ar" onClick={next} aria-label="Next screen"><ChevronRight aria-hidden="true" /></button>
         </div>
       </div>
-      <div key={`t${cur}`} className="ho-tt"><p className="ho-ft">{title}</p><p className="ho-fd">{desc}</p></div>
+      {SCREENS.map(([key], i) => {
+        const f = FEATS[key]
+        return f ? <div key={key} className="ho-tt" hidden={i !== cur}><p className="ho-ft">{f[2]}</p><p className="ho-fd">{f[3]}</p></div> : null
+      })}
       <div className="ho-pr" aria-hidden="true"><i key={cur} className="ho-bar" style={{ '--t': `${STEP}ms` }} onAnimationEnd={next} /></div>
-      <ul key={`r${cur}`} className="ho-rows">
-        {rows.map((r) => {
-          const I = r[0]
-          return <li key={r[1]}><i aria-hidden="true"><I /></i><span><b>{r[1]}</b><small>{r[2]}</small></span></li>
-        })}
-      </ul>
+      {SCREENS.map(([key], i) => {
+        const f = FEATS[key]
+        return f ? (
+          <ul key={key} className="ho-rows" hidden={i !== cur}>
+            {f[4].map((r) => {
+              const I = r[0]
+              return <li key={r[1]}><i aria-hidden="true"><I /></i><span><b>{r[1]}</b><small>{r[2]}</small></span></li>
+            })}
+          </ul>
+        ) : null
+      })}
       {demo && (
         <a className="ho-demo" href={demo} target="_blank" rel="noopener noreferrer" onClick={() => track('demo_video_play', { from: 'hero_button' })}>
           <i aria-hidden="true">{PLAY}</i>Watch the 30-min demo
@@ -289,18 +296,22 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-l .ho-sub{max-width:none}
 .ho-art{grid-area:art;align-self:center}
 .ho-card{grid-area:card}
+.ho-kr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 .ho-k{margin:0;font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tl)}
+.ho-live{display:inline-flex;align-items:center;gap:8px;margin:0;padding:3px 12px 3px 4px;border-radius:999px;background:#fff;box-shadow:0 0 0 1px #ccfbf1,0 8px 18px -12px rgba(15,118,110,.55);font-size:13px;font-weight:600;color:#134e48;white-space:nowrap}
+.ho-live svg{flex:none}
+.ho-num{display:inline-grid;place-items:center;min-width:30px;height:24px;box-sizing:border-box;padding:0 8px;border-radius:999px;background:#0f766e;color:#fff;font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums;animation:hoPulse 1.8s ease-out infinite,hoGrow 1.8s ease-in-out infinite}
 .ho-h{margin:12px 0 0;font-size:clamp(32px,3vw,46px);line-height:1.08;letter-spacing:-.032em;font-weight:700;color:var(--ink);text-wrap:balance}
 .ho-h>span{display:block}
 .ho-h em{font-style:normal;color:var(--tl)}
 .ho-sub{margin:18px 0 0;max-width:35em;font-size:clamp(15px,1.1vw,16px);line-height:1.65;color:#526077;text-wrap:pretty}
-.ho-cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px clamp(14px,1.4vw,22px);margin-top:clamp(18px,3.2vh,28px)}
-.ho-btn{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 18px 0 5px;border:0;border-radius:999px;background:#1e1b4b;color:#fff;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 14px 26px -16px rgba(30,27,75,.75);transition:transform .18s,box-shadow .18s,background .18s}
+.ho-cta{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:center;gap:12px;margin-top:clamp(18px,3.2vh,28px)}
+.ho-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:44px;padding:0 18px 0 5px;min-width:0;border:0;border-radius:999px;background:#1e1b4b;color:#fff;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 14px 26px -16px rgba(30,27,75,.75);transition:transform .18s,box-shadow .18s,background .18s}
 .ho-btn:hover{transform:translateY(-1px);background:#2a2666;box-shadow:0 16px 28px -16px rgba(30,27,75,.8)}
 .ho-btn:focus-visible{outline:2px solid var(--tl);outline-offset:3px}
 .ho-g{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#fff}
 .ho-g svg{width:18px;height:18px}
-.ho-me{display:inline-flex;align-items:center;gap:10px;height:44px;box-sizing:border-box;padding:0 16px 0 5px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:inherit;text-decoration:none;transition:border-color .15s}
+.ho-me{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:44px;box-sizing:border-box;padding:0 16px 0 5px;min-width:0;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:inherit;text-decoration:none;transition:border-color .15s}
 .ho-me img{width:34px;height:34px;border-radius:50%;object-fit:cover}
 .ho-me b{display:block;font-size:13.5px;font-weight:650;line-height:1.25;color:var(--ink)}
 .ho-me small{display:block;font-size:12px;color:var(--mut);line-height:1.3}
@@ -311,8 +322,6 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-strip li:first-child{padding-left:0;border-left:0}
 .ho-strip li:last-child{padding-right:0}
 .ho-strip li>svg{flex:none}
-.ho-heart{display:inline-grid;place-items:center;margin-left:6px;vertical-align:-2px;color:#e5484d}
-.ho-heart svg{width:13px;height:13px;fill:currentColor;transform-origin:50% 55%;animation:hoBeat 1.4s ease-in-out infinite}
 .ho-strip li>a{display:flex;align-items:center;gap:10px;min-width:0;color:inherit;text-decoration:none;border-radius:10px}
 .ho-strip li>a:hover b{color:var(--tl)}.ho-strip li>a:focus-visible{outline:2px solid var(--tl);outline-offset:4px}
 .ho-strip .ho-pi{width:34px;height:34px;border-radius:10px}
@@ -324,7 +333,7 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-pi{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--tint);color:var(--tl);box-shadow:inset 0 0 0 1px #ccfbf1}
 .ho-pi svg{width:18px;height:18px}
 .ho-story{flex:1 1 auto;display:flex;flex-direction:column;margin-top:clamp(16px,2.6vh,24px);border:1px solid var(--line);border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 0% 0%,#f3f0ff 0%,transparent 55%),radial-gradient(120% 90% at 100% 100%,#e6fbf5 0%,transparent 55%),#fff}
-.ho-sv{flex:1 1 auto;height:clamp(150px,calc(100vh - 560px),300px);min-height:0;box-sizing:border-box;padding:6px 4px 0;animation:hoFade .5s ease both}
+.ho-sv{flex:1 1 auto;height:clamp(150px,calc(100vh - 576px),300px);min-height:0;box-sizing:border-box;padding:6px 4px 0;animation:hoFade .5s ease both}
 .ho-sv .st-svg{display:block;width:100%;height:100%}
 .ho-scap{display:flex;align-items:center;gap:12px;padding:11px 16px 12px;border-top:1px solid var(--line);background:rgba(255,255,255,.82)}
 .ho-scap>span:not(.ho-sd){min-width:0;animation:hoTxt .45s ease both}
@@ -334,7 +343,7 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-sd button{width:8px;height:8px;padding:0;border:0;border-radius:4px;background:#cbd5e1;cursor:pointer;transition:width .25s,background .25s}
 .ho-sd button.on{width:20px;background:var(--tl)}
 .ho-sd button:focus-visible{outline:2px solid var(--tl);outline-offset:2px}
-@media (max-height:800px) and (min-width:900px){.ho-scap small{display:none}.ho-sv{height:clamp(140px,calc(100vh - 545px),240px)}}
+@media (max-height:800px) and (min-width:900px){.ho-scap small{display:none}.ho-sv{height:clamp(140px,calc(100vh - 560px),240px)}}
 .ho-pw{position:relative;width:var(--pw)}
 .ho-pw::before{content:"";position:absolute;left:-35%;right:-35%;top:8%;bottom:0;border-radius:50%;background:radial-gradient(closest-side,rgba(45,212,191,.16),transparent);pointer-events:none}
 .ho-ph{position:relative;display:block;width:100%;padding:7px;border:0;border-radius:calc(var(--pw)*.155);background:#0b1120;cursor:zoom-in;touch-action:pan-y;-webkit-tap-highlight-color:transparent;box-shadow:inset 0 0 0 1.5px #334155,0 40px 70px -36px rgba(15,23,42,.55)}
@@ -347,6 +356,7 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-z{position:absolute;z-index:2;left:50%;bottom:26px;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.96);color:var(--ink);font-size:13px;font-weight:650;white-space:nowrap;opacity:0;transform:translate(-50%,6px);transition:opacity .2s,transform .2s;box-shadow:0 10px 24px -12px rgba(0,0,0,.55)}
 .ho-z svg{width:14px;height:14px}
 .ho-ph:hover .ho-z,.ho-ph:focus-visible .ho-z{opacity:1;transform:translate(-50%,0)}
+.ho-card [hidden]{display:none!important}
 .ho-card{display:flex;flex-direction:column;min-width:0;box-sizing:border-box;padding:18px 20px 0;border:1px solid var(--line);border-radius:20px;background:#fff;box-shadow:0 30px 60px -44px rgba(15,23,42,.45)}
 .ho-ch{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ho-fn{display:flex;align-items:center;gap:9px;min-width:0;margin:0;font-size:11.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--tl);white-space:nowrap}
@@ -383,10 +393,12 @@ body:has(.ho) .lh-in{max-width:1520px}
 @keyframes hoTxt{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 @keyframes hoBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes hoFade{from{opacity:0}to{opacity:1}}
-@keyframes hoBeat{0%,45%,100%{transform:scale(1)}12%{transform:scale(1.28)}24%{transform:scale(1)}34%{transform:scale(1.2)}}
+@keyframes hoPulse{0%{box-shadow:0 0 0 0 rgba(20,184,166,.65)}70%{box-shadow:0 0 0 10px rgba(20,184,166,0)}100%{box-shadow:0 0 0 0 rgba(20,184,166,0)}}
+@keyframes hoGrow{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 @media (max-width:1279px){.ho-strip ul{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:14px;justify-content:stretch}.ho-strip li:nth-child(4n+1){padding-left:0;border-left:0}.ho-in{grid-template-columns:minmax(0,1fr) var(--pw);grid-template-areas:"l art" "card art";row-gap:26px;justify-content:stretch}.ho-card{align-self:start;max-width:440px}}
 .ho.m .ho-in{display:block;padding:18px max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px))}
 .ho.m .ho-top{text-align:center}
+.ho.m .ho-kr{justify-content:center}
 .ho.m .ho-k{font-size:11.5px}
 .ho.m .ho-h{margin-top:10px;font-size:clamp(23px,6.85vw,36px);line-height:1.15}
 .ho.m .ho-sub{margin:12px auto 0;max-width:30em;font-size:14.5px;line-height:1.55}
@@ -397,7 +409,7 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho.m .ho-demo{margin:0 -16px;padding:12px 16px 13px}
 .ho.m .ho-ft{font-size:18.5px}
 .ho.m .ho-rows li{min-height:52px}
-.ho.m .ho-cta{flex-direction:column;align-items:stretch;gap:14px;max-width:440px;margin:24px auto 0}
+.ho.m .ho-cta{display:flex;flex-direction:column;align-items:stretch;gap:14px;max-width:440px;margin:24px auto 0}
 .ho.m .ho-btn{justify-content:center}
 .ho.m .ho-me{align-self:center}
 .ho.m .ho-story{max-width:440px;margin:22px auto 0}

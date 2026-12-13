@@ -242,9 +242,9 @@ export function Steps({ signIn, GoogleIcon, isMobile }) {
 export function MadeBy({ isMobile, linkedin }) {
   const facts = [
     { icon: Code2, b: '17+ years', s: 'building software' },
-    { icon: Users, b: 'Lead engineer', s: 'leads a full-stack team' },
-    { icon: TrendingUp, b: 'Investor too', s: "for his own family's goals" },
-    { icon: Sparkles, b: 'Builds with AI', s: 'Claude Code and Copilot daily' },
+    { icon: Users, b: 'Lead engineer', s: 'full-stack team' },
+    { icon: TrendingUp, b: 'Investor too', s: 'for family goals' },
+    { icon: Sparkles, b: 'Builds with AI', s: 'Claude Code, Copilot' },
   ]
   return (
     <section className={`hv-me ${isMobile ? 'm' : ''}`} aria-labelledby="hv-me-h">
@@ -394,10 +394,11 @@ export const HV_CSS = ART_CSS + `
 .hv-story{margin:8px 0 0;font-size:15.5px;line-height:1.55;color:#0b1120;font-weight:500}
 .hv-me.m .hv-story{font-size:14.5px}
 .hv-met blockquote{margin:12px 0 16px;padding:0 0 0 14px;border-left:3px solid #10b981;font-size:16px;line-height:1.5;color:#334155;font-style:italic}
-.hv-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
-.hv-facts li{display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px #e2e8f0}
+.hv-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.hv-facts li{display:flex;align-items:center;gap:9px;min-height:54px;box-sizing:border-box;padding:10px 11px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px #e2e8f0}
+.hv-facts li>span:last-child{min-width:0}
 .hv-facts li>span:first-child{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#ecfdf5;color:#047857}.hv-facts svg{width:15px;height:15px}
-.hv-facts b{display:block;font-size:13.5px;font-weight:750;color:#0b1120;line-height:1.25}.hv-facts small{display:block;font-size:11.5px;color:#64748b}
+.hv-facts b{display:block;font-size:13.5px;font-weight:750;color:#0b1120;line-height:1.25;white-space:nowrap}.hv-facts small{display:block;margin-top:2px;font-size:11.5px;line-height:1.3;color:#64748b;white-space:nowrap}
 .hv-meacts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .hv-mea,.hv-mel{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 16px;border-radius:999px;font-size:14px;font-weight:700;text-decoration:none}
 .hv-mea{background:#0b1120;color:#fff}.hv-mel{background:#fff;color:#0a66c2;box-shadow:0 0 0 1px #e2e8f0}
@@ -447,5 +448,6 @@ export const HV_CSS = ART_CSS + `
 .hv-me.m .hv-mecard>img{width:116px;height:116px}
 .hv-me.m blockquote{border-left:0;padding:0;font-size:15px}
 .hv-me.m .hv-facts{grid-template-columns:repeat(2,minmax(0,1fr));text-align:left}
+@media (max-width:420px){.hv-me .hv-facts,.hv-me.m .hv-facts{grid-template-columns:minmax(0,1fr)}}
 .hv-me.m .hv-meacts{justify-content:center}
 `

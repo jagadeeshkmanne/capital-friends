@@ -507,8 +507,13 @@ export const LINKEDIN_URL = 'https://www.linkedin.com/in/jagadeesh-manne/'
 
 // Live usage count: plain numbers the server publishes to the public master sheet (App_Stats tab).
 const MASTER_DB_ID = '1pSvGDFTgcCkW6Fk9P2mZ5FSpROVClz7Vu0sW9JnPz9s'
+const FAMILIES_KEY = 'cf_families'
+const FAMILIES_FLOOR = 33   // families using it in Dec 2026; the count only grows, so until the live one arrives: "33+"
 function useFamiliesCount() {
-  const [n, setN] = useState(null)
+  const [n, setN] = useState(() => {
+    try { const v = Number(localStorage.getItem(FAMILIES_KEY)); if (Number.isFinite(v) && v >= FAMILIES_FLOOR) return { families: v } } catch { /* no storage */ }
+    return { families: FAMILIES_FLOOR, plus: true }
+  })
   useEffect(() => {
     let alive = true
     // 'limit 1' keeps the reply tiny; the header check makes sure we read the App_Stats tab
@@ -518,7 +523,10 @@ function useFamiliesCount() {
       if (String(j?.table?.cols?.[0]?.label || '').toLowerCase() !== 'families') return
       const c = j?.table?.rows?.[0]?.c || []
       const families = Number(c[0]?.v)
-      if (alive && Number.isFinite(families) && families > 0) setN({ families })
+      if (alive && Number.isFinite(families) && families > 0) {
+        setN({ families })
+        try { localStorage.setItem(FAMILIES_KEY, String(families)) } catch { /* no storage */ }
+      }
     }).catch(() => {})
     return () => { alive = false }
   }, [])
@@ -587,7 +595,7 @@ export default function LandingPage({ v2 = false, preview = false }) {
       {/* ─── HEADER + HERO: logo, socials, sign in; then the animated story of what the app does, with the families count ─── */}
       <LandingHeader signIn={signIn} isMobile={isMobile} youtube={YOUTUBE_URL} linkedin={LINKEDIN_URL} />
       {v2
-        ? <HeroOne signIn={signIn} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} />
+        ? <HeroOne signIn={signIn} GoogleIcon={HERO_G} families={families?.families} familiesPlus={!!families?.plus} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} />
         : <StoryHero signIn={signIn} isMobile={isMobile} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} trust="top" />}
 
       {/* ─── EVERYTHING IN ONE APP: the features, module by module ─── */}
