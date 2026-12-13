@@ -201,7 +201,8 @@ export function rankSources({ sources, skipped }, market) {
  * Amounts typed by hand are kept first (0 = not this one); the rest of `amount` comes from the other places, step by step.
  * Within a step, equity funds, stocks and the steadier funds share the money out in proportion to their value (a part
  * from each, so the family's mix stays the same, and no one fund is emptied), leaving out parts too small to bother
- * with. Cash, liquid and arbitrage funds, the part above a target and FDs are used one after the other.
+ * with. Cash, liquid and arbitrage funds, the part above a target and FDs are used one after the other. A place added by
+ * hand (manual) is never used on its own: only for the amount typed on it.
  * Returns { lines: [{ ...source, take, fixed? , off? }], total, short }.
  */
 const SPLIT = new Set(['equity', 'stock', 'debt'])
@@ -209,8 +210,9 @@ const tierOf = (s) => (String(s.key).endsWith(':over') ? 'over' : s.cls)
 /** `amount` (whole rupees, at most what the places hold) shared out over places in proportion to their value: Map key -> rupees */
 export function shareOut(places, amount) {
   let members = places.slice()
-  // a part smaller than this is not worth a separate redemption: the smallest places drop out, while the rest can pay
-  const min = Math.min(10000, amount * 0.25)
+  // a part under ₹10,000 is not worth a separate redemption: the smallest places drop out, while the rest can still pay
+  // (a small amount ends up coming from one fund)
+  const min = 10000
   for (;;) {
     const room = members.reduce((t, s) => t + s.value, 0)
     if (!members.some((s) => (amount * s.value) / room < min)) break
@@ -239,7 +241,8 @@ export function takeMoney(order, amount, { skip = new Set(), set = {} } = {}) {
     const t = tierOf(order[i])
     let j = i
     while (j < order.length && tierOf(order[j]) === t) j++
-    const free = order.slice(i, j).filter((s) => !skip.has(s.key) && set[s.key] == null)
+    // a place added by hand (manual: a fund in a loss, gold) is used only for the amount typed on it
+    const free = order.slice(i, j).filter((s) => !skip.has(s.key) && set[s.key] == null && !s.manual)
     if (left > 0 && free.length) {
       if (SPLIT.has(t)) {
         const amt = Math.min(left, free.reduce((x, s) => x + Math.floor(s.value), 0))

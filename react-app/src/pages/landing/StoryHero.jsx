@@ -59,12 +59,27 @@ const Tx = ({ x, y, s = 11, w = 700, c = C.ink, a, len, children, ...r }) => {
   return <text x={x} y={y} fontSize={s * k} fontWeight={w} fill={c} fontFamily="Inter" textAnchor={a} {...(len ? { textLength: len * k, lengthAdjust: 'spacingAndGlyphs' } : {})} {...r}>{children}</text>
 }
 const VB = '0 0 1100 420'
-// a line that draws itself, with a dot running along it
-const Flow = ({ d, c, t, dot = true }) => (
-  <g>
-    <path className="la-dash" style={T(t)} d={d} fill="none" stroke={c} strokeOpacity=".45" strokeWidth="2.5" strokeDasharray="5 7" strokeLinecap="round" />
-    {dot && <circle className="st-flow" style={{ animationDelay: `${t + 0.3}s`, offsetPath: `path('${d}')` }} r="5" fill={c} />}
+// a small arrow running along a still drawing's line, again and again, fading before the arrowhead at the line's end
+const Run = ({ d, c, delay = 0 }) => (
+  <g className="st-run" style={{ offsetPath: `path('${d}')`, animationDelay: `${delay}s` }}>
+    <path d="M-4.5 -5.5 L3 0 L-4.5 5.5" fill="none" stroke={c} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
   </g>
+)
+// a line that draws itself, with a dot running along it; or, still (arrow = a marker id), a line that ends in an arrowhead
+// with a small arrow running along it (run: when it starts)
+const Flow = ({ d, c, t, dot = true, arrow, run = 0 }) => (
+  <g>
+    <path className="la-dash" style={T(t)} d={d} fill="none" stroke={c} strokeOpacity=".45" strokeWidth="2.5" strokeDasharray="5 7" strokeLinecap="round" markerEnd={arrow ? `url(#${arrow})` : undefined} />
+    {arrow && <Run d={d} c={c} delay={run} />}
+    {dot && !arrow && <circle className="st-flow" style={{ animationDelay: `${t + 0.3}s`, offsetPath: `path('${d}')` }} r="5" fill={c} />}
+  </g>
+)
+
+// the arrowhead the still drawings' lines end in, pointing along the line
+const ArrowHead = ({ id, c }) => (
+  <defs><marker id={id} viewBox="0 0 16 16" refX="13" refY="8" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto">
+    <path d="M3 2.5 L13 8 L3 13.5" fill="none" stroke={c} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+  </marker></defs>
 )
 
 /* 1 · your Drive: sign in → My Drive → your sheet, locked to you */
@@ -77,12 +92,14 @@ function DriveCard({ x, t, s = DS, children }) {
     </g></g>
   )
 }
-// ds, xs: the cards' size and where they sit; bs: the size of the three words under them (bigger in the home page's hero)
-function SceneDrive({ vb = VB, ds = DS, xs = DX, bs = 14 } = {}) {
-  const S = ds, W = DW, H = DH, Y = DY, X = xs, MID = Y + (H * S) / 2, bk = bs / 14
+// ds, xs: the cards' size and where they sit; bs: the size of the three words under them (bigger in the home page's hero);
+// still: drawn at rest with arrows between the cards (the home page's hero), instead of playing
+function SceneDrive({ vb = VB, ds = DS, xs = DX, bs = 14, still = false, uid = '' } = {}) {
+  const S = ds, W = DW, H = DH, Y = DY, X = xs, MID = Y + (H * S) / 2, bk = bs / 14, aid = `st-arr-drive${uid}`
   const Card = DriveCard
   return (
-    <svg viewBox={vb} className="st-svg" aria-label="Sign in with Google, a private sheet is made in your own Google Drive, and only you can see it">
+    <svg viewBox={vb} className={`st-svg${still ? ' st-still' : ''}`} aria-label="Sign in with Google, a private sheet is made in your own Google Drive, and only you can see it">
+      {still && <ArrowHead id={aid} c={C.teal} />}
       <Card x={X[0]} t={0} s={S}>
         <circle cx="16" cy="16" r="3.5" fill="#fca5a5" /><circle cx="27" cy="16" r="3.5" fill="#fcd34d" /><circle cx="38" cy="16" r="3.5" fill="#86efac" />
         <g transform={`translate(${W / 2} 66)`}><Bust k="you" r={26} /></g>
@@ -93,8 +110,8 @@ function SceneDrive({ vb = VB, ds = DS, xs = DX, bs = 14 } = {}) {
         </g></g>
         <g transform={`translate(${W / 2} 162)`}><g className="st-pop" style={T(1.4)}><rect x="-56" y="-11" width="112" height="22" rx="11" fill="#ecfdf5" /><Tx y={4} s={9.5} c="#047857" a="middle">✓ you@gmail.com</Tx></g></g>
       </Card>
-      <g className="st-cursor" style={{ offsetPath: `path('M${X[0] + 250} 400 C${X[0] + 240} 320 ${X[0] + 215} 250 ${X[0] + 185} 220')` }}><path d="M0 0 L0 18 L5 13 L9 22 L12 20 L8 12 L15 12 Z" fill={C.navy} stroke="#fff" strokeWidth="1.5" /></g>
-      <Flow d={`M${X[0] + W * S + 10} ${MID} H${X[1] - 10}`} c={C.teal} t={1.8} />
+      {!still && <g className="st-cursor" style={{ offsetPath: `path('M${X[0] + 250} 400 C${X[0] + 240} 320 ${X[0] + 215} 250 ${X[0] + 185} 220')` }}><path d="M0 0 L0 18 L5 13 L9 22 L12 20 L8 12 L15 12 Z" fill={C.navy} stroke="#fff" strokeWidth="1.5" /></g>}
+      <Flow d={`M${X[0] + W * S + 10} ${MID} H${X[1] - 10}`} c={C.teal} t={1.8} arrow={still ? aid : undefined} />
       <Card x={X[1]} t={2.1} s={S}>
         <g transform="translate(18 18)"><path d="M8 0 h12 l10 17 h-12 Z" fill="#0f9d58" /><path d="M-1 22 l6 -10 h20 l-6 10 Z" fill="#4285f4" /><path d="M20 0 l10 17 l-6 10 l-10 -17 Z" fill="#fbbc04" /></g>
         <Tx x={58} y={34} s={12} w={800} c={C.navy}>Your Drive</Tx>
@@ -105,7 +122,7 @@ function SceneDrive({ vb = VB, ds = DS, xs = DX, bs = 14 } = {}) {
           <Tx x={30} y={18} s={10.5} w={800} c="#14532d" len={88}>Capital Friends</Tx>
         </g></g>
       </Card>
-      <Flow d={`M${X[1] + W * S + 10} ${MID} H${X[2] - 10}`} c={C.teal} t={3.4} />
+      <Flow d={`M${X[1] + W * S + 10} ${MID} H${X[2] - 10}`} c={C.teal} t={3.4} arrow={still ? aid : undefined} run={1.1} />
       <Card x={X[2]} t={3.7} s={S}>
         <path d={`M0 16 Q0 0 16 0 H${W - 16} Q${W} 0 ${W} 16 V30 H0 Z`} fill="#16a34a" />
         <Tx x={14} y={20} s={11.5} w={800} c="#fff">Your sheet</Tx>
@@ -410,17 +427,19 @@ function SceneGoals() {
 }
 
 /* 6 · you → the summary email → each family member */
-function SceneFamily({ vb = VB } = {}) {
+function SceneFamily({ vb = VB, still = false, uid = '' } = {}) {
+  const aid = `st-arr-fam${uid}`
   const k = useContext(TxK)   // with bigger text, the letter's title is kept inside it and the note under it gets wider
   const people = [['spouse', 820, 80, 'Spouse'], ['mother', 940, 170, 'Mother'], ['father', 940, 290, 'Father'], ['son', 820, 370, 'Son']]
   const from = [610, 220]
   return (
-    <svg viewBox={vb} className="st-svg" aria-label="A summary email from you flying to each family member">
+    <svg viewBox={vb} className={`st-svg${still ? ' st-still' : ''}`} aria-label="A summary email from you flying to each family member">
+      {still && <ArrowHead id={aid} c={C.emerald} />}
       <g transform="translate(150 210)"><g className="st-pop" style={T(0.1)}>
         <circle r="58" fill="#fff" stroke={C.line} strokeWidth="1.5" /><Bust k="you" r={52} />
         <Tx y={84} s={13} c={C.slate} a="middle">You</Tx>
       </g></g>
-      <Flow d="M216 210 H330" c={C.emerald} t={0.5} />
+      <Flow d="M216 210 H330" c={C.emerald} t={0.5} arrow={still ? aid : undefined} />
       <g transform="translate(345 120)">
         <rect x="0" y="40" width="260" height="160" rx="8" fill="#bbf7d0" />
         <path className="st-flap" d="M0 40 L130 130 L260 40 Z" fill="#6ee7b7" />
@@ -442,8 +461,10 @@ function SceneFamily({ vb = VB } = {}) {
         const d = `M${from[0]} ${from[1]} Q${(from[0] + x) / 2} ${y} ${x - 46} ${y}`
         return (
           <g key={k}>
-            <path className="la-dash" d={d} fill="none" stroke={C.line} strokeWidth="2.5" strokeDasharray="5 7" />
-            <g className="st-env" style={{ animationDelay: `${1.4 + i * 0.45}s`, offsetPath: `path('${d}')` }}><rect x="-12" y="-8" width="24" height="16" rx="3" fill={C.emerald} /><path d="M-11 -7 L0 1 L11 -7" fill="none" stroke="#fff" strokeWidth="2" /></g>
+            {still
+              ? <><path d={d} fill="none" stroke={C.emerald} strokeOpacity=".45" strokeWidth="2.5" strokeDasharray="5 7" strokeLinecap="round" markerEnd={`url(#${aid})`} /><Run d={d} c={C.emerald} delay={0.7 + i * 0.3} /></>
+              : <path className="la-dash" d={d} fill="none" stroke={C.line} strokeWidth="2.5" strokeDasharray="5 7" />}
+            {!still && <g className="st-env" style={{ animationDelay: `${1.4 + i * 0.45}s`, offsetPath: `path('${d}')` }}><rect x="-12" y="-8" width="24" height="16" rx="3" fill={C.emerald} /><path d="M-11 -7 L0 1 L11 -7" fill="none" stroke="#fff" strokeWidth="2" /></g>}
             <g transform={`translate(${x} ${y})`}><g className="st-pop" style={T(0.4 + i * 0.2)}>
               <circle r="38" fill="#fff" stroke={C.line} strokeWidth="1.5" /><Bust k={k} r={34} />
               <g transform="translate(28 -26)"><g className="st-tick" style={T(2.2 + i * 0.45)}><circle r="11" fill={C.emerald} stroke="#fff" strokeWidth="2.5" /><g transform="scale(.55)" style={{ color: '#fff' }}>{G.check}</g></g></g>
@@ -703,6 +724,9 @@ button.st-btn2{border:0;cursor:pointer;font-family:inherit}
 .st-row{animation:stRow .55s cubic-bezier(.2,.8,.2,1) both}
 .st-scan{animation:stScan 2s ease-in-out infinite}
 .st-car{offset-rotate:auto;animation:stCar 6.5s cubic-bezier(.45,0,.55,1) both .2s}
+.st-still :not(.st-run){animation:none!important}.st-still .st-flap{transform:scaleY(-1)}
+.st-run{offset-rotate:auto;opacity:0;animation:stRun 2.2s linear infinite}
+@keyframes stRun{0%{offset-distance:0%;opacity:0}12%{opacity:1}78%{opacity:1}90%,100%{offset-distance:90%;opacity:0}}
 .st-flap{transform-box:fill-box;transform-origin:top;animation:stFlap .7s ease-in both .5s}
 .st-letter{animation:stLetter .9s cubic-bezier(.2,.8,.2,1) both 1s}
 .st-env{offset-rotate:0deg;animation:stEnv 1.1s ease-in-out both}
@@ -828,5 +852,5 @@ button.st-btn2{border:0;cursor:pointer;font-family:inherit}
    of the window while it scrolls past (clip, not hidden, so the button can stick) */
 .st.m.app{height:auto;min-height:calc(100svh - 54px);overflow:hidden;overflow:clip}
 .st.m.app .st-mid{flex:none}.st.m.app .st-r{flex:none;overflow:visible}.st.m.app .st-scene.st-scene-app{height:auto}
-@media (prefers-reduced-motion:reduce){.st-flow,.st-scan,.st-car,.st-env,.st-play::after,.st-am,.st-spark,.st-live,.st-proof,.st-tb,.st-tbx,.st-down2{animation:none!important}.st-flow,.st-env,.st-spark{display:none}}
+@media (prefers-reduced-motion:reduce){.st-flow,.st-scan,.st-car,.st-env,.st-play::after,.st-am,.st-spark,.st-live,.st-proof,.st-tb,.st-tbx,.st-down2{animation:none!important}.st-flow,.st-env,.st-spark,.st-run{display:none}}
 `

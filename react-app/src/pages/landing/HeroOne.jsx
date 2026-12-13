@@ -89,9 +89,9 @@ const FEATS = {
   ]],
 }
 const STORY = [
-  { S: SceneDrive, p: { ds: 1.55, xs: [60, 387, 714], bs: 18 }, k: 1, vb: '40 6 980 404', I: FolderLock, t: 'Your data stays in your own Google Drive',
+  { S: SceneDrive, p: { ds: 1.55, xs: [60, 387, 714], bs: 18, still: true }, k: 1, vb: '40 6 980 404', I: FolderLock, t: 'Your data stays in your own Google Drive',
     d: 'A private sheet in your Drive. Only you, and who you share it with, can see it.' },
-  { S: SceneFamily, p: {}, k: 1.3, vb: '78 14 992 404', I: Mail, t: 'Your family is never in the dark',
+  { S: SceneFamily, p: { still: true }, k: 1.3, vb: '78 14 992 404', I: Mail, t: 'Your family is never in the dark',
     d: 'A summary email tells them where every rupee, policy and nominee is.' },
 ]
 const STORY_MS = 7500
@@ -104,24 +104,45 @@ const STRIP = [
   [ShieldCheck, 'Insurance', 'and nominees'],
 ]
 
-// The live home page's drawings, one after the other; the dots switch, a mouse over it waits
+// The live home page's drawings, side by side on a strip that slides left to the next one. A copy of the first drawing
+// sits at the end, so the strip always slides the same way: once it is shown, the strip jumps back to the real first one
+// (they look the same, so the jump is not seen). The dots switch; a mouse over it waits.
 function Story() {
-  const [i, setI] = useState(0)
+  const N = STORY.length
+  const [pos, setPos] = useState(0)          // which drawing the strip shows: 0 .. N (N = the copy of the first)
+  const [glide, setGlide] = useState(true)   // off for the jump from the copy back to the first
   const [hold, setHold] = useState(false)
   useEffect(() => {
-    if (hold) return undefined
-    const t = setTimeout(() => setI((x) => (x + 1) % STORY.length), STORY_MS)
+    if (hold || pos >= N) return undefined
+    const t = setTimeout(() => { setGlide(true); setPos((p) => p + 1) }, STORY_MS)
     return () => clearTimeout(t)
-  }, [i, hold])
-  const st = STORY[i], Sc = st.S, I = st.I
+  }, [pos, hold, N])
+  useEffect(() => {   // the copy is showing: once the slide is over, jump back to the first drawing
+    if (pos < N) return undefined
+    const t = setTimeout(() => { setGlide(false); setPos(0) }, 800)
+    return () => clearTimeout(t)
+  }, [pos, N])
+  useEffect(() => {   // after the jump, the next change slides again
+    if (glide) return undefined
+    let r = requestAnimationFrame(() => { r = requestAnimationFrame(() => setGlide(true)) })
+    return () => cancelAnimationFrame(r)
+  }, [glide])
+  const i = pos % N, st = STORY[i], I = st.I
   return (
     <div className="ho-story" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
-      <div key={i} className="ho-sv"><TxK.Provider value={st.k}><Sc vb={st.vb} {...st.p} /></TxK.Provider></div>
+      <div className="ho-sw">
+        <div className={`ho-st${glide ? '' : ' jump'}`} style={{ transform: `translateX(${-pos * 100}%)` }}>
+          {[...STORY, STORY[0]].map((x, n) => {
+            const Sc = x.S
+            return <div key={n} className="ho-sv" aria-hidden={n !== pos}><TxK.Provider value={x.k}><Sc vb={x.vb} {...x.p} uid={n} /></TxK.Provider></div>
+          })}
+        </div>
+      </div>
       <div className="ho-scap">
-        <i className="ho-pi"><I aria-hidden="true" /></i>
-        <span key={i}><b>{st.t}</b><small>{st.d}</small></span>
+        <i key={`i${i}`} className="ho-pi"><I aria-hidden="true" /></i>
+        <span key={`t${i}`}><b>{st.t}</b><small>{st.d}</small></span>
         <span className="ho-sd">
-          {STORY.map((x, n) => <button key={x.t} type="button" aria-label={x.t} aria-pressed={n === i} className={n === i ? 'on' : undefined} onClick={() => setI(n)} />)}
+          {STORY.map((x, n) => <button key={x.t} type="button" aria-label={x.t} aria-pressed={n === i} className={n === i ? 'on' : undefined} onClick={() => { setGlide(true); setPos(n) }} />)}
         </span>
       </div>
     </div>
@@ -333,17 +354,21 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-pi{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--tint);color:var(--tl);box-shadow:inset 0 0 0 1px #ccfbf1}
 .ho-pi svg{width:18px;height:18px}
 .ho-story{flex:1 1 auto;display:flex;flex-direction:column;margin-top:clamp(16px,2.6vh,24px);border:1px solid var(--line);border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 0% 0%,#f3f0ff 0%,transparent 55%),radial-gradient(120% 90% at 100% 100%,#e6fbf5 0%,transparent 55%),#fff}
-.ho-sv{flex:1 1 auto;height:clamp(150px,calc(100vh - 576px),300px);min-height:0;box-sizing:border-box;padding:6px 4px 0;animation:hoFade .5s ease both}
+.ho-sw{flex:1 1 auto;height:clamp(150px,calc(100vh - 576px),300px);min-height:0;overflow:hidden}
+.ho-st{display:flex;height:100%;transition:transform .7s cubic-bezier(.65,0,.35,1)}
+.ho-st.jump{transition:none}
+.ho-sv{flex:0 0 100%;min-width:0;height:100%;box-sizing:border-box;padding:6px 4px 0}
 .ho-sv .st-svg{display:block;width:100%;height:100%}
 .ho-scap{display:flex;align-items:center;gap:12px;padding:11px 16px 12px;border-top:1px solid var(--line);background:rgba(255,255,255,.82)}
-.ho-scap>span:not(.ho-sd){min-width:0;animation:hoTxt .45s ease both}
+.ho-scap>span:not(.ho-sd){min-width:0;animation:hoSlide .55s ease both}.ho-scap>.ho-pi{animation:hoFade .5s ease both}
+@keyframes hoSlide{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
 .ho-scap b{display:block;font-size:14px;font-weight:650;line-height:1.25;color:var(--ink)}
 .ho-scap small{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--mut)}
 .ho-sd{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
 .ho-sd button{width:8px;height:8px;padding:0;border:0;border-radius:4px;background:#cbd5e1;cursor:pointer;transition:width .25s,background .25s}
 .ho-sd button.on{width:20px;background:var(--tl)}
 .ho-sd button:focus-visible{outline:2px solid var(--tl);outline-offset:2px}
-@media (max-height:800px) and (min-width:900px){.ho-scap small{display:none}.ho-sv{height:clamp(140px,calc(100vh - 560px),240px)}}
+@media (max-height:800px) and (min-width:900px){.ho-scap small{display:none}.ho-sw{height:clamp(140px,calc(100vh - 560px),240px)}}
 .ho-pw{position:relative;width:var(--pw)}
 .ho-pw::before{content:"";position:absolute;left:-35%;right:-35%;top:8%;bottom:0;border-radius:50%;background:radial-gradient(closest-side,rgba(45,212,191,.16),transparent);pointer-events:none}
 .ho-ph{position:relative;display:block;width:100%;padding:7px;border:0;border-radius:calc(var(--pw)*.155);background:#0b1120;cursor:zoom-in;touch-action:pan-y;-webkit-tap-highlight-color:transparent;box-shadow:inset 0 0 0 1.5px #334155,0 40px 70px -36px rgba(15,23,42,.55)}
@@ -417,7 +442,7 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho.m .ho-strip li{padding:0 0 0 14px}
 .ho.m .ho-strip li:nth-child(odd){padding-left:0;border-left:0}
 .ho.m .ho-strip li>svg{margin:0 -6px}
-.ho.m .ho-sv{height:auto;aspect-ratio:980/395;padding:8px 10px 2px}
+.ho.m .ho-sw,.ho.m .ho-st{height:auto}.ho.m .ho-sv{height:auto;aspect-ratio:980/395;padding:8px 10px 2px}
 .ho.m .ho-scap{padding:10px 12px 11px}
 @media (prefers-reduced-motion:reduce){.ho *,.ho *::before,.ho *::after{animation:none!important;transition:none!important}.ho-bar{transform:scaleX(0)}}
 `

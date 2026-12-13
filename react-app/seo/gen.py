@@ -20,17 +20,43 @@ header.top{position:sticky;top:0;z-index:100;background:#1e1b4b;box-shadow:0 1px
 header.top .in{position:relative;max-width:1360px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 40px;height:60px}
 .brand{display:inline-flex;align-items:center;gap:10px;font-size:17px;font-weight:700;letter-spacing:-.02em;color:#fff;white-space:nowrap}.brand:hover{text-decoration:none}
 .brand img{height:34px;width:auto;display:block}.brand em{color:#34d399;font-style:normal}
-.nav{display:inline-flex;align-items:center;gap:2px;margin-right:auto}
-.nav>a,.menu>a{display:inline-flex;align-items:center;gap:6px;color:#e2e8f0;font-size:13.5px;font-weight:600;padding:8px 10px;border-radius:8px;white-space:nowrap}
+.nav{display:inline-flex;align-items:center;gap:2px;margin-left:auto}
+.nav>a,.menu>a{display:inline-flex;align-items:center;gap:7px;color:#e2e8f0;font-size:13.5px;font-weight:600;padding:8px 11px;border-radius:9px;white-space:nowrap}
 .nav>a:hover,.menu>a:hover,.menu:hover>a,.menu:focus-within>a{background:rgba(255,255,255,.08);color:#fff;text-decoration:none}
-.nav a.gp{margin-left:10px;color:#a7f3d0}.nav a.on,.menu>a.on{color:#fff;box-shadow:inset 0 -2px 0 #34d399;border-radius:8px 8px 0 0}
-.menu{position:relative}.menu svg{width:10px;height:10px}
-.dd{position:absolute;left:0;top:100%;padding-top:8px;display:none;z-index:110}.menu:hover .dd,.menu:focus-within .dd{display:block}
-.dd .col{display:flex;flex-direction:column;min-width:210px;padding:12px 8px;background:#fff;border-radius:12px;box-shadow:0 18px 40px -12px rgba(15,23,42,.35),0 0 0 1px #e2e8f0}
-.dd a{font-size:13.5px;color:#0f172a;padding:6px 10px;border-radius:7px;white-space:nowrap}.dd a:hover{background:#f1f5f9;text-decoration:none}.dd a.cur{background:#ecfdf5;color:#047857;font-weight:700}
-.dd a.all{color:#059669;font-weight:700;margin-top:6px}
+.nav a.gp{color:#a7f3d0}.nav a.on,.menu>a.on{color:#fff;box-shadow:inset 0 -2px 0 #34d399;border-radius:9px 9px 0 0}
+.ni{width:16px;height:16px;flex:none;color:#6ee7b7}
+.menu{position:relative}.menu>a{position:relative}.menu .cv{width:10px;height:10px;flex:none;opacity:.65;transition:transform .2s}.menu:hover .cv,.menu:focus-within .cv{transform:rotate(180deg)}
+.dd{position:absolute;right:0;top:100%;padding-top:12px;display:none;z-index:110}.menu.mid .dd{right:auto;left:50%;transform:translateX(-50%)}
+.menu:hover .dd,.menu:focus-within .dd{display:block;animation:ddIn .16s ease-out}
+@keyframes ddIn{from{opacity:0;margin-top:6px}}
+.menu:hover>a::after,.menu:focus-within>a::after{content:"";position:absolute;left:50%;bottom:-18px;width:12px;height:12px;margin-left:-6px;background:#fff;transform:rotate(45deg);border-radius:2px 0 0 0;box-shadow:-1px -1px 0 #e2e8f0;z-index:111;animation:ddIn .16s ease-out}
+.mm{background:#fff;border-radius:16px;box-shadow:0 24px 50px -18px rgba(15,23,42,.45),0 0 0 1px #e2e8f0;overflow:hidden;text-align:left}
+.mm-cols{display:grid;grid-template-columns:repeat(2,284px)}
+.mm-col{padding:10px 8px 12px}
+.mm-col+.mm-col{border-left:1px solid #eef2f7}
+.mm-g{margin:0;padding:8px 12px 6px;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#94a3b8}
+.mm-g~.mm-g{margin-top:8px;padding-top:14px;border-top:1px solid #eef2f7}
+.mm-i{display:flex;align-items:center;gap:12px;padding:7px 12px;border-radius:10px;color:#0f172a;transition:background .12s}
+.mm-i:hover{background:#f5f7fa;text-decoration:none}
+.mm-t{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;background:#ecfdf5;color:#059669;box-shadow:inset 0 0 0 1px rgba(16,185,129,.18);transition:transform .15s}
+.mm-t svg{width:17px;height:17px;display:block}
+.mm-i.tn-in .mm-t{background:#eef2ff;color:#4f46e5;box-shadow:inset 0 0 0 1px rgba(99,102,241,.18)}
+.mm-i.tn-am .mm-t{background:#fffbeb;color:#d97706;box-shadow:inset 0 0 0 1px rgba(245,158,11,.24)}
+.mm-i:hover .mm-t{transform:scale(1.06)}
+.mm-x{display:flex;flex-direction:column;gap:1px;min-width:0}
+.mm-x b{font-size:13.5px;font-weight:600;line-height:1.3;color:#0f172a}
+.mm-x small{font-size:12px;line-height:1.35;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mm-i:hover .mm-x b{color:#047857}
+.mm-i.cur{background:#ecfdf5}.mm-i.cur .mm-x b{color:#047857}
+.mm-f{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 20px;background:#f8fafc;border-top:1px solid #eef2f7;font-size:12.5px;color:#64748b}
+.mm-f span{display:inline-flex;align-items:center;gap:7px}.mm-f span svg{width:15px;height:15px;color:#10b981}
+.mm-f a{font-weight:700;color:#059669;white-space:nowrap}.mm-f a:hover{color:#047857}
+.hme{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 4px;box-sizing:border-box;border-radius:999px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:#e2e8f0;font-size:13px;font-weight:600;white-space:nowrap;transition:background .15s,color .15s}
+.hme:hover{background:rgba(255,255,255,.13);color:#fff;text-decoration:none}.hme.on{box-shadow:inset 0 0 0 1px #34d399;color:#fff}
+.hme img{width:28px;height:28px;flex:none;border-radius:50%;object-fit:cover;display:block;box-shadow:0 0 0 2px #34d399}
+@media(prefers-reduced-motion:reduce){.menu:hover .dd,.menu:focus-within .dd{animation:none}.mm-t,.menu .cv{transition:none}}
 .hr{display:flex;align-items:center;gap:8px}
-.fam{display:none;align-items:center;gap:9px;margin-right:10px;padding:4px 16px 4px 5px;border-radius:999px;background:linear-gradient(90deg,rgba(52,211,153,.22),rgba(52,211,153,.08));box-shadow:inset 0 0 0 1px rgba(52,211,153,.5),0 0 18px -4px rgba(52,211,153,.45);animation:famGlow 3s ease-in-out infinite}
+.fam{display:none;align-items:center;gap:9px;padding:4px 16px 4px 5px;border-radius:999px;background:linear-gradient(90deg,rgba(52,211,153,.22),rgba(52,211,153,.08));box-shadow:inset 0 0 0 1px rgba(52,211,153,.5),0 0 18px -4px rgba(52,211,153,.45);animation:famGlow 3s ease-in-out infinite}
 .fam.on{display:inline-flex}.fam svg{display:block}
 @keyframes famGlow{50%{box-shadow:inset 0 0 0 1px rgba(52,211,153,.75),0 0 26px -2px rgba(52,211,153,.55)}}
 .famt{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#d1fae5;white-space:nowrap}.famt b{color:#fff;font-weight:800;font-size:15px}
@@ -51,15 +77,25 @@ a.go::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;backgro
 @media(prefers-reduced-motion:reduce){.fam,.live{animation:none}}
 .sheet .soc2{display:none}
 .burger{display:none}
-@media(max-width:1100px){
- .nav{display:none}.hr .ic{display:none}
+@media(max-width:1359px){.hme{padding:0 4px}.hme span{display:none}}
+@media(max-width:1289px){.fu{display:none}}
+@media(max-width:1250px){.hr .ic{display:none}}
+@media(max-width:1200px){
+ .nav{display:none}.hr .ic{display:none}.hr{margin-left:auto}
  .burger{display:block;position:relative}.burger summary{list-style:none;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:8px;color:#e2e8f0}.burger summary::-webkit-details-marker{display:none}
  .burger[open] summary{background:rgba(255,255,255,.1)}
- .burger .sheet{position:absolute;right:0;top:48px;width:min(92vw,340px);max-height:calc(100vh - 70px);overflow:auto;background:#fff;border-radius:14px;box-shadow:0 18px 40px -12px rgba(15,23,42,.45),0 0 0 1px #e2e8f0;padding:10px}
- .burger .sheet b{display:block;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;padding:10px 10px 4px}
- .burger .sheet a{display:block;font-size:14px;color:#0f172a;padding:8px 10px;border-radius:8px}.burger .sheet a:hover{background:#f1f5f9;text-decoration:none}.burger .sheet a.cur{background:#ecfdf5;color:#047857;font-weight:700}
+ .burger .sheet{position:absolute;right:0;top:48px;width:min(92vw,360px);max-height:calc(100vh - 70px);overflow:auto;box-sizing:border-box;background:#fff;border-radius:16px;box-shadow:0 18px 40px -12px rgba(15,23,42,.45),0 0 0 1px #e2e8f0;padding:8px}
+ .burger .sheet .mm-i{display:flex;padding:7px 8px;gap:10px;border-radius:9px}
+ .burger .sheet .sh-h{display:flex;align-items:center;gap:8px;margin:0;padding:8px 8px 0;font-size:14px;font-weight:700;color:#0f172a}.burger .sheet .sh-h .ni{color:#059669}
+ .burger .sheet .sh-gt{margin:0;padding:10px 8px 4px;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#94a3b8}
+ .burger .sheet .sh-g{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+ .burger .sheet .sh-g .mm-i{padding:6px 8px;gap:8px}.burger .sheet .sh-g .mm-t{width:28px;height:28px;border-radius:8px}.burger .sheet .sh-g .mm-t svg{width:15px;height:15px}
+ .burger .sheet .sh-g .mm-x b{font-size:13px;line-height:1.25}
+ .burger .sheet a.sh-all{display:block;padding:6px 8px 2px;font-size:13px;font-weight:700;color:#059669}
+ .burger .sheet .sh-sep{display:block;height:1px;margin:8px 6px;background:#eef2f7}
+ .burger .sheet .sh-me img{width:34px;height:34px;flex:none;border-radius:50%;object-fit:cover;display:block;box-shadow:0 0 0 2px #a7f3d0}
  .burger .sheet a.go{display:flex;justify-content:center;height:auto;padding:9px 12px;margin:8px 0 2px;border-radius:10px;font-size:14px}.burger .sheet a.go .gg{width:24px;height:24px}
- .sheet .soc2{display:flex;gap:8px;padding:8px 10px 2px}.sheet .soc2 a{flex:1;text-align:center;font-weight:600;font-size:13px;color:#334155;background:#f1f5f9}
+ .sheet .soc2{display:flex;gap:8px;padding:8px 2px 2px}.sheet .soc2 a{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px;border-radius:10px;font-weight:600;font-size:13px;color:#334155;background:#f1f5f9}.sheet .soc2 a:hover{background:#e2e8f0;text-decoration:none}.sheet .soc2 a.yt svg{color:#ff0000}.sheet .soc2 a.li svg{color:#0a66c2}
 }
 @media(max-width:760px){
  header.top .in{height:54px;padding:0 12px}.brand img{height:30px}.brand span{display:none}.ic{width:34px;height:34px}.hr{gap:6px}.fam{margin-right:2px}.famt span{display:none}a.go{height:36px;padding:0 13px 0 4px;margin-left:2px;font-size:13px;gap:7px}a.go .gg{width:28px;height:28px}
@@ -338,13 +374,8 @@ h2[id]{scroll-margin-top:72px}
 """ + ART_CSS
 
 # The menus come from the app's own landing header (src/pages/landing/LandingHeader.jsx), so the static pages and the app never drift apart.
-def _menu_lists():
-    src = open(os.path.join(os.path.dirname(__file__), '..', 'src', 'pages', 'landing', 'LandingHeader.jsx')).read()
-    def arr(name):
-        m = re.search(name + r' = \[(.*?)\]\s*\n', src, re.S)
-        return re.findall(r"\['(/[^']+/)', '([^']+)'\]", m.group(1))
-    return arr('const TOOLS'), arr('const GUIDES')
-MENU_TOOLS, MENU_GUIDES = _menu_lists()
+# The top menu: shared with the app's home page header (src/pages/landing/LandingHeader.jsx) and its plain-HTML copy
+SITE_MENU = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'pages', 'landing', 'siteMenu.json')))
 
 # Same social links and live count as the app's landing header (src/pages/LandingPage.jsx)
 YOUTUBE = 'https://www.youtube.com/@capitalfriendsin'
@@ -367,24 +398,41 @@ GO_BTN = '<a class="go" data-app="header" href="/#signin"><span class="gg">' + G
 # phones: the same button in a bar fixed at the bottom, where a thumb reaches it (the header one is hidden there)
 MBAR = ('<div class="mbar"><a class="go" data-app="bar" href="/#signin"><span class="gg">' + G_SVG + AR_SVG + '</span>'
         '<span class="t-out">Sign in with Google <i class="fr">FREE</i></span><span class="t-in">Open my app</span></a></div>')
-CHEV = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
+CHEV = '<svg class="cv" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
+YT_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.2 3.6-6.2 3.6z"/></svg>'
+LI_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9.5 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.78 2.65 4.78 6.1V21h-4v-5.6c0-1.34-.02-3.06-1.86-3.06-1.87 0-2.15 1.46-2.15 2.96V21h-4z"/></svg>'
+
 def header(cur=''):
+    """The top bar: the logo and the families count on the left; on the right Goal planner, the calculators and guides menus
+    (a panel of grouped links with icons), About me with the photo, YouTube, LinkedIn and Sign in. At 1200px and below the menus
+    move into the menu sheet."""
     here = f'/{cur}/' if cur else ''
-    def items(lst, allh, allt):
-        return ''.join(f'<a href="{h}"{" class=cur" if h == here else ""}>{t}</a>' for h, t in lst) + f'<a href="{allh}" class="all">{allt} →</a>'
-    def drop(href, label, lst, allt):
-        on = ' on' if here == href or any(h == here for h, _ in lst) else ''
-        return f'<div class="menu"><a href="{href}" class="{on.strip()}" aria-haspopup="true">{label} {CHEV}</a><div class="dd"><div class="col">{items(lst, href, allt)}</div></div></div>'
-    sheet = ('<b>Plan</b><a href="/goal-planner/">Goal planner (free)</a><b>Free calculators</b>' + ''.join(f'<a href="{h}"{" class=cur" if h == here else ""}>{t}</a>' for h, t in MENU_TOOLS) + '<a href="/tools/">All calculators →</a>'
-             '<b>Guides</b>' + ''.join(f'<a href="{h}"{" class=cur" if h == here else ""}>{t}</a>' for h, t in MENU_GUIDES) + '<a href="/guides/">All guides →</a><b>About</b><a href="/about-me/"' + (' class=cur' if here == '/about-me/' else '') + '>About me</a>' + GO_BTN.replace('data-app="header"', 'data-app="menu"').replace('Sign in free<', 'Sign in free · open the app<')
-             + f'<span class="soc2"><a href="{YOUTUBE}" target="_blank" rel="noopener noreferrer">YouTube</a><a href="{LINKEDIN}" target="_blank" rel="noopener noreferrer">LinkedIn</a></span>')
+    ico = lambda n, cls: ICONS[n].replace('class="lucide', f'class="{cls} lucide', 1)
+    items = lambda m: [it for col in m['cols'] for g in col for it in g['items']]
+    def row(h, t, l, ic, tone, line=True):
+        return (f'<a class="mm-i tn-{tone}{" cur" if h == here else ""}" href="{h}"><span class="mm-t">{ICONS[ic]}</span>'
+                f'<span class="mm-x"><b>{t}</b>{f"<small>{l}</small>" if line else ""}</span></a>')
+    def drop(m, mid=False):   # mid: the panel is centred under the menu, not hung from its right edge
+        on = 'on' if here == m['href'] or any(it[0] == here for it in items(m)) else ''
+        cols = ''.join('<div class="mm-col">' + ''.join(f'<p class="mm-g">{g["title"]}</p>' + ''.join(row(*it, g['tone']) for it in g['items']) for g in col) + '</div>' for col in m['cols'])
+        return (f'<div class="menu{" mid" if mid else ""}"><a href="{m["href"]}" class="{on}" aria-haspopup="true">{ico(m["icon"], "ni")}{m["label"]}{CHEV}</a>'
+                f'<div class="dd"><div class="mm"><div class="mm-cols">{cols}</div><div class="mm-f"><span>{ICONS["Sparkles"]}{m["foot"]}</span><a href="{m["href"]}">{m["all"]} →</a></div></div></div></div>')
+    def sec(m):   # a menu inside the phone sheet: its name, each group's items two to a row, and the All link
+        return (f'<p class="sh-h">{ico(m["icon"], "ni")}{m["label"]}</p>' + ''.join(f'<p class="sh-gt">{g["title"]}</p><div class="sh-g">' + ''.join(row(*it, g['tone'], line=False) for it in g['items']) + '</div>' for col in m['cols'] for g in col)
+                + f'<a class="sh-all" href="{m["href"]}">{m["all"]} →</a>')
+    P, A = SITE_MENU['planner'], SITE_MENU['about']
+    sheet = (row(P['href'], P['label'], P['line'], P['icon'], 'am') + '<i class="sh-sep"></i>' + sec(SITE_MENU['tools']) + '<i class="sh-sep"></i>' + sec(SITE_MENU['guides']) + '<i class="sh-sep"></i>'
+             + f'<a class="mm-i sh-me{" cur" if here == A["href"] else ""}" href="{A["href"]}"><img src="{A["photo"]}" alt="" width="34" height="34" /><span class="mm-x"><b>{A["label"]}</b><small>{A["line"]}</small></span></a>'
+             + GO_BTN.replace('data-app="header"', 'data-app="menu"').replace('Sign in free<', 'Sign in free · open the app<')
+             + f'<span class="soc2"><a class="yt" href="{YOUTUBE}" target="_blank" rel="noopener noreferrer">{YT_SVG}YouTube</a><a class="li" href="{LINKEDIN}" target="_blank" rel="noopener noreferrer">{LI_SVG}LinkedIn</a></span>')
     return f"""<header class="top"><div class="in">
 <a class="brand" href="/" aria-label="Capital Friends home"><img src="/logo-mark.png" alt="" /><span>Capital <em>Friends</em></span></a>
-<nav class="nav" aria-label="Site"><a href="/goal-planner/" class="gp{' on' if here == '/goal-planner/' else ''}">Goal planner</a>{drop('/tools/', 'Free calculators', MENU_TOOLS, 'All calculators')}{drop('/guides/', 'Guides', MENU_GUIDES, 'All guides')}<a href="/about-me/" class="{'on' if here == '/about-me/' else ''}">About me</a></nav>
+<span class="fam" id="fam" title="Families using Capital Friends">{BUSTS}<span class="famt"><b id="famn"></b><span> families<span class="fu"> use it</span></span><i class="live"></i></span></span>
+<nav class="nav" aria-label="Site"><a href="{P['href']}" class="gp{' on' if here == P['href'] else ''}">{ico(P['icon'], 'ni')}{P['label']}</a>{drop(SITE_MENU['tools'], mid=True)}{drop(SITE_MENU['guides'])}</nav>
 <div class="hr">
-<span class="fam" id="fam" title="Families using Capital Friends">{BUSTS}<span class="famt"><b id="famn"></b><span> families use it</span><i class="live"></i></span></span>
-<a class="ic yt" href="{YOUTUBE}" target="_blank" rel="noopener noreferrer" aria-label="YouTube"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.2 3.6-6.2 3.6z"/></svg></a>
-<a class="ic li" href="{LINKEDIN}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9.5 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.78 2.65 4.78 6.1V21h-4v-5.6c0-1.34-.02-3.06-1.86-3.06-1.87 0-2.15 1.46-2.15 2.96V21h-4z"/></svg></a>
+<a class="hme{' on' if here == A['href'] else ''}" href="{A['href']}" aria-label="{A['label']}"><img src="{A['photo']}" alt="" width="28" height="28" /><span>{A['label']}</span></a>
+<a class="ic yt" href="{YOUTUBE}" target="_blank" rel="noopener noreferrer" aria-label="YouTube">{YT_SVG}</a>
+<a class="ic li" href="{LINKEDIN}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">{LI_SVG}</a>
 {GO_BTN}
 <details class="burger"><summary aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary><div class="sheet">{sheet}</div></details>
 </div>

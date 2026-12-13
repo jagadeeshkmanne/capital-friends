@@ -63,6 +63,16 @@ function clearCachedUser() {
   localStorage.removeItem(USER_PROFILE_KEY)
 }
 
+// the last account signed in on this browser, kept after Sign out: signing in again with it opens the app at once from the
+// family's data kept here (DataContext keeps that copy until another account signs in)
+const LAST_ACCOUNT_KEY = 'cf_last_account'
+function getLastAccount() {
+  try { return JSON.parse(localStorage.getItem(LAST_ACCOUNT_KEY) || 'null') } catch { return null }
+}
+function setLastAccount(u) {
+  try { localStorage.setItem(LAST_ACCOUNT_KEY, JSON.stringify({ email: u.email, name: u.name, role: u.role, isAdmin: !!u.isAdmin, isResearch: !!u.isResearch, picture: u.picture || '', sheetId: u.sheetId || '' })) } catch { /* no storage */ }
+}
+
 export function AuthProvider({ children }) {
   // Instantly restore from cache if token is valid — no loading flash on refresh
   const cachedUser = api.isTokenValid() ? getCachedUser() : null
@@ -76,7 +86,7 @@ export function AuthProvider({ children }) {
   // Wrap setUser to also persist to cache
   function setUserAndCache(u) {
     setUser(u)
-    if (u) setCachedUser(u)
+    if (u) { setCachedUser(u); if (u.email) setLastAccount(u) }
     else clearCachedUser()
   }
 
@@ -154,13 +164,13 @@ export function AuthProvider({ children }) {
       const profile = await fetchUserProfile(response.access_token)
       api.setStoredUserName(profile.name || '')
 
-      // The same Google account as last time, with its family's data kept in this browser: open the app now, from that
-      // copy (DataContext shows it at once and refreshes it), and let the server confirm the account in the background.
-      // Waiting for it here (auth:me, an Apps Script call) took a few seconds after every sign-in. A new account, another
-      // account, or nothing kept here (after Sign out) waits for the server as before.
-      const last = getCachedUser()
+      // The same Google account as last time (also after Sign out), with its family's data kept in this browser: open the
+      // app now, from that copy (DataContext shows it at once and refreshes it), and let the server confirm the account in
+      // the background. Waiting for it here (auth:me, an Apps Script call) took a few seconds after every sign-in. A new
+      // account, another account, or nothing kept here waits for the server as before.
+      const last = getCachedUser() || getLastAccount()
       let keptHere = false
-      try { keptHere = !!last?.email && localStorage.getItem('cf_idb_owner') === last.email && localStorage.getItem('cf_idb_stale') !== '1' } catch { /* no storage */ }
+      try { keptHere = !!last?.email && localStorage.getItem('cf_idb_owner') === last.email } catch { /* no storage */ }
       if (keptHere && String(profile.email || '').toLowerCase() === String(last.email).toLowerCase()) {
         setUserAndCache({ ...last, picture: profile.picture || last.picture || '' })
         setLoading(false)

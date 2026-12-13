@@ -90,6 +90,14 @@ describe('Need money', () => {
     expect(m.get('x') + m.get('y')).toBe(100000)
     expect(m.get('x')).toBeLessThanOrEqual(1000)
   })
+  it('uses a place added by hand only for the amount typed on it', () => {
+    const order = [{ key: 'c', kind: 'cash', cls: 'cash', value: 100000 }, { key: 'e', kind: 'mf', cls: 'equity', value: 500000 },
+      { key: 'l', kind: 'mf', cls: 'manual', manual: true, value: 300000 }]
+    expect(takeMoney(order, 400000).lines.find((l) => l.key === 'l').take).toBe(0)      // never on its own
+    const m = takeMoney(order, 400000, { set: { l: 150000 } })
+    const t = Object.fromEntries(m.lines.map((x) => [x.key, x.take]))
+    expect(t).toEqual({ c: 100000, e: 150000, l: 150000 })                              // the rest comes from the others
+  })
   it('works out a 12-month EMI', () => {
     expect(Math.round(emiFor(100000, 12, 12))).toBe(8885)
   })

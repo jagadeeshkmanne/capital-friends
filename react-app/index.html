@@ -56,30 +56,47 @@
            app loads. Made by react-app/seo/gen_shell.py from the hero (HeroOne.jsx) and the header (LandingHeader.jsx):
            run it again after changing either. -->
       <div id="cf-shell">
-        <style>.lh-gp{margin-left:10px;color:#a7f3d0}
-.lh-tools{display:inline-flex;align-items:center;gap:6px;color:#e2e8f0;font-family:Inter,system-ui,sans-serif;font-size:13.5px;font-weight:600;text-decoration:none;padding:8px 10px;border-radius:8px;white-space:nowrap}
-.lh-tools:hover{background:rgba(255,255,255,.08);color:#fff}
-.lh-nav{display:inline-flex;align-items:center;gap:2px;margin-right:auto}.lh-menu{position:relative}
-.lh-dd{position:absolute;left:0;top:100%;padding-top:8px;display:none;z-index:110}
-.lh-menu.open .lh-dd{display:block}
-.lh-dd .lh-col{display:flex;flex-direction:column;min-width:190px;padding:12px 8px;background:#fff;box-shadow:0 18px 40px -12px rgba(15,23,42,.35),0 0 0 1px #e2e8f0}
-.lh-dd .lh-col{border-radius:12px}
-.lh-dd b{font-family:Inter,system-ui,sans-serif;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;padding:4px 10px 6px}
-.lh-dd a{font-family:Inter,system-ui,sans-serif;font-size:13.5px;color:#0f172a;text-decoration:none;padding:6px 10px;border-radius:7px}.lh-dd a:hover{background:#f1f5f9}.lh-dd a.all{color:#059669;font-weight:700;margin-top:6px}
-
-.lh{position:sticky;top:0;z-index:100;overflow:visible;background:#1e1b4b;box-shadow:0 1px 0 rgba(255,255,255,.06) inset;transition:box-shadow .25s}
+        <style>.lh{position:sticky;top:0;z-index:100;overflow:visible;background:#1e1b4b;box-shadow:0 1px 0 rgba(255,255,255,.06) inset;transition:box-shadow .25s}
 .lh.sc{box-shadow:0 12px 30px -18px rgba(30,27,75,.75)}
 .lh-in{position:relative;max-width:1360px;margin:0 auto;height:60px;padding:0 40px;display:flex;align-items:center;justify-content:space-between;gap:16px;box-sizing:border-box}
 .lh-logo{text-decoration:none;display:inline-flex;align-items:center;gap:10px;flex-shrink:0}
 .lh-wm{font-family:Inter,system-ui,sans-serif;font-size:17px;font-weight:700;letter-spacing:-.02em;color:#fff;white-space:nowrap}.lh-wm em{font-style:normal;color:#34d399}
+.lh-nav{display:inline-flex;align-items:center;gap:2px;margin-left:auto}
+.lh-tools{position:relative;display:inline-flex;align-items:center;gap:7px;color:#e2e8f0;font-family:Inter,system-ui,sans-serif;font-size:13.5px;font-weight:600;text-decoration:none;padding:8px 11px;border-radius:9px;white-space:nowrap;transition:background .15s,color .15s}
+.lh-tools:hover,.lh-menu.open>.lh-tools{background:rgba(255,255,255,.08);color:#fff}
+.lh-ni{width:16px;height:16px;flex:none;color:#6ee7b7}
+.lh-gp{color:#a7f3d0}
+.lh-cv{flex:none;opacity:.65;transition:transform .2s}.lh-menu.open .lh-cv{transform:rotate(180deg)}
+.lh-menu{position:relative}
+.lh-dd{position:absolute;right:0;top:100%;padding-top:12px;display:none;z-index:110}.lh-menu.mid .lh-dd{right:auto;left:50%;transform:translateX(-50%)}
+.lh-menu.open .lh-dd{display:block;animation:lhDd .16s ease-out}
+@keyframes lhDd{from{opacity:0;margin-top:6px}}
+.lh-menu.open>.lh-tools::after{content:"";position:absolute;left:50%;bottom:-18px;width:12px;height:12px;margin-left:-6px;background:#fff;transform:rotate(45deg);border-radius:2px 0 0 0;box-shadow:-1px -1px 0 #e2e8f0;z-index:111;animation:lhDd .16s ease-out}
+.mm{background:#fff;border-radius:16px;box-shadow:0 24px 50px -18px rgba(15,23,42,.45),0 0 0 1px #e2e8f0;overflow:hidden;font-family:Inter,system-ui,sans-serif;text-align:left}
+.mm-cols{display:grid;grid-template-columns:repeat(2,284px)}
+.mm-col{padding:10px 8px 12px}
+.mm-col+.mm-col{border-left:1px solid #eef2f7}
+.mm-g{margin:0;padding:8px 12px 6px;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#94a3b8}
+.mm-g~.mm-g{margin-top:8px;padding-top:14px;border-top:1px solid #eef2f7}
+.mm-i{display:flex;align-items:center;gap:12px;padding:7px 12px;border-radius:10px;color:#0f172a;text-decoration:none;transition:background .12s}
+.mm-i:hover{background:#f5f7fa;text-decoration:none}
+.mm-t{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;background:#ecfdf5;color:#059669;box-shadow:inset 0 0 0 1px rgba(16,185,129,.18);transition:transform .15s}
+.mm-t svg{width:17px;height:17px;display:block}
+.mm-i.tn-in .mm-t{background:#eef2ff;color:#4f46e5;box-shadow:inset 0 0 0 1px rgba(99,102,241,.18)}
+.mm-i.tn-am .mm-t{background:#fffbeb;color:#d97706;box-shadow:inset 0 0 0 1px rgba(245,158,11,.24)}
+.mm-i:hover .mm-t{transform:scale(1.06)}
+.mm-x{display:flex;flex-direction:column;gap:1px;min-width:0}
+.mm-x b{font-size:13.5px;font-weight:600;line-height:1.3;color:#0f172a}
+.mm-x small{font-size:12px;line-height:1.35;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mm-i:hover .mm-x b{color:#047857}
+.mm-i.cur{background:#ecfdf5}.mm-i.cur .mm-x b{color:#047857}
+.mm-f{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 20px;background:#f8fafc;border-top:1px solid #eef2f7;font-size:12.5px;color:#64748b}
+.mm-f span{display:inline-flex;align-items:center;gap:7px}.mm-f span svg{width:15px;height:15px;color:#10b981}
+.mm-f a{font-weight:700;color:#059669;text-decoration:none;white-space:nowrap}.mm-f a:hover{color:#047857;text-decoration:underline}
 .lh-r{display:flex;align-items:center;gap:8px}
-.lh-fam{display:inline-flex;align-items:center;gap:9px;margin-right:10px;padding:4px 16px 4px 5px;border-radius:999px;background:linear-gradient(90deg,rgba(52,211,153,.22),rgba(52,211,153,.08));box-shadow:inset 0 0 0 1px rgba(52,211,153,.5),0 0 18px -4px rgba(52,211,153,.45);animation:lhFam 3s ease-in-out infinite}
-@keyframes lhFam{50%{box-shadow:inset 0 0 0 1px rgba(52,211,153,.75),0 0 26px -2px rgba(52,211,153,.55)}}
-.lh-famt{display:inline-flex;align-items:center;gap:6px;font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;color:#d1fae5;white-space:nowrap}.lh-famt b{color:#fff;font-weight:800;font-size:15px}
-.lh-live{width:7px;height:7px;border-radius:50%;background:#34d399;animation:lhLive 1.8s infinite}
-@keyframes lhLive{0%{box-shadow:0 0 0 0 rgba(52,211,153,.6)}70%{box-shadow:0 0 0 6px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
-.lh-tag{display:inline-flex;align-items:center;gap:8px;margin-right:10px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);font-family:Inter,system-ui,sans-serif;font-size:12.5px;font-weight:500;color:#cbd5e1;white-space:nowrap}
-.lh-tag i{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.18)}
+.lh-me{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 4px;margin-right:4px;box-sizing:border-box;border-radius:999px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:#e2e8f0;font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+.lh-me:hover{background:rgba(255,255,255,.13);color:#fff}
+.lh-me img{width:28px;height:28px;flex:none;border-radius:50%;object-fit:cover;display:block;box-shadow:0 0 0 2px #34d399}
 .lh-ic{width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.18);transition:transform .15s,box-shadow .15s}
 /* filled brand circles with white marks, so they stand out on the dark bar */
 .lh-ic.yt{background:#ff0000}
@@ -91,18 +108,23 @@
 .lh.past .lh-go{opacity:1;width:auto;padding:0 16px 0 5px;margin-left:6px;pointer-events:auto}
 .lh-burger{display:none;flex:none;width:40px;height:40px;border:0;border-radius:8px;background:none;color:#e2e8f0;cursor:pointer;place-items:center}.lh-burger[aria-expanded="true"]{background:rgba(255,255,255,.1)}
 .lh-shade{position:fixed;inset:0;border:0;padding:0;background:transparent;z-index:101;cursor:default}
-.lh-sheet{position:absolute;right:12px;top:calc(100% + 6px);z-index:102;width:min(92vw,300px);display:flex;flex-direction:column;padding:8px;background:#fff;border-radius:14px;box-shadow:0 18px 40px -12px rgba(15,23,42,.45),0 0 0 1px #e2e8f0}
-.lh-sheet>a{display:block;padding:9px 12px;border-radius:9px;font-family:Inter,system-ui,sans-serif;font-size:15px;font-weight:700;color:#0f172a;text-decoration:none}.lh-sheet>a:hover{background:#f1f5f9}
-.lh-sheet>a small{display:block;font-size:12.5px;font-weight:500;color:#64748b;margin-top:1px}
-.lh-soc{display:flex;gap:8px;padding:8px 4px 4px;margin-top:4px;border-top:1px solid #eef2f7}.lh-soc a{flex:1;text-align:center;padding:8px;border-radius:9px;background:#f1f5f9;font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;color:#334155;text-decoration:none}
-/* below 1000px: logo, the sign-in button (always) and the menu */
+.lh-sheet{position:absolute;right:12px;top:calc(100% + 6px);z-index:102;width:min(92vw,330px);display:flex;flex-direction:column;gap:2px;padding:8px;box-sizing:border-box;background:#fff;border-radius:16px;box-shadow:0 18px 40px -12px rgba(15,23,42,.45),0 0 0 1px #e2e8f0;font-family:Inter,system-ui,sans-serif}
+.lh-sheet .mm-i{padding:9px 10px}
+.lh-sheet .mm-x b{font-size:14.5px}
+.lh-sheet .mm-x small{font-size:12.5px;white-space:normal}
+.lh-sep{display:block;height:1px;margin:6px 10px;background:#eef2f7}
+.lh-sme img{width:34px;height:34px;flex:none;border-radius:50%;object-fit:cover;display:block;box-shadow:0 0 0 2px #a7f3d0}
+.lh-soc{display:flex;gap:8px;padding:8px 2px 2px;margin-top:4px;border-top:1px solid #eef2f7}
+.lh-soc a{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px;border-radius:10px;background:#f1f5f9;font-size:13px;font-weight:600;color:#334155;text-decoration:none}
+.lh-soc a:hover{background:#e2e8f0}.lh-soc a.yt svg{color:#ff0000}.lh-soc a.li svg{color:#0a66c2}
+/* a narrower laptop: About me shows only the photo */
+@media (max-width:1199px){.lh-me{padding:0 4px;margin-right:0}.lh-me span{display:none}}
+/* below 1000px: logo, About me, the sign-in button and the menu button */
 @media (max-width:999px){.lh-nav{display:none}.lh-ic.lh-wide{display:none}.lh-burger{display:grid}.lh .lh-go{opacity:1;width:auto;padding:0 14px 0 5px;margin-left:4px;pointer-events:auto}}
 @media (max-width:360px){.lh .lh-go{font-size:12.5px;padding:0 11px 0 4px}}
 @media (max-width:767px){.lh .lh-go{display:none}}   /* phones: Sign in is in the bar at the bottom (MobileSignInBar) */
-.lh-line{display:none;background:linear-gradient(90deg,#14b8a6,#7c3aed,#0ea5e9,#f59e0b,#10b981,#14b8a6);background-size:200% 100%;animation:lhLine 12s linear infinite;opacity:.9}
-@keyframes lhLine{to{background-position:200% 0}}
-.lh.m .lh-in{height:54px;padding:0 12px}.lh.m .lh-ic{width:34px;height:34px}.lh.m .lh-r{gap:6px}.lh.m .lh-fam{margin-right:2px}.lh.m .lh-wm{font-size:15.5px}
-@media (prefers-reduced-motion:reduce){.lh-line{animation:none}}
+.lh.m .lh-in{height:54px;padding:0 12px}.lh.m .lh-ic{width:34px;height:34px}.lh.m .lh-r{gap:6px}.lh.m .lh-wm{font-size:15.5px}.lh.m .lh-me{height:34px;padding:0 3px}
+@media (prefers-reduced-motion:reduce){.lh-menu.open .lh-dd{animation:none}.mm-t,.lh-cv{transition:none}}
 .ho{--tl:#0f766e;--tl2:#14b8a6;--tint:#f0fdfa;--line:#e6ebf1;--ink:#0b1120;--mut:#64748b;position:relative;overflow:hidden;background:linear-gradient(180deg,#f3f6fb 0%,#eaf0f7 100%);border-bottom:1px solid #e2e8f0;font-family:Inter,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
 body:has(.ho) .lh-in{max-width:1520px}
 .ho-in{position:relative;box-sizing:border-box;max-width:1520px;margin:0 auto;padding-block:clamp(20px,3.4vh,36px) clamp(20px,3vh,34px);padding-left:max(40px,env(safe-area-inset-left,0px));padding-right:max(40px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,700px) var(--pw) var(--cw);grid-template-areas:"l art card";justify-content:space-between;column-gap:clamp(24px,2.6vw,52px);align-items:stretch;--pw:clamp(245px,calc((100vh - 186px)/2.2),320px);--cw:clamp(300px,22vw,340px)}
@@ -148,17 +170,21 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-pi{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--tint);color:var(--tl);box-shadow:inset 0 0 0 1px #ccfbf1}
 .ho-pi svg{width:18px;height:18px}
 .ho-story{flex:1 1 auto;display:flex;flex-direction:column;margin-top:clamp(16px,2.6vh,24px);border:1px solid var(--line);border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 0% 0%,#f3f0ff 0%,transparent 55%),radial-gradient(120% 90% at 100% 100%,#e6fbf5 0%,transparent 55%),#fff}
-.ho-sv{flex:1 1 auto;height:clamp(150px,calc(100vh - 576px),300px);min-height:0;box-sizing:border-box;padding:6px 4px 0;animation:hoFade .5s ease both}
+.ho-sw{flex:1 1 auto;height:clamp(150px,calc(100vh - 576px),300px);min-height:0;overflow:hidden}
+.ho-st{display:flex;height:100%;transition:transform .7s cubic-bezier(.65,0,.35,1)}
+.ho-st.jump{transition:none}
+.ho-sv{flex:0 0 100%;min-width:0;height:100%;box-sizing:border-box;padding:6px 4px 0}
 .ho-sv .st-svg{display:block;width:100%;height:100%}
 .ho-scap{display:flex;align-items:center;gap:12px;padding:11px 16px 12px;border-top:1px solid var(--line);background:rgba(255,255,255,.82)}
-.ho-scap>span:not(.ho-sd){min-width:0;animation:hoTxt .45s ease both}
+.ho-scap>span:not(.ho-sd){min-width:0;animation:hoSlide .55s ease both}.ho-scap>.ho-pi{animation:hoFade .5s ease both}
+@keyframes hoSlide{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
 .ho-scap b{display:block;font-size:14px;font-weight:650;line-height:1.25;color:var(--ink)}
 .ho-scap small{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--mut)}
 .ho-sd{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
 .ho-sd button{width:8px;height:8px;padding:0;border:0;border-radius:4px;background:#cbd5e1;cursor:pointer;transition:width .25s,background .25s}
 .ho-sd button.on{width:20px;background:var(--tl)}
 .ho-sd button:focus-visible{outline:2px solid var(--tl);outline-offset:2px}
-@media (max-height:800px) and (min-width:900px){.ho-scap small{display:none}.ho-sv{height:clamp(140px,calc(100vh - 560px),240px)}}
+@media (max-height:800px) and (min-width:900px){.ho-scap small{display:none}.ho-sw{height:clamp(140px,calc(100vh - 560px),240px)}}
 .ho-pw{position:relative;width:var(--pw)}
 .ho-pw::before{content:"";position:absolute;left:-35%;right:-35%;top:8%;bottom:0;border-radius:50%;background:radial-gradient(closest-side,rgba(45,212,191,.16),transparent);pointer-events:none}
 .ho-ph{position:relative;display:block;width:100%;padding:7px;border:0;border-radius:calc(var(--pw)*.155);background:#0b1120;cursor:zoom-in;touch-action:pan-y;-webkit-tap-highlight-color:transparent;box-shadow:inset 0 0 0 1.5px #334155,0 40px 70px -36px rgba(15,23,42,.55)}
@@ -232,7 +258,7 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho.m .ho-strip li{padding:0 0 0 14px}
 .ho.m .ho-strip li:nth-child(odd){padding-left:0;border-left:0}
 .ho.m .ho-strip li>svg{margin:0 -6px}
-.ho.m .ho-sv{height:auto;aspect-ratio:980/395;padding:8px 10px 2px}
+.ho.m .ho-sw,.ho.m .ho-st{height:auto}.ho.m .ho-sv{height:auto;aspect-ratio:980/395;padding:8px 10px 2px}
 .ho.m .ho-scap{padding:10px 12px 11px}
 @media (prefers-reduced-motion:reduce){.ho *,.ho *::before,.ho *::after{animation:none!important;transition:none!important}.ho-bar{transform:scaleX(0)}}
 
@@ -269,8 +295,8 @@ body:has(.ho) .lh-in{max-width:1520px}
         <header class="lh" id="cfs-lh">
           <div class="lh-in">
             <a href="/" class="lh-logo" aria-label="Capital Friends home"><img src="/logo-mark.png" alt="Capital Friends" style="height:34px;width:auto;display:block" /><span class="lh-wm">Capital <em>Friends</em></span></a>
-            <nav class="lh-nav" aria-label="Free tools"><a class="lh-tools lh-gp" href="/goal-planner/">Goal planner</a><a class="lh-tools" href="/tools/">Free calculators</a><a class="lh-tools" href="/guides/">Guides</a><a class="lh-tools" href="/about-me/">About me</a></nav>
-            <div class="lh-r"><a class="lh-ic yt lh-wide" href="https://www.youtube.com/@capitalfriendsin" target="_blank" rel="noopener noreferrer" aria-label="YouTube"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg></a><a class="lh-ic li lh-wide" href="https://www.linkedin.com/in/jagadeesh-manne/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6.1V21h-4v-5.5c0-1.3 0-3-1.8-3s-2.1 1.4-2.1 2.9V21H9z"/></svg></a><span class="lh-burger" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div>
+            <nav class="lh-nav" aria-label="Free tools"><a class="lh-tools lh-gp" href="/goal-planner/"><svg class="lh-ni" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"></circle><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path><circle cx="18" cy="5" r="3"></circle></svg>Goal planner</a><a class="lh-tools" href="/tools/"><svg class="lh-ni" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"></rect><line x1="8" x2="16" y1="6" y2="6"></line><line x1="16" x2="16" y1="14" y2="18"></line><path d="M16 10h.01"></path><path d="M12 10h.01"></path><path d="M8 10h.01"></path><path d="M12 14h.01"></path><path d="M8 14h.01"></path><path d="M12 18h.01"></path><path d="M8 18h.01"></path></svg>Free calculators<svg class="lh-cv" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a><a class="lh-tools" href="/guides/"><svg class="lh-ni" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></svg>Guides<svg class="lh-cv" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a></nav>
+            <div class="lh-r"><a class="lh-me" href="/about-me/" aria-label="About me"><img src="/about-me/jagadeesh-manne.jpg" alt="" width="28" height="28" /><span>About me</span></a><a class="lh-ic yt lh-wide" href="https://www.youtube.com/@capitalfriendsin" target="_blank" rel="noopener noreferrer" aria-label="YouTube"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg></a><a class="lh-ic li lh-wide" href="https://www.linkedin.com/in/jagadeesh-manne/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6.1V21h-4v-5.5c0-1.3 0-3-1.8-3s-2.1 1.4-2.1 2.9V21H9z"/></svg></a><span class="lh-burger" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div>
           </div>
         </header>
         <section class="ho" id="cfs-ho" aria-labelledby="ho-h">
@@ -285,7 +311,7 @@ body:has(.ho) .lh-in{max-width:1520px}
                 <button type="button" class="ho-btn"><span class="ho-g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.5z"/></svg></span>Sign in with Google, it's free</button>
                 <a class="ho-me" href="/about-me/"><img src="/about-me/jagadeesh-manne.jpg" alt="" width="34" height="34" /><span><b>Built by Jagadeesh Manne</b><small>Lead Software Engineer ›</small></span></a>
               </div>
-              <div class="ho-story"><div class="ho-sv"></div><div class="ho-scap"><i class="ho-pi"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="5" x="14" y="17" rx="1"></rect><path d="M10 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2.5"></path><path d="M20 17v-2a2 2 0 1 0-4 0v2"></path></svg></i><span><b>Your data stays in your own Google Drive</b><small>A private sheet in your Drive. Only you, and who you share it with, can see it.</small></span><span class="ho-sd"><button type="button" class="on" aria-label="Your data stays in your own Google Drive"></button><button type="button" aria-label="Your family is never in the dark"></button></span></div></div>
+              <div class="ho-story"><div class="ho-sw"></div><div class="ho-scap"><i class="ho-pi"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="5" x="14" y="17" rx="1"></rect><path d="M10 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2.5"></path><path d="M20 17v-2a2 2 0 1 0-4 0v2"></path></svg></i><span><b>Your data stays in your own Google Drive</b><small>A private sheet in your Drive. Only you, and who you share it with, can see it.</small></span><span class="ho-sd"><button type="button" class="on" aria-label="Your data stays in your own Google Drive"></button><button type="button" aria-label="Your family is never in the dark"></button></span></div></div>
             </div>
             <div class="ho-art"><div class="ho-pw"><button type="button" class="ho-ph" aria-label="The app's home screen"><span class="ho-scr"><img class="ho-im in" src="/landing/app/home.webp" alt="Net worth: Your family, in one number" width="540" height="1169" fetchpriority="high" /></span></button></div></div>
             <div class="ho-card">

@@ -372,15 +372,16 @@ export function DataProvider({ children }) {
       setLoading(true)
 
       // Step 1: Hydrate from IndexedDB (~5-20ms)
-      // Security: clear IDB if user explicitly logged out, or if a different user is logging in
+      // The copy kept in this browser belongs to one account: it is cleared when another account signs in, so a family
+      // never sees another's data. Signing in again with the same account (also after Sign out) opens it at once.
       const currentEmail = user?.email
       const idbOwner = getIDBOwner()
-      const idbStale = localStorage.getItem('cf_idb_stale') === '1'
-      if (idbStale || (idbOwner && currentEmail && idbOwner !== currentEmail)) {
+      const idbStale = localStorage.getItem('cf_idb_stale') === '1'   // signed out last time
+      if (idbOwner ? (currentEmail && idbOwner !== currentEmail) : idbStale) {
         await idb.clearAll()
-        localStorage.removeItem('cf_idb_stale')
-        if (idbOwner !== currentEmail) setHCSession(false)
+        setHCSession(false)
       }
+      if (idbStale) localStorage.removeItem('cf_idb_stale')
 
       const cached = await idb.getAll()
       // 'members' key in IDB means loadAllData() ran before → user completed health check

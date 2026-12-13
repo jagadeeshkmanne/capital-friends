@@ -50,6 +50,8 @@ def icon(name, cls=''):
 
 
 hero = read('src/pages/landing/HeroOne.jsx')
+M = json.loads(read('src/pages/landing/siteMenu.json'))   # the top menu, shared with the header and the guide pages
+CHEV = '<svg class="lh-cv" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
 head_css = re.search(r'const CSS = `\n(.*?)\n`', read('src/pages/landing/LandingHeader.jsx'), re.S).group(1)
 hero_css = re.search(r'const CSS = `\n(.*?)\n`', hero, re.S).group(1)
 screens = re.findall(r"^\s*\['([\w-]+)', '", re.search(r'export const SCREENS = \[(.*?)\n\]', read('src/pages/landing/SeeTheApp.jsx'), re.S).group(1), re.M)
@@ -94,7 +96,7 @@ BURGER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="cu
 PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>'
 
 names = sorted({f['icon'] for f in feats.values()} | {r[0] for f in feats.values() for r in f['rows']} | {i for i, _, _ in strip}
-               | {'Users', 'Github', 'FolderLock', 'ChevronLeft', 'ChevronRight'})
+               | {'Users', 'Github', 'FolderLock', 'ChevronLeft', 'ChevronRight'} | {M[k]['icon'] for k in ('planner', 'tools', 'guides')})
 env = dict(os.environ, NODE_PATH=os.path.join(APP, 'node_modules'))
 ICONS.update(json.loads(subprocess.run(['node', os.path.join(HERE, 'shell_icons.cjs'), *names], capture_output=True, text=True, env=env, check=True).stdout))
 floor = re.search(r'FAMILIES_FLOOR = (\d+)', read('src/pages/LandingPage.jsx')).group(1)
@@ -152,8 +154,8 @@ S = f"""
         <header class="lh" id="cfs-lh">
           <div class="lh-in">
             <a href="/" class="lh-logo" aria-label="Capital Friends home"><img src="/logo-mark.png" alt="Capital Friends" style="height:34px;width:auto;display:block" /><span class="lh-wm">Capital <em>Friends</em></span></a>
-            <nav class="lh-nav" aria-label="Free tools"><a class="lh-tools lh-gp" href="/goal-planner/">Goal planner</a><a class="lh-tools" href="/tools/">Free calculators</a><a class="lh-tools" href="/guides/">Guides</a><a class="lh-tools" href="/about-me/">About me</a></nav>
-            <div class="lh-r"><a class="lh-ic yt lh-wide" href="https://www.youtube.com/@capitalfriendsin" target="_blank" rel="noopener noreferrer" aria-label="YouTube">{YT}</a><a class="lh-ic li lh-wide" href="https://www.linkedin.com/in/jagadeesh-manne/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">{LI}</a><span class="lh-burger" aria-hidden="true">{BURGER}</span></div>
+            <nav class="lh-nav" aria-label="Free tools"><a class="lh-tools lh-gp" href="{M['planner']['href']}">{icon(M['planner']['icon'], 'lh-ni')}{E(M['planner']['label'])}</a><a class="lh-tools" href="{M['tools']['href']}">{icon(M['tools']['icon'], 'lh-ni')}{E(M['tools']['label'])}{CHEV}</a><a class="lh-tools" href="{M['guides']['href']}">{icon(M['guides']['icon'], 'lh-ni')}{E(M['guides']['label'])}{CHEV}</a></nav>
+            <div class="lh-r"><a class="lh-me" href="{M['about']['href']}" aria-label="{E(M['about']['label'])}"><img src="{M['about']['photo']}" alt="" width="28" height="28" /><span>{E(M['about']['label'])}</span></a><a class="lh-ic yt lh-wide" href="https://www.youtube.com/@capitalfriendsin" target="_blank" rel="noopener noreferrer" aria-label="YouTube">{YT}</a><a class="lh-ic li lh-wide" href="https://www.linkedin.com/in/jagadeesh-manne/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">{LI}</a><span class="lh-burger" aria-hidden="true">{BURGER}</span></div>
           </div>
         </header>
         <section class="ho" id="cfs-ho" aria-labelledby="ho-h">
@@ -168,7 +170,7 @@ S = f"""
                 <button type="button" class="ho-btn"><span class="ho-g" aria-hidden="true">{G}</span>Sign in with Google, it's free</button>
                 <a class="ho-me" href="/about-me/"><img src="/about-me/jagadeesh-manne.jpg" alt="" width="34" height="34" /><span><b>Built by Jagadeesh Manne</b><small>Lead Software Engineer ›</small></span></a>
               </div>
-              <div class="ho-story"><div class="ho-sv"></div><div class="ho-scap"><i class="ho-pi">{icon('FolderLock')}</i><span><b>{E(story[0][0])}</b><small>{E(story[0][1])}</small></span><span class="ho-sd"><button type="button" class="on" aria-label="{E(story[0][0])}"></button><button type="button" aria-label="{E(story[1][0])}"></button></span></div></div>
+              <div class="ho-story"><div class="ho-sw"></div><div class="ho-scap"><i class="ho-pi">{icon('FolderLock')}</i><span><b>{E(story[0][0])}</b><small>{E(story[0][1])}</small></span><span class="ho-sd"><button type="button" class="on" aria-label="{E(story[0][0])}"></button><button type="button" aria-label="{E(story[1][0])}"></button></span></div></div>
             </div>
             <div class="ho-art"><div class="ho-pw"><button type="button" class="ho-ph" aria-label="The app's home screen"><span class="ho-scr"><img class="ho-im in" src="/landing/app/{screens[0]}.webp" alt="{E(feats[screens[0]]['short'])}: {E(f0['title'])}" width="540" height="1169" fetchpriority="high" /></span></button></div></div>
             <div class="ho-card">

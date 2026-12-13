@@ -1,0 +1,52 @@
+{
+  "_": "The site's top menu: the app's home page header (LandingHeader.jsx), its plain-HTML copy (seo/gen_shell.py) and every guide and calculator page (seo/gen.py) read it. Items are [link, title, one short line, lucide icon]. tone: em green, in indigo, am amber.",
+  "planner": { "href": "/goal-planner/", "label": "Goal planner", "icon": "Route", "line": "Plan any goal, no sign-in" },
+  "tools": {
+    "href": "/tools/", "label": "Free calculators", "icon": "Calculator", "all": "All calculators", "foot": "Free, no sign-in needed", "line": "SIP, SWP, XIRR, retirement and more",
+    "cols": [
+      [
+        { "title": "Investing", "tone": "em", "items": [
+          ["/sip-calculator/", "SIP", "With step-up and lumpsum", "Repeat"],
+          ["/lumpsum-calculator/", "Lumpsum", "One-time investment growth", "Coins"],
+          ["/swp-calculator/", "SWP", "Monthly income from a fund", "ArrowDownToLine"],
+          ["/xirr-calculator/", "XIRR", "True return of your SIPs", "CalendarClock"],
+          ["/cagr-calculator/", "CAGR", "Yearly growth rate", "TrendingUp"]
+        ] }
+      ],
+      [
+        { "title": "Planning", "tone": "am", "items": [
+          ["/retirement-corpus-calculator/", "Retirement corpus", "How much you need to retire", "TreePalm"],
+          ["/fire-calculator/", "FIRE", "When you can stop working", "Flame"],
+          ["/emergency-fund-calculator/", "Emergency fund", "How many months to keep", "LifeBuoy"],
+          ["/net-worth-calculator/", "Net worth", "What you own minus loans", "Scale"]
+        ] }
+      ]
+    ]
+  },
+  "guides": {
+    "href": "/guides/", "label": "Guides", "icon": "BookOpen", "all": "All guides", "foot": "Step by step, with real app screens", "line": "Every feature, step by step",
+    "cols": [
+      [
+        { "title": "Get started", "tone": "em", "items": [
+          ["/family-net-worth-tracker/", "Start here", "What Capital Friends does", "LayoutDashboard"],
+          ["/cams-cas-import/", "Import CAMS statement", "All funds in one upload", "FileUp"]
+        ] },
+        { "title": "Plan", "tone": "am", "items": [
+          ["/goal-based-investing/", "Goals & glide path", "Plan and derisk on time", "Target"],
+          ["/which-investment-to-sell-first/", "Need money", "What to sell, with the tax", "Banknote"],
+          ["/retirement-bucket-strategy/", "Retirement buckets", "Spend safely after retiring", "Layers"]
+        ] }
+      ],
+      [
+        { "title": "Track", "tone": "in", "items": [
+          ["/mutual-fund-portfolio-tracker/", "Mutual fund tracker", "Every member's funds", "PieChart"],
+          ["/mutual-fund-overlap/", "Fund insights & overlap", "Overlap, mix and market cap", "ScanSearch"],
+          ["/mutual-fund-nav/", "Performance vs index", "Your NAV vs Nifty indexes", "Activity"],
+          ["/family-income-expense-tracker/", "Income & expenses", "Where the money goes", "HandCoins"],
+          ["/insurance-tracker/", "Insurance & emergency note", "Policies and what to do", "ShieldCheck"]
+        ] }
+      ]
+    ]
+  },
+  "about": { "href": "/about-me/", "label": "About me", "photo": "/about-me/jagadeesh-manne.jpg", "line": "Who builds Capital Friends, and why" }
+}

@@ -8,7 +8,7 @@
 // A plan only: nothing is changed. Funds update from the next CAMS statement, FDs on Other Investments.
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { TrendingUp, TrendingDown, HelpCircle, CalendarClock, Landmark, PieChart, CandlestickChart, Wallet, Lock, Gem, Building2, Target, Package } from 'lucide-react'
+import { TrendingUp, TrendingDown, HelpCircle, CalendarClock, Landmark, PieChart, CandlestickChart, Wallet, Lock, Gem, Building2, Target, Package, Plus, X } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
 import { useMask } from '../context/MaskContext'
@@ -32,6 +32,7 @@ const SOON_DAYS = 31
 const dShort = (d) => `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}`
 // what taking it out costs, in a few words
 function costOf(l) {
+  if (l.manual) return l.loss ? 'books a loss, no tax on it' : 'tax on any gain'
   if (l.cls === 'cash' || l.cls === 'fd-due') return 'no cost'
   if (l.cls === 'fd-break') return 'a small cut in its interest'
   if (l.cls === 'liquid') return 'almost no cost'
@@ -122,6 +123,7 @@ export default function NeedMoneyPage() {
   const [amount, setAmount] = useState(() => { try { const a = Number(new URLSearchParams(window.location.search).get('amount')); return a > 0 ? Math.round(a).toLocaleString('en-IN') : '' } catch { return '' } })
   const [set, setSet] = useState({})
   const [editing, setEditing] = useState(null)   // the place whose amount is being typed
+  const [adding, setAdding] = useState(false)    // the list of other places to add by hand is open
   const [way, setWay] = useState('take')  // the two ways to get the money: take it out, or borrow against it
   const [tab, setTab] = useState('plan')  // 'plan': where to take it from · 'not': what is not used, and why
   const [now] = useState(() => new Date())
@@ -136,14 +138,29 @@ export default function NeedMoneyPage() {
   const market = useMemo(() => (src ? marketOf(src.sources.filter((s) => s.cls === 'equity' || s.cls === 'stock')) : null), [src])
   const ranked = useMemo(() => (src ? rankSources(src, market.state) : null), [src, market])
   const need = num(amount)
-  const plan = useMemo(() => (ranked ? takeMoney(ranked.order, need, { set }) : null), [ranked, need, set])
+  // places that can be added by hand: besides the ones the plan did not need, funds and stocks in a loss, gold and funds
+  // of an unknown kind (left out by the rules, but not locked in). Used only for the amount typed on them.
+  const extra = useMemo(() => (ranked ? ranked.skipped.filter((s) => / in loss|^Gold|^Not sure/.test(s.why) && s.value >= 1).map((s) => {
+    const k = String(s.key), kind = k.startsWith('mf:') ? 'mf' : k.startsWith('st:') ? 'stock' : 'other'
+    return { ...s, kind, cls: 'manual', manual: true, loss: / in loss/.test(s.why), gain: 0,
+      reach: kind === 'mf' ? 'in 2 to 3 working days' : kind === 'stock' ? 'the next working day after you sell' : '' }
+  }) : []), [ranked])
+  const order = useMemo(() => (ranked ? [...ranked.order, ...extra] : []), [ranked, extra])
+  const plan = useMemo(() => (ranked ? takeMoney(order, need, { set }) : null), [ranked, order, need, set])
 
   if (!src) return <PageLoading title="Loading your investments" />
   const who = selectedMember && selectedMember !== 'all' ? mv((members || []).find((m) => m.memberId === selectedMember)?.memberName || '', 'name') : ''
   // the plan: every place it takes from, and any place whose amount was typed by hand (even 0, so it can be changed back)
   const used = plan.lines.filter((l) => l.take > 0 || l.fixed)
   const taking = used.filter((l) => l.take > 0)
-  const spare = plan.lines.filter((l) => !(l.take > 0) && !l.fixed)
+  const spare = plan.lines.filter((l) => !(l.take > 0) && !l.fixed && !l.manual)
+  // what can be added by hand: every place not in the plan, by kind
+  const addable = plan.lines.filter((l) => !(l.take > 0) && !l.fixed && !l.off)
+  const KINDS = [['mf', 'Mutual funds'], ['stock', 'Stocks'], ['fd', 'FDs'], ['cash', 'Cash'], ['other', 'Gold and others']]
+  const addGroups = KINDS.map(([k, label]) => [label, addable.filter((l) => (KINDS.some(([kk]) => kk === l.kind) ? l.kind : 'other') === k)]).filter(([, list]) => list.length)
+  const addPlace = (key) => { setSet((p) => ({ ...p, [key]: 0 })); setEditing(key); setAdding(false) }
+  const unset = (key) => setSet((p) => { const n = { ...p }; delete n[key]; return n })
+  const why = (l) => (l.manual ? (l.loss ? `${(String(l.why).match(/^(\d+)% in loss/) || [])[1] || ''}% in a loss` : /^Gold/.test(l.why) ? 'gold' : 'kind of fund not known') : whyShort(l.why))
   const usable = ranked.order.reduce((t, s) => t + s.value, 0)
   const borrow = borrowOptions(src.sources)
   const canBorrow = borrow.mf > 0 || borrow.fd > 0
@@ -156,7 +173,8 @@ export default function NeedMoneyPage() {
   const gain = taking.reduce((x, l) => x + (l.value > 0 && l.gain > 0 && !['cash', 'fd-due', 'fd-break', 'liquid'].includes(l.cls) ? (l.gain / l.value) * l.take : 0), 0)
   // an FD the plan does not use that matures within a month: waiting for it costs nothing
   const soonFd = spare.filter((s) => s.cls === 'fd-break' && s.maturity && s.maturity - now <= SOON_DAYS * DAY).sort((a, b) => a.maturity - b.maturity)[0]
-  const groups = need > 0 ? notUsed(spare, ranked.skipped, market.state, soonFd) : []
+  const inUse = new Set(used.map((l) => l.key))
+  const groups = need > 0 ? notUsed(spare, ranked.skipped.filter((s) => !inUse.has(s.key)), market.state, soonFd) : []
   const emiFits = !budget.started || !(t.income > 0) ? '' : emi <= t.emiOk ? 'ok' : emi <= t.emiStretch ? 'amb' : 'bad'
   const below = market.below != null ? ` (equity ${market.below.toFixed(1)}% below its high; within ${GOOD_MARKET_BELOW}% counts as good)` : ''
   const cur = tab === 'not' && groups.length ? 'not' : 'plan'
@@ -191,16 +209,36 @@ export default function NeedMoneyPage() {
                 <span className="no">{i + 1}</span>
                 <span className="nm">
                   <span className="t">{name(l)}</span>
-                  <small>{[l.sub, whyShort(l.why), costOf(l), reachShort(l.reach)].filter(Boolean).join(' · ')}</small>
+                  <small>{[l.sub, why(l), costOf(l), reachShort(l.reach)].filter(Boolean).join(' · ')}</small>
                 </span>
                 <span className="amt">
                   {editing === l.key
                     ? <TakeIn l={l} set={set} put={put} done={() => setEditing(null)} />
                     : <button type="button" className="v" onClick={() => setEditing(l.key)} title="Change this amount">{rs(l.take)}</button>}
-                  <small>of {rs(l.value)}</small>
+                  <small>of {rs(l.value)}{l.fixed && <button type="button" className="nd-x" onClick={() => unset(l.key)} title="Back to the plan's own amount" aria-label={`Undo the amount typed for ${name(l)}`}><X /></button>}</small>
                 </span>
               </div>
             )) : <p className="nd-none">Nothing can be taken out quickly.</p>}
+            {addGroups.length > 0 && (
+              <div className="nd-add">
+                <button type="button" className="nd-addb" aria-expanded={adding} onClick={() => setAdding((v) => !v)}><Plus />Add another place to take money from</button>
+                {adding && (
+                  <div className="nd-pick">
+                    {addGroups.map(([label, list]) => (
+                      <div key={label} className="nd-pg">
+                        <p className="nd-ph">{label}</p>
+                        {list.map((l) => (
+                          <button key={l.key} type="button" className="nd-pi" onClick={() => addPlace(l.key)}>
+                            <span className="nm"><span className="t">{name(l)}</span><small className={l.loss ? 'amb' : ''}>{[l.sub, why(l)].filter(Boolean).join(' · ')}</small></span>
+                            <span className="v">{rs(l.value)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div className={`nd-sum${plan.short > 0 ? ' short' : ''}`}>
               <span>{plan.short > 0 ? `Short by ${rs(plan.short)}` : 'Total'}
                 <small>{slowest > 0 ? `in your bank in ${REACH_TEXT[slowest - 1]} · ` : ''}{gain > 0 ? `gain about ${rs(gain)} is taxed` : 'no gain to tax'}
@@ -275,7 +313,7 @@ function TakeIn({ l, set, put, done }) {
   return (
     <span className="nd-in nd-sm">
       <i>₹</i>
-      <input inputMode="numeric" autoFocus value={typed ? num(set[l.key]).toLocaleString('en-IN') : l.take > 0 ? l.take.toLocaleString('en-IN') : ''} placeholder="0"
+      <input inputMode="numeric" autoFocus value={typed ? (num(set[l.key]) ? num(set[l.key]).toLocaleString('en-IN') : '') : l.take > 0 ? l.take.toLocaleString('en-IN') : ''} placeholder="Amount"
         aria-label={`Amount from ${l.name}`} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') done() }}
         onChange={(e) => { const v = e.target.value.replace(/[^0-9]/g, ''); put(l.key, v) }} />
     </span>
