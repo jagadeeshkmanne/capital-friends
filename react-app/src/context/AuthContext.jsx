@@ -149,6 +149,7 @@ export function AuthProvider({ children }) {
 
       // Call our backend to register/login
       const me = await api.getMe()
+      api.setMeIsNew(!!me.isNew)
       
       // New accounts: the DailyUpdatesBanner asks to switch on the daily jobs with a click (a timed popup is blocked)
       // Analytics: a new account (the server just created the user's sheet) vs a returning sign-in
@@ -193,6 +194,7 @@ export function AuthProvider({ children }) {
       api.setStoredUserName(profile.name || '')
 
       const me = await api.getMe()
+      api.setMeIsNew(!!me.isNew)
       // signed in just now with the "Sign in free" button on a guide or calculator page (public/seo/signin.js): count it
       // like a sign-in here (a new account vs a returning one), with the page it came from
       try {

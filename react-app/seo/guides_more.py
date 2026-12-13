@@ -130,13 +130,15 @@ def register_more(add):
         ['Units', 'units yesterday + new money today ÷ NAV today'],
         ['Value', 'units × NAV, the same as your funds\' value']]) + shot(
         'mf-nav', 'Mutual fund NAV in Capital Friends: all the family\'s funds followed like one fund, with the change over every period',
-        'A sample family\'s funds as one NAV, in Mutual Funds → Insights → NAV.') + """
+        'A sample family\'s funds as one NAV, in Mutual Funds → Performance.') + """
 <h2 id="where">Where to find it</h2>
-<p>Open <strong>Mutual Funds → Insights → NAV</strong>. You see:</p>
-<ul><li><strong>The NAV and its line</strong> for 1 week up to all the years, following your finger or the mouse, with the change over each period and the growth a year.</li>
-<li><strong>What stands out</strong>: the all-time high and how far below it you are, the biggest fall and when it recovered, and the best and worst years.</li>
-<li><strong>Year by year</strong>, like a fund\'s factsheet: open, high, low, close, the change and the money that went in. Tap a year to see its months.</li></ul>
-""" + TIP('Compare its growth a year with an index fund over the same years. If an index fund did better, simpler choices would have done the job.') + """
+<p>Open <strong>Mutual Funds → Performance</strong>, for all your portfolios together or inside any one portfolio. The NAV also sits in the summary card at the top, after CAGR. You see:</p>
+<ul><li><strong>The NAV and its line</strong> for 1 week up to all the years, following your finger or the mouse, with the change of every period on its button.</li>
+<li><strong>Against the index</strong>: Nifty 50, Nifty 500, Midcap 150 and Smallcap 250 over the same dates, and whether you are ahead or behind each one. Tap one to draw it on the chart.</li>
+<li><strong>What stands out</strong>: the highest NAV and how far below it you are, the biggest fall and when it recovered, and the best and worst years.</li>
+<li><strong>Which number to look at</strong>: the NAV, XIRR and total profit side by side, with what each one is for.</li>
+<li><strong>Year by year</strong>: the NAV at each year\'s end, the change and the money that went in. Tap a year to see its months.</li></ul>
+""" + TIP('If an index has beaten your NAV over several years, simpler choices would have done the job. Each index is followed through a low-cost index fund, so its costs count, as yours do.') + """
 <h2 id="why">Why only mutual funds</h2>
 <p>Every purchase, SIP, switch and sale is in your CAMS statement with its date, units and price, and AMFI publishes every fund\'s NAV for every day. So the NAV can be worked out exactly, for any day, and a statement imported late fixes the whole line.</p>
 <p>Stocks, gold, FDs, EPF and property do not have that: their values are typed in, or recorded once a day, so new money and growth cannot be told apart reliably. They still count in your <a href="/family-net-worth-tracker/">net worth on Home</a>.</p>
@@ -146,7 +148,8 @@ def register_more(add):
           ('Does a big SIP or a withdrawal change the NAV?', 'No. New money buys units and withdrawals sell units at that day\'s NAV, so the NAV stays the same.'),
           ('Why are stocks, gold and EPF not in it?', 'Their values are typed in by hand or recorded once a day, so the app cannot tell new money from growth exactly. Mutual funds have every transaction with its date in your CAMS statement, so their NAV is exact.'),
           ('How is this different from XIRR?', 'XIRR gives one yearly rate for money that came in at different times. The NAV gives a daily price you can compare over any period, and with an index fund. The app shows both.'),
-          ('What if a fund\'s daily NAVs do not load?', 'The app gets each fund\'s daily NAVs from a free service. If it is busy, the page names the fund and uses its buy and sell prices for those days until the NAVs load; it tries again by itself.')],
+          ('How does the app compare it with the index?', 'Over the same dates as your NAV, through low-cost index funds\' daily NAVs: Nifty 50, Nifty 500, Midcap 150 and Smallcap 250. Index funds include dividends and their small costs, like your funds, so the comparison is fair. Three of them began in September 2019; before that they are compared from then.'),
+          ('What if a fund\'s daily NAVs do not load?', 'The app downloads each fund\'s daily NAVs from AMFI\'s history, through its own server. If a fund\'s NAVs are missing, the page names the fund and uses its buy and sell prices for those days until they load; it tries again by itself.')],
      related=['mutual-fund-portfolio-tracker', 'mutual-fund-overlap', 'xirr-calculator', 'cams-cas-import'])
 
 

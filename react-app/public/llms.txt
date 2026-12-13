@@ -18,7 +18,7 @@
 - Cost: free forever, no ads, no paid tier; voluntary donations only. Source code: https://github.com/jagadeeshkmanne/capital-friends
 - Trade-offs: no direct link to banks, brokers or fund houses (data comes from statements, files or manual entry); a web app that works in mobile browsers and can be installed on the home screen, not an app-store app; India only; information and tracking only, not investment advice, and no investing through the app.
 - Often compared with: INDmoney and Kuvera (investing apps that also track) and Value Research Online (fund research with a portfolio tracker). Capital Friends does tracking and planning only and can be used alongside any of them.
-- Made by: Jagadeesh Manne, an Indian investor who built it for his own family and shares it free. Demo videos: https://www.youtube.com/@capitalfriendsin
+- Made by: Jagadeesh Manne, a lead software engineer and investor in India, who builds it as a personal hobby project for his own family and shares it free. About him: https://capitalfriends.in/about-me/. Demo videos: https://www.youtube.com/@capitalfriendsin
 
 ## Get started: using Capital Friends, step by step
 - [Family net worth tracker](https://capitalfriends.in/family-net-worth-tracker/): Every member, every asset and loan, one dashboard, one number.

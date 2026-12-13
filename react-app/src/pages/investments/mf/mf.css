@@ -27,6 +27,31 @@
 .mf-kv { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; border-top: 1px solid var(--border); padding-top: 12px }
 .mf-kv div { min-width: 0 } .mf-kv span { display: block; font-size: 12px; color: var(--text-muted) }
 .mf-kv b { display: block; font-weight: 500; font-size: 15px; margin-top: 1px; white-space: nowrap }
+/* five with the NAV (all portfolios, one portfolio): three to a row on a phone */
+.mf-kv.k5 { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+@container mfp (max-width: 560px) { .mf-kv.k5 { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
+.mf-kvb { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.mf-kvb > span { display: inline-flex !important; align-items: center; gap: 2px }
+.mf-kvb > span svg { opacity: .7 }
+.mf-kvb > b { display: flex !important; align-items: baseline; gap: 6px }
+.mf-kvb > b small { font-size: 12px; font-weight: 600 }
+.mf-kvb:hover > span { color: var(--text-primary) }
+.mf-kvb:focus-visible { outline: 2px solid var(--mf-btn); outline-offset: 4px; border-radius: 6px }
+/* under the summary: against the index since the first purchase (BenchRow), one quiet line of small chips */
+.mf-bench { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 10px 0 0; border: 0;
+  border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.mf-bh { margin-right: 2px; font-size: 12px; color: var(--text-muted) }
+.mf-bx { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 9px; border-radius: 999px; background: var(--bg-inset); font-size: 12px; white-space: nowrap }
+.mf-bx i { font-style: normal; color: var(--text-muted) }
+.mf-bx b { font-size: 12.5px; font-weight: 600 }
+.mf-bx em { font-style: normal; font-size: 11.5px; font-weight: 600 }
+.mf-bx em u { text-decoration: none; font-weight: 500; color: var(--text-muted) }
+.mf-bx em::before { content: '·'; margin-right: 5px; color: var(--text-dim) }
+.mf-bx.you { background: color-mix(in srgb, var(--mf-up) 12%, transparent) }
+.mf-bgo { margin-left: auto; display: inline-flex; align-items: center; gap: 1px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary) }
+.mf-bench:hover .mf-bgo { color: var(--text-primary) }
+.mf-bench:focus-visible { outline: 2px solid var(--mf-btn); outline-offset: 4px; border-radius: 8px }
+@container mfp (max-width: 560px) { .mf-bh { flex: 1 1 100%; font-size: 11px } .mf-bgo { display: none } .mf-bx { padding: 3px 8px } }
 @container mfp (max-width: 420px) { .mf-kv { gap: 10px 6px } .mf-kv b { font-size: 14px } .mf-kv span { font-size: 11px } .mf-big { font-size: 28px } }
 
 /* the three profits, one box each */
@@ -134,6 +159,7 @@ a.mf-chip, button.mf-chip { cursor: pointer }
 /* ── a fund: its name card, units and NAV, its portfolios ── */
 .mf-fh { padding: 16px; display: grid; gap: 12px }
 .mf-fht { display: flex; gap: 12px; align-items: center } .mf-fht b { font-size: 17px; font-weight: 600; display: block } .mf-fht small { color: var(--text-muted); font-size: 12.5px }
+.mf-fh .mf-fht small { font-size: 14px; color: var(--text-secondary) }   /* the fund page: no name here (it is the title), so this line reads as the card's text */
 .mf-navc { padding: 14px 16px; margin-top: 12px }
 .mf-nbar { position: relative; height: 8px; border-radius: 9px; background: var(--bg-inset); margin: 6px 4px 14px }
 .mf-nbar i { position: absolute; top: 0; height: 100%; border-radius: 9px; opacity: .55 }
@@ -304,7 +330,7 @@ a.mf-chip, button.mf-chip { cursor: pointer }
 .mf-isub button.on { color: var(--text-primary); font-weight: 500; border-bottom-color: var(--mf-btn) !important }
 .mf-isub button:hover { color: var(--text-primary) }
 /* what is under the tabs is at least a screen tall, so switching tabs never pulls them down from the top */
-.mf-tabbody { min-height: calc(100dvh - 140px) }
+.mf-tabbody { min-height: calc(100dvh - 140px); scroll-margin-top: 112px }
 /* overlap: a pair that holds much the same stocks */
 .mf-ovc { display: grid; gap: 10px; padding: 14px 16px; margin-bottom: 10px }
 .mf-ovc .top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px } .mf-ovc .top b { font-size: 24px; font-weight: 600 } .mf-ovc .top span { color: var(--text-secondary); font-size: 13.5px }

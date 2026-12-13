@@ -136,7 +136,7 @@ export default function SeeTheApp({ isMobile, onHold, onScreen }) {
                   <div className="sa-s">
                     <img src={SRC(k)} alt={o === 0 ? `${t}: ${d}` : ''} width="540" height="1169" draggable="false" decoding="async" loading={a <= 2 ? 'eager' : 'lazy'} />
                   </div>
-                  {o === 0 && !isMobile && <button type="button" className="sa-fs" onClick={(e) => { e.stopPropagation(); open() }}>⤢ See it full size</button>}
+                  {o === 0 && <button type="button" className="sa-fs" onClick={(e) => { e.stopPropagation(); open() }}>{isMobile ? '⤢ Full size' : '⤢ See it full size'}</button>}
                 </div>
               </figure>
             )
@@ -147,7 +147,6 @@ export default function SeeTheApp({ isMobile, onHold, onScreen }) {
           <button type="button" className="sa-a sa-a-r" aria-label="Next screen" onClick={() => go(cur + 1)}>›</button>
         </>}
       </div>
-      {isMobile && w0 > 0 && <button type="button" className="sa-fs sa-fs-m" onClick={open}>⤢ See it full size</button>}
       {full && <FullSize i={cur} onMove={(d) => setPos((p) => ({ cur: norm(p.cur + d), prev: p.cur }))} onClose={close} />}
     </div>
   )
@@ -226,7 +225,9 @@ const CSS = `
 .sa-a:hover{background:#f8fafc}.sa-a:focus-visible{outline:2px solid #10b981;outline-offset:2px}
 .sa-a-l{left:4px}.sa-a-r{right:4px}
 @keyframes saIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.sa.m .sa-txt{flex:none;height:130px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:8px 16px 6px}
+.sa.m .sa-k{display:none}   /* phones: no '01 / 08 · …' line, so the screens start higher */
+.sa.m .sa-fs{left:auto;right:12px;top:12px;bottom:auto;transform:none;font-size:11.5px;padding:5px 10px}
+.sa.m .sa-txt{flex:none;height:104px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:8px 16px 6px}
 .sa.m .sa-k{font-size:11px;line-height:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#047857}
 .sa.m .sa-tt{margin:0;display:flex;flex-direction:column;gap:4px;max-width:440px;animation:saIn .5s cubic-bezier(.2,.8,.2,1) both}
 .sa.m .sa-tt b{font-size:21px;line-height:1.15;font-weight:800;letter-spacing:-.02em;color:#0b1120;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

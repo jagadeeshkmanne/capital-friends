@@ -234,6 +234,12 @@ main.docs .grid{grid-template-columns:minmax(0,400px) minmax(0,1fr)}
 .dmain h2{font-size:21px;margin:38px 0 12px}.dmain h2+p,.dmain h2+.tbl,.dmain h2+.steps,.dmain h2+figure{margin-top:0}
 .dmain .art{margin:6px 0 20px}.dmain .toc{margin:0 0 8px}.dmain .tbl{margin:10px 0 16px}
 .dmain .steps{margin:8px 0 16px}.dmain ul{margin:6px 0 14px}
+.me{display:flex;align-items:center;gap:20px;margin:6px 0 8px;padding:18px;border:1px solid #e2e8f0;border-radius:16px;background:#fff}
+.me img{width:112px;height:112px;border-radius:50%;flex:none;object-fit:cover;box-shadow:0 0 0 4px #ecfdf5,0 10px 24px -12px rgba(15,23,42,.45)}
+.me-t{display:flex;flex-direction:column;gap:4px;min-width:0}.me-t b{font-size:21px;line-height:1.2;color:#0f172a}.me-t span{font-size:14.5px;color:#475569}
+.me-l{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.me-l a{font-size:13.5px;font-weight:600;padding:5px 12px;border-radius:999px;background:#f1f5f9;color:#0f172a}.me-l a:hover{background:#ecfdf5;color:#047857;text-decoration:none}
+.me-sk{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}.me-sk li{font-size:14px;padding:6px 12px;border-radius:999px;background:#fff;border:1px solid #e2e8f0;margin:0}
+@media(max-width:560px){.me{flex-direction:column;text-align:center}.me-l{justify-content:center}}
 .gpw{margin:4px 0 14px;border-radius:16px;overflow:hidden;background:#0f1629;box-shadow:0 0 0 1px #1e293b,0 28px 56px -30px rgba(15,23,42,.6)}
 .gpw-bar{display:flex;align-items:center;gap:6px;padding:9px 14px;background:#111a30;border-bottom:1px solid rgba(255,255,255,.06);font-size:12.5px;font-weight:600;color:#cbd5e1}
 .gpw-bar i{width:10px;height:10px;border-radius:50%;background:#334155}.gpw-bar i:first-child{background:#f87171}.gpw-bar i:nth-child(2){background:#fbbf24}.gpw-bar i:nth-child(3){background:#34d399;margin-right:8px}
@@ -344,7 +350,7 @@ def footer(tools, feats):
 {col('Get started', start, ('/guides/', 'All guides'))}
 {col('Calculators', calcs, ('/tools/', 'All calculators'))}
 <div><b>Plan and learn</b><a href="/goal-planner/">Goal planner (free)</a>{''.join(f'<a href="/{x}/">{PAGES[x]["nav"]}</a>' for x in LEARN)}<a data-app="foot" href="/#signin"><span class="t-out">Sign in · open the free app</span><span class="t-in">Open my app</span></a></div>
-<div class="legal"><span>Built with <i>♥</i> by Jagadeesh Manne · Free &amp; open source · © {datetime.date.today().year}</span><span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/donate" rel="nofollow">Support the project</a></span>
+<div class="legal"><span>Built with <i>♥</i> by <a href="/about-me/">Jagadeesh Manne</a> · Free &amp; open source · © {datetime.date.today().year}</span><span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/donate" rel="nofollow">Support the project</a></span>
 <small>Calculators and content are for information only and are not investment advice. Mutual fund investments are subject to market risks; read all scheme related documents carefully.</small></div>
 </div></footer>"""
 
@@ -468,6 +474,7 @@ def page(slug, p, tools, feats):
                    "image": SITE + "/og-image.png", "mainEntityOfPage": url, "isPartOf": {"@type": "WebSite", "name": "Capital Friends", "url": SITE}})
     else:
         ld.append({"@context": "https://schema.org", "@type": "WebPage", "name": p['h1'], "url": url, "description": p['desc'], "isPartOf": {"@type": "WebSite", "name": "Capital Friends", "url": SITE}})
+    ld.extend(p.get('ld_extra', []))
     ld.append(faq_ld(p['faq']))
     p = dict(p, ld=ld)
     t, d, b = CTA[p.get('cta', 'default')]
@@ -504,7 +511,7 @@ def page(slug, p, tools, feats):
              (f'<a class="next" href="/{next_}/"><small>Next {kind} →</small>{PAGES[next_]["nav"]}</a>' if next_ else '<span></span>') + '</nav>'
     crumb = '<a href="/">Capital Friends</a> › ' + ('<a href="/tools/">Calculators</a> › ' if (is_c or is_a) else (f'<a href="/guides/">Guides</a> › <a href="/guides/#{"start" if sec is START else "learn"}">{sec_t}</a> › ' if is_g else '')) + p.get('nav', p['h1']) if (is_c or is_g or is_a) else '<a href="/">Capital Friends</a> › ' + p['h1']
     if is_g:
-        top = FTOP + _art(slug) + toc + body + f'<p class="upd">Last updated {datetime.date.today().strftime("%d %b %Y")} · by Jagadeesh Manne, who built Capital Friends for his own family.</p>' + pn
+        top = FTOP + _art(slug) + toc + body + f'<p class="upd">Last updated {datetime.date.today().strftime("%d %b %Y")} · by <a href="/about-me/">Jagadeesh Manne</a>, who built Capital Friends for his own family.</p>' + pn
     elif is_c:
         top = calc_html(p) + FTOP + '<h2 class="art-h">How it works, in one picture</h2>' + _art(slug) + body + pn
     elif is_a:
@@ -782,6 +789,37 @@ add('goal-planner', app=True, nav='Goal planner', blurb='Plan retirement, educat
       ('Do I need to link each fund to a goal?', 'No. You tick which investments are for goals in general and the app shares them: the emergency fund and near goals get the safe money first, far goals the equity.')],
  related=['goal-based-investing', 'retirement-corpus-calculator', 'sip-calculator', 'retirement-bucket-strategy', 'emergency-fund-calculator'])
 
+# About me: who builds Capital Friends (a personal hobby project), as a lead software engineer. No employer named.
+ABOUT_LINKS = [('LinkedIn', 'https://www.linkedin.com/in/jagadeesh-manne/'), ('YouTube', YOUTUBE), ('GitHub', 'https://github.com/jagadeeshkmanne/capital-friends')]
+add('about-me', nav='About me', blurb='Jagadeesh Manne, lead software engineer, who builds Capital Friends as a personal hobby project.',
+ title='About Jagadeesh Manne – Lead Software Engineer, Capital Friends',
+ desc='Jagadeesh Manne is a lead software engineer with 17 years of building web products. Capital Friends is his personal hobby project, free for every family.',
+ h1='About me',
+ lead='I\'m Jagadeesh Manne, a lead software engineer from Hyderabad, India. I build web products for a living, and Capital Friends is my personal hobby project: an app I made for my own family\'s money and share free with every family.',
+ ld_extra=[{"@context": "https://schema.org", "@type": "Person", "name": "Jagadeesh Manne", "jobTitle": "Lead Software Engineer", "url": SITE + "/about-me/",
+            "image": SITE + "/about-me/jagadeesh-manne.jpg", "sameAs": [u for _, u in ABOUT_LINKS],
+            "address": {"@type": "PostalAddress", "addressLocality": "Hyderabad", "addressCountry": "IN"},
+            "knowsAbout": ["Software engineering", "Web applications", "Java", "Spring Boot", "Angular", "React", "Personal finance tools"]}],
+ body='<div class="me"><img src="/about-me/jagadeesh-manne.jpg" alt="Jagadeesh Manne" width="176" height="176" />'
+  '<div class="me-t"><b>Jagadeesh Manne</b><span>Lead Software Engineer · 17 years building software · Hyderabad, India</span>'
+  '<span class="me-l">' + ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer">{n}</a>' for n, u in ABOUT_LINKS) + '</span></div></div>'
+  '<h2>What I do</h2>'
+  '<p>I lead software engineering teams and build web products end to end: the services behind them, the screens people use, and the way a team works together to ship them. Day to day that means designing systems, reviewing code, guiding engineers and working with people across time zones to turn a need into something that runs in production.</p>'
+  '<p>I like building tools that make other people faster: reusable building blocks that turn a few hundred lines of repeated code into a few dozen, so a team spends its time on the real problem.</p>'
+  '<h2>Why I built Capital Friends</h2>'
+  '<p>I invest for my family\'s goals, and like most families our money was spread across mutual funds, stocks, FDs, EPF, gold and insurance policies. I wanted one place that shows all of it, keeps every goal on track, and tells my family where everything is if something happens to me, without giving any app our bank logins.</p>'
+  '<p>So I built it on evenings and weekends. It runs in your own Google account and keeps your data in a Google Sheet in your own Drive. It is free and the code is open for anyone to check on GitHub. There is no company behind it, no ads and nothing to sell: it is a hobby project that I use for my own family every day.</p>'
+  '<h2>My path</h2>'
+  '<p>I studied science (B.Sc) and started my career in the pharma industry. In 2007 I moved into software, learned on the job in small product companies, and over 17 years grew from writing code to leading teams and the products they build.</p>'
+  '<h2>What I work with</h2>'
+  '<ul class="me-sk"><li>Java and Spring Boot</li><li>Angular and React</li><li>Web architecture and APIs</li><li>Leading engineering teams</li><li>Google Apps Script and Google Sheets</li><li>AI coding tools: Claude Code and GitHub Copilot</li></ul>'
+  '<h2>A note on advice</h2>'
+  '<p>I\'m an investor, not a SEBI-registered investment adviser. Capital Friends is a tracking and planning tool, and what I share on <a href="' + YOUTUBE + '" target="_blank" rel="noopener noreferrer">YouTube</a> is what I learn and what I do with my own money, not a recommendation for yours.</p>',
+ faq=[('Who builds Capital Friends?', 'Jagadeesh Manne, a lead software engineer with 17 years of experience. It is his personal hobby project, built for his own family and shared free.'),
+      ('Is Capital Friends a company?', 'No. There is no company, no ads and nothing to sell. It is free, and the code is open on GitHub.'),
+      ('How can I reach you?', 'On LinkedIn, or with Help & Feedback inside the app. Suggestions and bug reports are welcome.')],
+ related=['family-net-worth-tracker', 'your-data-in-your-google-drive', 'goal-based-investing', 'cams-cas-import'])
+
 TOOLS = ['sip-calculator', 'lumpsum-calculator', 'swp-calculator', 'cagr-calculator', 'xirr-calculator', 'retirement-corpus-calculator', 'emergency-fund-calculator', 'fire-calculator', 'net-worth-calculator']
 FEATS = GUIDE_ORDER
 
@@ -926,7 +964,7 @@ LLMS_HEAD = """# Capital Friends
 - Cost: free forever, no ads, no paid tier; voluntary donations only. Source code: https://github.com/jagadeeshkmanne/capital-friends
 - Trade-offs: no direct link to banks, brokers or fund houses (data comes from statements, files or manual entry); a web app that works in mobile browsers and can be installed on the home screen, not an app-store app; India only; information and tracking only, not investment advice, and no investing through the app.
 - Often compared with: INDmoney and Kuvera (investing apps that also track) and Value Research Online (fund research with a portfolio tracker). Capital Friends does tracking and planning only and can be used alongside any of them.
-- Made by: Jagadeesh Manne, an Indian investor who built it for his own family and shares it free. Demo videos: https://www.youtube.com/@capitalfriendsin
+- Made by: Jagadeesh Manne, a lead software engineer and investor in India, who builds it as a personal hobby project for his own family and shares it free. About him: https://capitalfriends.in/about-me/. Demo videos: https://www.youtube.com/@capitalfriendsin
 """
 
 def main():

@@ -1,19 +1,28 @@
 // Mutual Funds screens: home (all portfolios), one portfolio, one fund, and the fund house stops of a portfolio.
 // Every screen: the summary, its own action strip, then its tabs. The open portfolio / fund lives in the URL
 // (?p=…, ?p=…&f=…, ?fund=…), so the phone's Back and the app bar's arrow work as before.
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileUp, FolderPlus, Scale, Target, TrendingDown, Ban, ArrowLeftRight, Pencil, Repeat, ChevronRight, MoreVertical, Trash2, PieChart, Briefcase, Layers, ChartColumn, ReceiptText } from 'lucide-react'
+import { FileUp, FolderPlus, Scale, Target, TrendingDown, Ban, ArrowLeftRight, Pencil, Repeat, ChevronRight, MoreVertical, Trash2, PieChart, Briefcase, Layers, ChartColumn, ReceiptText, Activity } from 'lucide-react'
 import { Screen, setPhoneBar, Sheet } from '../../../components/native'
 import { useData } from '../../../context/DataContext'
 import { MFTxns, SoldFunds } from './txns'
 import { MFInsights, InsightPills } from './insights'
-import { Summary, Strip, Tabs, useUrlTab, ListTools, PickList, PortCard, FundCard, PortName, FundName, FName, Trio, Badge, StopSwitches, Tap, useFmt, pc, rate, sipText, TCOLS, COL, Below, SubScreen } from './ui'
+import { Summary, NavStat, BenchRow, Strip, Tabs, useUrlTab, ListTools, PickList, PortCard, FundCard, PortName, FundName, FName, Trio, Badge, StopSwitches, Tap, useFmt, pc, rate, sipText, TCOLS, COL, Below, SubScreen } from './ui'
 import { useMask } from '../../../context/MaskContext'
 import { folioOf, maskFolio } from '../../../utils/folio'
 import { sipLine } from '../../../utils/sipView'
 import { splitHouse } from '../../../utils/fundLabel'
 import { heldOverYear, parseD, isSell, MONTHS } from './model'
+
+// Performance: the funds followed like one fund (a NAV that started at ₹10), against the index (navView.jsx)
+const FundNav = lazy(() => import('./navView'))
+const perfWait = <div className="mf-card mf-empty"><span>Working out the NAV…</span></div>
+/** Open the Performance tab from the NAV in the summary card, and bring it into sight */
+function openPerf(setT) {
+  setT({ tab: 'perf', i: null, split: null })
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.mf-page .mf-tabbody')?.scrollIntoView({ behavior: 'smooth', block: 'start' })))
+}
 
 const fundText = (x) => `${x.name} ${x.full || ''} ${x.house || ''} ${x.cat || ''}`
 
@@ -24,7 +33,8 @@ function useFundTextOf(v) { return (x) => { const f = v.fundBy(x.code); return f
 export function MFHome({ v, props, open }) {
   const navigate = useNavigate()
   const [sp, setT] = useUrlTab()
-  const tab = ['funds', 'insights', 'txns'].includes(sp.get('tab')) ? sp.get('tab') : 'portfolios'
+  // an old link to the NAV (Insights → NAV) opens Performance, where it is now
+  const tab = sp.get('tab') === 'insights' && sp.get('i') === 'nav' ? 'perf' : ['funds', 'perf', 'insights', 'txns'].includes(sp.get('tab')) ? sp.get('tab') : 'portfolios'
   const setTab = (t) => setT({ tab: t === 'portfolios' ? null : t })
   const withFunds = v.ports.filter((q) => q.pos.length)
   useEffect(() => { setPhoneBar({ subtitle: `${v.funds.length} fund${v.funds.length === 1 ? '' : 's'} · ${withFunds.length} portfolio${withFunds.length === 1 ? '' : 's'}` }); return () => setPhoneBar(null) }, [v.funds.length, withFunds.length])
@@ -47,12 +57,13 @@ export function MFHome({ v, props, open }) {
   ]
   return (
     <div className="mf-page">
-      <Summary o={v.tot} sip={v.tot.sip} />
+      <Summary o={v.tot} sip={v.tot.sip} nav={<NavStat onOpen={() => openPerf(setT)} />} bench={<BenchRow onOpen={() => openPerf(setT)} />} />
       {!inl && <Strip items={acts} />}
-      <Tabs items={[['portfolios', 'Portfolios', v.ports.length, Briefcase], ['funds', 'Funds', v.funds.length, Layers], ['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', null, ReceiptText]]} cur={tab}
+      <Tabs items={[['portfolios', 'Portfolios', v.ports.length, Briefcase], ['funds', 'Funds', v.funds.length, Layers], ['perf', 'Performance', null, Activity], ['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', null, ReceiptText]]} cur={tab}
         onPick={setTab} sub={tab === 'insights' ? <InsightPills level="mf" /> : null} subKey={sp.get('i')} actions={acts} onInline={setInl} />
       <div className="mf-tabbody">
-      {tab === 'insights' ? <MFInsights v={v} props={props} level="mf" txns={allTx} value={v.tot.value} />
+      {tab === 'perf' ? <Suspense fallback={perfWait}><FundNav o={v.tot} /></Suspense>
+        : tab === 'insights' ? <MFInsights v={v} props={props} level="mf" txns={allTx} value={v.tot.value} />
         : tab === 'txns' ? <MFTxns raw={allTx} v={v} props={props} open={open} scope="mf" /> : tab === 'portfolios' ? (
         <>
           <ListTools key="ports" group="ports" items={v.ports.map((q) => ({ ...q, sortName: props.dn(q.name) }))} sorts={['value', 'profit', 'profitPct', 'xirr', 'invested', 'name']}
@@ -112,7 +123,7 @@ function Closed({ v, props, open }) {
 // ── one portfolio ──
 export function MFPortfolio({ q, v, props, open, back }) {
   const [sp, setT] = useUrlTab()
-  const tab = ['insights', 'txns'].includes(sp.get('tab')) ? sp.get('tab') : 'funds'
+  const tab = ['perf', 'insights', 'txns'].includes(sp.get('tab')) ? sp.get('tab') : 'funds'
   const setTab = (t) => setT({ tab: t === 'funds' ? null : t })
   const name = props.dn(q.name), owner = props.mv(q.owner, 'name')
   const tset = Math.round(q.tsum), tOff = q.tsum && tset !== 100
@@ -140,12 +151,14 @@ export function MFPortfolio({ q, v, props, open, back }) {
   return (
     <Screen k={q.id} title={name} subtitle={[owner, q.platform].filter(Boolean).join(' · ')} onBack={back} right={right}>
       <div className="mf-page">
-        <Summary o={q} sip={q.sip} chips={goalChips} />
+        <Summary o={q} sip={q.sip} chips={goalChips} nav={q.pos.length || q.p.txns?.length ? <NavStat pid={q.id} onOpen={() => openPerf(setT)} /> : null}
+          bench={q.pos.length || q.p.txns?.length ? <BenchRow pid={q.id} onOpen={() => openPerf(setT)} /> : null} />
         {q.pos.length > 0 && !inl && <Strip items={acts} />}
-        <Tabs items={[['funds', 'Funds', q.pos.length, Layers], ['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', null, ReceiptText]]} cur={tab}
+        <Tabs items={[['funds', 'Funds', q.pos.length, Layers], ['perf', 'Performance', null, Activity], ['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', null, ReceiptText]]} cur={tab}
           onPick={setTab} sub={tab === 'insights' ? <InsightPills level="p" /> : null} subKey={sp.get('i')} actions={q.pos.length ? acts : null} onInline={setInl} />
         <div className="mf-tabbody">
-        {tab === 'insights' ? <MFInsights v={v} props={props} level="p" pid={q.id} txns={q.p.txns} value={q.value} />
+        {tab === 'perf' ? <Suspense fallback={perfWait}><FundNav pid={q.id} o={q} /></Suspense>
+          : tab === 'insights' ? <MFInsights v={v} props={props} level="p" pid={q.id} txns={q.p.txns} value={q.value} />
           : tab === 'txns' ? <MFTxns raw={q.p.txns} v={v} props={props} open={open} scope="p" /> : q.pos.length ? (
           <ListTools key={'pf' + q.id + sp.get('p')} group="pfunds" items={funds} sorts={['value', 'profit', 'profitPct', 'xirr', 'invested', ...(q.tsum ? ['gap'] : []), 'below', 'name']}
             ph="Search fund in this portfolio" noun={['fund', 'funds']} text={(x) => fundText(x)}
@@ -211,8 +224,9 @@ export function MFFund({ f, pid, v, props, open, swap = open, toPortfolio = (p) 
   ) : null), [one?.key])   // eslint-disable-line react-hooks/exhaustive-deps
   const head = (
     <div className="mf-card mf-fh">
-      <div className="mf-fht" title={f.name}><Badge house={f.house} name={f.full} /><span style={{ minWidth: 0 }}><b>{f.base}</b>
-        <small>{[f.tag, f.cat, since ? `since ${MONTHS[since.getMonth()]} ${since.getFullYear()}` : ''].filter(Boolean).join(' · ')}</small></span></div>
+      {/* the fund's name is the page's title already: here only what kind of fund it is and since when */}
+      <div className="mf-fht" title={f.name}><Badge house={f.house} name={f.full} /><span style={{ minWidth: 0 }}>
+        <small>{[f.tag, f.cat, since ? `held since ${MONTHS[since.getMonth()]} ${since.getFullYear()}` : ''].filter(Boolean).join(' · ')}</small></span></div>
       {(f.source === 'api' || f.pos.length > 1) && (
         <div className="mf-chips">
           {f.source === 'api' && f.asOf && <span className="mf-chip c-up" title="From the fund house's monthly portfolio disclosure">● Portfolio as of {MONTHS[(+f.asOf.slice(5, 7) || 1) - 1]} {f.asOf.slice(0, 4)}{f.house ? ` · ${f.house}` : ''}</span>}

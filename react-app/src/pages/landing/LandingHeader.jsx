@@ -5,7 +5,7 @@ import { Bust } from './StoryHero'
 // Landing header: logo, the free tools, YouTube and LinkedIn, and a "Sign in free" button. On a laptop the button appears
 // once you scroll past the hero (the hero has its own); below 1000px wide there is no room for everything, so the bar
 // keeps the logo, the button (always there: on a phone the hero's own button is below the first screen) and a menu.
-export default function LandingHeader({ signIn, isMobile, youtube, linkedin, families }) {
+export default function LandingHeader({ signIn, isMobile, youtube, linkedin }) {
   const [scrolled, setScrolled] = useState(false)
   const [past, setPast] = useState(false)   // the hero has its own button; the header one shows once you scroll past it
   const [menu, setMenu] = useState(false)   // the menu below 1000px: tools, guides, YouTube, LinkedIn
@@ -22,15 +22,6 @@ export default function LandingHeader({ signIn, isMobile, youtube, linkedin, fam
         <a href="#" className="lh-logo" aria-label="Capital Friends home"><LogoMark size={isMobile ? 30 : 34} />{!isMobile && <span className="lh-wm">Capital <em>Friends</em></span>}</a>
         <ToolsMenu />
         <div className="lh-r">
-          {/* on phones the count sits under the hero headline instead (the header has no room) */}
-          {families && !isMobile ? (
-            <span className="lh-fam" title="Families using Capital Friends">
-              <svg width={isMobile ? 52 : 64} height={isMobile ? 26 : 30} viewBox="-16 -16 84 32" aria-hidden="true">
-                {['mother', 'spouse', 'you'].map((k, n) => <g key={k} transform={`translate(${n * 24} 0)`}><circle r="15.5" fill="#25215e" /><Bust k={k} r={14} /></g>)}
-              </svg>
-              <span className="lh-famt"><b>{families.toLocaleString('en-IN')}</b>{!isMobile && <> families use it</>}<i className="lh-live" /></span>
-            </span>
-          ) : null}
           {youtube && <a className="lh-ic yt lh-wide" href={youtube} target="_blank" rel="noopener noreferrer" aria-label="YouTube"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.2 3.6-6.2 3.6z" /></svg></a>}
           {linkedin && <a className="lh-ic li lh-wide" href={linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9.5 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.78 2.65 4.78 6.1V21h-4v-5.6c0-1.34-.02-3.06-1.86-3.06-1.87 0-2.15 1.46-2.15 2.96V21h-4z" /></svg></a>}
           <button className="lh-go" onClick={signIn}><span className="lh-gg"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" /><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" /><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" /><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" /></svg></span>Sign in free</button>

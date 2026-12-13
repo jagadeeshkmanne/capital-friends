@@ -9,6 +9,8 @@ import '../../../phone/ionic-setup'
 import { IonSegment, IonSegmentButton, IonLabel, IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonFooter } from '@ionic/react'
 import { Eye, EyeOff, Repeat, Search, X, ArrowUpDown, ChevronRight, Check, ArrowLeft, Target as TargetIcon } from 'lucide-react'
 import { useMask } from '../../../context/MaskContext'
+import { useFundNav } from '../../../hooks/useFundNav'
+import { BENCH, useBenchHistories, against } from '../../../utils/benchmarks'
 import { Sheet, useIsPhone } from '../../../components/native'
 import { houseBadge } from '../../../utils/fundLabel'
 import { profitOf } from './model'
@@ -58,8 +60,9 @@ export function Trio({ o, sm }) {
   )
 }
 
-/** The summary at the top of every page: current value (with SIP), the three profits, then invested · cost · XIRR · CAGR */
-export function Summary({ o, sip, chips, asOf, asOfOld }) {
+/** The summary at the top of every page: current value (with SIP), the three profits, then invested · cost · XIRR · CAGR
+ *  (and the NAV, on the page of all portfolios and inside a portfolio: nav = <NavStat />) */
+export function Summary({ o, sip, chips, asOf, asOfOld, nav, bench }) {
   const { inr, masked } = useFmt()
   const { toggleMask } = useMask()
   const xi = rate(o.xirr), cg = rate(o.cagr)
@@ -77,13 +80,60 @@ export function Summary({ o, sip, chips, asOf, asOfOld }) {
         )}
       </div>
       <Trio o={o} />
-      <div className="mf-kv n">
+      <div className={`mf-kv n${nav ? ' k5' : ''}`}>
         {k('Invested', inr(o.moneyIn))}
         {k('Current cost', inr(o.cost))}
         {k('XIRR', xi == null ? <span className="dim">{o.why === 'too-new' ? 'Too new' : '—'}</span> : pc(xi))}
         {k('CAGR', cg == null ? <span className="dim">—</span> : pc(cg))}
+        {nav}
       </div>
+      {bench}
     </div>
+  )
+}
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const monOf = (t) => { const d = new Date(t * 1000); return `${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}` }
+const fr = (p) => (p == null || !Number.isFinite(p) ? '—' : `${p < 0 ? '−' : ''}${Math.abs(p * 100).toFixed(1)}%`)
+/** Under the summary card, one quiet line: the funds' NAV against four indexes since the first purchase (a year, from
+ *  two years on), each with how far ahead or behind. Tapping it opens Performance (as the NAV figure does). */
+export function BenchRow({ pid = null, onOpen }) {
+  const { data } = useFundNav(pid)
+  const [hs] = useBenchHistories()
+  const series = data?.series
+  if (!series || series.length < 2) return null
+  const from = series[0].t, to = series[series.length - 1].t
+  const yrs = (to - from) / (365.25 * 86400), byYear = yrs >= 1.9
+  const you = byYear ? data.highlights?.perYear : data.highlights?.total
+  const rows = BENCH.map((b) => ({ b, c: hs ? against(hs.get(b.code), series, from, to) : null })).filter((x) => !hs || x.c)
+  return (
+    <button type="button" className="mf-bench n" onClick={onOpen}>
+      <span className="mf-bh">vs index · {byYear ? `a year since ${monOf(from)}` : `since ${monOf(from)}`}</span>
+      <span className="mf-bx you"><i>{pid ? 'This portfolio' : 'You'}</i><b className={you == null ? '' : tone(you)}>{fr(you)}</b></span>
+      {rows.map(({ b, c }) => {
+        const v = c ? (byYear ? c.idxYr : c.idx) : null
+        const d = c ? (byYear && c.youYr != null && c.idxYr != null ? c.youYr - c.idxYr : c.you - c.idx) : null
+        return (
+          <span key={b.code} className="mf-bx"><i>{b.name}</i><b>{hs ? fr(v) : '…'}</b>
+            {d != null && <em className={tone(d)}><u>you</u> {d >= 0 ? '+' : '−'}{Math.abs(d * 100).toFixed(1)}%</em>}</span>
+        )
+      })}
+    </button>
+  )
+}
+
+/** The NAV in the summary card: the funds (all, or one portfolio's) followed like one fund, started at ₹10, with its last
+ *  day's change. Opens the Performance tab. */
+export function NavStat({ pid = null, onOpen }) {
+  const { data, loading, at } = useFundNav(pid)
+  const last = data?.last, prev = data?.prev
+  const d1 = last && prev ? last.nav / prev.nav - 1 : null
+  return (
+    <button type="button" className="mf-kvb" onClick={onOpen} title="The funds followed like one fund: it started at ₹10 on the first purchase. Tap for Performance">
+      <span>NAV<ChevronRight size={12} /></span>
+      <b>{last ? <>₹{last.nav >= 1000 ? Math.round(last.nav).toLocaleString('en-IN') : last.nav.toFixed(2)}{d1 != null && <small className={tone(d1)}>{d1 >= 0 ? '▲' : '▼'}{Math.abs(d1 * 100).toFixed(2)}%</small>}</>
+        : <span className="dim">{loading || !at ? '…' : '—'}</span>}</b>
+    </button>
   )
 }
 

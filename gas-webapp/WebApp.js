@@ -246,6 +246,10 @@ function routeAction(action, params, userRecord) {
     case 'data:load-all':
       return loadAllData();
 
+    // ── Daily NAV history of funds (the NAV, the journey line, fund charts), downloaded here: see NavHistory.js ──
+    case 'nav:history':
+      return getNavHistories_(params.codes, params.fresh === true);
+
     // ── Family Members ──
     case 'members:list':
       return getAllFamilyMembers();

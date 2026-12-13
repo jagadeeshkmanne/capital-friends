@@ -399,13 +399,16 @@ export function DataProvider({ children }) {
         // data refreshed below in Step 3
       } else {
         // ── SLOW PATH: no app data — new user or fresh browser ──
-        // Must call data:init to detect new vs returning user
+        // New or returning? Signing in just now already asked the server (auth:me): a returning family goes straight to
+        // its data, one call sooner. Otherwise (the profile came from this browser's copy) ask with data:init, as before.
         let isNewUser = false
-        try {
-          const initResult = await api.initUser()
-          isNewUser = initResult?.isNewUser === true
-        } catch (e) {
-          // ignore — loadAllData will call getOrCreateUser as fallback
+        if (api.meIsNew() !== false) {
+          try {
+            const initResult = await api.initUser()
+            isNewUser = initResult?.isNewUser === true
+          } catch {
+            // ignore — loadAllData will call getOrCreateUser as fallback
+          }
         }
 
         if (isNewUser) {

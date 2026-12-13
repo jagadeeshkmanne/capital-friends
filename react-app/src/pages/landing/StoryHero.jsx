@@ -459,6 +459,25 @@ const SCENES = Object.fromEntries(Object.entries(SCENES_RAW).map(([k, f]) => [k,
 const DOWN = <svg width="14" height="14" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
 const APP_FIRST = [{ k: 'app', ph: 'all in one app', icon: 'phone', c: '#ef4444', s: 'The app', t: 'Screens from the app', dur: 36000 }, ...CHAPTERS]   // 8 screens x 4.5 s
 
+/** The families count, counting up from 0 when it appears (a small part of its own, so the hero is not drawn again) */
+function Count({ n, ms = 1100 }) {
+  const still = typeof window === 'undefined' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    if (still || !n) return undefined
+    let raf = 0, t0 = 0
+    const step = (t) => { if (!t0) t0 = t; const k = Math.min(1, (t - t0) / ms); setV(Math.round(n * (1 - Math.pow(1 - k, 3)))); if (k < 1) raf = requestAnimationFrame(step) }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [n, ms, still])
+  return <>{(still ? n : v).toLocaleString('en-IN')}</>
+}
+const Faces = ({ w, h }) => (
+  <svg width={w} height={h} viewBox="-16 -16 84 32" aria-hidden="true">
+    {['mother', 'spouse', 'you'].map((k, n) => <g key={k} transform={`translate(${n * 24} 0)`}><circle r="15.5" fill="#25215e" stroke="#fff" strokeWidth="2" /><Bust k={k} r={14} /></g>)}
+  </svg>
+)
+
 function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, videoLabel = 'Watch the demo' }) {
   const [i, setI] = useState(0)
   // the first step shows the app itself (real screens, a made-up family); the drawn scenes follow and loop back to it
@@ -487,6 +506,10 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
     el.scrollIntoView({ behavior: 'smooth', block: 'start' })
     track('see_features', { from: 'hero' })
   }
+  // the demo video, on YouTube (phone: a short label, it shares the row with All features)
+  const vLabel = isMobile ? 'Watch demo' : videoLabel
+  const video = videoId ? <a className="st-btn2" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" onClick={() => track('demo_video_play', { from: 'hero_button' })} aria-label={`${vLabel} on YouTube`}><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">{vLabel}</span></a>
+          : videoUrl && <a className="st-btn2" href={videoUrl} target="_blank" rel="noopener noreferrer" aria-label="Watch on YouTube"><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">Watch on YouTube</span></a>
   // the scene leans towards the mouse (3D tilt), the floating things move the other way (depth)
   const ref = useRef(null)
   const onMove = (e) => {
@@ -502,16 +525,22 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
       <div className="st-glow" aria-hidden="true" />
       <h1 className="st-eyebrow">Free family net worth tracker for India</h1>
       <p className="st-h"><span className="st-h1a">Your family's money,</span> <span className="st-rot"><span key={ch.k === 'app' ? `app ${appPh}` : ch.k} style={{ '--c': ch.c }}>{ch.k === 'app' && appPh ? appPh : ch.ph}</span></span></p>
-      {/* social proof right under the headline (the header pill in the corner was easy to miss) */}
-      {families ? (
-        <div className="st-proof" title="Families using Capital Friends">
-          <svg width={isMobile ? 58 : 70} height={isMobile ? 26 : 30} viewBox="-16 -16 84 32" aria-hidden="true">
-            {['mother', 'spouse', 'you'].map((k, n) => <g key={k} transform={`translate(${n * 24} 0)`}><circle r="15.5" fill="#25215e" stroke="#fff" strokeWidth="2" /><Bust k={k} r={14} /></g>)}
-          </svg>
-          <span><b>{Number(families).toLocaleString('en-IN')} families</b> {isMobile ? 'already use it' : 'already track their money here'}</span>
+      {/* social proof right under the headline (the header pill in the corner was easy to miss). A phone shows it under the
+          buttons instead, so the app screens start higher */}
+      {families ? (isMobile ? (
+        // a phone: one slim line, so the app screens still start high
+        <div className="st-trust st-trust-top" title="Families using Capital Friends">
+          <Faces w={50} h={22} />
+          <span><b><Count n={Number(families)} /> families</b> already use it</span>
           <i className="st-live" aria-hidden="true" />
         </div>
-      ) : null}
+      ) : (
+        <div className="st-proof" title="Families using Capital Friends">
+          <Faces w={70} h={30} />
+          <span><b><Count n={Number(families)} /> families</b> already track their money here</span>
+          <i className="st-live" aria-hidden="true" />
+        </div>
+      )) : null}
       <div className="st-mid">
       {/* how it works, as a path: Your Drive → Track → Import → Goals → Family */}
         <ol className="st-path" role="tablist">
@@ -530,22 +559,25 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
           {ch.k === 'app' ? <div key="app" className="st-scene st-scene-app"><SeeTheApp isMobile={isMobile} onHold={setHold} onScreen={setAppPh} /></div> : <div key={ch.k} className="st-scene" style={{ '--pd': `${ch.dur || DUR}ms` }}><Scene /></div>}
         </div>
       </div>
-      {/* one dock at the bottom: start, watch, and how many families */}
+      {/* the buttons under the scene. Laptop: one dock (start, watch, see all features). Phone: Sign in across the width,
+          then Watch and See all features side by side, nothing floating over the screens (the header has Sign in too) */}
       <div className="st-dock">
         <button onClick={signIn} className="st-btn"><span className="st-g">{GoogleIcon}</span>Sign in with Google<span className="st-free">FREE</span></button>
-        {videoId ? <a className="st-btn2" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" onClick={() => track('demo_video_play', { from: 'hero_button' })} aria-label={`${videoLabel} on YouTube`}><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">{videoLabel}</span></a>
-          : videoUrl && <a className="st-btn2" href={videoUrl} target="_blank" rel="noopener noreferrer" aria-label="Watch on YouTube"><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">Watch on YouTube</span></a>}
-        {!isMobile && (
+        {isMobile ? (<>
+          {/* a phone: under the button, the demo and the features as two quiet links on one line */}
+          <div className="st-links">
+            {videoId && <a className="st-lk" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" onClick={() => track('demo_video_play', { from: 'hero_link' })}>
+              <svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg>Watch demo</a>}
+            <i className="st-sep" aria-hidden="true" />
+            <a className="st-lk" href="#features" onClick={goFeatures}>All features{DOWN}</a>
+          </div>
+        </>) : (<>
+          {video}
           <a className="st-btn2 st-feat" href="#features" onClick={goFeatures}>
             <span className="st-down" aria-hidden="true">{DOWN}</span>See all features
           </a>
-        )}
+        </>)}
       </div>
-      {isMobile && (
-        <a className="st-more" href="#features" onClick={goFeatures}>
-          <span className="st-down" aria-hidden="true">{DOWN}</span>See all features
-        </a>
-      )}
     </section>
   )
 }
@@ -713,12 +745,26 @@ button.st-btn2{border:0;cursor:pointer;font-family:inherit}
 .st.m .st-svg{height:100%;width:auto;max-width:none;animation:stPan var(--pd,7s) ease-in-out both}
 @keyframes stPan{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(calc(-100% + 100vw))}}
 .st.m .st-h{font-size:22px;padding:16px 16px 0}.st.m .st-proof{margin-top:10px;font-size:13px;padding:4px 12px 4px 5px;gap:7px}.st.m .st-proof b{font-size:14px}.st.m .st-rot{display:block}
-.st.m .st-legal{position:relative;right:auto;bottom:auto;justify-content:center;padding:0 0 14px}.st.m .st-dock{margin:0 0 2px;flex-wrap:nowrap}.st.m .st-btn{font-size:14px}.st.m .st-btn2t,.st.m .st-fam{display:none}
+.st.m .st-legal{position:relative;right:auto;bottom:auto;justify-content:center;padding:0 0 14px}.st.m .st-fam{display:none}
+/* phones: Sign in across the width, then Watch demo and All features side by side; plain, nothing floats over the screens */
+.st.m .st-dock{flex-direction:column;align-items:stretch;align-self:center;width:calc(100% - 32px);max-width:420px;margin:8px 0 18px;padding:0;gap:8px;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.st.m .st-btn{justify-content:center;width:100%;height:50px;font-size:15px}
+.st.m .st-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.st-links{display:flex;justify-content:center;align-items:center;gap:14px}
+.st-lk{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 4px;color:#475569;font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:14px;text-decoration:none}
+.st-lk svg{flex:none}
+.st-lk:hover,.st-lk:focus-visible{color:#0f172a}
+.st-sep{width:4px;height:4px;border-radius:50%;background:#cbd5e1}
+.st-trust{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 2px;font-family:Inter,system-ui,sans-serif;font-size:14px;color:#334155}
+.st-trust b{font-weight:800;color:#047857}
+.st-trust .st-live{position:static;flex:none}
+.st.m .st-trust-top{position:relative;z-index:3;margin:8px 0 0;font-size:13.5px}
+.st.m .st-row2 .st-btn2{justify-content:center;height:44px;padding:0 12px 0 5px;gap:8px;font-size:13.5px;background:#fff;box-shadow:inset 0 0 0 1.5px #e2e8f0}
+.st.m .st-row2 .st-play,.st.m .st-row2 .st-down{width:30px;height:30px}
 .st.m .st-glow{left:-30%;top:20%;width:160%;height:60%}
 /* phone, the app step: the hero grows to show the whole phone screen, and the sign-in button rides along at the bottom
    of the window while it scrolls past (clip, not hidden, so the button can stick) */
 .st.m.app{height:auto;min-height:calc(100svh - 54px);overflow:hidden;overflow:clip}
 .st.m.app .st-mid{flex:none}.st.m.app .st-r{flex:none;overflow:visible}.st.m.app .st-scene.st-scene-app{height:auto}
-.st.m.app .st-dock{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px));margin-top:4px}
 @media (prefers-reduced-motion:reduce){.st-flow,.st-scan,.st-car,.st-env,.st-play::after,.st-am,.st-spark,.st-live,.st-proof{animation:none!important}.st-flow,.st-env,.st-spark{display:none}}
 `

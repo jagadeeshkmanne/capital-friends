@@ -555,8 +555,8 @@ export default function LandingPage() {
 
   return (
     <div style={{ fontFamily: "'Inter', sans-serif", background: '#f8fafc', color: '#0f172a', WebkitFontSmoothing: 'antialiased', overflowX: 'clip' }}>
-      {/* ─── HEADER + HERO: logo, families count, socials; then the animated story of what the app does ─── */}
-      <LandingHeader signIn={signIn} isMobile={isMobile} youtube={YOUTUBE_URL} linkedin={LINKEDIN_URL} families={families?.families} />
+      {/* ─── HEADER + HERO: logo, socials, sign in; then the animated story of what the app does, with the families count ─── */}
+      <LandingHeader signIn={signIn} isMobile={isMobile} youtube={YOUTUBE_URL} linkedin={LINKEDIN_URL} />
       <StoryHero signIn={signIn} isMobile={isMobile} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} />
 
       {/* ─── EVERYTHING IN ONE APP: the features, module by module ─── */}

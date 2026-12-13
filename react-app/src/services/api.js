@@ -239,6 +239,11 @@ export function installUserTriggers() {
 
 // Auth
 export const getMe = () => callAPI('auth:me')
+// whether the account was made just now, as auth:me said in this page load (null: the profile came from this browser's copy).
+// The first load after signing in then skips the separate 'is this a new account' call (DataContext).
+let _meIsNew = null
+export const setMeIsNew = (v) => { _meIsNew = v }
+export const meIsNew = () => _meIsNew
 export const getSharedMembers = () => callAPI('auth:shared-members')
 export const inviteFamilyMember = (email, name) => callAPI('auth:invite', { email, name })
 export const removeFamilyMember = (email) => callAPI('auth:remove-member', { email })
@@ -247,6 +252,8 @@ export const removeFamilyMember = (email) => callAPI('auth:remove-member', { ema
 export const initUser = () => callAPI('data:init')
 // Bulk load
 export const loadAllData = () => callAPI('data:load-all')
+// daily NAV history of funds, downloaded on Google's side (gas-webapp NavHistory.js): see utils/navHistory.js
+export const getNavHistoryBatch = (codes, fresh = false) => callAPI('nav:history', { codes, fresh })
 
 // Family Members
 export const getMembers = () => callAPI('members:list')

@@ -1,57 +1,51 @@
-/* The mutual fund NAV (Mutual Funds → Insights → NAV, navView.jsx): Groww-style, the number and its line on top, then
-   plain cards. Reads its own width (container queries): the highlights two to a row on a phone, four on a laptop. */
-.fn-page { --fn-up: #00b386; --fn-up-t: #5fe0bd; --fn-dn: #f08a9b;
+/* Performance (Mutual Funds → Performance, navView.jsx): the NAV and its line on top, then plain cards. Reads its own
+   width (container queries): one column on a phone, two cards side by side on a laptop. */
+.fn-page { --fn-up: #00b386; --fn-up-t: #5fe0bd; --fn-dn: #f08a9b; --fn-ix: #7c93c8;
   container: fnp / inline-size; max-width: 1100px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
   color: var(--text-primary); font-size: 14px; line-height: 1.4 }
 .fn-page .n { font-variant-numeric: tabular-nums }
 .fn-page .up { color: var(--fn-up-t) } .fn-page .dn { color: var(--fn-dn) }
+:root[data-theme="light"] .fn-page { --fn-up-t: #00895f; --fn-dn: #d6455d; --fn-ix: #5b74ad }
 
-/* the number, its change and the line */
+/* the NAV, its change and the line */
 .fn-top { display: grid; gap: 6px; padding: 16px 16px 10px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card) }
-.fn-head { display: grid; gap: 2px; min-width: 0 }
+.fn-head { display: grid; gap: 3px; min-width: 0 }
 .fn-k { font-size: 13px; font-weight: 600; color: var(--text-muted) }
-.fn-k small { font-size: 12.5px; font-weight: 400; color: var(--text-dim) }
+.fn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px }
 .fn-nav { font-size: 32px; font-weight: 700; letter-spacing: -.5px; line-height: 1.15 }
-.fn-chs { display: flex; flex-wrap: wrap; gap: 2px 16px }
-.fn-ch { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600 }
-.fn-ch svg { width: 16px; height: 16px }
-.fn-ch small { font-size: 12.5px; font-weight: 400; color: var(--text-dim) }
-.fn-chart { width: 100%; margin-top: 6px; touch-action: pan-y }
+.fn-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+  background: color-mix(in srgb, currentColor 12%, transparent) }
+.fn-chip svg { width: 15px; height: 15px }
+.fn-chip i { font-style: normal; font-weight: 500 }
+.fn-chip small { font-size: 12px; font-weight: 400; color: var(--text-dim) }
+.fn-sub { font-size: 13px; color: var(--text-muted) }
+.fn-sub b { font-weight: 600 }
+.fn-chartw { position: relative }
+.fn-chart { width: 100%; margin-top: 4px; touch-action: pan-y }
+.fn-legend { position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 8px;
+  font-size: 11.5px; color: var(--text-muted); background: color-mix(in srgb, var(--bg-card) 85%, transparent); pointer-events: none }
+.fn-legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--fn-up) }
+.fn-legend i.ix { margin-left: 6px; border-top: 2px dashed var(--fn-ix) }
+
+/* the periods: each button carries its own change */
 .fn-ranges { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-top: 4px }
 .fn-ranges::-webkit-scrollbar { display: none }
-.fn-ranges button { flex: none; min-width: 40px; height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px; background: transparent;
-  color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer }
+.fn-ranges button { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 1px; padding: 5px 4px; border: 1px solid transparent; border-radius: 10px;
+  background: transparent; color: var(--text-muted); font: inherit; cursor: pointer }
+.fn-ranges button span { font-size: 12.5px; font-weight: 600 }
+.fn-ranges button small { font-size: 11px; font-weight: 600; white-space: nowrap }
 .fn-ranges button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary) }
-.fn-ranges button[aria-selected="true"] { border-color: color-mix(in srgb, var(--fn-up) 55%, transparent); background: color-mix(in srgb, var(--fn-up) 14%, transparent); color: var(--text-primary) }
+.fn-ranges button[aria-selected="true"] { border-color: color-mix(in srgb, var(--fn-up) 55%, transparent); background: color-mix(in srgb, var(--fn-up) 12%, transparent); color: var(--text-primary) }
 .fn-ranges button:disabled { opacity: .35; cursor: default }
-/* a phone: the nine periods share the width */
-@container fnp (max-width: 519.98px) { .fn-ranges { gap: 2px } .fn-ranges button { flex: 1 1 0; min-width: 0; padding: 0 4px } }
+/* a phone: the buttons keep their size and the row slides sideways */
+@container fnp (max-width: 559.98px) { .fn-ranges { gap: 2px; margin-inline: -6px; padding-inline: 6px } .fn-ranges button { flex: 0 0 auto; min-width: 54px; padding: 5px 6px } }
 
 /* cards */
 .fn-card { min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card) }
-.fn-card h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; font-weight: 600 }
-.fn-card h2 svg { width: 16px; height: 16px; color: var(--text-dim) }
-
-/* the change over every period: a row of small cells, like a coin's price page */
-.fn-periods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px }
-@container fnp (min-width: 720px) { .fn-periods { grid-template-columns: repeat(10, minmax(0, 1fr)) } }
-.fn-periods > div { display: grid; gap: 1px; min-width: 0; padding: 8px 6px; border-radius: 10px; background: var(--bg-inset); text-align: center }
-.fn-periods small { font-size: 11.5px; font-weight: 600; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.fn-periods b { font-size: 13.5px; font-weight: 600; white-space: nowrap }
-.fn-periods i { font-style: normal; font-size: 10.5px; color: var(--text-dim); white-space: nowrap }
-@container fnp (max-width: 519.98px) { .fn-periods i { display: none } .fn-periods > div { padding: 7px 4px } }
-
-/* what stands out */
-.fn-hl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
-@container fnp (min-width: 900px) { .fn-hl { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
-@container fnp (max-width: 329.98px) { .fn-hl { grid-template-columns: minmax(0, 1fr) } }
-@container fnp (max-width: 519.98px) { .fn-h { padding: 10px 12px } .fn-h > b { font-size: 16.5px } }
-.fn-h { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card) }
-.fn-hk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted) }
-.fn-hk svg { width: 14px; height: 14px; color: var(--text-dim) }
-.fn-h > b { font-size: 18px; font-weight: 700; line-height: 1.25 }
-.fn-hl1 { font-size: 12.5px; color: var(--text-secondary) }
-.fn-h small { font-size: 12px; line-height: 1.4; color: var(--text-dim) }
+.fn-card h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 10px; font-size: 15px; font-weight: 600 }
+.fn-card h2 small { font-size: 12px; font-weight: 400; color: var(--text-dim) }
+.fn-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+@container fnp (min-width: 760px) { .fn-two { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 
 /* year by year */
 .fn-tw { overflow-x: auto; margin: 0 -4px }
@@ -62,14 +56,34 @@
 .fn-yt td small { margin-left: 6px; font-size: 11.5px; color: var(--text-dim) }
 .fn-yt .n { text-align: right; white-space: nowrap }
 .fn-yt td.n:not(.up):not(.dn) { color: var(--text-secondary) }
-@container fnp (max-width: 519.98px) { .fn-yt .w { display: none } }
+.fn-yr { cursor: pointer }
+.fn-yr:hover td { background: var(--bg-hover) }
+.fn-yr td:first-child { white-space: nowrap }
+.fn-yr button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer }
+.fn-yr button svg { width: 15px; height: 15px; color: var(--text-dim); transition: transform .15s }
+.fn-yr.open button svg { transform: rotate(90deg); color: var(--fn-up-t) }
+.fn-yr.open td { border-bottom-color: transparent }
+.fn-mo td { padding-top: 6px; padding-bottom: 6px; font-size: 13px; background: var(--bg-inset) }
+.fn-mo td:first-child { padding-left: 27px; color: var(--text-muted) }
+.fn-mo + .fn-yr td { border-top: 1px solid var(--border) }
+.fn-tn { margin: 8px 0 0; font-size: 12px; color: var(--text-dim) }
+.fn-yt .fn-sm { display: none }
+@container fnp (max-width: 519.98px) { .fn-yt .fn-lg { display: none } .fn-yt .fn-sm { display: inline } .fn-yt th, .fn-yt td { padding-left: 6px; padding-right: 6px } .fn-yt td { font-size: 13.5px } }
 
-/* how it works */
-.fn-how ul { display: grid; gap: 8px; margin: 0; padding: 0 0 0 18px; list-style: disc; font-size: 13.5px; line-height: 1.5; color: var(--text-muted) }
+/* how it is worked out: folded */
+.fn-how { padding: 0 }
+.fn-how summary { display: flex; align-items: center; gap: 8px; padding: 12px 16px; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none }
+.fn-how summary::-webkit-details-marker { display: none }
+.fn-how summary svg { width: 16px; height: 16px; color: var(--text-dim) }
+.fn-how .fn-chev { margin-left: auto; transition: transform .15s }
+.fn-how[open] .fn-chev { transform: rotate(180deg) }
+.fn-how ul { display: grid; gap: 8px; margin: 0; padding: 0 16px 14px 34px; list-style: disc; font-size: 13.5px; line-height: 1.5; color: var(--text-muted) }
 .fn-how li::marker { color: var(--text-dim) }
 .fn-how b { color: var(--text-primary) }
-.fn-miss { margin: 10px 0 0; font-size: 12.5px; color: #fcd34d }
-.fn-asof { margin: 10px 0 0; font-size: 12px; color: var(--text-dim) }
+.fn-miss { margin: 0; font-size: 12.5px; color: #fcd34d }
+.fn-asof { margin: 0; font-size: 12px; color: var(--text-dim) }
+.fn-link { padding: 0; border: 0; background: none; color: var(--fn-up-t); font: inherit; font-weight: 600; cursor: pointer }
+.fn-link:disabled { opacity: .6; cursor: default }
 
 /* nothing to follow yet, or it could not be worked out */
 .fn-empty { display: grid; justify-items: start; gap: 8px; padding: 22px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card) }
@@ -81,60 +95,41 @@
   color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
 .fn-btn svg { width: 15px; height: 15px }
 
-/* light theme: the darker green reads better on white */
-:root[data-theme="light"] .fn-page { --fn-up-t: #00895f; --fn-dn: #d6455d }
+/* two dates (the Dates button) */
+.fn-dates { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 4px 2px 2px }
+.fn-dates label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted) }
+.fn-dates input { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-inset); color: var(--text-primary); font: inherit; font-size: 13.5px; color-scheme: dark }
+:root[data-theme="light"] .fn-dates input { color-scheme: light }
 
-/* what the NAV follows and what it leaves out */
-.fn-head .fn-mean { font-size: 12.5px; color: var(--text-dim) }
-.fn-cov { padding: 0; overflow: hidden }
-.fn-cov h2 { flex-wrap: wrap; justify-content: space-between; margin: 0; padding: 12px 14px 10px; border-bottom: 1px solid var(--border) }
-.fn-cov h2 small { font-size: 12.5px; font-weight: 500; color: var(--text-dim) }
-.fn-cg + .fn-cg { border-top: 1px solid var(--border) }
-.fn-ch2 { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; padding: 0 14px }
-.fn-ch2 b { font-size: 14px; font-weight: 600 }
-.fn-ch2 b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 3px; vertical-align: 1px; background: var(--fn-dot) }
-.fn-cg.in { --fn-dot: #00b386 } .fn-cg.out { --fn-dot: #64748b }
-.fn-ch2 .n { font-size: 14px; font-weight: 600 }
-.fn-cg.in .fn-ch2 .n { color: var(--fn-up-t) }
-.fn-cl { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 7px 14px 7px 30px; border-top: 1px solid var(--border-light) }
-.fn-cl b { display: block; font-size: 14px; font-weight: 500 }
-.fn-cl small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.4; color: var(--text-dim) }
-.fn-cl .n { font-size: 14px; color: var(--text-secondary); text-align: right; white-space: nowrap }
-.fn-cg:last-child .fn-cl:last-child { padding-bottom: 11px }
-.fn-cn { margin: 0; padding: 0 14px 12px 30px; font-size: 13px; color: var(--text-dim) }
+/* small tiles: against the index (under the chart), rolling returns, what stands out, which number */
+.fn-vh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border-light) }
+.fn-vh b { font-size: 13.5px; font-weight: 600 } .fn-vh small { font-size: 12px; color: var(--text-dim) }
+.fn-tiles { display: grid; gap: 8px }
+.fn-tiles.t5 { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+.fn-tiles.t3 { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.fn-tiles.t2 { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+@container fnp (max-width: 699.98px) { .fn-tiles.t5 { grid-template-columns: repeat(2, minmax(0, 1fr)) } .fn-tiles.t5 .fn-t.you { grid-column: 1 / -1 } }
+@container fnp (max-width: 519.98px) { .fn-tiles.t3 { grid-template-columns: minmax(0, 1fr) } }
+.fn-t { display: grid; align-content: start; gap: 1px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border-light); border-radius: 10px;
+  background: var(--bg-inset); color: inherit; font: inherit; text-align: left }
+button.fn-t { cursor: pointer } button.fn-t:hover:not(:disabled) { border-color: var(--border) } button.fn-t:disabled { cursor: default }
+.fn-t.you { background: color-mix(in srgb, var(--fn-up) 9%, transparent); border-color: color-mix(in srgb, var(--fn-up) 28%, transparent) }
+.fn-t.on { background: color-mix(in srgb, var(--fn-ix) 12%, transparent); border-color: color-mix(in srgb, var(--fn-ix) 65%, transparent) }
+.fn-t small { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.fn-t b { font-size: 15.5px; font-weight: 700; white-space: nowrap }
+.fn-t > span { font-size: 11.5px; line-height: 1.35; color: var(--text-dim) }
+.fn-t > span.up { color: var(--fn-up-t) } .fn-t > span.dn { color: var(--fn-dn) }
+.fn-t em { font-style: normal; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.fn-t em.up { color: var(--fn-up-t) } .fn-t em.dn { color: var(--fn-dn) }
+.fn-dot { display: inline-block; flex: none; width: 12px; height: 0; border-top: 2px dashed var(--fn-ix); opacity: .5 }
+.fn-t.on .fn-dot { opacity: 1 }
+.fn-vm { margin: 2px 0 0; font-size: 12px; color: var(--text-dim) }
 
-/* year by year: a year opens month by month */
-.fn-yr { cursor: pointer }
-.fn-yr:hover td { background: var(--bg-hover) }
-.fn-yr td:first-child { white-space: nowrap }
-.fn-yr button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer }
-.fn-yr button svg { width: 15px; height: 15px; color: var(--text-dim); transition: transform .15s }
-.fn-yr.open button svg { transform: rotate(90deg); color: var(--fn-up-t) }
-.fn-yr.open td { border-bottom-color: transparent }
-.fn-mo td { padding-top: 6px; padding-bottom: 6px; font-size: 13px; background: var(--bg-inset) }
-.fn-mo td:first-child { padding-left: 27px; color: var(--text-muted) }
-.fn-mo + .fn-yr td { border-top: 1px solid var(--border) }
-.fn-head .fn-mean b { font-weight: 600 }
-
-/* units × NAV = value, under the NAV; the year table's note */
-.fn-head .fn-units { font-size: 13px; color: var(--text-secondary) }
-.fn-head .fn-units b { font-weight: 600; color: var(--text-primary) }
-.fn-card h2 small { font-size: 12px; font-weight: 400; color: var(--text-dim) }
-.fn-tn { margin: 8px 0 0; font-size: 12px; color: var(--text-dim) }
-@container fnp (max-width: 519.98px) { .fn-tn { display: none } }
-.fn-link { padding: 0; border: 0; background: none; color: var(--fn-up-t); font: inherit; font-weight: 600; cursor: pointer }
-.fn-link:disabled { opacity: .6; cursor: default }
-
-/* What the NAV follows: two tabs, Included and Not included (like Need money) */
-.fn-tabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border) }
-.fn-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 12px; border: 0; background: none;
-  color: var(--text-muted); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap }
-.fn-tabs button:hover:not(:disabled) { color: var(--text-primary) }
-.fn-tabs button:disabled { opacity: .45; cursor: default }
-.fn-tabs button[aria-selected="true"] { color: var(--text-primary); font-weight: 600 }
-.fn-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2.5px; border-radius: 2px; background: #00b386 }
-.fn-tabs i { padding: 1px 7px; border-radius: 999px; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); background: var(--bg-inset) }
-.fn-tabs button[aria-selected="true"] i { color: var(--fn-up-t); background: color-mix(in srgb, #00b386 16%, transparent) }
-.fn-cov .fn-cg .fn-cl:first-child { border-top: 0 }
-.fn-cov .fn-cl { padding-left: 14px }
-@container fnp (max-width: 519.98px) { .fn-tabs i { display: none } }
+/* rolling returns: the years beside the title */
+.fn-rh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px }
+.fn-rh h2 { margin: 0 }
+.fn-rolls { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--bg-inset) }
+.fn-rolls button { height: 26px; min-width: 36px; padding: 0 9px; border: 0; border-radius: 999px; background: none; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer }
+.fn-rolls button:hover:not(:disabled) { color: var(--text-primary) }
+.fn-rolls button[aria-selected="true"] { background: var(--bg-card); color: var(--text-primary); box-shadow: 0 1px 3px rgba(0, 0, 0, .25) }
+.fn-rolls button:disabled { opacity: .35; cursor: default }

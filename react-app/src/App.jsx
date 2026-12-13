@@ -78,8 +78,8 @@ export default function App() {
           {/* Reports & Tools */}
           <Route path="reports" element={<ReportsPage />} />
           <Route path="need-money" element={<Suspense fallback={<PageLoading />}><NeedMoneyPage /></Suspense>} />
-          {/* Family NAV is now the NAV of the mutual funds: Mutual Funds → Insights → NAV */}
-          <Route path="family-nav" element={<Navigate to="/investments/mutual-funds?tab=insights&i=nav" replace />} />
+          {/* Family NAV is now the NAV of the mutual funds: Mutual Funds → Performance */}
+          <Route path="family-nav" element={<Navigate to="/investments/mutual-funds?tab=perf" replace />} />
           <Route path="reminders" element={<RemindersPage />} />
           <Route path="health-check" element={<HealthCheckPage />} />
           <Route path="about" element={<AboutPage />} />
