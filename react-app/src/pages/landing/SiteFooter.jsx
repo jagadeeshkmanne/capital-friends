@@ -8,7 +8,7 @@ const GITHUB = 'https://github.com/jagadeeshkmanne/capital-friends'
 const COLS = [
   ['Get started', [['/family-net-worth-tracker/', 'Family net worth tracker'], ['/cams-cas-import/', 'CAMS CAS import'], ['/mutual-fund-portfolio-tracker/', 'Mutual fund tracker'],
     ['/mutual-fund-overlap/', 'Fund insights and overlap'], ['/goal-based-investing/', 'Goals and glide path'], ['/which-investment-to-sell-first/', 'Need money'],
-    ['/family-nav/', 'Family NAV']], ['/guides/', 'All guides']],
+    ['/mutual-fund-nav/', 'Mutual fund NAV']], ['/guides/', 'All guides']],
   ['Calculators', [['/sip-calculator/', 'SIP calculator'], ['/lumpsum-calculator/', 'Lumpsum calculator'], ['/swp-calculator/', 'SWP calculator'],
     ['/retirement-corpus-calculator/', 'Retirement corpus'], ['/fire-calculator/', 'FIRE calculator'], ['/xirr-calculator/', 'XIRR calculator']], ['/tools/', 'All calculators']],
   ['Plan and learn', [['/goal-planner/', 'Goal planner (free)'], ['/retirement-bucket-strategy/', 'Retirement bucket strategy'], ['/portfolio-rebalancing/', 'Portfolio rebalancing'],

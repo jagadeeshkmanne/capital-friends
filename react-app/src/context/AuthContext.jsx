@@ -3,6 +3,7 @@ import * as api from '../services/api'
 import * as idb from '../services/idb'
 import { track, markInternalTraffic } from '../services/track'
 import BrandedLoading from '../components/BrandedLoading'
+import { SCOPES } from '../auth/scopes'   // the Google permissions (shared with the sign-in button on the guide pages)
 
 const AuthContext = createContext(null)
 
@@ -37,15 +38,6 @@ function missingScopes(tokenResponse) {
     return Object.keys(SCOPE_NAMES).filter((sc) => !g.hasGrantedAnyScope(tokenResponse, sc))
   } catch { return [] }
 }
-const SCOPES = [
-  'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/script.scriptapp',
-  'https://www.googleapis.com/auth/script.external_request', // master fund data download + gold price
-  'openid',
-  'email',
-  'profile',
-].join(' ')
 
 const USER_PROFILE_KEY = 'cf_user_profile'
 
@@ -201,6 +193,12 @@ export function AuthProvider({ children }) {
       api.setStoredUserName(profile.name || '')
 
       const me = await api.getMe()
+      // signed in just now with the "Sign in free" button on a guide or calculator page (public/seo/signin.js): count it
+      // like a sign-in here (a new account vs a returning one), with the page it came from
+      try {
+        const from = localStorage.getItem('cf_signin_from')
+        if (from) { localStorage.removeItem('cf_signin_from'); track(me.isNew ? 'sign_up' : 'login', { method: 'Google', from }) }
+      } catch { /* storage blocked: not counted */ }
       setUserAndCache({
         email: me.email || profile.email,
         name: me.name || profile.name,

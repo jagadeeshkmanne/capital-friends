@@ -33,13 +33,6 @@ export function useCanTakeOut() {
   const { mfHoldings, stockHoldings, otherInvList } = useData()
   return useMemo(() => canTakeOut({ mfHoldings, stockHoldings, otherInvList }), [mfHoldings, stockHoldings, otherInvList])
 }
-/** The Family NAV shows once there are funds (or fund transactions), stocks, or gold and silver with a weight. */
-export function useHasMarketMoney() {
-  const { mfHoldings, mfTransactions, stockHoldings, otherInvList } = useData()
-  return (mfHoldings || []).some((h) => Number(h.units) > 0) || (mfTransactions || []).length > 0 || (stockHoldings || []).some((s) => Number(s.quantity) > 0)
-    || (otherInvList || []).some((i) => i.status !== 'Inactive' && Number(i.dynamicFields?.weightGrams) > 0)
-}
-
 export function useHasInvestments() {
   const { mfHoldings, stockHoldings, otherInvList } = useData()
   return (mfHoldings || []).some((h) => Number(h.units) > 0) || (stockHoldings || []).length > 0 || (otherInvList || []).some((i) => i.status !== 'Inactive')

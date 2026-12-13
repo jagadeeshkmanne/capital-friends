@@ -19,7 +19,7 @@ def shot(name, alt, cap=''):
 # Get started: using Capital Friends, step by step, in the order a new family sets it up
 START = ['family-net-worth-tracker', 'your-data-in-your-google-drive', 'family-members-and-accounts', 'cams-cas-import',
          'mutual-fund-portfolio-tracker', 'mutual-fund-overlap', 'stock-portfolio-tracker', 'track-fd-ppf-epf-gold-property',
-         'insurance-tracker', 'family-income-expense-tracker', 'family-nav', 'goal-based-investing', 'which-investment-to-sell-first',
+         'insurance-tracker', 'family-income-expense-tracker', 'mutual-fund-nav', 'goal-based-investing', 'which-investment-to-sell-first',
          'financial-health-check', 'family-financial-blueprint-email']
 # Learn: money topics, with the app as the example
 LEARN = ['mutual-fund-tracker-google-sheet', 'net-worth-tracker-spreadsheet', 'retirement-bucket-strategy', 'portfolio-rebalancing', 'best-free-portfolio-tracker-india']
@@ -311,7 +311,7 @@ def register(add, feat):
 <h2 id="loans">Loans</h2>
 <p>Home loan, car loan, personal loan, a loan from a relative: each with the lender, outstanding amount, EMI, interest rate and the number of months left, computed from the EMI. Home shows total assets, total loans and net worth separately, and the daily email tells the family exactly what is owed and to whom; the loan nobody knew about is a common and expensive surprise.</p>
 <h2 id="details">Dates and rates keep the value current</h2>
-<p>Give an FD its start date, rate and maturity date, and EPF or PPF its balance and interest rate. The app then counts the interest as it builds up, even though EPF and PPF credit it once a year, so <a href="/family-nav/">Family NAV</a>, goals and <a href="/which-investment-to-sell-first/">Need money</a> use today\'s value and know when an FD matures. Gold and silver need their grams, so their value moves with the day\'s rate.</p>
+<p>Give an FD its maturity date: <a href="/which-investment-to-sell-first/">Need money</a> and the retirement buckets use it to know when its money is free without a penalty. Update EPF and PPF balances when you get a statement; the app reminds you when a value is getting old. Gold and silver need their grams, so their value moves with the day\'s rate.</p>
 <h2 id="retirement">EPF, PPF and NPS in retirement</h2>
 <p>These are retirement money with their own rules, so the goal planner treats them accordingly: they count towards the <a href="/goal-based-investing/">retirement goal</a> only, they are never part of a switch or sell step in the <a href="/retirement-bucket-strategy/">bucket plan</a>, and when one is paid out you press <strong>Received</strong> and tell the app which liquid or debt fund the money went to.</p>
 <h2 id="dashboard">On Home</h2>
@@ -460,8 +460,8 @@ def register(add, feat):
             '<strong>Rebalance needed</strong>: portfolios whose funds have drifted from their targets, with the amounts.',
             '<strong>Fund and portfolio performance</strong>: top gainers by rupee and percentage, best portfolios by return.',
             '<strong>Financial goals</strong>: every goal with have-today, the target, years left and on-track status.']) + """
-<h2 id="nav">Family NAV and your monthly budget</h2>
-<p>Net worth rises whenever you add money, so on its own it cannot tell you how your investments did. <a href="/family-nav/">Family NAV</a> follows the same money like one mutual fund, where only the market moves the price, and sits in the app\'s top bar on every page. <a href="/family-income-expense-tracker/">Income &amp; expenses</a> adds the money coming in and going out each month, so the emergency fund, retirement and a new EMI are checked against real numbers.</p>
+<h2 id="nav">Your funds\' real return and your monthly budget</h2>
+<p>Net worth rises whenever you add money, so on its own it cannot tell you how your investments did. For that, Mutual Funds shows XIRR and a <a href="/mutual-fund-nav/">mutual fund NAV</a>: all your funds followed like one fund, where only the market moves the price. <a href="/family-income-expense-tracker/">Income &amp; expenses</a> adds the money coming in and going out each month, so the emergency fund, retirement and a new EMI are checked against real numbers.</p>
 """ + shot('home', 'Home in Capital Friends: family net worth, assets, loans and the split across every asset type', 'Home for a sample family: net worth, assets, loans and the split across every kind of asset.') + """
 <h2 id="daily">Kept current without you</h2>
 <p>NAVs, stock prices and the gold rate refresh daily through the scheduled update that runs in your own Google account; the net worth on the dashboard and in the morning email is today\'s. Only things without a market price (an FD, EPF, the house) are updated when you choose.</p>

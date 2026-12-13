@@ -1,4 +1,5 @@
-// Family NAV: the family's market-linked money (mutual funds, stocks, gold and silver) followed like one fund.
+// The NAV engine: money followed like one fund. The app uses it for the family's mutual funds (Mutual Funds → Insights →
+// NAV, hooks/useFundNav.js); the server rows below (stocks, gold, fixed income) are no longer sent and stay empty.
 //
 // Like a mutual fund's NAV it starts at 10 on the first day. Money put in buys units at that day's NAV and money taken
 // out sells units, so a SIP or a withdrawal changes the units, never the NAV: only the market moves it.

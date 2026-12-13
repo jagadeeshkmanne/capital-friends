@@ -401,8 +401,6 @@ if (typeof window !== 'undefined') {
 
 // Market Data
 export const getMarketData = () => callAPI('data:market')
-// the family's stocks and gold, one row a day, for the Family NAV (gas-webapp FamilyNav.js); also keeps today's row
-export const getFamilyNav = () => callAPI('familynav:list')
 
 // Hidden admin page: private paper-trading book
 export const getPaperBook = () => callAPI('admin:paper-book')

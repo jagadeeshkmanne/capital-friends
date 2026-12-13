@@ -1,5 +1,5 @@
 # Guides for the newer parts of Capital Friends (Dec 2026): fund insights and overlap, Need money, Income & expenses
-# and Family NAV. Same shape as guides.py: plain English, how it works in the app, what each number means, questions.
+# and Mutual fund NAV. Same shape as guides.py: plain English, how it works in the app, what each number means, questions.
 # Facts mirror the app (src/utils/needMoney.js, budget.js, familyNav.js, pages/investments/mf/insights.jsx).
 from guides import steps, table, TIP, NOTE, shot
 
@@ -42,7 +42,7 @@ def register_more(add):
           ('Where do the portfolios come from?', 'From the monthly portfolio each fund house publishes. The app uses the latest month available for each fund house.'),
           ('Does it cover international funds and funds of funds?', 'Yes. Foreign stocks are shown as their own group, and a fund of funds is looked through to the funds it holds.'),
           ('Is this investment advice?', 'No. It shows what your funds hold. It never tells you to buy or sell.')],
-     related=['mutual-fund-portfolio-tracker', 'portfolio-rebalancing', 'cams-cas-import', 'family-nav'])
+     related=['mutual-fund-portfolio-tracker', 'portfolio-rebalancing', 'cams-cas-import', 'mutual-fund-nav'])
 
     # ───────────────────────── need money ─────────────────────────
     add('which-investment-to-sell-first', guide=True, nav='Need money: what to take out first', blurb='A sudden expense? Which investments to take out, in what order, and what it costs.',
@@ -117,39 +117,37 @@ def register_more(add):
           ('What happens when school fees end?', 'Give each fee the last year you expect to pay it. From the next year it no longer counts.')],
      related=['which-investment-to-sell-first', 'goal-based-investing', 'emergency-fund-calculator', 'family-net-worth-tracker'])
 
-    # ───────────────────────── family NAV ─────────────────────────
-    add('family-nav', guide=True, nav='Family NAV', blurb='Your family\'s money tracked like one mutual fund, so new money never looks like returns.',
-     title='Family NAV – Track Your Net Worth Like a Mutual Fund NAV',
-     desc='Net worth rises when you add money. Family NAV rises only with the market: your family\'s funds, stocks, gold, FDs and EPF tracked like one mutual fund, daily.',
-     h1='Family NAV: your family\'s money tracked like one mutual fund',
-     lead='Your net worth goes up every time you add money, so it never tells you how your investments really did. A mutual fund solves this with a NAV: new money buys units, and only the market moves the price. Family NAV does the same for your whole family.',
+    # ───────────────────────── mutual fund NAV ─────────────────────────
+    add('mutual-fund-nav', guide=True, nav='Mutual fund NAV', blurb='All your mutual funds followed like one fund, so a SIP never looks like returns.',
+     title='Mutual Fund NAV for Your Portfolio – All Funds as One (Free)',
+     desc='Your own NAV for all your mutual funds: SIPs and withdrawals buy and sell units, so only returns move it. Worked out from your CAMS statement, free.',
+     h1='Mutual fund NAV: all your funds followed like one fund',
+     lead='Your portfolio\'s value goes up every time a SIP goes in, so it never shows how your funds really did. A mutual fund solves this with a NAV: new money buys units, and only the market moves the price. Capital Friends gives all your family\'s funds one NAV like that, worked out from your CAMS statement.',
      body="""<h2 id="how">How it works</h2>
-<p>It starts at 10 on the day of your first investment. Money you put in buys units at that day\'s NAV, and money you take out sells units. So a SIP or a withdrawal changes the number of units, never the NAV. Only the market moves it.</p>
+<p>It starts at 10 on the day of your first purchase. Money you put in buys units at that day\'s NAV, and money you take out sells units. So a SIP or a withdrawal changes the number of units, never the NAV. Only the market moves it.</p>
 """ + table(['Every day', 'Rule'], [
         ['NAV', '(value today − new money today) ÷ units yesterday'],
-        ['Units', 'units yesterday + new money today ÷ NAV today']]) + shot(
-        'family-nav', 'Family NAV in Capital Friends: a NAV of 24.02, up from 10, with the change over a day, week, month and years',
-        'A sample family: ₹10 in April 2021 became ₹24.02, about 16.7% a year.') + """
-<h2 id="what">What it follows</h2>
-""" + table(['Included', 'Not included'], [
-        ['Mutual funds, from your CAMS statement and each day\'s NAV', 'NPS, which has no daily price the app can get yet'],
-        ['Stocks, at each day\'s price', 'Property: its value is your own estimate'],
-        ['Gold and silver with their grams', 'Savings and cash, which change every day with spending'],
-        ['FDs with their rate and dates, and EPF, PPF, VPF and Sukanya with the interest building up', 'Bonds, NSC, KVP and anything else whose value is typed in by hand']]) + """
-<p>The page shows the same two lists with your own amounts. Your net worth on Home still counts everything.</p>
-<h2 id="see">What you see</h2>
-<ul><li><strong>The NAV and its change</strong> over 1 day, 1 week, 1, 3 and 6 months, and 1, 2, 3 and 5 years, with the yearly return.</li>
-<li><strong>Year by year</strong>: how each year went, like a fund\'s factsheet.</li>
-<li><strong>On every page</strong>: the Family NAV and today\'s change sit in the top bar of the app.</li></ul>
-""" + TIP('Compare your Family NAV\'s yearly return with an index fund or an FD. It is the honest answer to "how are our investments doing?"') + """
-<h2 id="update">Kept up to date</h2>
-<p>The NAV is set once a day from that day\'s closing prices, by the same daily update that refreshes fund NAVs and stock prices. The newest day can change a little the next morning, when the last fund NAVs come in. Importing a new CAMS statement brings in new purchases and sales on their real dates.</p>""",
-     faq=[('Why not just watch net worth?', 'Net worth goes up when you add money, even if the market fell. Family NAV moves only with returns, so it tells you how your investments really did.'),
-          ('Why does my NAV start at 10?', 'Like a new mutual fund, it starts at 10 on the day of your first investment. A NAV of 24 means every rupee from that day has become 2.4 rupees.'),
+        ['Units', 'units yesterday + new money today ÷ NAV today'],
+        ['Value', 'units × NAV, the same as your funds\' value']]) + shot(
+        'mf-nav', 'Mutual fund NAV in Capital Friends: all the family\'s funds followed like one fund, with the change over every period',
+        'A sample family\'s funds as one NAV, in Mutual Funds → Insights → NAV.') + """
+<h2 id="where">Where to find it</h2>
+<p>Open <strong>Mutual Funds → Insights → NAV</strong>. You see:</p>
+<ul><li><strong>The NAV and its line</strong> for 1 week up to all the years, following your finger or the mouse, with the change over each period and the growth a year.</li>
+<li><strong>What stands out</strong>: the all-time high and how far below it you are, the biggest fall and when it recovered, and the best and worst years.</li>
+<li><strong>Year by year</strong>, like a fund\'s factsheet: open, high, low, close, the change and the money that went in. Tap a year to see its months.</li></ul>
+""" + TIP('Compare its growth a year with an index fund over the same years. If an index fund did better, simpler choices would have done the job.') + """
+<h2 id="why">Why only mutual funds</h2>
+<p>Every purchase, SIP, switch and sale is in your CAMS statement with its date, units and price, and AMFI publishes every fund\'s NAV for every day. So the NAV can be worked out exactly, for any day, and a statement imported late fixes the whole line.</p>
+<p>Stocks, gold, FDs, EPF and property do not have that: their values are typed in, or recorded once a day, so new money and growth cannot be told apart reliably. They still count in your <a href="/family-net-worth-tracker/">net worth on Home</a>.</p>
+<h2 id="xirr">NAV and XIRR</h2>
+<p>The NAV answers \"how did my funds do?\", whatever you put in and when. XIRR answers \"what did my money earn?\", counting when each SIP went in. Both are on the Mutual Funds page; see the <a href="/xirr-calculator/">XIRR calculator</a> for how XIRR works.</p>""",
+     faq=[('Why does my NAV start at 10?', 'Like a new mutual fund, it starts at 10 on the day of your first purchase. A NAV of 24 means every rupee from that day has become 2.4 rupees.'),
           ('Does a big SIP or a withdrawal change the NAV?', 'No. New money buys units and withdrawals sell units at that day\'s NAV, so the NAV stays the same.'),
-          ('Why is my property not included?', 'It has no daily price, only your own estimate, so it would make the NAV jump whenever you change the estimate. It still counts in your net worth.'),
-          ('How is this different from XIRR?', 'XIRR gives one yearly rate for money that came in at different times. Family NAV gives a daily price you can compare over any period. The app shows both.')],
-     related=['family-net-worth-tracker', 'mutual-fund-portfolio-tracker', 'track-fd-ppf-epf-gold-property', 'xirr-calculator'])
+          ('Why are stocks, gold and EPF not in it?', 'Their values are typed in by hand or recorded once a day, so the app cannot tell new money from growth exactly. Mutual funds have every transaction with its date in your CAMS statement, so their NAV is exact.'),
+          ('How is this different from XIRR?', 'XIRR gives one yearly rate for money that came in at different times. The NAV gives a daily price you can compare over any period, and with an index fund. The app shows both.'),
+          ('What if a fund\'s daily NAVs do not load?', 'The app gets each fund\'s daily NAVs from a free service. If it is busy, the page names the fund and uses its buy and sell prices for those days until the NAVs load; it tries again by itself.')],
+     related=['mutual-fund-portfolio-tracker', 'mutual-fund-overlap', 'xirr-calculator', 'cams-cas-import'])
 
 
 def register_sheets(add):
@@ -214,7 +212,7 @@ def register_sheets(add):
 <h2 id="hard">Where a sheet gets hard</h2>
 <ul><li><strong>Prices go stale.</strong> Every month someone has to update NAVs, share prices, the gold rate and the EPF balance.</li>
 <li><strong>Several people.</strong> Parents, spouse and children each need their own rows, and the totals need to add up.</li>
-<li><strong>It hides your returns.</strong> Net worth rises every time you add money, so the sheet never says how your investments did. <a href="/family-nav/">Family NAV</a> solves that.</li></ul>
+<li><strong>It hides your returns.</strong> Net worth rises every time you add money, so the sheet never says how your investments did. Capital Friends shows the real return with XIRR and a <a href="/mutual-fund-nav/">mutual fund NAV</a>.</li></ul>
 <h2 id="cf">The Capital Friends way</h2>
 """ + steps(['Sign in with Google. The app makes one Google Sheet in <strong>your own Drive</strong>.',
              'Add the family and their accounts, import each member\'s CAMS statement for mutual funds, and add stocks, FDs, EPF, PPF, gold by grams, property and loans.',
@@ -227,4 +225,4 @@ def register_sheets(add):
           ('Should my house count in net worth?', 'Yes, at a careful market value, with its home loan as a minus. But you live in it, so it does not pay for retirement; goals use your investments instead.'),
           ('Excel or Google Sheets?', 'Either works for a sheet you fill yourself. Capital Friends uses Google Sheets because it lives in your Drive, works on the phone, and can update itself every day.'),
           ('Can my spouse see it too?', 'Yes. Share the sheet with them, and choose who gets the daily family email.')],
-     related=['family-net-worth-tracker', 'net-worth-calculator', 'family-nav', 'mutual-fund-tracker-google-sheet'])
+     related=['family-net-worth-tracker', 'net-worth-calculator', 'mutual-fund-nav', 'mutual-fund-tracker-google-sheet'])

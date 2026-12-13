@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import fs from 'node:fs'
 import path from 'node:path'
+import { SCOPES } from './src/auth/scopes.js'
 
 // npm run dev: open a guide or calculator folder (/guides/, /sip-calculator/) the way GitHub Pages does, from
 // public/<folder>/index.html, instead of falling back to the React app. Only the dev server uses this.
@@ -21,8 +22,21 @@ const publicFolderIndex = {
   },
 }
 
+// The "Sign in free" button on the guide and calculator pages (public/seo/signin.js) signs people in with the app's own
+// Google client, right there, then opens the app. It reads the client ID (.env) and the permissions (src/auth/scopes.js)
+// from /signin-config.json, written here at build time (and answered by the dev server).
+let signinCfg = '{}'
+const signinConfig = {
+  name: 'signin-config',
+  configResolved(c) { signinCfg = JSON.stringify({ clientId: c.env.VITE_GOOGLE_CLIENT_ID || '', scopes: SCOPES }) },
+  configureServer(server) {
+    server.middlewares.use('/signin-config.json', (req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(signinCfg) })
+  },
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'signin-config.json', source: signinCfg }) },
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), publicFolderIndex],
+  plugins: [react(), tailwindcss(), publicFolderIndex, signinConfig],
   // these test files use Node's own test runner (node --test, see "npm test"); vitest skips them
   test: {
     exclude: ['**/node_modules/**', 'demo/**', 'src/data/bucketDemo.test.js', 'src/data/glidePath.test.js', 'src/utils/bucketCheck.test.js',

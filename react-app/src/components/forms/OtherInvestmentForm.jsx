@@ -165,11 +165,10 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
     if (isMetalType(form.investmentType) && !(Number(weightGrams) > 0)) e.weightGrams = 'Enter the grams'
     // an FD needs its maturity date: plans use it to know when its money is free (no early-withdrawal penalty)
     if (/fixed deposit|^fd$/i.test(form.investmentType) && !maturityDate) e.maturityDate = 'Required for an FD'
-    // and its rate and start date: the Family NAV grows it from the start date at its rate until it matures
+    // its rate and start date are optional (for your records); when given they must make sense
     if (/fixed deposit|^fd$/i.test(form.investmentType)) {
-      if (!(Number(rate) > 0 && Number(rate) < 20)) e.rate = 'Enter its rate, e.g., 7.25'
-      if (!startDate) e.startDate = 'Required for an FD'
-      else if (maturityDate && dayKey(startDate) >= dayKey(maturityDate)) e.startDate = 'Before the maturity date'
+      if (rate !== '' && rate != null && !(Number(rate) > 0 && Number(rate) < 20)) e.rate = 'Enter its rate, e.g., 7.25'
+      if (startDate && maturityDate && dayKey(startDate) >= dayKey(maturityDate)) e.startDate = 'Before the maturity date'
     }
     if (showQuickLoan) {
       if (!quickLoan.lenderName.trim()) e.qlLender = 'Required'
@@ -208,7 +207,7 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
     }
     // FD maturity date: the retirement buckets use it ("matures in March, it refills Income")
     if (/fixed deposit|^fd$/i.test(form.investmentType) && maturityDate) data.dynamicFields = { ...(data.dynamicFields || {}), maturityDate }
-    // the Family NAV: an FD's rate and start date; EPF / PPF / RD's rate (blank = the official one)
+    // an FD's rate and start date; EPF / PPF / RD's rate (blank = the official one): kept for your records
     if (/fixed deposit|^fd$/i.test(form.investmentType)) data.dynamicFields = { ...(data.dynamicFields || {}), ...(startDate ? { startDate } : {}), ...(Number(rate) > 0 ? { interestRate: Number(rate) } : {}) }
     // EPF / PPF / NPS / RD: the money that goes in every month counts like a SIP for its goal
     if (CONTRIB_TYPES_RE.test(form.investmentType || '')) {
@@ -283,20 +282,20 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
       )}
       {/fixed deposit|^fd$/i.test(form.investmentType) && (
         <div className="grid grid-cols-2 gap-3">
-          <FormField label="Interest rate (% a year)" required error={errors.rate}>
+          <FormField label="Interest rate (% a year)" error={errors.rate}>
             <FormInput type="number" inputMode="decimal" value={rate} onChange={setRate} placeholder="e.g., 7.25" />
           </FormField>
-          <FormField label="Start date" required error={errors.startDate}>
+          <FormField label="Start date" error={errors.startDate}>
             <FormDateInput value={startDate} onChange={setStartDate} />
           </FormField>
-          <p className="col-span-2 -mt-1 text-[11px] text-[var(--text-dim)]">Your Family NAV grows this FD at its rate from the start date until it matures.</p>
+          <p className="col-span-2 -mt-1 text-[11px] text-[var(--text-dim)]">Optional, for your records.</p>
         </div>
       )}
       {/^(epf|vpf|ppf|sukanya|ssy|recurring deposit|rd)\b/i.test(form.investmentType || '') && (
         <FormField label="Interest rate (% a year)">
           <FormInput type="number" inputMode="decimal" value={rate} onChange={setRate}
             placeholder={(() => { const k = /^epf|^vpf/i.test(form.investmentType) ? 'EPF' : /^ppf/i.test(form.investmentType) ? 'PPF' : /sukanya|ssy/i.test(form.investmentType) ? 'SSY' : ''; return k ? `${OFFICIAL_RATES[k]} (the official rate)` : 'e.g., 7' })()} />
-          <p className="text-[11px] text-[var(--text-dim)] mt-1">{/^(recurring deposit|rd)\b/i.test(form.investmentType) ? 'Needed to count this RD in your Family NAV.' : 'Leave it blank to use the official rate. Update the balance whenever you like: the Family NAV adds the interest every day and counts a new balance as money in.'}</p>
+          <p className="text-[11px] text-[var(--text-dim)] mt-1">Optional, for your records. Leave it blank for the official rate.</p>
         </FormField>
       )}
 

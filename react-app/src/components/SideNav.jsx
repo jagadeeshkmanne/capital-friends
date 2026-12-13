@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import {
   Home, PieChart, CandlestickChart, Layers, Gem, Target, Bell, ClipboardCheck, Users, HandCoins, Banknote, Landmark, Briefcase, ShieldCheck,
-  CreditCard, Settings, MessageSquareText, TrendingUp, CalendarCheck, BookUser, LineChart, FlaskConical, Compass, Inbox, Activity, ChevronDown, Wrench,
+  CreditCard, Settings, MessageSquareText, TrendingUp, CalendarCheck, BookUser, LineChart, FlaskConical, Compass, Inbox, ChevronDown, Wrench,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { openFeedback } from './FeedbackForm'
 import './shell.css'
-import { useCanTakeOut, useHasMarketMoney } from '../hooks/useBudget'
+import { useCanTakeOut } from '../hooks/useBudget'
 
 // Web side menu (1024px and wider; phones have the bottom bar and the Menu page). Always open:
 // Home, then Investments, Planning and Family & accounts, with Settings and Help & Feedback at the foot.
@@ -20,7 +20,6 @@ const LOGO_ICON = `${import.meta.env.BASE_URL}logo-new.png`
 const GROUPS = [
   { key: 'invest', title: 'Investments', icon: TrendingUp, items: [
     // All Funds and Import statement are part of Mutual Funds (tabs and buttons on that page), so it stays lit there
-    ['/family-nav', 'Family NAV', Activity, '#34d399'],
     ['/investments/mutual-funds', 'Mutual Funds', PieChart, '#8b5cf6', ['/investments/funds', '/import']],
     ['/investments/stocks', 'Stocks', CandlestickChart, '#818cf8'],
     ['/sif', 'SIF', Layers, '#94a3b8', null, 'soon'],
@@ -57,7 +56,6 @@ export default function SideNav() {
   const { pathname } = useLocation()
   const { isAdmin, isResearch } = useAuth()
   const canTake = useCanTakeOut()          // Need money: only with money that can be taken out quickly (not EPF, PPF, property alone)
-  const hasMarket = useHasMarketMoney()    // Family NAV: funds, stocks or gold to follow
   const [ov, setOv] = useState(override)
   useEffect(() => { listeners.add(setOv); return () => { listeners.delete(setOv) } }, [])
   // a very short window can still need a scroll: then a fade and a "More pages" button say so
@@ -72,7 +70,7 @@ export default function SideNav() {
     const ro = new ResizeObserver(check)
     ro.observe(el)
     return () => { el.removeEventListener('scroll', check); ro.disconnect() }
-  }, [ov, isAdmin, isResearch, canTake, hasMarket])
+  }, [ov, isAdmin, isResearch, canTake])
   if (ov === 'hidden') return null
 
   const hit = (to) => pathname === to || pathname.startsWith(to + '/')
@@ -97,7 +95,7 @@ export default function SideNav() {
         {WEB_GROUPS.map((g) => (
           <div key={g.key} className="sm-grp">
             <p className="sm-h">{g.title}</p>
-            {g.items.filter(([to]) => (canTake || to !== '/need-money') && (hasMarket || to !== '/family-nav')).map(row)}
+            {g.items.filter(([to]) => canTake || to !== '/need-money').map(row)}
           </div>
         ))}
       </nav>

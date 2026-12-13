@@ -51,9 +51,8 @@ a.go::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;backgro
 @media(prefers-reduced-motion:reduce){.fam,.live{animation:none}}
 .sheet .soc2{display:none}
 .burger{display:none}
-@media(max-width:760px){
- header.top .in{height:54px;padding:0 12px}.brand img{height:30px}.brand span{display:none}.ic{width:34px;height:34px}.hr{gap:6px}.fam{margin-right:2px}.famt span{display:none}a.go{height:36px;padding:0 13px 0 4px;margin-left:2px;font-size:13px;gap:7px}a.go .gg{width:28px;height:28px}
- .nav{display:none}
+@media(max-width:1100px){
+ .nav{display:none}.hr .ic{display:none}
  .burger{display:block;position:relative}.burger summary{list-style:none;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:8px;color:#e2e8f0}.burger summary::-webkit-details-marker{display:none}
  .burger[open] summary{background:rgba(255,255,255,.1)}
  .burger .sheet{position:absolute;right:0;top:48px;width:min(92vw,340px);max-height:calc(100vh - 70px);overflow:auto;background:#fff;border-radius:14px;box-shadow:0 18px 40px -12px rgba(15,23,42,.45),0 0 0 1px #e2e8f0;padding:10px}
@@ -61,6 +60,9 @@ a.go::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;backgro
  .burger .sheet a{display:block;font-size:14px;color:#0f172a;padding:8px 10px;border-radius:8px}.burger .sheet a:hover{background:#f1f5f9;text-decoration:none}.burger .sheet a.cur{background:#ecfdf5;color:#047857;font-weight:700}
  .burger .sheet a.go{display:flex;justify-content:center;height:auto;padding:9px 12px;margin:8px 0 2px;border-radius:10px;font-size:14px}.burger .sheet a.go .gg{width:24px;height:24px}
  .sheet .soc2{display:flex;gap:8px;padding:8px 10px 2px}.sheet .soc2 a{flex:1;text-align:center;font-weight:600;font-size:13px;color:#334155;background:#f1f5f9}
+}
+@media(max-width:760px){
+ header.top .in{height:54px;padding:0 12px}.brand img{height:30px}.brand span{display:none}.ic{width:34px;height:34px}.hr{gap:6px}.fam{margin-right:2px}.famt span{display:none}a.go{height:36px;padding:0 13px 0 4px;margin-left:2px;font-size:13px;gap:7px}a.go .gg{width:28px;height:28px}
 }
 @media(max-width:520px){.hr .ic{display:none}.fam{gap:6px;margin-right:0;padding:3px 10px 3px 3px}.fam svg{width:46px;height:22px}.live{display:none}.famt b{font-size:14px}}
 @media(max-width:380px){.fam{display:none!important}}
@@ -333,7 +335,7 @@ def header(cur=''):
 
 def footer(tools, feats):
     col = lambda title, items, more=None: f'<div><b>{title}</b>' + ''.join(f'<a href="/{x}/">{PAGES[x]["nav"]}</a>' for x in items) + (f'<a class="all" href="{more[0]}">{more[1]} →</a>' if more else '') + '</div>'
-    start = ['family-net-worth-tracker', 'cams-cas-import', 'mutual-fund-portfolio-tracker', 'mutual-fund-overlap', 'goal-based-investing', 'which-investment-to-sell-first', 'family-nav']
+    start = ['family-net-worth-tracker', 'cams-cas-import', 'mutual-fund-portfolio-tracker', 'mutual-fund-overlap', 'goal-based-investing', 'which-investment-to-sell-first', 'mutual-fund-nav']
     calcs = ['sip-calculator', 'lumpsum-calculator', 'swp-calculator', 'retirement-corpus-calculator', 'fire-calculator', 'xirr-calculator']
     return f"""<footer class="bot"><div class="in">
 <div class="fb"><a class="brand" href="/"><img src="/logo-mark.png" alt="Capital Friends" /><span>Capital <em>Friends</em></span></a>
@@ -349,7 +351,7 @@ def footer(tools, feats):
 ICONS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons.json')))
 ICON_OF = {'family-net-worth-tracker': 'LayoutDashboard', 'your-data-in-your-google-drive': 'HardDrive', 'family-members-and-accounts': 'Users', 'cams-cas-import': 'FileUp',
     'mutual-fund-portfolio-tracker': 'PieChart', 'mutual-fund-overlap': 'ScanSearch', 'stock-portfolio-tracker': 'CandlestickChart', 'track-fd-ppf-epf-gold-property': 'Gem',
-    'insurance-tracker': 'ShieldCheck', 'family-income-expense-tracker': 'HandCoins', 'family-nav': 'Activity', 'goal-based-investing': 'Target',
+    'insurance-tracker': 'ShieldCheck', 'family-income-expense-tracker': 'HandCoins', 'mutual-fund-nav': 'Activity', 'goal-based-investing': 'Target',
     'which-investment-to-sell-first': 'Banknote', 'financial-health-check': 'ClipboardCheck', 'family-financial-blueprint-email': 'Mail',
     'sip-calculator': 'Repeat', 'lumpsum-calculator': 'Coins', 'swp-calculator': 'ArrowDownToLine', 'cagr-calculator': 'TrendingUp', 'xirr-calculator': 'CalendarClock',
     'retirement-corpus-calculator': 'TreePalm', 'emergency-fund-calculator': 'LifeBuoy', 'fire-calculator': 'Flame', 'net-worth-calculator': 'Scale', 'goal-planner': 'Route',
@@ -358,7 +360,7 @@ ICON_OF = {'family-net-worth-tracker': 'LayoutDashboard', 'your-data-in-your-goo
 # each guide's own app screen, for its card under "Read next"
 THUMB = {'goal-planner': 'goals-road', 'family-net-worth-tracker': 'home', 'your-data-in-your-google-drive': 'settings', 'family-members-and-accounts': 'family', 'cams-cas-import': 'cas-import',
     'mutual-fund-portfolio-tracker': 'mf-portfolio', 'mutual-fund-overlap': 'fund-overlap', 'stock-portfolio-tracker': 'stocks', 'track-fd-ppf-epf-gold-property': 'other-investments',
-    'insurance-tracker': 'insurance', 'family-income-expense-tracker': 'income-expenses', 'family-nav': 'family-nav', 'goal-based-investing': 'goals-month',
+    'insurance-tracker': 'insurance', 'family-income-expense-tracker': 'income-expenses', 'mutual-fund-nav': 'mf-nav', 'goal-based-investing': 'goals-month',
     'which-investment-to-sell-first': 'need-money', 'financial-health-check': 'checkup', 'family-financial-blueprint-email': 'settings', 'mutual-fund-tracker-google-sheet': 'mf-portfolio',
     'net-worth-tracker-spreadsheet': 'home', 'retirement-bucket-strategy': 'buckets', 'portfolio-rebalancing': 'mf-rebalance', 'best-free-portfolio-tracker-india': 'home'}
 ico = lambda slug, fallback='BookOpen': ICONS.get(ICON_OF.get(slug, fallback), ICONS.get(fallback, ''))
@@ -514,7 +516,7 @@ def page(slug, p, tools, feats):
         f'<div class="cta"><div><h2>{t}</h2><p>{d}</p></div><a data-app="cta" href="{APP_CTA}">{b} →</a></div>' + \
         faq_html(p['faq']) + related(p['related'], 'Read next' if is_g else 'More free tools') + \
         '<p class="disc">Calculators use the inputs you enter and standard formulas; results are estimates, not guarantees. Returns from mutual funds, stocks and other investments are not fixed and can be lower than assumed. Capital Friends is a tracking tool and is not a SEBI-registered investment adviser; nothing here is a recommendation to buy or sell any security.</p>' + \
-        '</article>' + rtoc + '</main>' + footer(tools, feats) + ('<script src="/seo/calc.js" defer></script>' if is_c else '') + SPY + APPJS + (GPJS if is_a else '') + '</body></html>'
+        '</article>' + rtoc + '</main>' + footer(tools, feats) + ('<script src="/seo/calc.js" defer></script>' if is_c else '') + '<script src="/seo/signin.js" defer></script>' + SPY + APPJS + (GPJS if is_a else '') + '</body></html>'
     return html
 
 # ─────────────────────────── pages ───────────────────────────
@@ -913,7 +915,7 @@ LLMS_HEAD = """# Capital Friends
 - Stocks: holdings from a broker Excel file or a CDSL/NSDL statement, per demat account. US and other foreign stocks are valued in rupees at the day's exchange rate.
 - Automatic prices: mutual fund NAVs (from AMFI), Indian and foreign stock prices, and gold and silver prices update by themselves several times a day. FDs, PPF, EPF and NPS are updated by the user, and the app reminds them when a value is getting old.
 - Everything else: fixed deposits, PPF, EPF, NPS, bonds, gold and silver by weight at today's rate, property, loans with EMI and months left, bank accounts (including NRE and NRO), and insurance policies with nominees and a coverage check.
-- Family NAV: the family's net worth tracked like a mutual fund's NAV, so new money and withdrawals don't count as returns; shows the change over a day, week, month and years, and a year-by-year history.
+- Mutual fund NAV: all the family's mutual funds tracked like one fund's NAV, worked out from the CAMS statement, so SIPs and withdrawals don't count as returns; shows the change over a week, months and years, and a year-by-year history.
 - Goals: one plan for all goals from the money set aside for them, with inflation-adjusted targets and a glide path. Each month it lists the exact switches (which fund, how many units) that keep every goal on track (de-risk alerts), and the extra SIP or lump sum needed when goals fall short. Goals paid over several years, like college fees over 4 years, keep the later years' money invested longer.
 - Retirement: the three-bucket strategy (Income: 2 years of expenses, Stability: the next 5 years, Growth: the rest) with refills based on how the market is doing; EPF, PPF and NPS count toward retirement.
 - Need money: when cash is needed suddenly, it shows which investments to withdraw from today based on the market (safer money first in a fall, skipping lock-ins), or borrowing against funds and FDs instead.
@@ -932,6 +934,7 @@ def main():
     open(os.path.join(ROOT, 'seo', 'site.css'), 'w').write(CSS.strip() + '\n')
     here = os.path.dirname(os.path.abspath(__file__))
     open(os.path.join(ROOT, 'seo', 'calc.js'), 'w').write(open(os.path.join(here, 'calc.js')).read())
+    open(os.path.join(ROOT, 'seo', 'signin.js'), 'w').write(open(os.path.join(here, 'signin.js')).read())   # "Sign in free" right on the page
     urls = [('', TODAY, '1.0')]
     for slug, p in PAGES.items():
         d = os.path.join(ROOT, slug); os.makedirs(d, exist_ok=True)
@@ -952,6 +955,11 @@ def main():
           '- [Source code on GitHub](https://github.com/jagadeeshkmanne/capital-friends): README with features, architecture and privacy model',
           '- [Demo videos on YouTube](https://www.youtube.com/@capitalfriendsin)',
           f'- [Privacy policy]({SITE}/privacy/)', f'- [Terms]({SITE}/terms/)']
+    # /family-nav/ was the old address of the mutual fund NAV guide (Family NAV followed stocks, gold and more too)
+    d = os.path.join(ROOT, 'family-nav'); os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, 'index.html'), 'w').write('<!doctype html>\n<html lang="en"><head><meta charset="UTF-8" /><title>Mutual fund NAV · Capital Friends</title>'
+        f'<meta name="robots" content="noindex, follow" /><link rel="canonical" href="{SITE}/mutual-fund-nav/" /><meta http-equiv="refresh" content="0; url=/mutual-fund-nav/" />'
+        '</head><body><p>This page moved: <a href="/mutual-fund-nav/">Mutual fund NAV</a>.</p></body></html>\n')
     open(os.path.join(ROOT, 'llms.txt'), 'w', encoding='utf-8').write('\n'.join(L) + '\n')
     print(len(PAGES), 'pages written; sitemap has', len(urls), 'urls')
 

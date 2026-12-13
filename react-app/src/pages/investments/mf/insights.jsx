@@ -14,7 +14,8 @@ import { useFmt, pc, Tap, useUrlTab } from './ui'
 import { MONTHS } from './model'
 
 const JourneyChart = lazy(() => import('../../../components/JourneyChart'))
-const SUBS = [['journey', 'Journey'], ['asset', 'Asset class'], ['cap', 'Market cap'], ['sectors', 'Sectors'], ['stocks', 'Stocks'], ['amc', 'Fund houses'], ['overlap', 'Overlap']]
+const FundNav = lazy(() => import('./navView'))   // the family's mutual funds followed like one fund (was Family NAV)
+const SUBS = [['journey', 'Journey'], ['nav', 'NAV'], ['asset', 'Asset class'], ['cap', 'Market cap'], ['sectors', 'Sectors'], ['stocks', 'Stocks'], ['amc', 'Fund houses'], ['overlap', 'Overlap']]
 const AST_C = { 'Equity India': '#8b5cf6', 'Equity abroad': '#c4a8ff', Debt: '#38bdf8', 'Gold & silver': '#eab308', 'Real estate': '#f97316', Cash: '#2dd4bf', Other: '#64748b' }
 const CAP_L = { Large: 'Large cap', Mid: 'Mid cap', Small: 'Small cap', Foreign: 'Foreign stocks', Others: 'Not classified' }
 const CAP_C = { Large: '#3b82f6', Mid: '#f59e0b', Small: '#ef4444', Foreign: '#06b6d4', Others: '#94a3b8' }
@@ -346,7 +347,7 @@ const short = (s) => String(s).replace(/ Passive| FoF| Fund of Funds| Index| Fun
 /** Which Insights view is open (?i=), and a way to switch it that keeps the page where it is */
 export function useInsightSub(level) {
   const [sp, setTab] = useUrlTab()
-  const subs = SUBS.filter(([k]) => !(level === 'f' && k === 'amc'))
+  const subs = SUBS.filter(([k]) => !(level === 'f' && k === 'amc') && !(level !== 'mf' && k === 'nav'))   // the NAV is for all the funds
   const sub = subs.some(([k]) => k === sp.get('i')) ? sp.get('i') : 'journey'
   return [sub, (k) => setTab({ i: k === 'journey' ? null : k, split: null }), subs]
 }
@@ -385,6 +386,8 @@ export function MFInsights({ v, props, level, pid = null, code = null, txns, val
       </div>
     ) : <div className="mf-card mf-empty"><span>Not enough history for a chart yet.</span></div>
     body = <>{body}<p className="mf-note">{phone ? 'Drag a finger across the chart to see any day; pinch to zoom.' : 'Move across the chart to see any day and what was bought or sold; scroll to zoom.'}</p></>
+  } else if (sub === 'nav') {
+    body = <Suspense fallback={<div className="mf-card mf-empty"><span>Working out your NAV…</span></div>}><FundNav /></Suspense>
   } else if (sub === 'asset') {
     const items = Object.entries(m.ast).sort((a, b) => b[1] - a[1]).map(([k, val]) => [k, val, AST_C[k] || '#64748b'])
     body = <><Donut items={items} /><p className="mf-note">What the {level === 'f' ? 'fund holds' : 'funds hold'}, looked through to the funds inside a fund of funds.{m.estV > 0 ? ` ${inr(m.estV)} is in funds with no published split yet, so theirs is guessed from the category.` : ''}</p></>
@@ -410,7 +413,7 @@ export function MFInsights({ v, props, level, pid = null, code = null, txns, val
   }
   return (
     <div className="mf-ins">
-      {sub !== 'journey' && sub !== 'amc' && <DataLine m={m} props={props} start={sp.get('split') === '1'} />}
+      {sub !== 'journey' && sub !== 'amc' && sub !== 'nav' && <DataLine m={m} props={props} start={sp.get('split') === '1'} />}
       <div style={{ marginTop: 12 }}>{body}</div>
     </div>
   )

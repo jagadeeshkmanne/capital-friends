@@ -22,7 +22,6 @@ import './phone-shell.css'
 import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
 import GoalsReachBanner from '../components/GoalsReachBanner'
 import PhoneProfile from './PhoneProfile'
-import FamilyNavPill from '../components/FamilyNavPill'
 
 
 // the bottom bar: Home, the three places used most, and More (every other page, as a grid of icon tiles).
@@ -133,7 +132,6 @@ export default function PhoneLayout() {
               {bar?.subtitle && <div className="cf-subtitle truncate">{bar.subtitle}</div>}
             </IonTitle>
             <IonButtons slot="end">
-              {pathname === '/dashboard' && !bar?.right && <FamilyNavPill phone />}
               {bar?.right ? bar.right : (
                 <IonButton className="cf-icon-btn" onClick={() => navigate('/action-items')} aria-label={actions.length ? `Action items: ${actions.length}` : 'Action items'}>
                   <span className="relative"><span key={unseen} className={`cf-bell${unseen ? ' ring' : ''}`}><Bell size={21} /></span>{actions.length > 0 && <IonBadge color="danger" className="cf-badge">{actions.length}</IonBadge>}</span>

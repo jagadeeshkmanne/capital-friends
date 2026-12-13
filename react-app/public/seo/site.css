@@ -37,9 +37,8 @@ a.go::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;backgro
 @media(prefers-reduced-motion:reduce){.fam,.live{animation:none}}
 .sheet .soc2{display:none}
 .burger{display:none}
-@media(max-width:760px){
- header.top .in{height:54px;padding:0 12px}.brand img{height:30px}.brand span{display:none}.ic{width:34px;height:34px}.hr{gap:6px}.fam{margin-right:2px}.famt span{display:none}a.go{height:36px;padding:0 13px 0 4px;margin-left:2px;font-size:13px;gap:7px}a.go .gg{width:28px;height:28px}
- .nav{display:none}
+@media(max-width:1100px){
+ .nav{display:none}.hr .ic{display:none}
  .burger{display:block;position:relative}.burger summary{list-style:none;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:8px;color:#e2e8f0}.burger summary::-webkit-details-marker{display:none}
  .burger[open] summary{background:rgba(255,255,255,.1)}
  .burger .sheet{position:absolute;right:0;top:48px;width:min(92vw,340px);max-height:calc(100vh - 70px);overflow:auto;background:#fff;border-radius:14px;box-shadow:0 18px 40px -12px rgba(15,23,42,.45),0 0 0 1px #e2e8f0;padding:10px}
@@ -47,6 +46,9 @@ a.go::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;backgro
  .burger .sheet a{display:block;font-size:14px;color:#0f172a;padding:8px 10px;border-radius:8px}.burger .sheet a:hover{background:#f1f5f9;text-decoration:none}.burger .sheet a.cur{background:#ecfdf5;color:#047857;font-weight:700}
  .burger .sheet a.go{display:flex;justify-content:center;height:auto;padding:9px 12px;margin:8px 0 2px;border-radius:10px;font-size:14px}.burger .sheet a.go .gg{width:24px;height:24px}
  .sheet .soc2{display:flex;gap:8px;padding:8px 10px 2px}.sheet .soc2 a{flex:1;text-align:center;font-weight:600;font-size:13px;color:#334155;background:#f1f5f9}
+}
+@media(max-width:760px){
+ header.top .in{height:54px;padding:0 12px}.brand img{height:30px}.brand span{display:none}.ic{width:34px;height:34px}.hr{gap:6px}.fam{margin-right:2px}.famt span{display:none}a.go{height:36px;padding:0 13px 0 4px;margin-left:2px;font-size:13px;gap:7px}a.go .gg{width:28px;height:28px}
 }
 @media(max-width:520px){.hr .ic{display:none}.fam{gap:6px;margin-right:0;padding:3px 10px 3px 3px}.fam svg{width:46px;height:22px}.live{display:none}.famt b{font-size:14px}}
 @media(max-width:380px){.fam{display:none!important}}

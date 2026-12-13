@@ -118,7 +118,11 @@ export default function GoalPlannerPage() {
               </div>
             </>
           ) : null}
-          <a className="gpx-go" href={signed ? '/dashboard' : '/#signin'} target="_top" onClick={() => ga('event', 'app_cta', { place: 'planner', signed: signed ? 'yes' : 'no' })}>
+          <a className="gpx-go" href={signed ? '/dashboard' : '/#signin'} target="_top" onClick={(e) => {
+            ga('event', 'app_cta', { place: 'planner', signed: signed ? 'yes' : 'no' })
+            // not signed in: Google's sign-in opens right here (the page around the frame has it, public/seo/signin.js)
+            try { if (!signed && window.parent !== window && window.parent.cfSignIn && window.parent.cfSignIn()) e.preventDefault() } catch { /* the home page instead */ }
+          }}>
             <span>{signed ? 'Add this goal in your app' : 'Run this plan on your real funds'}</span>
             <small>{signed ? 'Goals → Add goal: the same form, counted against your own money' : 'Sign in free with Google · your data stays in your own Google Drive'}</small>
             <ArrowRight size={18} />
