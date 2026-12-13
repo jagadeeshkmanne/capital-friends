@@ -154,6 +154,27 @@ export function AuthProvider({ children }) {
       const profile = await fetchUserProfile(response.access_token)
       api.setStoredUserName(profile.name || '')
 
+      // The same Google account as last time, with its family's data kept in this browser: open the app now, from that
+      // copy (DataContext shows it at once and refreshes it), and let the server confirm the account in the background.
+      // Waiting for it here (auth:me, an Apps Script call) took a few seconds after every sign-in. A new account, another
+      // account, or nothing kept here (after Sign out) waits for the server as before.
+      const last = getCachedUser()
+      let keptHere = false
+      try { keptHere = !!last?.email && localStorage.getItem('cf_idb_owner') === last.email && localStorage.getItem('cf_idb_stale') !== '1' } catch { /* no storage */ }
+      if (keptHere && String(profile.email || '').toLowerCase() === String(last.email).toLowerCase()) {
+        setUserAndCache({ ...last, picture: profile.picture || last.picture || '' })
+        setLoading(false)
+        track('login', { method: 'Google' })
+        api.getMe().then((me) => {
+          api.setMeIsNew(!!me.isNew)
+          setUserAndCache({
+            ...last, email: me.email || last.email, name: me.name || last.name, role: me.role, isAdmin: !!me.isAdmin, isResearch: !!me.isResearch,
+            askRating: !!me.askRating, askCheckin: !!me.askCheckin, picture: profile.picture || last.picture || '', sheetId: me.spreadsheetId || last.sheetId || '',
+          })
+        }).catch(() => { /* the kept profile stays; a call that needs the server asks again if it must */ })
+        return
+      }
+
       // Call our backend to register/login
       const me = await api.getMe()
       api.setMeIsNew(!!me.isNew)

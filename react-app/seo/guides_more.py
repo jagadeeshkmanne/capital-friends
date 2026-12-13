@@ -52,20 +52,20 @@ def register_more(add):
      lead='A hospital bill, a job loss, a down payment. When you need money quickly, selling the wrong thing can cost tax, an exit load, or a loss you never get back. Need money in Capital Friends works out which of your family\'s investments to take out, in what order and at what cost, using fixed rules on your own data.',
      body="""<h2 id="how">How it works</h2>
 """ + steps(['Open <strong>Planning → Need money</strong> and type how much you need.',
-             'The <strong>Plan</strong> tab shows only the places to take it from, in order: how much from each, what it costs and when it reaches your bank. Tap an amount to change it, and the rest comes from the next places.',
+             'The <strong>Plan</strong> tab shows only the places to take it from, in order: how much from each, what it costs and when it reaches your bank. A big amount is shared over your equity funds in proportion to their value, so no one fund is emptied and your mix stays the same. Tap an amount to change it, and the rest comes from the next places.',
              '<strong>Not used, and why</strong> gives one line for each kind of investment the plan did not use (mutual funds, stocks, FDs, EPF and PPF, gold) with its reason. For example, in a good market FDs come last, because breaking one early cuts its interest.',
              'Switch to <strong>Borrow against it</strong> to see a loan against your funds or FDs instead, so your money stays invested.']) + shot(
-        'need-money', 'Need money in Capital Friends: ₹5 lakh from a liquid fund and a hybrid fund, with the tax and the borrow option',
-        'A sample family that needs ₹5 lakh: two places in order, when the money reaches the bank, and the gain that is taxed.') + """
+        'need-money', 'Need money in Capital Friends: ₹5 lakh from a liquid fund and a part of each equity fund, with the tax and the borrow option',
+        'A sample family that needs ₹5 lakh: the liquid fund first, then a part from each equity fund, when it reaches the bank and the tax.') + """
 <h2 id="order">The order it follows</h2>
 <p>Safe money always comes first. After that it depends on the market, judged by how far your own equity funds are below their all-time highs. Within 10% on average counts as a good market.</p>
 """ + table(['Step', 'Good market', 'Market down'], [
         ['1', 'Cash in savings, and FDs that mature in the next few days', 'Cash in savings, and FDs that mature in the next few days'],
         ['2', 'Liquid, overnight and money market funds', 'Liquid, overnight and money market funds'],
         ['3', 'Arbitrage funds', 'Arbitrage funds'],
-        ['4', 'Equity funds and stocks in profit: first the part above your target, held over a year', 'Hybrid, multi-asset and debt funds'],
+        ['4', 'Equity funds and stocks in profit: first the part above your target, then a part from each', 'Hybrid, multi-asset and debt funds'],
         ['5', 'Hybrid, multi-asset and debt funds', 'Breaking an FD early'],
-        ['6', 'Breaking an FD early', 'Equity funds and stocks in profit, the ones that fell least first']]) + """
+        ['6', 'Breaking an FD early', 'Equity funds and stocks in profit, a part from each']]) + """
 <p>In a good market growth pays, and the steady money is kept for bad times, the same idea as the <a href="/retirement-bucket-strategy/">retirement bucket refill</a>. In a fall the steady money pays, so equity gets time to recover.</p>
 <h2 id="never">What it never uses</h2>
 <ul><li><strong>Equity in a loss.</strong> Selling now would make the loss real, so it shows under Not used, and why.</li>

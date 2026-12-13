@@ -255,7 +255,7 @@ export default function NeedMoneyPage() {
         <p className={`nd-note ${market.state}`}>
           {market.state === 'good' ? <TrendingUp /> : market.state === 'down' ? <TrendingDown /> : <HelpCircle />}
           <span>{market.state === 'good'
-            ? <><b>Good market</b>{below}: cash and liquid funds first, then equity funds in profit; FDs last.</>
+            ? <><b>Good market</b>{below}: cash and liquid funds first, then a part from each equity fund in profit, so your mix stays the same; FDs last.</>
             : market.state === 'down'
               ? <><b>Market is down</b>{below}: cash, liquid and steadier funds and FDs first; equity only if that is not enough. Borrowing may be better than selling now.</>
               : <><b>Market not known</b> (most of your equity has no high on record yet): cash, liquid and steadier funds and FDs first; equity only if that is not enough.</>}</span>

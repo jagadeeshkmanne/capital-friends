@@ -198,20 +198,67 @@ export function rankSources({ sources, skipped }, market) {
 
 /**
  * Take `amount` from the ranked sources. skip: Set of keys left out by hand; set: { key: amount typed by hand }.
- * Amounts typed by hand are kept first (0 = not this one); the rest of `amount` comes from the other places, in order.
+ * Amounts typed by hand are kept first (0 = not this one); the rest of `amount` comes from the other places, step by step.
+ * Within a step, equity funds, stocks and the steadier funds share the money out in proportion to their value (a part
+ * from each, so the family's mix stays the same, and no one fund is emptied), leaving out parts too small to bother
+ * with. Cash, liquid and arbitrage funds, the part above a target and FDs are used one after the other.
  * Returns { lines: [{ ...source, take, fixed? , off? }], total, short }.
  */
+const SPLIT = new Set(['equity', 'stock', 'debt'])
+const tierOf = (s) => (String(s.key).endsWith(':over') ? 'over' : s.cls)
+/** `amount` (whole rupees, at most what the places hold) shared out over places in proportion to their value: Map key -> rupees */
+export function shareOut(places, amount) {
+  let members = places.slice()
+  // a part smaller than this is not worth a separate redemption: the smallest places drop out, while the rest can pay
+  const min = Math.min(10000, amount * 0.25)
+  for (;;) {
+    const room = members.reduce((t, s) => t + s.value, 0)
+    if (!members.some((s) => (amount * s.value) / room < min)) break
+    const drop = members.reduce((a, s) => (s.value < a.value ? s : a))
+    const rest = members.filter((s) => s !== drop)
+    if (!rest.length || rest.reduce((t, s) => t + Math.floor(s.value), 0) < amount) break
+    members = rest
+  }
+  const room = members.reduce((t, s) => t + s.value, 0)
+  const out = new Map(members.map((s) => [s.key, Math.min(Math.floor(s.value), Math.floor((amount * s.value) / room))]))
+  let left = amount - [...out.values()].reduce((t, v) => t + v, 0)
+  for (const s of members.slice().sort((a, b) => b.value - a.value)) {
+    if (left <= 0) break
+    const add = Math.min(left, Math.floor(s.value) - out.get(s.key))
+    if (add > 0) { out.set(s.key, out.get(s.key) + add); left -= add }
+  }
+  return out
+}
 export function takeMoney(order, amount, { skip = new Set(), set = {} } = {}) {
   const need = Math.max(0, num(amount))
   const typed = (s) => !skip.has(s.key) && set[s.key] != null
   const reserved = order.reduce((t, s) => t + (typed(s) ? Math.max(0, Math.min(num(set[s.key]), s.value)) : 0), 0)
-  let left = Math.max(0, need - reserved)
+  let left = Math.round(Math.max(0, need - reserved))
+  const take = new Map()
+  for (let i = 0; i < order.length;) {
+    const t = tierOf(order[i])
+    let j = i
+    while (j < order.length && tierOf(order[j]) === t) j++
+    const free = order.slice(i, j).filter((s) => !skip.has(s.key) && set[s.key] == null)
+    if (left > 0 && free.length) {
+      if (SPLIT.has(t)) {
+        const amt = Math.min(left, free.reduce((x, s) => x + Math.floor(s.value), 0))
+        for (const [k, v] of shareOut(free, amt)) take.set(k, v)
+        left -= amt
+      } else {
+        for (const s of free) {
+          const v = Math.max(0, Math.round(Math.min(left, s.value)))
+          take.set(s.key, v); left -= v
+          if (left <= 0) break
+        }
+      }
+    }
+    i = j
+  }
   const lines = order.map((s) => {
     if (skip.has(s.key)) return { ...s, take: 0, off: true }
     if (set[s.key] != null) return { ...s, take: Math.max(0, Math.round(Math.min(num(set[s.key]), s.value))), fixed: true }
-    const take = Math.max(0, Math.round(Math.min(left, s.value)))
-    left = Math.max(0, left - take)
-    return { ...s, take }
+    return { ...s, take: take.get(s.key) || 0 }
   })
   const total = lines.reduce((t, l) => t + l.take, 0)
   return { lines, total, short: Math.max(0, need - total) }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { moneySources, rankSources, takeMoney, marketOf, heldOver, emiFor, canTakeOut } from './needMoney'
+import { moneySources, rankSources, takeMoney, shareOut, marketOf, heldOver, emiFor, canTakeOut } from './needMoney'
 
 const now = new Date(2026, 11, 9)
 const needBy = new Date(2026, 11, 16)
@@ -68,6 +68,27 @@ describe('Need money', () => {
     expect(c.lines[c.lines.length - 1].take).toBe(Math.min(40000, late.value))
     expect(c.total).toBe(300000)
     expect(c.lines[0].take).toBe(80000)
+  })
+  it('shares a big amount over the equity funds instead of emptying one', () => {
+    const eq = (k, value) => ({ key: k, kind: 'mf', cls: 'equity', value, gain: 0 })
+    const order = [{ key: 'c', kind: 'cash', cls: 'cash', value: 50000 }, eq('a', 4300000), eq('b', 2000000), eq('d', 1500000), eq('e', 200000),
+      { key: 'f', kind: 'fd', cls: 'fd-break', value: 500000 }]
+    const big = takeMoney(order, 4050000)
+    const t = Object.fromEntries(big.lines.map((l) => [l.key, l.take]))
+    expect(t.c).toBe(50000)                                   // cash first, all of it
+    expect(t.a + t.b + t.d + t.e).toBe(4000000)               // then the funds share the rest
+    expect(t.a).toBeLessThan(2300000)                         // not ₹40 lakh from one fund
+    expect(Math.abs(t.a / t.b - 4300000 / 2000000)).toBeLessThan(0.01)   // in proportion to their value
+    expect(t.f).toBe(0)                                       // FDs not needed
+    // a small amount uses a few big funds, never tiny parts
+    const small = takeMoney(order, 90000)
+    const parts = small.lines.filter((l) => l.cls === 'equity' && l.take > 0).map((l) => l.take)
+    expect(parts.reduce((x, v) => x + v, 0)).toBe(40000)
+    expect(Math.min(...parts)).toBeGreaterThanOrEqual(10000)
+    // shareOut never gives more than a place holds, and always the exact amount
+    const m = shareOut([{ key: 'x', value: 1000.6 }, { key: 'y', value: 99000 }], 100000)
+    expect(m.get('x') + m.get('y')).toBe(100000)
+    expect(m.get('x')).toBeLessThanOrEqual(1000)
   })
   it('works out a 12-month EMI', () => {
     expect(Math.round(emiFor(100000, 12, 12))).toBe(8885)
