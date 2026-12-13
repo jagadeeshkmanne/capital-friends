@@ -22,5 +22,10 @@ Disallow: /family-nav
 Disallow: /retirement-buckets
 Disallow: /sif
 Disallow: /admin
+Disallow: /new-home
 
 Sitemap: https://capitalfriends.in/sitemap.xml
+
+# For AI assistants: a summary of the app and every feature
+# https://capitalfriends.in/llms.txt
+# https://capitalfriends.in/llms-full.txt
