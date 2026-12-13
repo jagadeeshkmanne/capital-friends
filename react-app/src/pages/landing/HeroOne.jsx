@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { track } from '../../services/track'
 import { FullSize, SCREENS } from './SeeTheApp'
-import { Faces, SceneDrive, SceneFamily, TxK } from './StoryHero'
+import { Count, Faces, SceneDrive, SceneFamily, TxK } from './StoryHero'
 
 // The new home page's hero, three columns on a laptop, all three starting and ending level with the phone:
 //   Left: what Capital Friends is, one button (Sign in with Google) with the maker's card beside it, and the live home
@@ -89,9 +89,9 @@ const FEATS = {
   ]],
 }
 const STORY = [
-  { S: SceneDrive, p: { ds: 1.55, xs: [60, 387, 714], bs: 18, still: true }, k: 1, vb: '40 6 980 404', I: FolderLock, t: 'Your data stays in your own Google Drive',
+  { S: SceneDrive, p: { ds: 1.55, xs: [60, 387, 714], bs: 18, still: true }, k: 1, vb: '40 6 980 404', I: FolderLock, h: 'in your own Google\u00a0Sheet', t: 'Your data stays in your own Google Drive',
     d: 'A private sheet in your Drive. Only you, and who you share it with, can see it.' },
-  { S: SceneFamily, p: { still: true }, k: 1.3, vb: '78 14 992 404', I: Mail, t: 'Your family is never in the dark',
+  { S: SceneFamily, p: { still: true }, k: 1.3, vb: '78 14 992 404', I: Mail, h: 'so your family knows it\u00a0all', t: 'Your family is never in the dark',
     d: 'A summary email tells them where every rupee, policy and nominee is.' },
 ]
 const STORY_MS = 7500
@@ -106,8 +106,8 @@ const STRIP = [
 
 // The live home page's drawings, side by side on a strip that slides left to the next one. A copy of the first drawing
 // sits at the end, so the strip always slides the same way: once it is shown, the strip jumps back to the real first one
-// (they look the same, so the jump is not seen). The dots switch; a mouse over it waits.
-function Story() {
+// (they look the same, so the jump is not seen). The dots switch; a mouse over it waits. onSlide: told which picture is on.
+function Story({ onSlide }) {
   const N = STORY.length
   const [pos, setPos] = useState(0)          // which drawing the strip shows: 0 .. N (N = the copy of the first)
   const [glide, setGlide] = useState(true)   // off for the jump from the copy back to the first
@@ -128,6 +128,7 @@ function Story() {
     return () => cancelAnimationFrame(r)
   }, [glide])
   const i = pos % N, st = STORY[i], I = st.I
+  useEffect(() => { onSlide?.(i) }, [i, onSlide])
   return (
     <div className="ho-story" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
       <div className="ho-sw">
@@ -170,6 +171,9 @@ export default function HeroOne({ signIn, GoogleIcon, families, familiesPlus, vi
   const [pos, setPos] = useState({ cur: 0, prev: -1, dir: 1 })   // the screen on show, the one sliding out, which way
   const [hold, setHold] = useState(false)    // the mouse is over the phone, the card or the index, or a finger on the phone
   const [open, setOpen] = useState(-1)       // the screen open full size, -1: none
+  const [si, setSi] = useState(0)            // the picture under the headline; the headline's end changes with it
+  const [rot, setRot] = useState(false)      // the end has changed once (the first one shows without moving)
+  const onSlide = useCallback((n) => { setSi(n); if (n) setRot(true) }, [])
   const sw = useRef(null), swiped = useRef(0)
   const { cur, prev, dir } = pos
   const next = useCallback(() => setPos((p) => ({ cur: (p.cur + 1) % N, prev: p.cur, dir: 1 })), [])
@@ -203,9 +207,9 @@ export default function HeroOne({ signIn, GoogleIcon, families, familiesPlus, vi
     <div className="ho-top">
       <div className="ho-kr">
         <p className="ho-k">Free for Indian families</p>
-        {families ? <p className="ho-live"><Faces w={46} h={20} /><b className="ho-num">{families}{familiesPlus ? '+' : ''}</b><span>families use it today</span></p> : null}
+        {families ? <p className="ho-live"><Faces w={46} h={20} /><b className="ho-num"><Count n={Number(families)} />{familiesPlus ? '+' : ''}</b><span>families use it today</span></p> : null}
       </div>
-      <h1 id="ho-h" className="ho-h"><span>Family net worth tracker,</span> <em>in your own Google&nbsp;Sheet</em></h1>
+      <h1 id="ho-h" className="ho-h"><span>Family net worth tracker,</span> <em key={si} className={rot ? 'ho-hx' : undefined}>{STORY[si].h}</em></h1>
       <p className="ho-sub">Every member's mutual funds, stocks, gold, FDs, EPF and loans in one place, with goal plans and alerts that tell you exactly what to do.</p>
     </div>
   )
@@ -293,11 +297,11 @@ export default function HeroOne({ signIn, GoogleIcon, families, familiesPlus, vi
           {phone}
           {card}
           {cta}
-          <Story />
+          <Story onSlide={onSlide} />
         </div>
       ) : (
         <div className="ho-in">
-          <div className="ho-l">{head}{cta}<Story /></div>
+          <div className="ho-l">{head}{cta}<Story onSlide={onSlide} /></div>
           {phone}
           {card}
         </div>
@@ -321,10 +325,12 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-k{margin:0;font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tl)}
 .ho-live{display:inline-flex;align-items:center;gap:8px;margin:0;padding:3px 12px 3px 4px;border-radius:999px;background:#fff;box-shadow:0 0 0 1px #ccfbf1,0 8px 18px -12px rgba(15,118,110,.55);font-size:13px;font-weight:600;color:#134e48;white-space:nowrap}
 .ho-live svg{flex:none}
-.ho-num{display:inline-grid;place-items:center;min-width:30px;height:24px;box-sizing:border-box;padding:0 8px;border-radius:999px;background:#0f766e;color:#fff;font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums;animation:hoPulse 1.8s ease-out infinite,hoGrow 1.8s ease-in-out infinite}
+.ho-num{display:inline-grid;place-items:center;min-width:48px;height:36px;margin:-5px 0;box-sizing:border-box;padding:0 12px;border-radius:999px;background:#0f766e;color:#fff;font-size:22px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;animation:hoPulse 1.6s ease-out infinite,hoGrow 1.6s ease-in-out infinite}
 .ho-h{margin:12px 0 0;font-size:clamp(32px,3vw,46px);line-height:1.08;letter-spacing:-.032em;font-weight:700;color:var(--ink);text-wrap:balance}
 .ho-h>span{display:block}
 .ho-h em{font-style:normal;color:var(--tl)}
+.ho-h em.ho-hx{display:inline-block;animation:hoWord .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes hoWord{from{opacity:0;transform:translateY(.32em)}to{opacity:1;transform:none}}
 .ho-sub{margin:18px 0 0;max-width:35em;font-size:clamp(15px,1.1vw,16px);line-height:1.65;color:#526077;text-wrap:pretty}
 .ho-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-top:clamp(18px,3.2vh,28px)}
 .ho-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:44px;padding:0 22px 0 5px;min-width:0;border:0;border-radius:999px;background:#1e1b4b;color:#fff;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 14px 26px -16px rgba(30,27,75,.75);transition:transform .18s,box-shadow .18s,background .18s}
@@ -418,8 +424,8 @@ body:has(.ho) .lh-in{max-width:1520px}
 @keyframes hoTxt{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 @keyframes hoBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes hoFade{from{opacity:0}to{opacity:1}}
-@keyframes hoPulse{0%{box-shadow:0 0 0 0 rgba(20,184,166,.65)}70%{box-shadow:0 0 0 10px rgba(20,184,166,0)}100%{box-shadow:0 0 0 0 rgba(20,184,166,0)}}
-@keyframes hoGrow{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes hoPulse{0%{box-shadow:0 0 0 0 rgba(20,184,166,.7)}70%{box-shadow:0 0 0 14px rgba(20,184,166,0)}100%{box-shadow:0 0 0 0 rgba(20,184,166,0)}}
+@keyframes hoGrow{0%,100%{transform:scale(1)}18%{transform:scale(1.16)}36%{transform:scale(1)}}
 @media (max-width:1279px){.ho-strip ul{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:14px;justify-content:stretch}.ho-strip li:nth-child(4n+1){padding-left:0;border-left:0}.ho-in{grid-template-columns:minmax(0,1fr) var(--pw);grid-template-areas:"l art" "card art";row-gap:26px;justify-content:stretch}.ho-card{align-self:start;max-width:440px}}
 .ho.m .ho-in{display:block;padding:18px max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px))}
 .ho.m .ho-top{text-align:center}

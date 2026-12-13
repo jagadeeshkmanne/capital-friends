@@ -137,10 +137,12 @@ body:has(.ho) .lh-in{max-width:1520px}
 .ho-k{margin:0;font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tl)}
 .ho-live{display:inline-flex;align-items:center;gap:8px;margin:0;padding:3px 12px 3px 4px;border-radius:999px;background:#fff;box-shadow:0 0 0 1px #ccfbf1,0 8px 18px -12px rgba(15,118,110,.55);font-size:13px;font-weight:600;color:#134e48;white-space:nowrap}
 .ho-live svg{flex:none}
-.ho-num{display:inline-grid;place-items:center;min-width:30px;height:24px;box-sizing:border-box;padding:0 8px;border-radius:999px;background:#0f766e;color:#fff;font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums;animation:hoPulse 1.8s ease-out infinite,hoGrow 1.8s ease-in-out infinite}
+.ho-num{display:inline-grid;place-items:center;min-width:48px;height:36px;margin:-5px 0;box-sizing:border-box;padding:0 12px;border-radius:999px;background:#0f766e;color:#fff;font-size:22px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;animation:hoPulse 1.6s ease-out infinite,hoGrow 1.6s ease-in-out infinite}
 .ho-h{margin:12px 0 0;font-size:clamp(32px,3vw,46px);line-height:1.08;letter-spacing:-.032em;font-weight:700;color:var(--ink);text-wrap:balance}
 .ho-h>span{display:block}
 .ho-h em{font-style:normal;color:var(--tl)}
+.ho-h em.ho-hx{display:inline-block;animation:hoWord .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes hoWord{from{opacity:0;transform:translateY(.32em)}to{opacity:1;transform:none}}
 .ho-sub{margin:18px 0 0;max-width:35em;font-size:clamp(15px,1.1vw,16px);line-height:1.65;color:#526077;text-wrap:pretty}
 .ho-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-top:clamp(18px,3.2vh,28px)}
 .ho-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:44px;padding:0 22px 0 5px;min-width:0;border:0;border-radius:999px;background:#1e1b4b;color:#fff;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 14px 26px -16px rgba(30,27,75,.75);transition:transform .18s,box-shadow .18s,background .18s}
@@ -234,8 +236,8 @@ body:has(.ho) .lh-in{max-width:1520px}
 @keyframes hoTxt{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 @keyframes hoBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes hoFade{from{opacity:0}to{opacity:1}}
-@keyframes hoPulse{0%{box-shadow:0 0 0 0 rgba(20,184,166,.65)}70%{box-shadow:0 0 0 10px rgba(20,184,166,0)}100%{box-shadow:0 0 0 0 rgba(20,184,166,0)}}
-@keyframes hoGrow{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes hoPulse{0%{box-shadow:0 0 0 0 rgba(20,184,166,.7)}70%{box-shadow:0 0 0 14px rgba(20,184,166,0)}100%{box-shadow:0 0 0 0 rgba(20,184,166,0)}}
+@keyframes hoGrow{0%,100%{transform:scale(1)}18%{transform:scale(1.16)}36%{transform:scale(1)}}
 @media (max-width:1279px){.ho-strip ul{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:14px;justify-content:stretch}.ho-strip li:nth-child(4n+1){padding-left:0;border-left:0}.ho-in{grid-template-columns:minmax(0,1fr) var(--pw);grid-template-areas:"l art" "card art";row-gap:26px;justify-content:stretch}.ho-card{align-self:start;max-width:440px}}
 .ho.m .ho-in{display:block;padding:18px max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px))}
 .ho.m .ho-top{text-align:center}
