@@ -6,6 +6,7 @@ import Modal from '../../components/Modal'
 import { Step, ShortStep, GOALS_HOME_CSS, AsideCtx, WithdrawStep } from './GoalsHome'
 import { L, StepRow, GP_CSS, realSteps } from './GoalsPlanPage'
 import { RetirementActions, useRetirementDue } from './RetirementBucketsPage'
+import { switchCovers } from '../../utils/goalTodo'
 
 export function ActionCard({ icon: I, color, title, why, button, onClick, children }) {
   return (
@@ -24,12 +25,19 @@ export function ActionCard({ icon: I, color, title, why, button, onClick, childr
   )
 }
 
-/** The steps that belong to this goal alone: withdraw on its date, and its part of Close the gap. Moves between equity
- *  and debt are for all goals together (This month on the Goals page), so they are not shown per goal. */
+/** The steps that belong to this goal alone: withdraw on its date, and its part of Add money. Moves between equity
+ *  and debt are for all goals together (Action needed on the Goals page). When one of those names this goal ("Make it
+ *  safer", or the family switch that brings it safe money), its page points to it (`moves`, `cover`), so it never says
+ *  "nothing to do" while the Goals page has a step for it. */
 export function goalActions(p, todo) {
   const own = (todo?.steps || []).filter((x) => x.t === 'ready' && x.goal?.goalId === p.goal.goalId)
   const st = realSteps(p).filter((x) => x.t !== 'switch' && !own.some((o) => o.t === x.t))
-  return { own, st }
+  const mine = (todo?.steps || []).filter((x) => (x.t === 'protect' || x.t === 'warn') && x.goal?.goalId === p.goal.goalId)
+  // "Make it safer" is one step per person when the goal's money is in two people's funds: one card, the total
+  const prot = mine.filter((x) => x.t === 'protect')
+  const moves = [...(prot.length > 1 ? [{ ...prot[0], total: prot.reduce((t, x) => t + (x.total || 0), 0) }] : prot), ...mine.filter((x) => x.t === 'warn')]
+  const cover = moves.length ? 0 : switchCovers(todo, p)
+  return { own, st, moves, cover }
 }
 
 /** All actions of one goal as cards, plus the window with the full steps. */
@@ -37,24 +45,30 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
   const { mt, navigate, pname } = ctx
   const g = p.goal
   const [detail, setDetail] = useState(null)
-  const { own, st } = goalActions(p, todo)
+  const { own, st, moves, cover } = goalActions(p, todo)
   const refillDue = useRetirementDue(p.isRet ? g : null)
   const retired = p.isRet && p.years <= 0
-  const left = p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} months` : `${Math.round(p.years * 2) / 2} years`
-  const cover = 0   // moves between equity and debt: This month, for all goals
-  const count = own.length + st.length + (refillDue ? 1 : 0)
+  const yw = Math.round((p.years || 0) * 2) / 2
+  const left = p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} months` : `${yw} year${yw === 1 ? '' : 's'}`
+  const count = own.length + st.length + (refillDue ? 1 : 0) + moves.length + (cover > 0 ? 1 : 0)
+  const toSteps = () => navigate('/goals?tab=month')   // the steps themselves are on the Goals page, for all goals together
   const due = new Date(g.targetDate)
   return (
     <AsideCtx.Provider value={aside || ctx.aside || {}}>
-      {count === 0 && <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-[14px] text-[var(--text-primary)]">✓ Nothing to do now.{!retired && p.sip > 0 ? ` Keep your SIP ${L(p.sip)}/month.` : ''}</div>}
+      {count === 0 && <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-[14px] text-[var(--text-primary)]">✓ Nothing to do now.{!retired ? ' Keep your SIPs running.' : ''}</div>}
       {refillDue && (
         <ActionCard icon={Layers} color="#f59e0b" title="Refill your Income bucket" why="your monthly income is paid from the Income bucket and it is running low. Move money into it from Stability (and Stability from Growth), as the steps show.">
           <div className="g2 mt-3"><style>{GOALS_HOME_CSS}</style><RetirementActions goal={g} slot="alert" /></div>
         </ActionCard>
       )}
+      {moves.map((s, i) => (s.t === 'warn'
+        ? <ActionCard key={`m${i}`} icon={ShieldCheck} color="#f59e0b" title={`Make it safer: move about ${L(s.total)} yourself`}
+            why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. This money is in shares, ELSS or hybrid funds, so the app can't list the units: sell about ${L(s.total)} of them and put it in a liquid or short-term debt fund.`} button="See all actions" onClick={toSteps} />
+        : <ActionCard key={`m${i}`} icon={ShieldCheck} color="#f59e0b" title={`Rebalance: move ${L(s.total)} of this goal's money to debt`}
+            why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. It is one of this month's actions on the Goals page, for all goals together: the units to sell and the fund to buy are there.`} button="See the steps" onClick={toSteps} />))}
       {cover > 0 && (
-        <ActionCard icon={ShieldCheck} color="#f59e0b" title={`Make it safer: about ${L(cover)} with this month's switch`}
-          why={`only ${left} to go and ${p.eqNow}% is in equity; the plan for now is ${p.eqTarget}%. The switch in this month's steps on the Goals page moves safe money to this goal, so it needs no switch of its own.`} />
+        <ActionCard icon={ShieldCheck} color="#f59e0b" title={`Rebalance: about ${L(cover)} of safe money comes to this goal`}
+          why={`only ${left} to go and ${p.eqNow}% is in equity; the plan for now is ${p.eqTarget}%. This month's switch on the Goals page (for all goals together) moves safe money to this goal, so it needs no step of its own.`} button="See the steps" onClick={toSteps} />
       )}
       {[...own, ...st].map((s, i) => {
         if (s.t === 'warn') return <ActionCard key={i} icon={ShieldCheck} color="#f59e0b" title={`Make it safer: move about ${L(s.total)} yourself`} why={`only ${left} to go and ${s.eqNow}% is in equity; the plan for now is ${s.eqTarget}%. This money is in shares, ELSS or hybrid funds, so the app can't list the units: sell about ${L(s.total)} of them and put it in a liquid or short-term debt fund.`} />
@@ -62,14 +76,14 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
         // its money is locked: what to sell when you pay, and what the statement shows (no button marks it done)
         if (s.t === 'ready') return <div key={i} className="g2 mb-3"><style>{GOALS_HOME_CSS}</style><WithdrawStep s={s} mt={mt} closeGoal={ctx.closeGoal} navigate={navigate} /></div>
         if (s.t === 'sip') {
-          // the goals share one pot of money: extra money is added once, for all goals (this month's "Close the gap")
+          // the goals share one pot of money: extra money is added once, for all goals (this month's "Add money")
           const all = (todo?.steps || []).find((x) => x.t === 'short')
-          if (all) return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Close the gap for all goals: ${L(all.sip)} a month more, or ${L(all.lump)} once`} why={`your goals share one pot of money, so extra money is added once, for all of them. It fills the emergency fund first, then High, Medium and Low priority goals. ${L(s.lump)} of the gap is this goal's.`} button="See options" onClick={() => setDetail(all)} />
+          if (all) return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Add money for all goals: ${L(all.lump)} once${all.sip > 0 ? `, or ${L(all.sip)} a month more${all.sipStops ? ' until you retire' : ''}` : ''}`} why={`your goals share one pot of money and SIPs, so money is added once, for all of them. It fills the emergency fund first, then the nearest goal, so ${L(s.lump)} of what is missing shows on this goal.`} button="See options" onClick={() => setDetail(all)} />
           return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Add ${L(s.amount)} a month`} why={`at today's pace the goal is ${L(s.lump)} short. A bigger SIP (or ${L(s.lump)} once) closes the gap by ${due.getFullYear()}.`} button="See the steps" onClick={() => setDetail(s)} />
         }
         return <ActionCard key={i} icon={ListChecks} color="#34d399" title={s.t === 'switch' ? 'Rebalance this goal' : 'Step to do'} why="the goal's mix is off its plan." button="See the steps" onClick={() => setDetail(s)} />
       })}
-      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.t === 'short' ? 'Close the gap for all goals' : 'How to do it'} wide maxHeight="max-h-[92vh]">
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.t === 'short' ? 'Add money for all goals' : 'How to do it'} wide maxHeight="max-h-[92vh]">
         {detail && (detail.t === 'short'
             ? <div className="g2"><style>{GOALS_HOME_CSS}</style><ShortStep s={detail} pname={pname} mt={mt} /></div>
           : detail.t === 'protect'
@@ -89,7 +103,7 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
 
 /** How many actions a goal has (for the count chips). */
 export function useGoalActionCount(p, todo) {
-  const { own, st } = goalActions(p, todo)
+  const { own, st, moves, cover } = goalActions(p, todo)
   const refillDue = useRetirementDue(p?.isRet ? p.goal : null)
-  return own.length + st.length + (refillDue ? 1 : 0)
+  return own.length + st.length + (refillDue ? 1 : 0) + moves.length + (cover > 0 ? 1 : 0)
 }

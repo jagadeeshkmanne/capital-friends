@@ -106,7 +106,7 @@ export default function GoalPlannerPage() {
             <>
               <GoalsStrip cells={[
                 { label: 'Goal amount', value: L(p.target), note: pay > 1 ? `over ${pay} years from ${yr}` : `in ${yr}, with inflation` },
-                { label: 'SIP needed', value: p.sipNeeded > 0 ? `${L(p.sipNeeded)}/mo` : 'None', note: 'from today, at the return you set' },
+                { label: 'SIP needed', value: p.sipNeeded > 0 ? `${L(p.sipNeeded)}/mo` : 'None', note: 'from today, with nothing saved yet' },
                 p.bucketMode
                   ? { label: 'Equity today', value: '3 buckets', note: 'retirement is under 5 years away' }
                   : { label: 'Equity today', value: `${p.eqTarget}%`, note: `${100 - p.eqTarget}% in debt and safe funds` },

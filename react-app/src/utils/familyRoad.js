@@ -3,17 +3,19 @@
 //
 // - Today: a goal's equity / debt is the family plan's (its glide path, but never more equity than the money that
 //   can move: EPF / PPF / NPS can't be sold and count as debt).
-// - Later years: it grows with its SIP at its expected return and follows the glide path for the years left
+// - Later years: it grows with its SIPs on its own path (utils/goalFlow.js): the equity part at the goal's return,
+//   the debt part at 7%, EPF / PPF / NPS at 8%, and it follows the glide path for the years left
 //   (85 / 75 / 65 / 50 / 30 / 10 % equity at >10 / 10 / 7 / 5 / 3 / 1 years), then it is paid.
 // - Paid over several years (college over 4 years): one part a year, each later part bigger (fees rise with the goal's
 //   inflation); what is not paid yet stays invested on the glide path of its own date.
 // - Retirement: 85% easing to 75% by 5 years before. Then its 3 buckets (bucketRefill.js) decide: Stability (5 years
 //   of expenses, hybrid and debt funds, EPF / PPF / NPS) is built first and Income (2 years, liquid funds) in the last 2
 //   years, a little each quarter when the market is good. Growth (equity) is the rest.
-import { projectValue } from './goalPlan'
+import { goalPath, runGoal } from './goalFlow'
 import { getGoalAllocation, payParts, BUCKET_BUILD_YEARS } from '../data/glidePath'
 import { getRetirementExpenseBasis } from './retirementBuckets'
 import { otherKind } from './goalPool'
+import { goalNeed, goalStatus } from './goalStatus'
 
 const isEF = (g) => g?.goalType === 'Emergency Fund'
 const yearOf = (g) => new Date(g.targetDate).getFullYear()
@@ -56,6 +58,47 @@ export function goalToday(p) {
 export const BIG_MOVE = 5   // points: a smaller step is left to new SIPs
 
 /**
+ * What one goal needs today, and how much of THAT should be safe money: its glide path share of what it needs (not of
+ * what it happens to hold), with EPF / PPF / NPS counted as debt. Retirement in its last 5 years and after: its 3
+ * buckets decide (Growth is the equity).
+ * @returns { need, eq, debt, locked }
+ */
+export function goalNeedSplit(p) {
+  const need = goalNeed(p)
+  const locked = Math.min(need, (p?.has || 0) * lockedShare(p))
+  let eq
+  if (p?.bucketMode) {
+    // its safe buckets as they are built: Stability (5 years of expenses) from 5 years before retiring, Income (2 years)
+    // in the last 2 years and after. Growth (equity) is the rest.
+    const monthly = getRetirementExpenseBasis(p.goal).monthlyExpense || 0
+    const safe = monthly * (STABILITY_MONTHS + ((p.years ?? 0) <= INCOME_BUILD_YEARS ? INCOME_MONTHS : 0))
+    eq = monthly > 0 ? Math.max(0, need - safe) : need * 0.75
+  } else eq = need * (p?.eqTarget || 0) / 100
+  eq = Math.max(0, Math.min(eq, need - locked))
+  return { need, eq, debt: need - eq, locked }
+}
+
+/**
+ * All goals together, today: what they need, in debt and in equity, against what the money for goals holds. The
+ * money is one pot, so this is where "enough or short" and "where should new money go" are decided (not goal by goal).
+ * A goal holding more than it needs (only EPF / PPF / NPS can do that: they stay with retirement) counts up to its need.
+ * @returns { rows: [{ p, need, eq, debt, locked }], need, has, short, eqNeed, debtNeed, eqHave, debtHave, locked,
+ *            bucketDebtShort, bucketGoals } the last two: safe money a retirement on its buckets still has to build
+ */
+export function allGoalsToday(plans) {
+  const rows = (plans || []).map((p) => ({ p, ...goalNeedSplit(p) }))
+  let need = 0, eqNeed = 0, has = 0, eqHave = 0, locked = 0, short = 0, bucketDebtShort = 0
+  const bucketGoals = []
+  for (const r of rows) {
+    const h = Math.min(r.p.has || 0, Math.max(r.need, 0)), e = Math.min(h, r.p.att?.equity || 0)
+    need += r.need; eqNeed += r.eq; has += h; eqHave += e; locked += Math.min(h, (r.p.has || 0) * lockedShare(r.p)); short += goalStatus(r.p).short || 0
+    // a retirement that follows its 3 buckets builds its safe money with its own steps (a little each quarter)
+    if (r.p.bucketMode) { bucketGoals.push(r.p.goal); bucketDebtShort += Math.max(0, r.debt - (h - e)) }
+  }
+  return { rows, need, has, short, eqNeed, debtNeed: need - eqNeed, eqHave, debtHave: has - eqHave, locked, bucketDebtShort, bucketGoals }
+}
+
+/**
  * One goal, year by year from nowYear until its last year (its date, its last payment, or retirement).
  * Each cell: { y, k, v, eq?, drop?, rise?, move?, pay?, part?, of?, due?, payThisYear?, income?, buckets?, step?, capped? }
  *   k  'hold'    saving for it: v = its money that year, eq = the equity % its plan wants (0..100)
@@ -72,14 +115,20 @@ export function goalYears(p, nowYear = new Date().getFullYear()) {
   // a date already passed and not yet withdrawn is due now: its first part is paid this year
   const due0 = p.isRet ? end : Math.max(end, nowYear), lastPay = due0 + n - 1
   const last = Math.max(nowYear, isEF(g) ? nowYear : p.isRet ? end : lastPay)
-  const has = p.has || 0, r = p.r || 0.1
-  const sip = Math.max(0, (p.sip || 0) + (p.addSip || 0) - (p.moved || 0))
-  const grow = (y) => (y <= nowYear ? has : projectValue({ has, sip, annualReturn: r, years: y - nowYear }))
-  // EPF / PPF / NPS stay in debt and grow about 8% a year; new SIPs go to funds, so the part that can be in equity
-  // grows over the years (today: exactly what the family plan uses)
-  const locked0 = has * lockedShare(p)
-  const capIn = (y, v) => (locked0 > 0 && v > 0 ? 1 - Math.min(1, (locked0 * Math.pow(1.08, Math.max(0, y - nowYear))) / v) : 1)
+  const has = p.has || 0
   const reached = (p.years ?? end - nowYear) <= 0
+  // its money month by month on its own path, with its SIPs and the extra SIP its plan asks for (a plan made by hand,
+  // as in the tests: one level SIP, EPF / PPF / NPS from its investments)
+  const locked0 = p.locked ?? has * lockedShare(p)
+  const path = p.path || goalPath({ ...g, expectedCAGR: Number(g.expectedCAGR) || p.r }, { years: Math.max(0, p.years ?? end - nowYear), target: p.target || 0 })
+  const flow = p.flow || { free: has - locked0, locked: locked0, lockedSip: 0, sip: Math.max(0, p.sip || 0) }
+  const rows = runGoal(path, { ...flow, plus: Math.max(-(typeof flow.sip === 'number' ? flow.sip : 0), (flow.plus || 0) + (p.addSip || 0) - (p.moved || 0)), trace: true }).rows
+  // year y = that many whole years from today; its last year = its date
+  const kOf = (y) => (y >= end ? path.n : Math.min(path.n, Math.max(0, Math.round((y - nowYear) / (path.dt || 1 / 12)))))
+  const grow = (y) => (y <= nowYear ? has : Math.max(0, rows[kOf(y)].before))
+  // EPF / PPF / NPS stay in debt (about 8% a year); new SIPs go to funds, so the part that can be in equity grows over
+  // the years (today: exactly what the family plan uses)
+  const capIn = (y, v) => { const l = y <= nowYear ? locked0 : rows[kOf(y)].locked; return l > 0 && v > 0 ? 1 - Math.min(1, l / v) : 1 }
   const parts = payParts(g, p.target || 0)
   const monthly = p.isRet ? (getRetirementExpenseBasis(g).monthlyExpense || 0) : 0
   const cells = []
@@ -101,7 +150,7 @@ export function goalYears(p, nowYear = new Date().getFullYear()) {
       if (y === due0) { c.payThisYear = parts[0]; rem = Math.max(0, v - parts[0]) }   // its date is later this year
     } else if (y <= lastPay) {
       const k = y - due0                                            // which part: 0 = the first
-      const before = k === 0 ? grow(y) : rem * (1 + r)
+      const before = k === 0 ? grow(y) : Math.max(0, rows[Math.min(path.N, path.n + 12 * k)]?.before ?? rem)
       const dueNow = y === nowYear                                  // date reached: what is ready now
       const pay = dueNow ? Math.min(before, parts[0]) : parts[k] ?? parts[parts.length - 1]
       rem = Math.max(0, before - pay)

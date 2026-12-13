@@ -7,16 +7,23 @@ import { itemsMonthly } from './portfolioSip'
  * user's own funds, the goal's own expected return and the app's glide path. Nothing is recommended
  * from outside: a switch only moves money between funds the goal already holds in that portfolio.
  *
- *   needToday   = what the goal should hold today so that it + the current SIP reaches the target
- *   gap         = have - needToday   (< 0 short, > 0 extra)
+ *   need        = what the goal should hold today so that it + its SIPs reaches the amount, on its own path: equity
+ *                 at the goal's return, debt at 7%, EPF / PPF / NPS at 8%, and less in equity as the date comes
+ *                 near (utils/goalFlow.js)
+ *   gap         = have - need   (< 0 short, > 0 extra)
  *   addSIP      = extra monthly SIP that closes a short gap by the goal date
  *   lumpToday   = one-time amount that closes it now (= the gap)
+ *   pool mode   = the money is one pot and so are the SIPs: money fills the goals nearest first (goalPool.js), then
+ *                 the family's running SIPs build what money does not cover, nearest goal first, each until its own
+ *                 date. So a SIP keeps counting for the later goals after a near goal is paid.
  *   switch      = only when the goal's equity is BAND points or more away from its glide path
  *                 sell units (known, the user holds them) -> buy a ₹ amount (units depend on that day's NAV)
  */
 import { getGoalAllocation, followsBucketPlan, spendsOverYears } from '../data/glidePath'
 import { getRetirementExpenseBasis } from './retirementBuckets'
 import { LOCK_DAYS } from './goalSetAside'
+import { goalPath, needFree, sipToCover, capToCover, lockedNeed } from './goalFlow'
+import { otherKind } from './goalPool'
 
 export const BAND = 5                     // percentage points of equity before a switch is shown
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
@@ -25,6 +32,9 @@ const EQ_MIN = 0.7                        // a holding with ≥70% equity counts
 
 const monthlyRate = (r) => Math.pow(1 + Math.max(0, r), 1 / 12) - 1
 const round500 = (x) => Math.ceil(x / 500) * 500
+
+// ── One flat return (the usual formulas). The plan itself uses the goal's path (goalFlow.js); these stay as the
+//    reference the path is tested against, and for a quick projection at one return. ──
 
 /** Value the goal should have today, given its current SIP keeps running (never below 0). */
 export function needToday({ target, years, annualReturn, sip }) {
@@ -110,7 +120,7 @@ export function splitSip({ att, amount, mfHoldings }) {
 /** Monthly SIP that grows to `amountToday * (1+r)^years` by the goal date (rounded up to ₹500). */
 export function sipForAmount({ amountToday, years, annualReturn }) {
   if (!(amountToday > 0) || !(years > 0)) return 0
-  const rm = monthlyRate(annualReturn), n = Math.round(years * 12)
+  const rm = monthlyRate(annualReturn), n = Math.max(1, Math.round(years * 12))   // at least one instalment (a date days away)
   const fv = amountToday * Math.pow(1 + annualReturn, years)
   const factor = rm > 0 ? (Math.pow(1 + rm, n) - 1) / rm : n
   return round500(fv / factor)
@@ -159,60 +169,135 @@ export function switchSteps({ att, targetEq, mfHoldings, eqOf }) {
   return out
 }
 
+// EPF / PPF / NPS / Sukanya in a goal's money: retirement only, never sold
+const isLockedItem = (it) => it.kind === 'other' && otherKind(it.holding) === 'retirement'
+
+/**
+ * One stream of SIPs for all goals (pool mode). The money was shared nearest goal first; here the family's running
+ * SIPs build what that money does not cover, nearest goal first: each goal takes a level amount (only what it needs)
+ * until its own date, from what the nearer goals leave in each month. All of it not enough = the goal is short.
+ * Sets each plan's flow.sip (what is there for it, month by month) and flow.cap (how much of it it takes).
+ * @returns [k] ₹ of the stream used in month k
+ */
+function shareStream(plans, streamAt, efRate = 0) {
+  const order = plans.filter((p) => !p.ef && !p.due && p.years > 0).sort((a, b) => a.years - b.years)
+  const used = new Float64Array(Math.max(13, order.reduce((m, p) => Math.max(m, p.path.n), 0)) + 2)
+  // an emergency fund being filled takes its part first, for a year
+  if (efRate > 0) for (let k = 1; k <= 12; k++) used[k] = Math.min(streamAt(k), efRate)
+  for (const p of order) {
+    const n = p.path.n, avail = new Float64Array(n + 1)
+    for (let k = 1; k <= n; k++) avail[k] = Math.max(0, streamAt(k) - used[k])
+    const cap = capToCover(p.path, { ...p.flow, sip: avail })
+    p.flow = { ...p.flow, sip: avail, cap }
+    for (let k = 1; k <= n; k++) used[k] += Math.min(avail[k], cap)
+  }
+  return used
+}
+
 /**
  * The whole plan for a family's active goals.
- * @returns { goals: [planGoal], portfolios: [{ portfolioId, value, equityPct, targetPct, goals }] }
+ * @param pool    the goals share one pot of money (goalPool.js) and one stream of SIPs
+ * @param stream  pool mode: the SIPs running in the money for goals (EPF / PPF / NPS contributions are not part of
+ *                it: they stay with their retirement goal). ₹ a month, or [{ amount, months }] when some of it stops
+ *                (a person's SIPs are counted until that person retires: `months` from today, Infinity = no end)
+ * @param sipMonths  pool mode: how many months new monthly money can be paid (until the family's first retirement;
+ *                Infinity = no end). The SIP that closes a gap is worked out over these months only.
+ * @param debtStream pool mode: ₹ a month of those SIPs that go into debt / liquid funds. What no goal with a date needs
+ *                of it fills the emergency fund first: an emergency fund it fills within a year is 'filling', not short.
+ * @returns { goals: [planGoal], portfolios: [{ portfolioId, value, equityPct, targetPct, goals }], stream, spareSip,
+ *            streamAt, efRate } stream: ₹ a month running today; streamAt(k): ₹ counted in month k; efRate: what an
+ *            emergency fund being filled takes of it in each of the next 12 months
  */
-export function buildGoalPlan({ goals, attribution, mfHoldings, mappings, eqOf, now = new Date(), pool = false }) {
+export function buildGoalPlan({ goals, attribution, mfHoldings, mappings, eqOf, now = new Date(), pool = false, stream = 0, sipMonths = Infinity, debtStream = 0 }) {
+  const plusUntil = pool && sipMonths > 0 ? sipMonths : Infinity
   const plans = (goals || []).filter((g) => g.targetDate && Number.isFinite(new Date(g.targetDate).getTime())).map((g) => {
-    const years = Math.max(0, (new Date(g.targetDate) - now) / YEAR_MS)
+    // an emergency fund is needed in full any day, so its date never "comes" (it is never due, never withdrawn on a
+    // date): a gap is filled over a year (or until its date, when that is further away)
+    const toDate = Math.max(0, (new Date(g.targetDate) - now) / YEAR_MS)
+    const ef = g.goalType === 'Emergency Fund'
+    const years = ef ? (pool ? Math.max(1, toDate) : toDate < 1 / 12 ? 1 : toDate) : toDate
     const r = Number(g.expectedCAGR) || 0.12
     const target = Number(g.targetAmount) || 0
     const att = attribution?.[g.goalId] || { total: 0, equity: 0, items: [] }
-    // SIP actually running today = the goal's share of the ongoing SIPs in its linked funds.
-    // (goal.monthlyInvestment is the SIP the plan NEEDS, not money that is really going in.)
-    // + monthly contributions to its EPF / PPF / NPS / RD (when the person entered them)
-    const sip = Math.round(itemsMonthly(att.items))
     const plannedSip = Number(g.monthlyInvestment) || 0
     // pool mode: a goal has only what the pool gives it (the old saved currentValue would count money twice)
     const has = att.total > 0 || pool ? att.total : (Number(g.currentValue) || 0)
-    const isRet = g.goalType === 'Retirement'
-    const rec = { ...(years > 0 || isRet || spendsOverYears(g) ? getGoalAllocation(g, years) : { equity: 0 }) }
+    const isRet = g.goalType === 'Retirement', multi = spendsOverYears(g)
+    const rec = { ...(years > 0 || isRet || multi ? getGoalAllocation(g, years) : { equity: 0 }) }
     const bucketMode = isRet && followsBucketPlan(g.goalType, years)
     const eqNow = att.total > 0 ? Math.round(att.equity / att.total * 100) : null
-    // the emergency fund is needed in full today (pool mode); other goals can grow towards their date
-    const need = pool && g.goalType === 'Emergency Fund' ? target : needTodayN({ target, years, annualReturn: r, sip, payYears: g.payYears, inflation: g.expectedInflation })
+    // its money is locked from a month before its date (utils/goalSetAside.js): ready to withdraw from then
+    const lockSoon = !isRet && !ef && years > 0 && years * 365.25 <= LOCK_DAYS
+    const due = years <= 0 || lockSoon
+    if (due && !isRet && !multi) rec.equity = 0 // a retired person's money keeps its bucket mix; a goal paid over years keeps the later parts invested
+    // EPF / PPF / NPS in its money (counted as debt, never sold) and what goes into them every month
+    const lockedItems = (att.items || []).filter(isLockedItem)
+    const locked = Math.min(has, lockedItems.reduce((t, it) => t + (Number(it.value) || 0), 0))
+    const lockedSip = itemsMonthly(lockedItems)
+    // SIP actually running in its own funds = its share of their ongoing SIPs + of the monthly contributions to its
+    // EPF / PPF / NPS / RD. (goal.monthlyInvestment is the SIP the plan NEEDS, not money that is really going in.)
+    const ownSip = itemsMonthly(att.items)
+    const path = goalPath(g, { now, years, target })
+    // what runs on its path: money that can move, EPF / PPF / NPS, and its monthly money. Pool mode: its part of the
+    // family's SIPs is set below (shareStream); else the SIPs of its own funds
+    const flow = { free: has - locked, locked, lockedSip, sip: pool ? 0 : Math.max(0, ownSip - lockedSip), cap: Infinity, plus: 0, plusUntil }
+    return { goal: g, plannedSip, years, yearsLeft: Math.ceil(years - 1e-9), r, target, has, eqNow, eqTarget: rec.equity, bucketMode, isRet, ef, multi, due, lockSoon, locked, lockedSip, ownSip, path, flow, att }
+  })
+  const parts = !pool ? [] : Array.isArray(stream) ? stream.filter((x) => x && x.amount > 0) : [{ amount: Math.max(0, Number(stream) || 0), months: Infinity }]
+  const streamAt = (k) => parts.reduce((t, x) => t + (k <= (x.months ?? Infinity) ? x.amount : 0), 0)
+  const S = streamAt(1)
+  // an emergency fund that is short is filled within a year by the SIPs into debt funds, when they are enough: it then
+  // takes that part of the SIPs first (the money for goals gives it safe money first), the other goals share the rest
+  const efp = pool ? plans.find((p) => p.ef) : null
+  const efShort = efp ? Math.max(0, efp.target - efp.has) : 0
+  const efFills = efShort > Math.max(1000, 0.02 * (efp?.target || 0)) && 12 * Math.max(0, Number(debtStream) || 0) >= efShort - 1
+  const used = pool ? shareStream(plans, streamAt, efFills ? efShort / 12 : 0) : null
+
+  for (const p of plans) {
+    const { path, flow, years, target, has, isRet, ef, multi, due, locked, lockedSip } = p
+    // what it should hold today
+    let need
+    if ((pool && ef) || (due && !multi)) need = target   // the emergency fund in full, any day; a goal whose date has come
+    else if (due) need = locked + needFree(path, { locked, lockedSip })   // paid over years: this year's part and the later ones
+    else {
+      const f = needFree(path, flow)
+      // covered without any money that can move (its EPF / PPF / NPS, or its SIPs, are enough): what it needs of those
+      need = f > 0 ? locked + f : locked > 0 ? lockedNeed(path, flow) : 0
+    }
     const gap = has - need
     const tol = Math.max(1000, 0.02 * need)
     // pool mode: a goal that already holds its full amount before its date is "achieved" (covered). Its mix still
     // follows its timeline (glide path): a goal 10 years away keeps growing in equity, one 1 year away is safe.
     const achieved = pool && years > 0 && target > 0 && has >= target * 0.98
-    // its money is locked from a month before its date (utils/goalSetAside.js): ready to withdraw from then
-    const lockSoon = !isRet && g.goalType !== 'Emergency Fund' && years > 0 && years * 365.25 <= LOCK_DAYS
-    const state = years <= 0 || lockSoon ? 'due' : achieved ? 'achieved' : gap < -tol ? 'short' : gap > tol ? 'extra' : 'onplan'
-    if ((years <= 0 || lockSoon) && !isRet && !spendsOverYears(g)) rec.equity = 0 // a retired person's money keeps its bucket mix; a goal paid over years keeps the later parts invested
+    let state = due ? 'due' : achieved ? 'achieved' : gap < -tol ? 'short' : gap > tol ? 'extra' : 'onplan'
+    // an emergency fund the running debt SIPs fill within a year is being filled: nothing more to add
+    let fillMonths = 0
+    if (ef && efFills && state === 'short') { state = 'filling'; fillMonths = Math.max(1, Math.ceil(-gap / Math.max(1, Number(debtStream) || 0))) }
+    // the SIP counted for it today: its part of the family's SIPs (pool mode) or the SIPs of its own funds
+    const sip = Math.round(pool ? (typeof flow.sip === 'number' ? 0 : Math.min(flow.sip[1] || 0, flow.cap)) + lockedSip : p.ownSip)
     const steps = []
     if (pool) {
       // one family plan does the equity / safe moves; a goal only shows what is its own
       if (state === 'due' && has > 0 && !isRet) steps.push({ t: 'ready' }) // retired: the buckets pay income instead
-    } else if (!bucketMode && years > 0 && eqNow !== null) {
-      for (const sw of switchSteps({ att, targetEq: rec.equity / 100, mfHoldings, eqOf })) steps.push({ t: 'switch', ...sw })
+    } else if (!p.bucketMode && years > 0 && p.eqNow !== null) {
+      for (const sw of switchSteps({ att: p.att, targetEq: p.eqTarget / 100, mfHoldings, eqOf })) steps.push({ t: 'switch', ...sw })
     }
-    if (bucketMode) steps.push({ t: 'buckets' })
+    if (p.bucketMode) steps.push({ t: 'buckets' })
     let addSip = 0
     if (state === 'short') {
-      addSip = sipForAmount({ amountToday: -gap, years, annualReturn: r })
+      // the level amount on top of its SIPs that closes the gap by its date (an emergency fund: within the year)
+      addSip = round500(pool && ef ? -gap / Math.max(1, Math.min(12, plusUntil)) : (sipToCover(path, flow) || 0))
       // new money goes to the goal's own fund of the right kind: safe fund for a near goal, equity fund for a far one
-      const wantEq = rec.equity >= 50
-      const split = splitSip({ att, amount: addSip, mfHoldings })
+      const wantEq = p.eqTarget >= 50
+      const split = splitSip({ att: p.att, amount: addSip, mfHoldings })
       const sipFund = split.length ? split[0].fund
-        : (att.items || []).filter((it) => it.kind === 'mf' && (wantEq ? it.eq >= EQ_MIN : it.eq <= SAFE_MAX)).sort((a, b) => b.value - a.value)[0]?.holding || null
+        : (p.att.items || []).filter((it) => it.kind === 'mf' && (wantEq ? it.eq >= EQ_MIN : it.eq <= SAFE_MAX)).sort((a, b) => b.value - a.value)[0]?.holding || null
       steps.push({ t: 'sip', amount: addSip, lump: -gap, sipFrom: sip, sipTo: sip + addSip, fund: sipFund, wantEq, split })
     }
-    // the monthly SIP this goal needs from today, given what it already holds (0 when it is already covered)
-    const sipNeeded = years > 0 ? sipForAmount({ amountToday: Math.max(0, needTodayN({ target, years, annualReturn: r, sip: 0, payYears: g.payYears, inflation: g.expectedInflation }) - has), years, annualReturn: r }) : 0
-    return { goal: g, plannedSip, sipNeeded, years, yearsLeft: Math.ceil(years - 1e-9), r, sip, target, has, need, gap, state, eqNow, eqTarget: rec.equity, bucketMode, isRet, steps, addSip, lumpToday: state === 'short' ? -gap : 0, att }
-  })
+    // the monthly SIP this goal needs from today with no other SIP, given what it already holds (0 when covered)
+    const sipNeeded = years > 0 ? round500(sipToCover(path, { free: flow.free, locked, lockedSip, plusUntil }) || 0) : 0
+    Object.assign(p, { sip, sipNeeded, need, gap, state, fillMonths, steps, addSip, lumpToday: state === 'short' ? -gap : 0 })
+  }
   // extra in one goal can pay for another goal's SIP: suggest moving SIP, never more than the goal's own SIP
   const donors = pool ? [] : plans.filter((p) => p.state === 'extra' && p.sip > 0 && p.years > 0)
   for (const rcv of plans.filter((p) => p.addSip > 0).sort((a, b) => a.years - b.years)) {
@@ -231,7 +316,8 @@ export function buildGoalPlan({ goals, attribution, mfHoldings, mappings, eqOf, 
     p.road = goalRoad(p)
   })
   plans.sort((a, b) => a.years - b.years)
-  return { goals: plans, portfolios: portfolioView({ plans, mappings }) }
+  // SIPs running that no goal needs this month (pool mode): the family is ahead by this much a month
+  return { goals: plans, portfolios: portfolioView({ plans, mappings }), stream: S, spareSip: used ? Math.max(0, S - used[1]) : 0, streamAt, sipMonths: plusUntil, efRate: efFills ? efShort / 12 : 0 }
 }
 
 /** One portfolio can carry many goals: its equity vs what its goals need together. */

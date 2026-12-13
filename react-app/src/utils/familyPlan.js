@@ -2,8 +2,9 @@ import { LTCG_FREE, taxOn } from './familyTax'
 /**
  * One family plan for all goals (instead of switch steps per goal or per portfolio).
  *
- * Compares the equity the goals hold together with the equity their glide paths want together.
- * Inside the band (5 points of the goals' money) there is nothing to do. Otherwise the cheapest moves first:
+ * Compares the equity the goals hold together with the equity their glide paths want together (of what the goals
+ * need today: when they are short, new money comes first and fills the kind that is short, so less is sold).
+ * Inside the band (10 points of the goals' money) there is nothing to do. Otherwise the cheapest moves first:
  *   1. redirect SIPs for the next 6 months (no selling, no tax): from the funds most above your own target
  *   2. (too little equity) invest idle cash into equity funds that are below target
  *   3. last resort, ONE net switch in as few portfolios as possible: sell units of the funds most above
@@ -27,8 +28,10 @@ const navOf = (h) => Number(h.currentNav) || ((Number(h.currentValue) || 0) / (N
  * @param cashItems   included cash / savings items [{ id, name, value }] (money not needed by the emergency fund)
  * @param eqOf        holding => equity share 0..1
  */
-/** ownerOf: { portfolioId: person } (default: each portfolio is its own person); taxOf: familyTax.taxInfo() */
-export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, lockedIds = new Set(), ownerOf = null, taxOf = null, lockedRs = {} }) {
+/** ownerOf: { portfolioId: person } (default: each portfolio is its own person); taxOf: familyTax.taxInfo();
+ *  efCredit: ₹ of the emergency fund's equity that the debt SIPs already running replace within a year (not moved) */
+export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, lockedIds = new Set(), ownerOf = null, taxOf = null, lockedRs = {}, efCredit = 0 }) {
+  const eqHeld = (p) => Math.max(0, (p.att?.equity || 0) - (p.ef ? Math.max(0, efCredit) : 0))
   // retirement in its last 5 years and after follows its own 3 buckets (Income, Stability in hybrid / debt funds,
   // Growth): its money is not part of this equity / debt check, so the two never ask for opposite moves
   const buckets = (plans || []).filter((p) => p.has > 0 && p.bucketMode)
@@ -39,12 +42,26 @@ export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, 
     const items = p.att?.items || []
     const locked = items.filter((it) => lockedIds.has(it.portfolioId)).reduce((t, it) => t + it.value, 0)
     const want = Math.min(p.has - locked, p.has * (p.eqTarget || 0) / 100)
-    const have = p.att?.equity || 0
+    const have = eqHeld(p)
     return { p, items, gap: have - want, locked, want, have }
   })
   const P = live.reduce((t, p) => t + p.has, 0)
-  const haveE = live.reduce((t, p) => t + (p.att?.equity || 0), 0)
-  const gapAll = per.reduce((t, x) => t + x.gap, 0)
+  const haveE = live.reduce((t, p) => t + eqHeld(p), 0)
+  // When the goals are short, "Add money" brings what is missing, into the kind that is short first. So money moves
+  // between equity and debt only for what that new money does not fix: the check is on what the goals NEED today
+  // (a short goal's missing money too, and a goal that holds nothing yet), not only on what they hold. With no goal
+  // short this is the same as comparing what they hold with its own target.
+  let needAll = 0, needE = 0
+  for (const p of (plans || []).filter((q) => !q.bucketMode)) {
+    const need = Math.max(p.has || 0, p.need || 0)
+    if (!(need > 0)) continue
+    const lk = (p.att?.items || []).filter((it) => lockedIds.has(it.portfolioId)).reduce((t, it) => t + it.value, 0)
+    needAll += need; needE += Math.min(need - lk, need * (p.eqTarget || 0) / 100)
+  }
+  const overE = haveE - needE, overD = (P - haveE) - (needAll - needE)   // more than needed, in equity and in debt
+  // too much equity: only what is over moves to debt (new money fills the rest of the debt). Too little equity:
+  // only the debt that is over moves (new money brings the rest of the equity). Both short: nothing moves.
+  const gapAll = overE > 0 ? overE : overD > 0 ? -overD : 0
   // what the money should hold and holds, in three parts: equity, debt that can be used for any goal, and
   // EPF / PPF / NPS (retirement only, never sold); plus retirement's 3 buckets when it follows them
   const locked = per.reduce((t, x) => t + x.locked, 0)
@@ -128,12 +145,14 @@ export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, 
     const ownerKey = (pid) => (ownerOf && ownerOf[pid]) || pid
     const tx = (f) => (taxOf && taxOf[keyOf(f.h)]) || { oldShare: 1, gOld: 0, gNew: 0 }
     // what can be sold: the giving goals' share of each fund of that kind, never locked money
+    // a fund with a SIP running keeps a little (its SIP goes on, and a fund sold to its last unit drops out of the plan)
     const C = F.filter((f) => fromKind(f) && !isLocked(f.h) && f.mine > 0)
-      .map((f) => { const t = tx(f); return { f, owner: ownerKey(f.h.portfolioId), old: f.mine * t.oldShare, gOld: t.gOld, gNew: t.gNew, sold: 0 } })
+      .map((f) => { const t = tx(f), max = f.sipAll > 0 ? Math.max(0, Math.min(f.mine, f.v - Math.max(1000, 0.01 * f.v))) : f.mine; return { f, max, owner: ownerKey(f.h.portfolioId), old: max * t.oldShare, gOld: t.gOld, gNew: t.gNew, sold: 0 } })
+      .filter((c) => c.max > 0)
     // inside a person: funds most above your target first, then the ones held longest
     const order = (a, b) => (b.f.overRs - a.f.overRs) || (b.old - a.old) || (b.f.v - a.f.v)
-    let need = Math.min(left, C.reduce((t, c) => t + c.f.mine, 0) * 0.9)   // never every last unit
-    const take = (c, amount) => { const a = Math.max(0, Math.min(amount, c.f.mine - c.sold, need)); c.sold += a; need -= a; return a }
+    let need = Math.min(left, C.reduce((t, c) => t + c.max, 0) * 0.9)   // never every last unit
+    const take = (c, amount) => { const a = Math.max(0, Math.min(amount, c.max - c.sold, need)); c.sold += a; need -= a; return a }
     const owners = [...new Set(C.map((c) => c.owner))]
     // a. selling equity: each person's units held over a year, while their gains stay inside their ₹1.25 lakh
     if (tooMuchEq && taxOf) {
@@ -148,7 +167,7 @@ export function familyPlan({ plans, mfHoldings, included, cashItems = [], eqOf, 
     }
     // b. then other units held over a year (12.5% tax), c. newer units last (20%); the largest first, fewest sales
     for (const c of [...C].sort(order)) { if (need < 500) break; take(c, c.old - c.sold) }
-    for (const c of [...C].sort(order)) { if (need < 500) break; take(c, c.f.mine - c.sold) }
+    for (const c of [...C].sort(order)) { if (need < 500) break; take(c, c.max - c.sold) }
     // the sells, and for each person one buy of the same total in their own name
     for (const o of owners) {
       const mine = C.filter((c) => c.owner === o && c.sold >= 500)

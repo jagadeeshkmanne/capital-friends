@@ -204,7 +204,7 @@ def goals():
         b += f'<g class="a-rise a-d{i+1}"><rect x="{x-1.5}" y="{y-60}" width="3" height="60" fill="{c}"/><path d="M{x} {y-60}h34l-10 10 10 10h-34z" fill="{c}"/>' + text(x + 17, y - 44, yr, 10, '#fff', 800, 'middle') + '</g>'
         b += card(x - 80, y - 125, 170, 50, f'a-rise a-d{i+2}') + bust(x - 55, y - 100, k, 18) + text(x - 30, y - 104, lab.split(' · ')[0], 12, NAVY, 700) + text(x - 30, y - 88, lab.split(' · ')[1] if ' · ' in lab else 'on track', 11, EMERALD, 700)
     b += f'<g class="a-car"><rect x="-16" y="-9" width="32" height="18" rx="5" fill="{EMERALD}"/><rect x="-8" y="-15" width="16" height="8" rx="3" fill="{EMERALD}"/><circle cx="-9" cy="9" r="4" fill="{NAVY}"/><circle cx="9" cy="9" r="4" fill="{NAVY}"/></g>'
-    b += text(100, 290, 'today', 12, SLATE, 700) + text(500, 300, 'equity → safe as each date comes near, only in good markets', 12, SLATE, 600, 'middle')
+    b += text(100, 290, 'today', 12, SLATE, 700) + text(500, 300, 'equity → safe as each date comes near, for all goals together', 12, SLATE, 600, 'middle')
     return svg(b)
 
 def buckets():

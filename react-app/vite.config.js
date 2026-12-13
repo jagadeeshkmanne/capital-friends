@@ -55,6 +55,9 @@ export default defineConfig({
       output: {
         manualChunks: {
           'ag-grid': ['ag-grid-community', 'ag-grid-react'],
+          // React itself in a file of its own: it changes only when React is upgraded, so after a deploy the browser
+          // keeps it and downloads just the app's own code again
+          react: ['react', 'react-dom', 'react-dom/client', 'react-router', 'react-router-dom', 'scheduler'],
         },
       },
     },

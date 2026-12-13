@@ -46,18 +46,32 @@ export function goalStatus(p, now = new Date()) {
     else { badge = 'Retired · on track' }
   } else if (p.state === 'short') {
     tone = 'warn'; short = -p.gap; badge = `${L(short)} short`; gap = ['warn', badge]; gapNote = 'today'
+  } else if (p.state === 'filling') {
+    // the emergency fund, filled by the SIPs already running into debt funds: nothing to add
+    const m = Math.max(1, p.fillMonths || 12)
+    badge = `Filling · ${L(-p.gap)} to go`; gap = ['ok', `${L(-p.gap)} to go`]; gapNote = `your SIPs fill it in about ${m} month${m > 1 ? 's' : ''}`
   } else if (p.state === 'achieved') {
-    badge = 'Fully funded 🎉'; gap = ['ok', 'Covered']; gapNote = 'the full amount is set aside'
+    badge = 'Fully funded 🎉'; gap = ['ok', 'Covered']; gapNote = 'the full amount is allocated'
   } else if (p.state === 'extra' && p.gap > Math.max(10000, 0.05 * (p.target || 0))) { // small surpluses just read "On track"
     badge = `On track · ${L(p.gap)} ahead`; gap = ['ok', `${L(p.gap)} ahead`]; gapNote = 'more than needed today'
   }
-  const when = retired ? (past >= 12 ? `retired ${Math.floor(past / 12)} yr${past >= 24 ? 's' : ''} ago` : 'retired')
+  const ef = g.goalType === 'Emergency Fund'
+  const when = ef ? 'needed any time'   // an emergency fund has no date to wait for
+    : retired ? (past >= 12 ? `retired ${Math.floor(past / 12)} yr${past >= 24 ? 's' : ''} ago` : 'retired')
     : ahead ? ((d) => `in ${d} day${d > 1 ? 's' : ''} · locked`)(Math.max(1, Math.round(p.years * 365.25)))
     : due ? `date reached ${agoText(past)}`
     : p.years < 1 ? ((m) => `${m} month${m > 1 ? 's' : ''} left`)(Math.max(1, Math.round(p.years * 12))) : ((y) => `${y} year${y > 1 ? 's' : ''} left`)(Math.round(p.years * 2) / 2)
-  const ef = g.goalType === 'Emergency Fund'
   const needNote = due ? 'the goal amount' : ef ? 'all of it, today' : (p.sip || 0) > 0 ? `with your SIP ${L(p.sip)}/mo` : 'no SIP running'
   return { tone, badge, gap, gapNote, short, due, retired, overdue: due && past >= 1 ? past : 0, when, needNote }
+}
+
+/** What a goal needs today, as the goal list shows it: its amount when its date has come (less what was already
+ *  withdrawn), else what it should hold today to reach its amount on time (the full amount once retired, and for the
+ *  emergency fund). The list's All goals row and the summary add these up. */
+export function goalNeed(p) {
+  const g = p?.goal || {}
+  if (p?.state === 'due' && !p.isRet) return Math.max(0, (Number(g.payYears) > 1 && p.need > 0 ? p.need : (p.target || 0)) - (p.withdrawn || 0))
+  return p?.need || 0
 }
 
 export const GOAL_ICON = {

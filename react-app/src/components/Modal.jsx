@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { X, Calendar, ArrowLeft } from 'lucide-react'
-import DatePicker from 'react-datepicker'
-import 'react-datepicker/dist/react-datepicker.css'
 import { useMask } from '../context/MaskContext'
 import { lazy, Suspense } from 'react'
 import { useIsPhone } from './native'
 const PhoneSheet = lazy(() => import('../phone/PhoneSheet'))
+const DatePicker = lazy(() => import('./DatePickerLazy'))   // loads the first time a date field is shown
 
 export default function Modal(props) {
   // phones: every dialog in the app opens as a bottom sheet you can drag down to close
@@ -133,9 +132,12 @@ export function FormDateInput({ value, onChange, sensitive, ...props }) {
     onChange(`${y}-${m}-${d}`)
   }
 
+  const cls = `w-full px-3 py-2 pr-9 text-sm bg-[var(--bg-input)] border border-[var(--border-input)] rounded-lg text-[var(--text-primary)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--sidebar-active-text)] focus:ring-1 focus:ring-[var(--sidebar-active-text)] transition-colors ${sensitive && masked ? 'sensitive-blur' : ''}`
+  // while the picker loads (a moment, the first time), the same box shows the date
+  const still = <input readOnly className={cls} placeholder="Select date" value={dateValue ? dateValue.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''} />
   return (
     <div className="relative cf-datepicker">
-      <DatePicker
+      <Suspense fallback={still}><DatePicker
         selected={dateValue}
         onChange={handleChange}
         dateFormat="dd MMM yyyy"
@@ -144,9 +146,9 @@ export function FormDateInput({ value, onChange, sensitive, ...props }) {
         showYearDropdown
         dropdownMode="select"
         placeholderText="Select date"
-        className={`w-full px-3 py-2 pr-9 text-sm bg-[var(--bg-input)] border border-[var(--border-input)] rounded-lg text-[var(--text-primary)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--sidebar-active-text)] focus:ring-1 focus:ring-[var(--sidebar-active-text)] transition-colors ${sensitive && masked ? 'sensitive-blur' : ''}`}
+        className={cls}
         {...props}
-      />
+      /></Suspense>
       <Calendar size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)] pointer-events-none" />
     </div>
   )

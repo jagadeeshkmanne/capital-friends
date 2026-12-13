@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { attributeGoals, equityFraction } from './goalAttribution'
+import { attributeGoals, attributeFamilyGoals, goalTargetEquity, equityFraction } from './goalAttribution'
 
 const eqFund = (pid, code, v) => ({ portfolioId: pid, schemeCode: code, category: 'Equity', units: 100, currentValue: v })
 const debtFund = (pid, code, v) => ({ portfolioId: pid, schemeCode: code, category: 'Debt', units: 100, currentValue: v })
@@ -69,5 +69,53 @@ describe('goal attribution', () => {
     expect(f('PPFAS')).toBeGreaterThan(0.3)
     expect(f('PPFAS')).toBeCloseTo(f('N50'), 6)
     expect(r.RET.total).toBeCloseTo(1000000, 0)
+  })
+})
+
+describe('goal attribution · a retired person and the order goals take the safe money', () => {
+  const now = new Date('2026-06-15T00:00:00')
+  const inY = (y) => new Date(now.getTime() + y * 365.25 * 864e5).toISOString().slice(0, 10)
+  const ret = (y) => ({ goalId: 'RET', goalType: 'Retirement', targetAmount: 10000000, targetDate: inY(y) })
+  const ef = { goalId: 'EF', goalType: 'Emergency Fund', targetAmount: 600000, targetDate: inY(1) }
+
+  it('a retirement goal keeps its mix after its date (its buckets decide then); any other goal is all safe on its date', () => {
+    expect(goalTargetEquity(ret(20), now)).toBeCloseTo(0.85, 6)
+    expect(goalTargetEquity(ret(2), now)).toBeCloseTo(0.75, 6)
+    expect(goalTargetEquity(ret(-1), now)).toBeCloseTo(0.75, 6)     // retired a year ago: not 0
+    expect(goalTargetEquity(ret(-12), now)).toBeCloseTo(0.75, 6)
+    expect(goalTargetEquity({ goalId: 'CAR', goalType: 'Car', targetDate: inY(-0.1) }, now)).toBe(0)
+    expect(goalTargetEquity(ef, now)).toBe(0)
+  })
+
+  it('retired: the emergency fund keeps the debt fund, retirement takes the equity (no false "make it safer")', () => {
+    const r = attributeFamilyGoals({ now, goals: [ret(-1), ef],
+      mappings: [{ goalId: 'RET', portfolioId: 'P', allocationPct: 80 }, { goalId: 'EF', portfolioId: 'P', allocationPct: 20 }],
+      mfHoldings: [eqFund('P', 'E', 2000000), debtFund('P', 'D', 1000000)] })
+    expect(Math.round(r.EF.total)).toBe(600000)
+    expect(pct(r.EF)).toBe(0)                      // all of it from the debt fund
+    expect(Math.round(r.RET.total)).toBe(2400000)
+    expect(Math.round(r.RET.equity)).toBe(2000000) // all the equity, and the debt the emergency fund left
+  })
+
+  it('goals that want the same mix: the emergency fund takes the safe money first, then the nearest date', () => {
+    const car = { goalId: 'CAR', goalType: 'Car', targetAmount: 500000, targetDate: inY(-0.05) }      // due: all safe
+    const trip = { goalId: 'TRIP', goalType: 'Vacation', targetAmount: 500000, targetDate: inY(-0.01) } // due later: all safe
+    const maps = ['TRIP', 'CAR', 'EF'].map((goalId) => ({ goalId, portfolioId: 'P', allocationPct: 100 / 3 }))
+    // only ₹4 L of debt for three goals that all want safe money (₹3 L each)
+    const r = attributeFamilyGoals({ now, goals: [trip, car, ef], mappings: maps, mfHoldings: [eqFund('P', 'E', 500000), debtFund('P', 'D', 400000)] })
+    expect(pct(r.EF)).toBe(0)                       // first: all debt
+    expect(Math.round(r.CAR.total - r.CAR.equity)).toBe(100000)   // then the earlier date gets what is left
+    expect(pct(r.TRIP)).toBe(100)                   // the later one holds equity until money is moved
+    // the order of the goal list or of the links does not change it
+    const r2 = attributeFamilyGoals({ now, goals: [ef, car, trip], mappings: maps.slice().reverse(), mfHoldings: [eqFund('P', 'E', 500000), debtFund('P', 'D', 400000)] })
+    for (const id of ['EF', 'CAR', 'TRIP']) expect(Math.round(r2[id].equity)).toBe(Math.round(r[id].equity))
+  })
+
+  it('no order given (attributeGoals used directly): as before, the larger share first', () => {
+    const r = attributeGoals({ goals: [{ goalId: 'A' }, { goalId: 'B' }], targetOf: () => 0,
+      mappings: [{ goalId: 'A', portfolioId: 'P', allocationPct: 30 }, { goalId: 'B', portfolioId: 'P', allocationPct: 70 }],
+      mfHoldings: [eqFund('P', 'E', 500000), debtFund('P', 'D', 500000)] })
+    expect(pct(r.B)).toBe(29)                       // B (the larger share) takes the debt first: 5 L of its 7 L
+    expect(pct(r.A)).toBe(100)
   })
 })

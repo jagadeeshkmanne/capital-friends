@@ -1,6 +1,6 @@
-# Capital Friends
+# Capital Friends: free family net worth tracker for India
 
-**Free, open-source family portfolio tracker for India. Your data stays in a Google Sheet in your own Google Drive.**
+**Track every family member's mutual funds, stocks, FDs, EPF, PPF, NPS, gold, insurance and loans in one place, plan goals and retirement, and keep all of it in a Google Sheet in your own Google Drive. Free and open source.**
 
 🌐 Live app: **[capitalfriends.in](https://capitalfriends.in)** · [Guides](https://capitalfriends.in/guides/) · [Demo videos](https://www.youtube.com/@capitalfriendsin)
 
@@ -9,6 +9,14 @@ Capital Friends tracks everything an Indian family owns and owes — mutual fund
 > Sign in with Google → a private spreadsheet is created in your Drive → the app reads and writes only that sheet, as you.
 
 **Free forever, no ads, no paid tier.** Built by an investor for his own family, and shared for families like his.
+
+<p align="center">
+  <img src="react-app/public/landing/app/home.webp" width="190" alt="Family net worth: every member's money as one number">
+  <img src="react-app/public/landing/app/mf-summary.webp" width="190" alt="Mutual funds: invested, profit, XIRR and the Nifty indexes">
+  <img src="react-app/public/landing/app/rebalance.webp" width="190" alt="Rebalance: the exact units to switch">
+  <img src="react-app/public/landing/app/goals.webp" width="190" alt="Goals: what each goal needs today and has">
+</p>
+<p align="center"><sub>Screens from the app, with a made-up sample family.</sub></p>
 
 > [!TIP]
 > **Open data for everyone.** The mutual fund holdings behind Capital Friends are published as a free, open API: what every Indian mutual fund holds, month by month. No key, no sign-up.
@@ -23,6 +31,7 @@ Capital Friends tracks everything an Indian family owns and owes — mutual fund
 - [How it compares](#how-it-compares)
 - [Trade-offs](#trade-offs)
 - [Get started](#get-started)
+- [Free calculators and guides](#free-calculators-and-guides)
 - [FAQ](#faq)
 - [How it works](#how-it-works)
 - [Repository layout](#repository-layout)
@@ -55,12 +64,17 @@ Capital Friends tracks everything an Indian family owns and owes — mutual fund
 | Stocks | Holdings from a broker Excel file or a CDSL/NSDL statement, per demat account; prices update daily. |
 | Everything else | Fixed deposits, PPF, EPF, NPS, bonds, gold and silver by weight at today's rate, property. Loans with EMI and months left. Insurance with nominees and a coverage check. |
 | Family | Add spouse, parents and children; see each person on their own or the whole family together. Add a family member's Google account so they can sign in with their own account and see the family view. |
+| Fund insights | What your funds really hold, from each fund house's monthly holdings: asset mix, market cap, sectors, top stocks, and the overlap between your funds. |
+| Performance | Your own NAV for the family, each portfolio and fund, against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250 index funds over the same dates, plus rolling returns from 1 to 10 years. |
 | Family net worth | One dashboard: net worth, allocation, funds below their own all-time high, portfolios that need a rebalance, goals on track. |
 | Rebalancing | A target allocation per portfolio; fix drift by splitting the SIP, adding a lump sum, or buy-and-sell. |
-| Goals | Goals funded from the money you already have, with a glide path that moves equity to safety on time. |
+| Goals | Each goal shows its amount, what it needs today and what is allocated to it, so you see at a glance if it is on track. Your money and SIPs are one pot for all goals (the emergency fund first, then the nearest goal); when goals are short, one amount, once or as a SIP a month, covers all of them. A glide path moves equity to safety as the date comes near, with a de-risk alert in each person's own name; education can be paid over several years; every goal has a year-by-year plan. |
+| Need money | Type an amount and see what to take out first: cash and liquid funds, then a share of each equity fund in profit, with the tax and when it reaches your bank. FDs and funds in a loss come last. |
+| Income and expenses | A monthly family budget: what comes in, where it goes, and the EMIs. |
 | Retirement buckets | Income (2 years of expenses), Stability (the next 5 years), Growth (the rest). Filled quarterly from five years before retirement, with refill rules for good, bad and recovery years, so you never have to sell equity in a crash. |
 | Financial health check | Seven yes/no questions most families miss (term and health cover, emergency fund, nominees, a will…) turned into action items. |
 | Family email | A daily or monthly email to the family members you choose, with where everything is. |
+| In an emergency | A page for the family with who to call, where the papers are and plain claim steps for health and term insurance. |
 | Privacy | No passwords, no server database, and a mask that hides names and numbers on screen. |
 
 Every feature has a plain-English guide at [capitalfriends.in/guides](https://capitalfriends.in/guides/). The app shows facts about your own money; it is not investment advice.
@@ -81,7 +95,7 @@ Many families use it alongside the app they invest with. A longer comparison: [F
 ## Trade-offs
 
 - **No account linking.** Holdings come from statements and files you import, or what you type in. A fresh CAS each month keeps everything current; NAVs and prices update daily on their own.
-- **A web app, not a native app.** It works in the phone browser; there is no Play Store or App Store app.
+- **A web app, not a store app.** It works in the phone browser and can be added to the home screen; there is no Play Store or App Store app yet.
 - **India only.** Rupees, AMFI NAVs and NSE prices.
 
 ## Get started
@@ -89,6 +103,15 @@ Many families use it alongside the app they invest with. A longer comparison: [F
 1. Open [capitalfriends.in](https://capitalfriends.in) and sign in with Google. A private Google Sheet is created in your Drive.
 2. Add family members and their bank and investment accounts.
 3. Import each member's CAMS + KFintech CAS ([how to get it](https://capitalfriends.in/cams-cas-import/)) and stock statements, then add FDs, EPF, gold, insurance and loans.
+
+## Free calculators and guides
+
+No sign-in needed:
+
+- **Calculators:** [SIP (with step-up)](https://capitalfriends.in/sip-calculator/) · [Lumpsum](https://capitalfriends.in/lumpsum-calculator/) · [SWP](https://capitalfriends.in/swp-calculator/) · [XIRR](https://capitalfriends.in/xirr-calculator/) · [CAGR](https://capitalfriends.in/cagr-calculator/) · [Retirement corpus](https://capitalfriends.in/retirement-corpus-calculator/) · [FIRE](https://capitalfriends.in/fire-calculator/) · [Emergency fund](https://capitalfriends.in/emergency-fund-calculator/) · [Net worth](https://capitalfriends.in/net-worth-calculator/)
+- **[Goal planner](https://capitalfriends.in/goal-planner/):** plan any goal year by year.
+- **Guides, step by step with real app screens:** [Start here](https://capitalfriends.in/family-net-worth-tracker/) · [Import your CAMS statement](https://capitalfriends.in/cams-cas-import/) · [Mutual fund tracker](https://capitalfriends.in/mutual-fund-portfolio-tracker/) · [Fund insights and overlap](https://capitalfriends.in/mutual-fund-overlap/) · [Performance vs index](https://capitalfriends.in/mutual-fund-nav/) · [Goals and glide path](https://capitalfriends.in/goal-based-investing/) · [Need money](https://capitalfriends.in/which-investment-to-sell-first/) · [Retirement buckets](https://capitalfriends.in/retirement-bucket-strategy/) · [Insurance and emergency note](https://capitalfriends.in/insurance-tracker/) · [Income and expenses](https://capitalfriends.in/family-income-expense-tracker/)
+- **For spreadsheet users:** [Mutual fund tracker in Google Sheets](https://capitalfriends.in/mutual-fund-tracker-google-sheet/) · [Net worth tracker spreadsheet](https://capitalfriends.in/net-worth-tracker-spreadsheet/) · [Free portfolio trackers in India, compared](https://capitalfriends.in/best-free-portfolio-tracker-india/)
 
 ## FAQ
 

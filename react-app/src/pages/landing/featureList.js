@@ -17,7 +17,7 @@ export const MODULES = [
     [TrendingUp, 'Performance vs index', "Your funds' own NAV against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250, with rolling returns.", 'New'],
   ] },
   { k: 'plan', name: 'Plan your goals', short: 'Plan', tag: 'One shared pool for every goal', c: '#d97706', icon: Target, items: [
-    [Target, 'Goals', 'On track, or the SIP or lump sum each goal still needs.'],
+    [Target, 'Goals', 'On track or short, and one amount, once or a month, that covers all of them.'],
     [ListChecks, 'Money for goals', 'Tick what counts. EPF, PPF and NPS stay for retirement.'],
     [CalendarRange, 'Year by year', "Each goal's equity and debt split, safer as its date comes near."],
     [Layers, 'Retirement buckets', 'The next 2 years of spending kept safe, refilled from growth.'],

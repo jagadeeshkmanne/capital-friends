@@ -18,17 +18,23 @@ import { getGoalAllocation, spendsOverYears } from '../data/glidePath'
 const EQUITY_CATS = new Set(['Equity', 'ELSS', 'Index'])
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
 
-/** Target equity share (0..1) a goal's money should have today. Goals due now / Emergency Fund: 0. */
+/** Target equity share (0..1) a goal's money should have today. Goals due now / Emergency Fund: 0. A retirement
+ *  goal keeps its mix after its date too (the money must last for decades; its buckets then decide), the same as
+ *  the pool treats it (utils/goalPool.js goalWant), so a retired person's emergency fund keeps the safe money. */
 export function goalTargetEquity(goal, now = new Date()) {
   if (!goal?.targetDate) return null
   const yearsLeft = (new Date(goal.targetDate) - now) / YEAR_MS
-  if (goal.goalType === 'Emergency Fund' || !(yearsLeft > 0 || (spendsOverYears(goal) && yearsLeft > -1))) return 0
+  if (goal.goalType === 'Emergency Fund') return 0
+  if (goal.goalType === 'Retirement') return (getGoalAllocation(goal, Math.max(0, yearsLeft)).equity || 0) / 100
+  if (!(yearsLeft > 0 || (spendsOverYears(goal) && yearsLeft > -1))) return 0
   return (getGoalAllocation(goal, yearsLeft).equity || 0) / 100
 }
 
-/** attributeGoals for a family's active goals with the app's glide path targets. */
+/** attributeGoals for a family's active goals with the app's glide path targets. Goals that want the same mix
+ *  take the safe money in the pool's order: the emergency fund first, then the nearest date. */
 export function attributeFamilyGoals({ goals, mappings, mfHoldings, stockHoldings, otherInvList, allocMap, now = new Date() }) {
-  return attributeGoals({ goals, targetOf: (g) => goalTargetEquity(g, now), mappings, mfHoldings, stockHoldings, otherInvList, allocMap })
+  const rankOf = (g) => (g.goalType === 'Emergency Fund' ? -Infinity : new Date(g.targetDate).getTime() || 0)
+  return attributeGoals({ goals, targetOf: (g) => goalTargetEquity(g, now), rankOf, mappings, mfHoldings, stockHoldings, otherInvList, allocMap })
 }
 
 /** Share of a mutual fund holding that is equity (0..1), from the fund's breakdown or its category. */
@@ -53,16 +59,21 @@ export function equityFraction(h, allocMap) {
 /**
  * @param goals       [{ goalId, ... }] the goals that take part (active ones)
  * @param targetOf    goal => target equity share 0..1 (null/undefined = no target: served last)
+ * @param rankOf      goal => order among goals with the same target (lower first); optional
  * @param mappings    [{ goalId, portfolioId, allocationPct }]
  * @returns { [goalId]: { total, equity, items: [{ kind, portfolioId, key, holding, value, eq, fraction }] } }
  *          `fraction` = part of that holding (units / value) that belongs to the goal.
  */
-export function attributeGoals({ goals, targetOf, mappings, mfHoldings, stockHoldings, otherInvList, allocMap }) {
+export function attributeGoals({ goals, targetOf, rankOf, mappings, mfHoldings, stockHoldings, otherInvList, allocMap }) {
   const out = {}
   const goalIds = new Set((goals || []).map((g) => g.goalId))
   ;(goals || []).forEach((g) => { out[g.goalId] = { total: 0, equity: 0, items: [] } })
   const tgt = {}
   ;(goals || []).forEach((g) => { const t = targetOf ? targetOf(g) : null; tgt[g.goalId] = t === null || t === undefined || !Number.isFinite(t) ? 1 : Math.max(0, Math.min(1, t)) })
+  // among goals that want the same mix: who takes the safe money first (lower = earlier); none given: the larger share
+  const rank = {}
+  ;(goals || []).forEach((g) => { rank[g.goalId] = rankOf ? rankOf(g) : 0 })
+  const byRank = (a, b) => (rank[a] === rank[b] ? 0 : rank[a] < rank[b] ? -1 : 1)
 
   // group the links by investment
   const bySource = {}
@@ -73,8 +84,8 @@ export function attributeGoals({ goals, targetOf, mappings, mfHoldings, stockHol
     ;(bySource[m.portfolioId] = bySource[m.portfolioId] || []).push({ goalId: m.goalId, share: pct / 100 })
   })
 
-  Object.keys(bySource).forEach((pid) => {
-    // the holdings of this investment, each with its value and equity share
+  // the holdings of each investment, each with its value and equity share
+  const sources = Object.keys(bySource).map((pid) => {
     let items = (mfHoldings || []).filter((h) => h.portfolioId === pid && Number(h.units) > 0)
       .map((h) => ({ kind: 'mf', key: `${pid}::${h.schemeCode || h.fundCode}`, holding: h, value: Number(h.currentValue) || 0, eq: riskFraction(h, allocMap) }))
     if (!items.length) {
@@ -86,14 +97,22 @@ export function attributeGoals({ goals, targetOf, mappings, mfHoldings, stockHol
       if (inv) items = [{ kind: 'other', key: `${pid}::other`, holding: inv, value: Number(inv.currentValue) || 0, eq: inv.investmentCategory === 'Equity' || isGoldHolding(inv) ? 1 : 0 }]
     }
     items = items.filter((it) => it.value > 0)
-    if (!items.length) return
     const totalValue = items.reduce((s, it) => s + it.value, 0)
-    const left = items.map((it) => it.value)            // value of each holding not yet given to a goal
+    const shareSum = bySource[pid].reduce((s, l) => s + l.share, 0)
+    return { pid, items, totalValue, scale: shareSum > 1 ? 1 / shareSum : 1 }   // links adding up to more than 100%: scale down
+  }).filter((x) => x.items.length)
+  // A goal's safe money is counted across all it holds: its EPF / PPF / NPS, FDs and cash are debt too, so a portfolio
+  // gives it only the debt it still misses (the same as the money for goals shares it: utils/goalPool.js). Deposits and
+  // shares are split first, then the mutual fund portfolios.
+  const allOf = {}, debtAll = {}
+  for (const x of sources) for (const l of bySource[x.pid]) allOf[l.goalId] = (allOf[l.goalId] || 0) + x.totalValue * l.share * x.scale
+  const kindRank = (x) => (x.items[0].kind === 'other' ? 0 : x.items[0].kind === 'stock' ? 1 : 2)
+  sources.sort((a, b) => kindRank(a) - kindRank(b))
 
+  sources.forEach(({ pid, items, totalValue, scale }) => {
+    const left = items.map((it) => it.value)            // value of each holding not yet given to a goal
     // most cautious goal first (lowest target equity); ties: the larger share first, then id for stability
-    const links = bySource[pid].slice().sort((a, b) => (tgt[a.goalId] - tgt[b.goalId]) || (b.share - a.share) || String(a.goalId).localeCompare(String(b.goalId)))
-    let shareSum = links.reduce((s, l) => s + l.share, 0)
-    const scale = shareSum > 1 ? 1 / shareSum : 1     // links adding up to more than 100%: scale down
+    const links = bySource[pid].slice().sort((a, b) => (tgt[a.goalId] - tgt[b.goalId]) || byRank(a.goalId, b.goalId) || (b.share - a.share) || String(a.goalId).localeCompare(String(b.goalId)))
 
     // holdings grouped by equity share: inside a group a goal takes the same slice of every fund,
     // so two goals sharing a portfolio both hold a part of each equity fund (not one fund each)
@@ -117,8 +136,8 @@ export function attributeGoals({ goals, targetOf, mappings, mfHoldings, stockHol
         const x = Math.min(amount, avail)
         grp.forEach((i) => take(i, (left[i] / avail) * x))
       }
-      // 1) the debt it needs, from the most debt-like holdings
-      const wantDebt = budget * (1 - tgt[l.goalId])
+      // 1) the debt it still needs (of all its money, less the debt it already holds elsewhere), most debt-like first
+      const wantDebt = Math.min(budget, Math.max(0, (allOf[l.goalId] || 0) * (1 - tgt[l.goalId]) - (debtAll[l.goalId] || 0)))
       for (const grp of groups) {
         const need = wantDebt - debtGot, room = budget - taken
         if (need <= 1e-6 || room <= 1e-6) break
@@ -136,6 +155,7 @@ export function attributeGoals({ goals, targetOf, mappings, mfHoldings, stockHol
       }
       g.total += taken
       g.equity += taken - debtGot
+      debtAll[l.goalId] = (debtAll[l.goalId] || 0) + debtGot
     })
   })
   return out

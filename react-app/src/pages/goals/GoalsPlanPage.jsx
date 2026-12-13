@@ -1,4 +1,4 @@
-import { goalStatus, goalIcon } from '../../utils/goalStatus'
+import { goalStatus, goalNeed, goalIcon } from '../../utils/goalStatus'
 import { Wallet, Pencil, Plus, TrendingUp, ShieldCheck, ArrowLeft, Target, Lightbulb } from 'lucide-react'
 // Main Goals page (/goals, goal detail at /goals/plan/:goalId; the classic page is /goals/classic): one road for all goals, this month's steps from today's fund
 // values, and a page per goal with its own year-by-year road. The old Goals page is untouched.
@@ -33,7 +33,7 @@ export const STATUS = { off: ['Off your plan', 'var(--accent-rose)'], step: ['St
 export const gapTxt = (p) => {
   const gs = goalStatus(p)
   if (gs.due || gs.retired) return gs.short > 0 ? [gs.gap[1], 'var(--accent-rose)'] : [gs.due ? 'Due now' : 'On plan', gs.due ? 'var(--accent-amber)' : '#22c55e']
-  return p.state === 'short' ? [`${L(-p.gap)} short`, 'var(--accent-rose)'] : p.state === 'extra' ? [`${L(p.gap)} extra`, 'var(--accent-blue)'] : p.state === 'achieved' ? ['Fully funded', '#22c55e'] : ['On plan', '#22c55e']
+  return p.state === 'short' ? [`${L(-p.gap)} short`, 'var(--accent-rose)'] : p.state === 'extra' ? [`${L(p.gap)} extra`, 'var(--accent-blue)'] : p.state === 'achieved' ? ['Fully funded', '#22c55e'] : p.state === 'filling' ? [gs.gap[1], '#22c55e'] : ['On plan', '#22c55e']
 }
 export const realSteps = (p) => p.steps.filter((s) => s.t !== 'buckets')
 
@@ -63,6 +63,7 @@ export default function GoalsPlanPage() {
   }, [mfHoldings, stockHoldings, otherInvList, banks, liabilityList, mfPortfolios, stockPortfolios])
 
   const { plan, todo } = useGoalsPlan()
+  // the goal form shows what all goals together would need with the goal as typed (one pot, no SIP per goal)
   // a goal closes when the person ticks what they withdrew in its Withdraw step (pages/goals/GoalsHome.jsx LockView)
   const active = useMemo(() => (goalList || []).filter((g) => g.isActive !== false), [goalList])
   const [rebal, setRebal] = useState(null)
@@ -104,13 +105,13 @@ export default function GoalsPlanPage() {
       <Modal open={!!rebal} onClose={() => setRebal(null)} title="Rebalance" wide>{rebal && <MFRebalanceDialog filterPortfolioId={rebal} />}</Modal>
       <Modal open={moneyOpen} onClose={() => { setMoneyOpen(false); if (sp.get('money')) { sp.delete('money'); setSp(sp, { replace: true }) } }} title="Allocate Money for Goals" wide>{moneyOpen && <MoneyForGoals pool={pool} onSaved={() => { setMoneyOpen(false); if (sp.get('money')) { sp.delete('money'); setSp(sp, { replace: true }) } }} />}</Modal>
       <Modal open={!!form && form !== 'list'} onClose={() => setForm(null)} title={form?.edit ? 'Edit Goal' : 'Add Goal'} wide>
-        {form && form !== 'list' && <GoalForm key={form?.edit?.goalId || 'new-' + (form?.type || '')} initial={form?.edit || undefined} live={(() => { const p = form?.edit && plan?.goals?.find((x) => x.goal.goalId === form.edit.goalId); return p ? { has: p.has, sip: p.sip } : undefined })()} defaultType={form?.type} onSave={saveGoal} onDelete={form?.edit ? removeGoal : undefined} onCancel={() => setForm(null)} />}
+        {form && form !== 'list' && <GoalForm key={form?.edit?.goalId || 'new-' + (form?.type || '')} initial={form?.edit || undefined} live={(() => { const p = form?.edit && plan?.goals?.find((x) => x.goal.goalId === form.edit.goalId); return p ? { has: p.has, sip: p.sip, locked: p.locked, lockedSip: p.lockedSip } : undefined })()} pooled defaultType={form?.type} onSave={saveGoal} onDelete={form?.edit ? removeGoal : undefined} onCancel={() => setForm(null)} />}
       </Modal>
       <Modal open={form === 'list'} onClose={() => setForm(null)} title="Edit goals">
         <div className="space-y-2">
           {(goalList || []).filter((g) => g.isActive !== false).map((g) => (
             <button key={g.goalId} onClick={() => setForm({ edit: g })} className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] hover:border-emerald-500/60 text-left">
-              <span className="min-w-0"><span className="block text-sm font-semibold text-[var(--text-primary)] truncate">{icon(g)} {g.goalName}</span><span className="block text-xs text-[var(--text-muted)]">{g.familyMemberName || 'Family'} · {g.priority || 'Medium'} priority{g.targetDate ? ` · ${new Date(g.targetDate).getFullYear()}` : ''}</span></span>
+              <span className="min-w-0"><span className="block text-sm font-semibold text-[var(--text-primary)] truncate">{icon(g)} {g.goalName}</span><span className="block text-xs text-[var(--text-muted)]">{g.familyMemberName || 'Family'}{g.targetDate ? ` · ${new Date(g.targetDate).getFullYear()}` : ''}</span></span>
               <Pencil size={14} className="shrink-0 text-emerald-400" />
             </button>
           ))}
@@ -332,7 +333,7 @@ function GoalCard({ p, mt, navigate }) {
   const nextTxt = next && ({ safer: 'Make safer', ease: 'Equity starts easing', bucket: 'Start retirement buckets', goal: p.isRet ? 'Retire' : 'Goal year', spend: 'Live from buckets' }[next.k])
   return (
     <div className="gp-vc" onClick={() => navigate(`/goals/plan/${encodeURIComponent(p.goal.goalId)}`)}>
-      <div className="gp-vh"><Ring p={p} /><div><b>{icon(p.goal)} {mt(p.goal.goalName)}</b><span>Due {new Date(p.goal.targetDate).getFullYear()} · {goalStatus(p).when}</span></div><Dot c={sc}>{stt}</Dot></div>
+      <div className="gp-vh"><Ring p={p} /><div><b>{icon(p.goal)} {mt(p.goal.goalName)}</b><span>{p.goal.goalType === 'Emergency Fund' ? 'Needed any time' : `Due ${new Date(p.goal.targetDate).getFullYear()} · ${goalStatus(p).when}`}</span></div><Dot c={sc}>{stt}</Dot></div>
       <Grid cells={goalCells(p, gp)} />
       <MixRow p={p} />
       <NeedRow p={p} />
@@ -439,7 +440,7 @@ export function targetNow(p) {
   const t = goalToday(p), now = new Date().getFullYear()
   if (p.goal.goalType === 'Emergency Fund') return { value: 'All in debt', note: 'needed any time' }
   if (t.buckets) return { value: '3 buckets', note: t.buckets.monthly > 0 ? `Income ${L(t.buckets.income)} · Stability ${L(t.buckets.stability)}` : 'add monthly expenses to the goal' }
-  if (!(t.has > 0)) return { value: '—', note: 'nothing set aside yet' }
+  if (!(t.has > 0)) return { value: '—', note: 'nothing allocated yet' }
   const ep = Math.round((t.needEq / t.has) * 100)
   const nx = goalYears(p, now).find((c, i) => i > 0 && c.eq != null && c.v > 0)
   return { value: `${ep}% equity`, ep, note: `${100 - ep}% debt${nx && nx.eq !== ep ? ` · ${nx.y === now + 1 ? 'next year' : `in ${nx.y}`} ${nx.eq}% equity` : ''}` }
@@ -455,36 +456,35 @@ function GoalDetail({ p, ctx, todo, onEdit }) {
   const nAct = useGoalActionCount(p, todo)
   const n = Math.max(1, Number(g.payYears) || 1), y = new Date(g.targetDate).getFullYear()
   const short = p.state === 'short' && p.years > 0
-  const [tab, setTab] = useState('today')
-  const tg = targetNow(p)
+  const [tab, setTab] = useState('years')
+  const ef = g.goalType === 'Emergency Fund'
   return (
     <>
       <style>{GOALS_HOME_CSS}</style>
       {/* 1. Back, the goal and its date */}
       <div className="gd-top">
         <button type="button" className="gd-back" onClick={ctx.back}><ArrowLeft size={15} /> Back</button>
-        <div className="gd-tt"><b>{icon(g)} {mt(g.goalName)}</b><small>Due {new Date(g.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · {gs.when}{n > 1 ? ` · paid over ${n} years` : ''}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></div>
+        <div className="gd-tt"><b>{icon(g)} {mt(g.goalName)}</b><small>{g.goalType === 'Emergency Fund' ? 'Needed any time' : `Due ${new Date(g.targetDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · ${gs.when}`}{n > 1 ? ` · paid over ${n} years` : ''}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></div>
         <span className={`gd-st ${gs.tone === 'warn' ? 'warn' : ''}`}>{gs.badge}</span>
         {onEdit && <button type="button" className="gd-ed" onClick={onEdit}><Pencil size={13} /> Edit goal</button>}
       </div>
       {/* 2. its numbers on one strip */}
       <GoalsStrip cells={[
-        { label: 'Goal amount', value: L(p.target), note: n > 1 ? `over ${n} years from ${y}` : `in ${y}` },
+        { label: 'Goal amount', value: L(p.target), note: ef ? 'kept ready, any day' : n > 1 ? `over ${n} years from ${y}` : `in ${y}` },
+        { label: 'Needed today', value: L(goalNeed(p)), note: gs.due ? 'it is due now' : ef ? 'all of it, any day' : gs.retired ? 'the goal amount' : goalNeed(p) < 1 && p.has < 1 ? 'your SIPs build it' : p.isRet ? 'to retire on time, with your SIPs' : 'to reach it on time, with your SIPs' },
         gs.due && !p.isRet
           ? { label: 'Locked for it', value: L(ctx.aside?.[g.goalId]?.now ?? p.has), note: p.withdrawn > 0 ? `${L(p.withdrawn)} already withdrawn` : 'other goals don\'t count it' }
-          : { label: 'Set aside today', value: L(p.has), note: short ? `of ${L(p.need)} needed` : 'all it needs today', tone: short ? 'warn' : '' },
-        { label: 'Status', value: gs.gap[1], note: short ? 'part of Close the gap for all goals' : gs.gapNote, tone: gs.gap[0] },
-        { label: 'SIP a month', value: p.sip > 0 ? L(p.sip) : 'None', note: p.sip > 0 ? 'its share of your SIPs' : 'no SIP running' },
-        { label: 'Target today', value: tg.value, note: tg.note },
+          : { label: 'Allocated today', value: L(p.has), note: short ? 'not enough yet' : 'all it needs', tone: short ? 'warn' : '' },
+        { label: 'Status', value: gs.gap[1], note: short ? 'see Add money, for all goals' : gs.gapNote, tone: gs.gap[0] },
       ]} />
       {/* 3. what to do now: a panel when there is something to do, one green line when not */}
       {nAct > 0
         ? <div className="gp-panel gd-act"><div className="gp-ph"><h2>Action required · {nAct}</h2></div><GoalActionCards p={p} todo={todo} ctx={ctx} /></div>
         : <GoalActionCards p={p} todo={todo} ctx={ctx} />}
-      {/* 4. tabs: the target today, the target year by year, and retirement's buckets */}
+      {/* 4. its plan year by year (today first), retirement's buckets, and how it works. Equity and debt against the
+          target are checked for all goals together, on the Goals page */}
       <div className="gp-panel gd-body">
-        <GoalTabs value={tab} onChange={setTab} options={[['today', 'Target today'], ['years', 'Year by year'], p.isRet && ['buckets', 'Buckets'], ['help', 'How it works']]} />
-        {tab === 'today' && <GoalToday p={p} bare />}
+        <GoalTabs value={tab} onChange={setTab} options={[['years', 'Plan by year'], p.isRet && ['buckets', 'Buckets'], ['help', 'How it works']]} />
         {tab === 'years' && <PlanByYear p={p} bare />}
         {tab === 'help' && <GoalHelp p={p} />}
         {tab === 'buckets' && ((p.years <= 0 || p.bucketMode)
@@ -506,7 +506,8 @@ export function GoalHelp({ p }) {
   const P = (x) => <p>{x}</p>
   const items = [
     ['Which funds is this goal\'s money in?', P(<>All your goals share the money you picked in <b>Allocate Money for Goals</b>: mutual funds, stocks, FDs and cash{ret ? ', plus EPF / PPF / NPS for retirement' : ''}. No fund belongs to one goal. The app works out how much each goal needs today and checks all the money together, so one set of steps serves every goal.</>)],
-    ['What does "On track" mean?', P(<>What is set aside for it today, plus its share of your SIPs, grows to the goal amount by its date at the expected return. <b>₹X short</b> means it won't. Then <b>Close the gap</b> on the Goals page shows one SIP increase or one amount to invest once, for all short goals together, with the portfolios and funds to put it in.</>)],
+    ['What does "On track" mean?', P(<>What is allocated to it today, plus the SIPs counted for it, grows to the goal amount by its date. <b>₹X short</b> means it won't. Then <b>Add money</b> on the Goals page shows one lump sum, or one SIP increase, for all goals together, with the funds to put it in. There is no separate SIP for each goal.</>)],
+    !ef && ['How is "Needed today" worked out?', P(<>It is what this goal should hold today to reach {L(p.target)}{n > 1 ? ` (paid over ${n} years)` : ''} on time. The app grows the money the way the plan really holds it: the part in equity at the return set on the goal ({Math.round((p.r || 0.12) * 1000) / 10}%), the part in debt at 7%{ret ? ', EPF / PPF / NPS at 8%' : ''}. As the date comes near, more of it is in debt, so it grows slower in its last years, and that is counted. Your SIPs are counted too: the money you have fills the emergency fund and the nearest goals first, and your running SIPs build what is left, nearest goal first.</>)],
     !ef && !t.buckets && ['What is the target split?', <>{P(<>How much of its money should be in equity and how much in debt{ep != null ? ` (today ${ep}% equity · ${100 - ep}% debt)` : ''}. A far goal keeps more equity to grow; as the date comes near, a little moves to debt each year, so a market fall can't hurt the money you need soon:</>)}
       {!ret && <GlideTable yearsLeft={p.years} />}
       {ret && P(<>Retirement keeps 85% equity when more than 10 years away, easing to 75% between 10 and 5 years, then moves into its 3 buckets.{t.locked > 1 ? ' EPF / PPF count as debt, so it never holds more equity than the rest of its money.' : ''}</>)}</>],
@@ -516,7 +517,7 @@ export function GoalHelp({ p }) {
     ret && ['How do the 3 buckets work?', P(<>From 5 years before retiring, its money moves into <b>Income</b> (2 years of expenses, liquid funds), <b>Stability</b> (the next 5 years: hybrid and debt funds, FDs, EPF / PPF / NPS) and <b>Growth</b> (equity, for later years). They fill a little each quarter when the market is good. After retiring, monthly income comes from Income; once a year Income is refilled from Stability, and Stability from Growth after good years. In a market fall Growth is left alone to recover.</>)],
     ret && t.locked > 1 && ['Why do EPF and PPF count as debt?', P(<>They earn a fixed rate and can't be sold, so they count as safe money, for retirement only. That is why retirement can't hold more equity than the rest of its money.</>)],
     ['Where do I see which funds to sell or buy?', P(<>On the Goals page, under <b>Action needed</b> (This month): one list for all goals, with the exact funds and units in each portfolio, in the order to do them. It shows only when all goals together are more than 10 points away from their target. Smaller gaps close by themselves with your SIPs, so you don't sell (or pay tax) for nothing.</>)],
-    ['What if the market falls?', P(<>Money you need soon is already in debt, so it is safe. Money needed later has years to recover. If the goal ends up short, Close the gap shows what to add.</>)],
+    ['What if the market falls?', P(<>Money you need soon is already in debt, so it is safe. Money needed later has years to recover. If the goal ends up short, Add money shows what to add.</>)],
     ['What do I need to do?', P(<>Keep your SIPs running, import your latest statements, and open the Goals page now and then. When it says <b>Action needed</b>, do the steps in order. More questions are answered on the Goals page, under <b>How it works</b>.</>)],
   ]
   // two topics side by side on a laptop: this goal, and what to know about the plan
@@ -591,23 +592,23 @@ export function GoalToday({ p, bare }) {
         <span className="tt-a d"><b>{r.money - r.eq > 0.5 ? pc(r.money - r.eq, r.money) : '0%'}</b><small>{r.money - r.eq > 0.5 ? L(r.money - r.eq) : ''}{r.note && r.money - r.eq > 0.5 ? ` · ${r.note}` : ''}</small></span></>
   const table = rows.length ? (
     <div className="tt-t">
-      <span className="tt-hd">For</span><span className="tt-hd tt-sa">Set aside today</span><span className="tt-hd e">Equity target</span><span className="tt-hd d">Debt target</span>
+      <span className="tt-hd">For</span><span className="tt-hd tt-sa">Allocated today</span><span className="tt-hd e">Equity target</span><span className="tt-hd d">Debt target</span>
       {rows.map((r, k) => (
         <Fragment key={k}>
-          <span className="tt-f"><b>{r.label}</b><small>{r.when}</small><small className="tt-ph">{L(r.money)} set aside</small></span>
+          <span className="tt-f"><b>{r.label}</b><small>{r.when}</small><small className="tt-ph">{L(r.money)} allocated</small></span>
           <span className="tt-a tt-sa"><b>{L(r.money)}</b></span>
           {cell(r)}
         </Fragment>
       ))}
       {total && <>
-        <span className="tt-f tt-tot"><b>Whole goal</b><small className="tt-ph">{L(total.money)} set aside</small></span>
+        <span className="tt-f tt-tot"><b>Whole goal</b><small className="tt-ph">{L(total.money)} allocated</small></span>
         <span className="tt-a tt-sa tt-tot"><b>{L(total.money)}</b></span>
         {total.mixed != null ? <span className="tt-m tt-tot"><small>{total.mixed}</small></span>
           : <><span className="tt-a e tt-tot"><b>{pc(total.eq, total.money)}</b><small>{L(total.eq)}</small></span><span className="tt-a d tt-tot"><b>{pc(total.money - total.eq, total.money)}</b><small>{L(total.money - total.eq)}</small></span></>}
       </>}
     </div>
-  ) : <p className="gt-n">{t.buckets ? 'Add your monthly expenses to this goal to see its buckets.' : 'Nothing set aside yet.'}</p>
-  const foot = 'Only the target is shown for a goal: all goals share one pool of money, so what it holds now is checked for all goals together in This month on the Goals page.'
+  ) : <p className="gt-n">{t.buckets ? 'Add your monthly expenses to this goal to see its buckets.' : 'Nothing allocated yet.'}</p>
+  const foot = 'Only the target is shown for a goal: all goals share one pool of money, so what it holds now is checked for all goals together, at the bottom of the Goals page.'
   if (bare) return <div className="gt"><p className="gd-tn">{sub}</p>{table}<p className="gd-tf">{foot}</p></div>
   return (
     <div className="gp-panel gt">
@@ -662,7 +663,7 @@ function yearNodes(p, cells, now) {
     } else if (k === 'quiet') {
       const rise = run.some((x) => x.rise > 0), small = run.some((x) => x.drop > 0), capped = run.some((x) => x.capped)
       out.push({ ...span(c, last), tone: 'q', title: 'Nothing to do',
-        sub: rise ? `equity rises by itself: your SIPs go to equity funds${capped ? ' while EPF / PPF grow slower' : ''}` : small ? 'small steps: new SIPs even them out' : 'the split stays the same', chips: chips(run) })
+        sub: capped ? 'EPF / PPF stay in debt, so this is the most equity it can hold; it rises a little each year as your SIPs go to equity funds' : rise ? 'equity rises by itself: your SIPs go to equity funds' : small ? 'small steps: new SIPs even them out' : 'the split stays the same', chips: chips(run) })
     } else if (k === 'build') {
       out.push({ ...span(c, last), tone: 'rt', title: 'Build the 3 buckets',
         sub: `by ${end}: ${bk(c.buckets)}. A little moves from Growth each quarter when the market is good${firstIncome ? `; Income starts filling in ${firstIncome}` : ''}.` })
@@ -682,7 +683,8 @@ export function PlanByYear({ p, bare }) {
   const cells = goalYears(p, now).filter((c) => c.k !== 'done')
   if (!cells.length) return null
   const nodes = yearNodes(p, cells, now)
-  const hint = `What its money should hold each year until ${p.isRet ? 'you retire' : 'its date'}: today first, then only what changes. Each chip is one year's equity · debt.`
+  const hint = p.goal?.goalType === 'Emergency Fund' ? 'An emergency fund is needed any day, so nothing changes over the years: all of it stays in debt.'
+    : `What its money should hold each year until ${p.isRet ? 'you retire' : 'its date'}: today first, then only what changes. Each chip is one year's equity · debt. This is a guide: when money really has to move, This month lists it, for all goals together.`
   return (
     <div className={bare ? '' : 'gp-panel'}>
       {bare ? <p className="gd-tn">{hint}</p> : <div className="gp-ph"><h2>Year by year</h2><span className="gp-hs">{hint}</span></div>}
@@ -700,7 +702,7 @@ export function PlanByYear({ p, bare }) {
           </li>
         ))}
       </ol>
-      <p className="pby-foot">Amounts are estimates (the money grows with your SIPs). When a year comes, This month on the Goals page lists the exact funds to move, for all goals together.</p>
+      <p className="pby-foot">Amounts are estimates, with the SIPs counted for it: equity at {Math.round((p.r || 0.12) * 1000) / 10}% a year, debt at 7%{p.locked > 1 ? ', EPF / PPF / NPS at 8%' : ''}.</p>
     </div>
   )
 }

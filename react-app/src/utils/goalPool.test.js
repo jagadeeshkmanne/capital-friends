@@ -50,10 +50,18 @@ describe('money for goals', () => {
     expect(r.byGoal.KID.got).toBeCloseTo(r.byGoal.KID.want, -1)
     expect(r.extra).toBeGreaterThan(0)
   })
-  it('a running SIP lowers what a goal needs today (frees money for the others)', () => {
-    const items = [{ id: 'P', type: 'MF', value: 5000000, eq: 1, kind: 'pool', included: true }]
-    const a = sharePool({ goals: [KID], items, now: NOW }), b = sharePool({ goals: [KID], items, now: NOW, sipOf: { KID: 20000 } })
-    expect(b.byGoal.KID.want).toBeLessThan(a.byGoal.KID.want)
+  it('a goal wants what reaches its amount with no new money, on its own path (less in equity as the date nears)', () => {
+    const items = [{ id: 'P', type: 'MF', value: 50000000, eq: 1, kind: 'pool', included: true }]
+    const want = (g) => sharePool({ goals: [g], items, now: NOW }).byGoal[g.goalId].want
+    // one flat return would say amount / (1 + r)^years: the path asks for more, the more so the longer the goal
+    expect(want(KID)).toBeGreaterThan(1500000 / Math.pow(1.1, 3))
+    expect(want(KID)).toBeLessThan(1500000 / Math.pow(1.07, 3))
+    expect(want(RET) / (30000000 / Math.pow(1.12, 10))).toBeGreaterThan(want(KID) / (1500000 / Math.pow(1.1, 3)))
+    // EPF grows on its own (8%): the goal wants less money that can move, and the EPF is part of what it holds
+    const withEpf = sharePool({ goals: [RET], items: [...items, { id: 'E', type: 'Other', value: 2000000, eq: 0, kind: 'retirement', included: true, monthly: 20000 }], now: NOW }).byGoal.RET
+    expect(withEpf.want).toBeLessThan(want(RET) + 2000000)
+    expect(withEpf.want - 2000000).toBeLessThan(want(RET) - 2000000)   // its monthly contributions count too
+    expect(withEpf.got).toBeCloseTo(withEpf.want, -1)
   })
   it('linksChanged ignores small drifts', () => {
     const a = [{ goalId: 'G', portfolioId: 'P', allocationPct: 50 }]
@@ -157,11 +165,24 @@ describe('money for goals', () => {
     const epf = [{ investmentId: 'JEPF', investmentType: 'EPF', investmentCategory: 'Debt', currentValue: 3000000, status: 'Active', familyMemberName: 'Jagadeesh' },
       { investmentId: 'VEPF', investmentType: 'EPF', investmentCategory: 'Debt', currentValue: 800000, status: 'Active', familyMemberName: 'Visali' }]
     const items = poolItems({ mfPortfolios: [J.p, V.p], mfHoldings: [...J.h, ...V.h], otherInvList: epf, eqOf })
-    const RJ = { ...RET, goalId: 'RJ', targetDate: inY(18), targetAmount: 60000000, familyMemberName: 'Jagadeesh' }
-    const RV = { ...RET, goalId: 'RV', targetDate: inY(22), targetAmount: 40000000, familyMemberName: 'Visali' }
+    const RJ = { ...RET, goalId: 'RJ', targetDate: inY(18), targetAmount: 30000000, familyMemberName: 'Jagadeesh' }
+    const RV = { ...RET, goalId: 'RV', targetDate: inY(22), targetAmount: 30000000, familyMemberName: 'Visali' }
     const r = sharePool({ goals: [RJ, RV], items, now: NOW })
-    const links = r.mappings.map((m) => `${m.goalId}<-${m.portfolioId}`).sort()
-    expect(links).toEqual(['RJ<-JEPF', 'RJ<-JM', 'RV<-VEPF', 'RV<-VM'])
+    const pct = (res, goalId, pid) => res.mappings.find((m) => m.goalId === goalId && m.portfolioId === pid)?.allocationPct || 0
+    // EPF stays with its owner's retirement, in full
+    expect(pct(r, 'RJ', 'JEPF')).toBe(100); expect(pct(r, 'RV', 'VEPF')).toBe(100)
+    expect(pct(r, 'RJ', 'VEPF') + pct(r, 'RV', 'JEPF')).toBe(0)
+    // each uses its own member's portfolio first: his is enough for his goal, so he takes nothing of hers; she uses
+    // all her own equity before the family's
+    expect(pct(r, 'RJ', 'VM')).toBe(0)
+    expect(pct(r, 'RV', 'VM')).toBeGreaterThan(80)
+    expect(r.byGoal.RJ.got).toBeCloseTo(r.byGoal.RJ.want, -2); expect(r.byGoal.RV.got).toBeCloseTo(r.byGoal.RV.want, -2)
+    // his own money is not enough for the nearer goal: it is filled first, the rest from the family's money, and the
+    // farther goal carries the gap
+    const big = sharePool({ goals: [{ ...RJ, targetAmount: 50000000 }, RV], items, now: NOW })
+    expect(big.byGoal.RJ.got).toBeCloseTo(big.byGoal.RJ.want, -2)
+    expect(big.byGoal.RV.got).toBeLessThan(big.byGoal.RV.want)
+    expect(pct(big, 'RJ', 'VEPF')).toBe(0)
     // a member with no retirement goal: her EPF falls back to the family's retirement goal
     const r2 = sharePool({ goals: [RJ], items, now: NOW })
     expect(r2.mappings.find((m) => m.portfolioId === 'VEPF')?.goalId).toBe('RJ')
@@ -213,7 +234,7 @@ describe('money for goals', () => {
     const RJ = { ...RET, goalId: 'RJ', targetDate: inY(18), targetAmount: 60000000, familyMemberName: 'Jagadeesh' }
     const r = sharePool({ goals: [EF, RJ], items, now: NOW })
     expect(r.byGoal.EF.got).toBeCloseTo(600000, -1)
-    // a near goal with a higher priority gets the money first, and its safe part is the safe money
+    // a near goal gets the money first, and its safe part is the safe money
     const kid = { ...KID, targetDate: inY(1), familyMemberName: 'Visali', priority: 'High' }
     const r2 = sharePool({ goals: [kid, RJ], items, now: NOW })
     expect(r2.byGoal.KID.got).toBeGreaterThan(500000)
@@ -227,9 +248,16 @@ describe('corner cases (ages, timelines, shortages)', () => {
   const EQ = (v, o = '') => ({ id: 'EQ' + o, type: 'MF', value: v, eq: 1, kind: 'pool', included: true, owner: o })
   const SF = (v, o = '') => ({ id: 'SF' + o, type: 'Other', value: v, eq: 0, kind: 'pool', included: true, owner: o })
   const EPF = (v, o = '') => ({ id: 'EPF' + o, type: 'Other', value: v, eq: 0, kind: 'retirement', locked: true, included: true, owner: o })
-  it('money short: retirement is funded first (no loans for retirement)', () => {
-    const r = sharePool({ goals: [g('HOUSE', 'House Purchase', 1, 8e6), g('RET', 'Retirement', 4.3, 3.84e7), g('EDU', 'Education', 9.6, 1.5e7)], items: [EQ(2e6), SF(1e6)], now })
-    expect(r.byGoal.RET.got).toBeGreaterThan(r.byGoal.EDU.got)
+  it('money short: the nearest goal is filled first, the farthest carries the gap', () => {
+    const goals = [g('EDU', 'Education', 9.6, 1.5e7), g('RET', 'Retirement', 4.3, 3.84e7), g('HOUSE', 'House Purchase', 1, 2e6)]
+    const r = sharePool({ goals, items: [EQ(2e7), SF(1e6)], now })
+    expect(r.byGoal.HOUSE.got).toBeCloseTo(r.byGoal.HOUSE.want, -2)   // nearest: all it needs
+    expect(r.byGoal.RET.got).toBeGreaterThan(0)
+    expect(r.byGoal.RET.got).toBeLessThan(r.byGoal.RET.want)          // next: what is left
+    expect(r.byGoal.EDU.got).toBe(0)                                  // farthest: nothing yet
+    // everything is given out, and no goal is ahead while another is short
+    expect(r.byGoal.HOUSE.got + r.byGoal.RET.got).toBeCloseTo(2.1e7, -2)
+    expect(r.extra).toBeLessThan(1)
   })
   it('no goal gets more than it needs (except EPF / PPF that only retirement can use)', () => {
     const r = sharePool({ goals: [g('RJ', 'Retirement', 15, 6e7, 'J'), g('RV', 'Retirement', 18, 4e7, 'V')], items: [EQ(1e7, 'J'), EPF(3e6, 'J'), EQ(3e6, 'V'), EPF(1e6, 'V')], now })
@@ -276,18 +304,21 @@ describe('corner cases (ages, timelines, shortages)', () => {
     expect(poolItems({ otherInvList: [rsu], eqOf, choice: { on: ['RSU'] } })[0].included).toBe(true)
   })
 
-  it('money short: higher priority first; the same priority shares the money at the same % of each need', () => {
+  it('money short: the date decides who is filled first, not the Priority; the emergency fund always first', () => {
     const items = [EQ(3e6), SF(1e6)]
     const a = g('EDU', 'Education', 8, 6e6), b = g('HOUSE', 'House Purchase', 4, 8e6)
-    const r = sharePool({ goals: [a, b], items, now })
-    const pa = r.byGoal.EDU.got / r.byGoal.EDU.want, pb = r.byGoal.HOUSE.got / r.byGoal.HOUSE.want
-    expect(Math.abs(pa - pb)).toBeLessThan(0.02) // both get the same share of what they need
-    const r2 = sharePool({ goals: [{ ...a, priority: 'High' }, b], items, now })
-    expect(r2.byGoal.EDU.got).toBeCloseTo(r2.byGoal.EDU.want, -2) // High is funded in full first
-    expect(r2.byGoal.HOUSE.got).toBeLessThan(r.byGoal.HOUSE.got)
-    // the emergency fund always comes first, whatever the priorities
+    for (const goals of [[a, b], [{ ...a, priority: 'High' }, { ...b, priority: 'Low' }]]) {
+      const r = sharePool({ goals, items, now })
+      expect(r.byGoal.HOUSE.got).toBeCloseTo(Math.min(r.byGoal.HOUSE.want, 4e6), -2) // the nearer goal first
+      expect(r.byGoal.EDU.got).toBeCloseTo(4e6 - r.byGoal.HOUSE.got, -2)             // the farther one: what is left
+    }
+    // the emergency fund comes first, in full, even when the only money left for it is equity
     const r3 = sharePool({ goals: [{ ...a, priority: 'High' }, g('EF', 'Emergency Fund', 0.5, 6e5)], items: [SF(5e5), EQ(1e6)], now })
-    expect(r3.byGoal.EF.got).toBeCloseTo(6e5, -2) // in full (the family plan then moves any equity part to safe)
+    expect(r3.byGoal.EF.got).toBeCloseTo(6e5, -2) // (the plan then moves its equity part to safe money)
+    // ... and with no safe money at all, while a far goal of the same person would like all the equity
+    const r4 = sharePool({ goals: [g('RET', 'Retirement', 20, 5e7, 'J'), g('EF', 'Emergency Fund', 0.5, 6e5, 'J')], items: [EQ(2e6, 'J')], now })
+    expect(r4.byGoal.EF.got).toBeCloseTo(6e5, -2)
+    expect(r4.byGoal.RET.got).toBeCloseTo(1.4e6, -2)
   })
 })
 

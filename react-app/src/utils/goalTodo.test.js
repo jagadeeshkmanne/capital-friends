@@ -17,23 +17,25 @@ describe('to do this month', () => {
     expect(r.steps).toEqual([]); expect(r.banner).toBe(null)
   })
   it('short: one portfolio-level SIP or a lump sum split by the fund targets; banner only for a real shortfall', () => {
-    const p = { goal: g('E', 'Education'), state: 'short', gap: -59000, years: 12, has: 150000, sip: 2000, sipNeeded: 2800, att: { items } }
+    const p = { goal: g('E', 'Education'), state: 'short', gap: -59000, years: 12, has: 150000, sip: 2000, addSip: 800, att: { items } }
     const r = goalTodo({ plans: [p], family: { status: 'ok' }, poolItems, mfHoldings: H, mfPortfolios })
     const s = r.steps[0]
     expect(s.t).toBe('short'); expect(s.sipRows[0]).toMatchObject({ portfolioId: 'P', sipFrom: 10000, sip: 800 }); expect(s.sip).toBe(800)
     expect(s.buys.reduce((t, b) => t + b.amount, 0)).toBe(59000)
     expect(r.banner).toBe(null) // ₹800 more is just a step, not a warning
-    const big = goalTodo({ plans: [{ ...p, sipNeeded: 40000 }], family: { status: 'ok' }, poolItems, mfHoldings: H, mfPortfolios })
+    const big = goalTodo({ plans: [{ ...p, addSip: 38000 }], family: { status: 'ok' }, poolItems, mfHoldings: H, mfPortfolios })
     expect(big.banner).toMatchObject({ runningSip: 10000, extraSip: 38000 }) // the left-out kids' portfolio SIP is not counted
   })
   it('a short goal with no money yet uses the member\'s own portfolio', () => {
-    const p = { goal: g('E', 'Education'), state: 'short', gap: -100000, years: 8, has: 0, sip: 0, sipNeeded: 1200, att: { items: [] } }
+    const p = { goal: g('E', 'Education'), state: 'short', gap: -100000, years: 8, has: 0, sip: 0, addSip: 1200, att: { items: [] } }
     expect(goalTodo({ plans: [p], poolItems, mfHoldings: H, mfPortfolios }).steps[0].sipRows[0].portfolioId).toBe('P')
   })
   it('no investments at all: step without a portfolio, no crash', () => {
-    const p = { goal: g('E', 'Education'), state: 'short', gap: -100000, years: 8, has: 0, sip: 0, sipNeeded: 1200, att: { items: [] } }
+    const p = { goal: g('E', 'Education'), state: 'short', gap: -100000, years: 8, has: 0, sip: 0, addSip: 1200, att: { items: [] } }
     const r = goalTodo({ plans: [p] })
-    expect(r.steps[0].sipRows[0].portfolioId).toBe(null); expect(r.steps[0].buys).toEqual([])
+    expect(r.steps[0].sipRows[0].portfolioId).toBe(null)
+    // no fund is held: the step names none (the page then says "into an equity fund")
+    expect(r.steps[0].buys).toEqual([{ fund: null, portfolioId: null, amount: 100000, kind: 'equity' }])
   })
   it('date reached: withdraw rows with units; a retired goal gets no withdraw step', () => {
     const due = { goal: g('H', 'House Purchase'), state: 'due', gap: 0, years: 0, has: 150000, att: { items } }
@@ -43,10 +45,10 @@ describe('to do this month', () => {
     expect(r.steps[0].rows[0]).toMatchObject({ name: 'Flexi', units: 1000, all: true })
   })
   it('two short goals become ONE step for all goals together', () => {
-    const a = { goal: g('A', 'Vehicle'), state: 'short', gap: -50000, years: 3, has: 1, sip: 0, sipNeeded: 1500, att: { items } }
-    const b = { goal: g('B', 'Travel'), state: 'short', gap: -30000, years: 2, has: 1, sip: 0, sipNeeded: 1300, att: { items } }
+    const a = { goal: g('A', 'Vehicle'), state: 'short', gap: -50000, years: 3, has: 1, sip: 0, addSip: 1500, att: { items } }
+    const b = { goal: g('B', 'Travel'), state: 'short', gap: -30000, years: 2, has: 1, sip: 0, addSip: 1300, att: { items } }
     const r = goalTodo({ plans: [a, b], poolItems, mfHoldings: H, mfPortfolios })
-    expect(r.steps.length).toBe(1); expect(r.steps[0].gap).toBe(80000); expect(r.steps[0].sipRows).toEqual([{ portfolioId: 'P', sip: 2800, sipFrom: 10000 }])
+    expect(r.steps.length).toBe(1); expect(r.steps[0].gap).toBe(80000); expect(r.steps[0].sipRows).toEqual([{ portfolioId: 'P', sip: 2800, sipFrom: 10000, kind: 'equity' }])
     expect(r.steps[0].buys.reduce((t, x) => t + x.amount, 0)).toBe(80000)
   })
   it('a past-due goal that is short gets no SIP step (no time left)', () => {

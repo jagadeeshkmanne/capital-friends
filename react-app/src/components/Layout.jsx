@@ -1,4 +1,6 @@
-import { useState, lazy, Suspense } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
+import PageLoading from './PageLoading'
+import { prefetchPages } from '../pageImports'
 import { useIsPhone } from './native'
 const PhoneLayout = lazy(() => import('../phone/PhoneLayout'))
 import { Outlet, useLocation } from 'react-router-dom'
@@ -29,6 +31,7 @@ export default function Layout() {
   const { pathname, search } = useLocation()
   useScreenMask()
   useGoalPoolSync()
+  useEffect(() => prefetchPages(), [])   // the main pages, in the background once the app is open
   // (a tab inside a page keeps its place: see utils/scrollKeep)
   useLayoutEffectScroll(() => { if (keepsScroll(pathname + search)) return; if (mainRef.current) mainRef.current.scrollTop = 0; window.scrollTo(0, 0) }, [pathname, search])
 
@@ -88,7 +91,7 @@ export default function Layout() {
           <DailyUpdatesBanner />
           <GoalsReachBanner />
           {pathname.startsWith('/admin/') && <AdminTabs />}
-          <Outlet />
+          <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
         </div>
 
       </main>

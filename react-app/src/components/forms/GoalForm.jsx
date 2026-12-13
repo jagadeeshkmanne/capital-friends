@@ -1,25 +1,18 @@
 import { readGoalExtras, REPEAT_OPTIONS, PAY_OPTIONS, payYearsOf, defaultPayYears } from '../../utils/goalExtras'
 import { useState, useMemo, useEffect } from 'react'
-import { ChevronRight, ChevronLeft, Target, DollarSign, CheckCircle2, TrendingUp, AlertTriangle } from 'lucide-react'
+import { ChevronRight, ChevronLeft, Target, DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Info } from 'lucide-react'
 import { FormField, FormInput, FormDateInput, FormSelect, FormTextarea, FormActions, DeleteButton } from '../Modal'
 import { useData } from '../../context/DataContext'
 import { formatINR } from '../../data/familyData'
 import { getGoalAllocation } from '../../data/glidePath'
 import { useMask } from '../../context/MaskContext'
-import { calculateGoalFundingProjection } from '../../utils/goalProjection'
-import { needTodayN, sipForAmount } from '../../utils/goalPlan'
+import { planOne } from '../../utils/goalFlow'
 import { useBudget, budgetFor } from '../../hooks/useBudget'
 
 const GOAL_TYPES = [
   'Retirement', 'Emergency Fund', 'Child Education', 'Home Purchase',
   'Car', 'Travel', 'Wedding', 'Custom',
 ].map((t) => ({ value: t, label: t }))
-
-const PRIORITIES = [
-  { value: 'High', label: 'High' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'Low', label: 'Low' },
-]
 
 // Default inflation & CAGR per goal type (India-specific)
 const TYPE_DEFAULTS = {
@@ -124,7 +117,7 @@ function BudgetHint({ budget, type, value, onUse }) {
   )
 }
 
-export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingContent, defaultType, live, submitLabel }) {
+export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingContent, defaultType, live, submitLabel, pooled = false }) {
   const { mv } = useMask()
   const isEdit = !!initial
   const { activeMembers, settings } = useData()
@@ -337,7 +330,6 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
   const calc = useMemo(() => {
     const inflationRate = (Number(form.inflation) || 0) / 100
     const cagrRate = (Number(form.cagr) || 0) / 100
-    const monthlyRate = Math.pow(1 + cagrRate, 1 / 12) - 1
     const lumpsum = Number(form.lumpsum) || 0
     const monthlyExp = Number(form.monthlyExpenses) || 0
     const emoMonths = Number(form.emergencyMonths) || 6
@@ -371,34 +363,28 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
     inflatedTarget = Math.round(inflatedTarget)
 
     const linkedCurrentValue = isEdit ? (live ? Math.max(0, Number(live.has) || 0) : (Number(initial?.currentValue) || 0)) : 0
-    const funding = calculateGoalFundingProjection({
-      targetAmount: inflatedTarget,
-      months,
-      annualReturn: cagrRate,
-      plannedLumpsum: lumpsum,
-      linkedCurrentValue,
-    })
-    let { existingValue, futureExistingValue, requiredSIP, requiredLumpsum, coversGoal } = funding
-    // editing a goal in the money pool: use what the goal really has today and its running SIP, and the same
-    // formula as the goal page (paid over several years too), so the form and the goal page show the same numbers
-    if (live && isEdit && !isEmergency) {
-      const n = isRetirement ? 1 : Math.max(1, Number(payYears) || 1)
-      const has = Math.max(0, Number(live.has) || 0), sipNow = Math.max(0, Number(live.sip) || 0)
-      const need0 = needTodayN({ target: inflatedTarget, years: yearsToGo, annualReturn: cagrRate, sip: 0, payYears: n, inflation: inflationRate })
-      const needWithSip = needTodayN({ target: inflatedTarget, years: yearsToGo, annualReturn: cagrRate, sip: sipNow, payYears: n, inflation: inflationRate })
-      const tol = Math.max(1000, 0.02 * needWithSip) // the goal page's "on plan" band: a few rupees short is on plan
-      const short = needWithSip - has > tol
-      requiredSIP = short ? Math.max(0, sipForAmount({ amountToday: Math.max(0, need0 - has), years: yearsToGo, annualReturn: cagrRate }) - sipNow) : 0
-      requiredLumpsum = short ? Math.max(0, Math.round(needWithSip - has)) : 0
-      coversGoal = requiredLumpsum <= 0
-      existingValue = has
-      futureExistingValue = has * Math.pow(1 + cagrRate, yearsToGo)
-    }
+    // This goal on its own, on its own path (utils/goalFlow.js): the part in equity grows at the return typed here,
+    // the part in debt at 7%, EPF / PPF / NPS at 8%, and less stays in equity as the date comes near. So the SIP and
+    // the lump sum shown here are the same as the plan uses once the goal is saved.
+    const n = isRetirement || isEmergency ? 1 : Math.max(1, Number(payYears) || 1)
+    const shape = { goalType: form.goalType, expectedCAGR: cagrRate, expectedInflation: inflationRate, payYears: n }
+    // a saved lump sum may already be part of the money the goal holds: the larger one counts, never both
+    let existingValue = Math.max(linkedCurrentValue, lumpsum)
+    // editing a goal in the money pool: what it really has today (its EPF / PPF / NPS too) and the SIP counted for it
+    const pooled = !!live && isEdit && !isEmergency
+    const lockedSip = pooled ? Math.max(0, Number(live.lockedSip) || 0) : 0
+    if (pooled) existingValue = Math.max(0, Number(live.has) || 0)
+    const one = planOne(shape, { years: yearsToGo, target: inflatedTarget, has: existingValue,
+      locked: pooled ? live.locked : 0, lockedSip, sip: pooled ? Math.max(0, (Number(live.sip) || 0) - lockedSip) : 0 })
+    // a few rupees short is on plan (the goal page's band)
+    const short = one.lump > (pooled ? Math.max(1000, 0.02 * one.need) : 0.5)
+    const requiredSIP = short ? Math.ceil(one.sip) : 0
+    const requiredLumpsum = short ? Math.round(one.lump) : 0
+    const coversGoal = pooled ? !short : existingValue > 0 && !short
+    const futureExistingValue = Math.round(one.atDate)
 
     // Projection: what happens if you follow the required SIP
-    const fvRequiredSIP = requiredSIP > 0 && monthlyRate > 0 && months > 0
-      ? requiredSIP * ((Math.pow(1 + monthlyRate, months) - 1) / monthlyRate)
-      : requiredSIP * months
+    const fvRequiredSIP = requiredSIP > 0 ? Math.max(0, one.atDateSip) : 0
     const planTotalInvested = Math.round(existingValue + requiredSIP * months)
     const planReturns = Math.round(inflatedTarget - planTotalInvested)
 
@@ -417,7 +403,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
     }
   }, [form.todaysCost, form.targetDate, form.lumpsum,
       form.inflation, form.cagr, form.monthlyExpenses, form.emergencyMonths,
-      form.retirementAge, isRetirement, isEmergency, isEdit, initial?.currentValue, live?.has, live?.sip, payYears])
+      form.retirementAge, form.goalType, isRetirement, isEmergency, isEdit, initial?.currentValue, live?.has, live?.sip, live?.locked, live?.lockedSip, payYears])
 
   // ── Validation ──
   function validateStep(s) {
@@ -464,6 +450,9 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
     if (!validateStep(step)) return
     setStep((s) => Math.min(s + 1, 2))
   }
+
+  // Signed in (`pooled`), the money and the SIPs are one pot for all goals: a goal has no SIP or lump sum of its own, so
+  // the form shows none. A note says where the one amount for all goals is (the Goals page).
 
   async function handleSubmit() {
     if (!validateAll()) return
@@ -566,17 +555,21 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
           </FormField>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className={`grid grid-cols-1 ${pooled ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
           <FormField label="Inflation %">
             <FormInput type="number" value={form.inflation} onChange={(v) => set('inflation', v)} placeholder="6" />
           </FormField>
-          <FormField label="Expected CAGR %">
+          <FormField label="Return on equity %">
             <FormInput type="number" value={form.cagr} onChange={(v) => set('cagr', v)} placeholder="12" />
           </FormField>
-          <FormField label="Lumpsum Invested">
-            <FormInput type="number" value={form.lumpsum} onChange={(v) => set('lumpsum', v)} placeholder="0" />
-          </FormField>
+          {/* one pot: the money comes from Money for goals, not from an amount typed here */}
+          {!pooled && (
+            <FormField label="Lumpsum Invested">
+              <FormInput type="number" value={form.lumpsum} onChange={(v) => set('lumpsum', v)} placeholder="0" />
+            </FormField>
+          )}
         </div>
+        <ReturnHint />
 
         {/* Inflated target info */}
         {calc.hasTarget && (
@@ -585,7 +578,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
 
         {/* SIP projection + Glide Path (edit mode) */}
         {calc.hasTarget && calc.months > 0 ? (
-          <ProjectionPanel calc={calc} lumpsum={form.lumpsum} compact />
+          pooled ? <PotNote isEdit={isEdit} compact /> : <ProjectionPanel calc={calc} lumpsum={form.lumpsum} compact />
         ) : isRetirement && calc.hasTarget ? (
           <RetireNowPanel calc={calc} lumpsum={form.lumpsum} />
         ) : (
@@ -598,10 +591,6 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
         {/* Linking section (passed from GoalsPage) */}
         {linkingContent}
 
-        <FormField label="Priority">
-          <FormSelect value={form.priority} onChange={(v) => set('priority', v)} options={PRIORITIES} />
-          <p className="text-[11px] text-[var(--text-dim)] mt-1">If your money can't cover all goals today: High goals get it first, then Medium, then Low. Goals with the same priority share it equally (the same % of what each needs). The emergency fund always comes first.</p>
-        </FormField>
         {!isRetirement && !isEmergency && form.goalType && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="Repeats">
@@ -670,7 +659,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
             <div className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-light)]">
               <TrendingUp size={12} className="text-[var(--text-dim)] shrink-0" />
               <p className="text-xs text-[var(--text-muted)]">
-                Default: {TYPE_DEFAULTS[form.goalType]?.inflation || 6}% inflation, {TYPE_DEFAULTS[form.goalType]?.cagr || 12}% CAGR
+                Default: {TYPE_DEFAULTS[form.goalType]?.inflation || 6}% inflation, {TYPE_DEFAULTS[form.goalType]?.cagr || 12}% return on equity
                 {isRetirement && ' · SWR-based corpus calculation'}
                 {isEmergency && ' · No inflation applied'}
               </p>
@@ -682,10 +671,6 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="For" error={errors.familyMemberId}>
               <FormSelect value={form.familyMemberId} onChange={(v) => set('familyMemberId', v)} options={memberOptions} placeholder="Family (Default)" />
-            </FormField>
-            <FormField label="Priority">
-              <FormSelect value={form.priority} onChange={(v) => set('priority', v)} options={PRIORITIES} />
-          <p className="text-[11px] text-[var(--text-dim)] mt-1">If your money can't cover all goals today: High goals get it first, then Medium, then Low. Goals with the same priority share it equally (the same % of what each needs). The emergency fund always comes first.</p>
             </FormField>
           </div>
           {!isRetirement && !isEmergency && form.goalType && (
@@ -772,24 +757,27 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
             <FormField label={`Inflation Rate (%)${isEmergency ? ' — N/A' : ''}`}>
               <FormInput type="number" value={form.inflation} onChange={(v) => set('inflation', v)} placeholder="6" />
             </FormField>
-            <FormField label="Expected Returns (CAGR %)">
+            <FormField label="Expected return on equity %">
               <FormInput type="number" value={form.cagr} onChange={(v) => set('cagr', v)} placeholder="12" />
             </FormField>
           </div>
+          <ReturnHint />
 
           {/* Inflated target info */}
           {calc.hasTarget && (
             <InflatedInfo calc={calc} inflation={form.inflation} isRetirement={isRetirement} isEmergency={isEmergency} />
           )}
 
-          {/* Lumpsum investment */}
-          <FormField label="Lumpsum You Plan to Invest (Optional)">
-            <FormInput type="number" value={form.lumpsum} onChange={(v) => set('lumpsum', v)} placeholder="e.g., 500000" />
-          </FormField>
+          {/* Lumpsum investment (one pot: the money comes from Money for goals, not from an amount typed here) */}
+          {!pooled && (
+            <FormField label="Lumpsum You Plan to Invest (Optional)">
+              <FormInput type="number" value={form.lumpsum} onChange={(v) => set('lumpsum', v)} placeholder="e.g., 500000" />
+            </FormField>
+          )}
 
-          {/* Required SIP Panel */}
+          {/* What it takes: for all goals together (signed in), or this goal's SIP / lump sum (the public planner) */}
           {calc.hasTarget && calc.months > 0 ? (
-            <ProjectionPanel calc={calc} lumpsum={form.lumpsum} />
+            pooled ? <PotNote isEdit={isEdit} /> : <ProjectionPanel calc={calc} lumpsum={form.lumpsum} />
           ) : isRetirement && calc.hasTarget ? (
             <RetireNowPanel calc={calc} lumpsum={form.lumpsum} />
           ) : (
@@ -816,9 +804,6 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
             <ReviewRow label="Goal" value={form.goalName} bold />
             <ReviewRow label="Type" value={form.goalType} color="emerald" />
             <ReviewRow label="Member" value={memberName} />
-            <ReviewRow label="Priority" value={form.priority} badge={
-              form.priority === 'High' ? 'rose' : form.priority === 'Low' ? 'blue' : 'amber'
-            } />
 
             <div className="border-t border-[var(--border-light)] pt-3 space-y-2">
               {(isRetirement || isEmergency) && (
@@ -834,25 +819,25 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
                 <ReviewRow label="Today's Cost" value={formatINR(calc.todaysCost)} />
               )}
               <ReviewRow label="Inflation" value={`${form.inflation}% p.a.`} />
-              <ReviewRow label="Expected CAGR" value={`${form.cagr}% p.a.`} />
+              <ReviewRow label="Return on equity" value={`${form.cagr}% p.a.`} />
               <ReviewRow label="Future Value (Inflated)" value={formatINR(calc.inflatedTarget)} bold color="emerald" />
             </div>
 
             <div className="border-t border-[var(--border-light)] pt-3 space-y-2">
-              <ReviewRow label="Lumpsum" value={formatINR(Number(form.lumpsum) || 0)} />
+              {!pooled && <ReviewRow label="Lumpsum" value={formatINR(Number(form.lumpsum) || 0)} />}
               {isRetirement && calc.months === 0 ? (
                 <ReviewRow label="Needed now" value={formatINR(calc.requiredLumpsum)} color="emerald" />
-              ) : (
+              ) : pooled ? null : (
                 <ReviewRow label="Required SIP" value={`${formatINR(calc.requiredSIP)}/mo`} color="emerald" />
               )}
-              <ReviewRow label="Target Date" value={form.targetDate} />
+              <ReviewRow label="Target Date" value={Number.isFinite(new Date(form.targetDate).getTime()) ? new Date(form.targetDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : form.targetDate} />
               <ReviewRow label="Time Remaining" value={calc.yearsToGo > 0 ? `${calc.yearsToGo.toFixed(1)} years` : '—'} />
             </div>
           </div>
 
           {/* Projection summary */}
           {calc.hasTarget && calc.months > 0 && (
-            <ProjectionPanel calc={calc} lumpsum={form.lumpsum} compact />
+            pooled ? <PotNote isEdit={isEdit} compact /> : <ProjectionPanel calc={calc} lumpsum={form.lumpsum} compact />
           )}
           {isRetirement && calc.hasTarget && calc.months === 0 && (
             <RetireNowPanel calc={calc} lumpsum={form.lumpsum} />
@@ -1074,14 +1059,36 @@ function MissingFieldsHint({ form, isRetirement, isEmergency, calc }) {
     if (!form.todaysCost || Number(form.todaysCost) <= 0) missing.push("Today's Cost")
   }
   if (!form.inflation && form.inflation !== 0) missing.push('Inflation %')
-  if (!form.cagr && form.cagr !== 0) missing.push('Expected CAGR %')
+  if (!form.cagr && form.cagr !== 0) missing.push('Return on equity %')
 
   if (missing.length === 0) return null
   return (
     <div className="rounded-lg border border-dashed border-[var(--border-light)] p-3 text-center">
       <p className="text-xs text-[var(--text-dim)]">
-        Enter <span className="text-[var(--text-muted)] font-medium">{missing.join(', ')}</span> to see SIP &amp; lumpsum projection
+        Enter <span className="text-[var(--text-muted)] font-medium">{missing.join(', ')}</span> to see what it takes
       </p>
+    </div>
+  )
+}
+
+/** Under the return field: what the plan counts for the money that is not in equity. */
+function ReturnHint() {
+  return <p className="text-[11px] text-[var(--text-dim)] -mt-1.5">The return is for the part in equity. Debt is counted at 7% a year and EPF / PPF / NPS at 8%, and more moves to debt as the date comes near, so the plan does not promise too much.</p>
+}
+
+/**
+ * Signed in: the money and the SIPs are one pot for all goals, so a goal has no SIP or lump sum of its own. The form
+ * shows no amount to invest (a number here, next to the one on the Goals page, only confused people): a note says
+ * where the one amount for all goals is.
+ */
+function PotNote({ isEdit, compact }) {
+  return (
+    <div className={`rounded-lg border ${compact ? 'p-3' : 'p-4'} bg-[var(--bg-inset)] border-[var(--border-light)] flex items-start gap-2.5`}>
+      <Info size={15} className="text-[var(--accent-blue)] shrink-0 mt-0.5" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-[var(--text-primary)]">No SIP or lump sum is set for one goal</p>
+        <p className="mt-0.5 text-xs text-[var(--text-muted)] leading-relaxed">Your money and SIPs are shared by all your goals. After you {isEdit ? 'save the change' : 'save this goal'}, the Goals page shows what all goals together need: one lump sum, or one SIP a month, with the funds to put it in.</p>
+      </div>
     </div>
   )
 }

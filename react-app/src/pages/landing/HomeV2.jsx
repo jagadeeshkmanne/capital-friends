@@ -73,7 +73,7 @@ export const TOUR = [
     scene: SceneGoals, screens: ['year-by-year'], items: [
       { icon: Route, t: 'A year-by-year plan', d: "Each goal's equity and debt for every year until its date, worked out for you.", no: 'a target and a date' },
       { icon: BellRing, t: 'De-risk alerts', d: 'When a goal nears, an alert with the exact fund and units to move to safety.', no: 'you remember to act' },
-      { icon: Calculator, t: 'Behind? How to catch up', d: 'The extra SIP or lump sum each goal needs today, after inflation.', no: 'guesswork' },
+      { icon: Calculator, t: 'Behind? One amount for all', d: 'One lump sum, or one SIP a month, that puts every goal back on track.', no: 'guesswork' },
       { icon: GraduationCap, t: 'Goals paid over years', d: 'College fees over 4 years: later years stay invested longer, taken out year by year.', no: 'all needed at once' },
       { icon: PiggyBank, t: 'One pool for every goal', d: 'The money you set aside, shared across all goals and checked together.', no: 'each goal alone' },
       { icon: SquareCheck, t: 'Pick the money for goals', d: 'Tick which funds, FDs and stocks count. EPF, PPF and NPS stay for retirement.', no: 'everything counted twice' },

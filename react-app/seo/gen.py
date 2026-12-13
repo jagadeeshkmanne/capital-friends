@@ -517,10 +517,10 @@ PV = {
 <div class="step"><small style="font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#64748b">2034 · a quarterly step</small><div class="amber">Move ₹2.1 L from Growth to Income</div><div style="color:#94a3b8;font-size:11.5px;margin-top:3px">Only while the market is near its high. In a bad year Stability pays instead, so nothing is sold at a low.</div><span class="btn">Record the move</span></div>
 <p class="note">Your actual funds, EPF and FDs fill the jars. Every year of the plan becomes a step like this.</p></div>""",
  'goal': """<div class="pc"><div class="hd"><b>Child education · 2033</b><span class="tag ok">On track</span></div>
-<div class="tiles"><div><small>Have today</small><b>₹22.2 L</b></div><div><small>Should have</small><b>₹22.1 L</b></div></div>
+<div class="tiles"><div><small>Allocated today</small><b>₹22.2 L</b></div><div><small>Needed today</small><b>₹22.1 L</b></div></div>
 <div class="bar"><span style="width:42%;background:#a78bfa"></span><span style="width:58%;background:#34d399"></span></div><div style="display:flex;justify-content:space-between;font-size:10.5px;color:#64748b;margin-top:3px"><span>42% growth</span><span>58% safe</span></div>
 <ul><li><span><i style="background:rgba(52,211,153,.25)"></i>Bank FD <span class="chip sf">65% of it</span></span><b>₹7.8 L</b></li><li><span><i style="background:rgba(167,139,250,.25)"></i>Multi asset fund <span class="chip eq">31% of it</span></span><b>₹6 L</b></li><li><span><i style="background:rgba(167,139,250,.25)"></i>Multi factor fund</span><b>₹5.9 L</b></li></ul>
-<div class="step"><div class="amber">2029 · move ₹4.2 L to safe funds</div><div style="color:#94a3b8;font-size:11.5px;margin-top:3px">The glide path: equity 65% → 50% as the date comes near, only in good markets.</div></div>
+<div class="step"><div class="amber">2029 · move ₹4.2 L to safe funds</div><div style="color:#94a3b8;font-size:11.5px;margin-top:3px">The glide path: equity 65% → 50% as the date comes near.</div></div>
 <p class="note">You tick which investments are for goals; the app shares them: near goals get the safe money, far goals the equity.</p></div>""",
  'networth': """<div class="pc"><div class="hd"><b>Family net worth</b><span class="smp">Sample numbers</span></div>
 <div class="tiles"><div><small>Net worth</small><b>₹3.51 Cr</b></div><div><small>Total assets</small><b>₹4.41 Cr</b></div><div><small>Loans</small><b>₹90 L</b></div><div><small>Money in</small><b>₹2.35 Cr</b></div></div>
@@ -1090,7 +1090,7 @@ LLMS_HEAD = """# Capital Friends
 - Automatic prices: mutual fund NAVs (from AMFI), Indian and foreign stock prices, and gold and silver prices update by themselves several times a day. FDs, PPF, EPF and NPS are updated by the user, and the app reminds them when a value is getting old.
 - Everything else: fixed deposits, PPF, EPF, NPS, bonds, gold and silver by weight at today's rate, property, loans with EMI and months left, bank accounts (including NRE and NRO), and insurance policies with nominees and a coverage check.
 - Performance and mutual fund NAV: all the family's mutual funds (or one portfolio's) tracked like one fund's NAV, worked out from the CAMS statement, so SIPs and withdrawals don't count as returns. The Performance tab compares it over the same dates with Nifty 50, Nifty 500, Midcap 150 and Smallcap 250 index funds ("beat 2 of 4"), shows rolling 1 to 10 year returns against each index, the change over a week, months and years, and a year-by-year history.
-- Goals: one plan for all goals from the money set aside for them, with inflation-adjusted targets and a glide path. Each month it lists the exact switches (which fund, how many units) that keep every goal on track (de-risk alerts), and the extra SIP or lump sum needed when goals fall short. Goals paid over several years, like college fees over 4 years, keep the later years' money invested longer.
+- Goals: one plan for all goals from the money and SIPs set aside for them (the emergency fund first, then the nearest goal), with inflation-adjusted targets and a glide path; what a goal needs today counts its equity at the goal's return, debt at 7% and EPF / PPF / NPS at 8%. Each month it lists the exact switches (which fund, how many units, in each person's own name) that keep the goals safe as dates near (de-risk alerts), and, when goals fall short, one amount to add for all of them, once or as a SIP a month, checked so that no goal is left short. Goals paid over several years, like college fees over 4 years, keep the later years' money invested longer.
 - Retirement: the three-bucket strategy (Income: 2 years of expenses, Stability: the next 5 years, Growth: the rest) with refills based on how the market is doing; EPF, PPF and NPS count toward retirement.
 - Need money: when cash is needed suddenly, it shows which investments to withdraw from today based on the market (safer money first in a fall, skipping lock-ins), or borrowing against funds and FDs instead.
 - Income and expenses: monthly take-home income and expenses, with EMIs, insurance premiums and SIPs filled in; used for the emergency fund and retirement spending.
@@ -1116,7 +1116,7 @@ Performance:
 
 Goals and rebalance:
 - Rebalance without maths: the exact fund and number of units to switch, the SIP to change or the lump sum to add, to get back to the target split.
-- One pool for every goal: the money set aside is shared across all goals and checked together, so the same money is not counted twice.
+- One pool for every goal: the money and SIPs set aside are shared across all goals and checked together, so the same money is not counted twice; when goals are short, one amount (once, or a SIP a month) covers all of them.
 - Goals that move to safety: each goal's equity share comes down year by year as its date nears, with a monthly alert and the exact switch to make; goals paid over several years keep the later years' money invested longer.
 
 Retirement and withdrawals:

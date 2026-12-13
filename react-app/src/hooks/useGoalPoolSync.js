@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
-import { riskFraction, attributeFamilyGoals } from '../utils/goalAttribution'
+import { riskFraction } from '../utils/goalAttribution'
 import { poolItems, sharePool, linksChanged } from '../utils/goalPool'
 import { resolvePortfolioOwners } from '../utils/fundsDashboard'
-import { withPortfolioSip, itemsMonthly } from '../utils/portfolioSip'
+import { withPortfolioSip } from '../utils/portfolioSip'
 import { withGoalExtras } from '../utils/goalExtras'
 import { readSetAside, nextSetAside, lockStatus } from '../utils/goalSetAside'
 
@@ -30,38 +30,16 @@ export function computeGoalPool(d) {
   const kidNames = people.filter((m) => /^(son|daughter)$/i.test(String(m.relationship || '').trim()) && !withGoal.has(String(m.memberName || '').trim().toLowerCase())).map((m) => m.memberName)
   const kidGoalNames = people.filter((m) => /^(son|daughter)$/i.test(String(m.relationship || '').trim()) && withGoal.has(String(m.memberName || '').trim().toLowerCase())).map((m) => m.memberName)
   const items = poolItems({ mfPortfolios: mfP, mfHoldings, stockPortfolios: stP, stockHoldings, otherInvList, eqOf, choice, kidNames, kidGoalNames })
-  // pass 1 without SIPs tells which funds (and so which running SIPs) each goal gets; pass 2 counts those SIPs,
-  // so a goal's share is what it needs today with its SIP (same "Need today" the goal shows). Both passes
-  // use today's data only, so the result is stable.
-  // which SIPs a goal gets depends on which funds it gets, and that depends on its SIP: repeat until the SIPs
-  // settle (each round moves halfway, so it cannot swing back and forth)
-  const sipFrom = (mappings) => {
-    const att = attributeFamilyGoals({ goals, mappings, mfHoldings, stockHoldings, otherInvList, allocMap })
-    return Object.fromEntries(goals.map((g) => [g.goalId, itemsMonthly(att[g.goalId]?.items)]))
-  }
   const reserved = savedLinks || [] // goals past their date keep the shares saved in the sheet
   const setAside = readSetAside(settings) // ... or, once locked a month before their date, exactly those units
   // what the statement shows since then: sold (withdrawn) or moved to another fund (still locked)
   const ownerOf = (pid) => items.find((i) => i.id === pid)?.owner || ''
   const lock = lockStatus({ setAside, mfTransactions, stockTransactions, ownerOf })
   const otherKnown = Array.isArray(otherInvList) && otherInvList.length > 0 // a missing FD counts as closed only then
-  let shared = sharePool({ goals, items, reserved, setAside, lock, otherKnown }), sipOf = null
-  for (let k = 0; k < 8; k++) {
-    const next = sipFrom(shared.mappings)
-    const merged = sipOf ? Object.fromEntries(Object.keys(next).map((id) => [id, (next[id] + sipOf[id]) / 2])) : next
-    const same = sipOf && Object.keys(merged).every((id) => Math.abs(merged[id] - sipOf[id]) < 100)
-    sipOf = merged
-    shared = sharePool({ goals, items, sipOf, reserved, setAside, lock, otherKnown })
-    if (same) break
-  }
-  // last pass: a goal is never left short while money is free — count only the SIP it surely gets
-  for (let k = 0; k < 3; k++) {
-    const act = sipFrom(shared.mappings)
-    const short = goals.some((g) => (act[g.goalId] || 0) < (sipOf[g.goalId] || 0) - 100)
-    if (!short) break
-    sipOf = Object.fromEntries(Object.keys(act).map((id) => [id, Math.min(act[id], sipOf[id])]))
-    shared = sharePool({ goals, items, sipOf, reserved, setAside, lock, otherKnown })
-  }
+  // one pass: each goal wants what it should hold today with no new money (its own path, utils/goalFlow.js), and the
+  // money fills that nearest goal first. The running SIPs are shared after this, as one stream for all goals
+  // (goalPlan.js), so which fund a SIP happens to run in no longer changes what a goal needs.
+  const shared = sharePool({ goals, items, reserved, setAside, lock, otherKnown })
   return { items, choice, eqOf, allocMap, lock, ...shared }
 }
 

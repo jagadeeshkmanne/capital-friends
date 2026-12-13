@@ -5,7 +5,7 @@ import { goalStatus, goalIcon, monthsPast, agoText } from '../../utils/goalStatu
 import { useState, useRef, useLayoutEffect, useEffect, createContext, useContext } from 'react'
 import { formatINR, splitFundName } from '../../data/familyData'
 import Modal from '../../components/Modal'
-import { List, Layers, Pencil, ChevronRight, ChevronDown, Wallet, Flag, Target, Repeat, Scale, PiggyBank, ArrowLeftRight, TrendingUp, ListChecks, TreePalm, TrendingDown, UserCheck } from 'lucide-react'
+import { List, Layers, Pencil, ChevronRight, ChevronDown, Wallet, Flag, Target, Repeat, Scale, PiggyBank, ArrowLeftRight, TrendingUp, ListChecks, TreePalm, TrendingDown, UserCheck, Info } from 'lucide-react'
 import PageSummary from '../../components/PageSummary'
 import { RetirementActions } from './RetirementBucketsPage'
 import { bucketCheck, lastsYears, bucketReminders } from '../../utils/bucketCheck'
@@ -16,11 +16,12 @@ import { classifyRetirementHolding, getRetirementExpenseBasis } from '../../util
 import { lockGroups } from '../../utils/goalLockView'
 import { lockNeed } from '../../utils/goalSetAside'
 import { useLastImport } from '../../hooks/useLastImport'
-import { goalToday } from '../../utils/familyRoad'
+import { goalToday, allGoalsToday } from '../../utils/familyRoad'
 import { FAMILY_BAND } from '../../utils/familyPlan'
 import { GLIDE_PATH } from '../../data/glidePath'
 
 const L = (v) => formatINR(Math.round(v || 0))
+const RS = (v) => `₹${Math.round(v || 0).toLocaleString('en-IN')}`   // exact rupees: a SIP is set to the rupee
 const U = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 const fname = (h) => (h ? splitFundName(h.fundName || h.schemeName || '').main : 'a fund')
 const icon = goalIcon
@@ -117,23 +118,20 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
   const shortStep = todo.steps.find((x) => x.t === 'short')
   const readyOf = Object.fromEntries(todo.steps.filter((x) => x.t === 'ready').map((x) => [x.goal.goalId, x]))
   const live = plans
-  const has = live.reduce((t, p) => t + p.has, 0), need = live.reduce((t, p) => t + (p.state === 'due' ? p.has : p.need), 0)
-  const amounts = live.reduce((t, p) => t + p.target, 0)
-  const short = live.filter((p) => p.state === 'short').reduce((t, p) => t - p.gap, 0)
   const fam = plan.family
-  const famMix = fam && fam.P > 0 ? { e: Math.round(fam.haveEq), d: 100 - Math.round(fam.haveEq), g: 0 } : null
   const extra = pool.extra || 0, extraEq = extra > 0 ? Math.round(((pool.extraEq || 0) / extra) * 100) : 0
-  const groups = [...new Set(live.map((p) => yearOf(p.goal)))].sort((a, b) => a - b).map((y) => { const ps = live.filter((p) => yearOf(p.goal) === y); return { y, ps, past: ps.every((p) => p.years <= 0) } })
+  // the list in the order the money fills the goals: the emergency fund, then the nearest date first
+  const isEF = (p) => p.goal.goalType === 'Emergency Fund'
+  const rows = live.slice().sort((a, b) => (isEF(b) - isEF(a)) || (new Date(a.goal.targetDate) - new Date(b.goal.targetDate)))
 
+  // all goals together: needed and held, in debt and in equity (the card at the top and the list's last row)
+  const all = allGoalsToday(live)
   if (!live.length) return <EmptyGoals navigate={navigate} actions={actions} />
-  const shortN = live.filter((p) => goalStatus(p).tone === 'warn').length
-  // equity + gold against the plan, as the goal cards' mix line counts it
-  const mixEq = famMix ? famMix.e + (famMix.g || 0) : 0, mixPlan = fam && fam.P > 0 ? Math.round(fam.needEq) : null
 
-  // what waits this month, for all goals: Rebalance (one line, its steps inside), Close the gap, Withdraw a goal
+  // what waits this month, for all goals: Rebalance (one line, its steps inside), Add money, Withdraw a goal
   const dueGoals = dueOf(live, readyOf)
   const nMonth = monthCount({ steps, shortStep, readyOf, live })
-  const firstTodo = steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? `Close the gap: ${L(shortStep.gap)} short` : dueGoals.length ? `Withdraw: ${mt(dueGoals[0].goal.goalName)}` : ''
+  const firstTodo = steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? `Add money: ${L(shortStep.lump)} once${shortStep.sip > 0 ? `, or ${L(shortStep.sip)} a month` : ''}` : dueGoals.length ? `Withdraw: ${mt(dueGoals[0].goal.goalName)}` : ''
   const chips = [...Object.values(readyOf).map((r) => <button key={r.goal.goalId} type="button" className="g2-jump" onClick={() => setTab('month')}>{icon(r.goal)} {mt(r.goal.goalName)}: ready to withdraw ›</button>),
     ...live.filter((p) => p.isRet).map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="chip" />)]
 
@@ -141,22 +139,9 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
     <AsideCtx.Provider value={pool?.aside || {}}><div className="g2 g2-page">
       <style>{GOALS_HOME_CSS}</style>
 
-      {/* 1. All goals together on one slim line */}
-      <GoalsStrip cells={[
-        { label: 'Set aside for goals', value: L(has), note: short > 1000 ? `of ${L(need)} needed today` : 'all they need today' },
-        { label: 'Gap', value: short > 1000 ? `${L(short)} short` : 'On track', note: short > 1000 ? 'see Close the gap' : 'nothing to add', tone: short > 1000 ? 'warn' : 'ok' },
-        { label: 'SIPs a month', value: L(todo.runningSip), note: todo.runningContrib > 0 ? `+ ${L(todo.runningContrib)} into EPF / PPF / NPS` : 'all portfolios' },
-        famMix && { label: 'Equity · debt now', value: `${mixEq}% · ${famMix.d}%`,
-          note: mixPlan != null ? `target ${mixPlan}% · ${Math.max(0, 100 - mixPlan)}%${fam?.status !== 'steps' && Math.abs(mixEq - mixPlan) >= 1 ? ' · no move needed' : ''}` : undefined, tone: fam?.status === 'steps' ? 'warn' : '' },
-        extra > 1000 && { label: 'Free money', value: L(extra), note: `${extraEq}% equity · not needed yet` },
-      ]} />
-
-      {/* 2. something to do this month: one line that opens it */}
-      {nMonth > 0 && tab !== 'month' && (
-        <button type="button" className="g2-nudge" onClick={() => setTab('month')}>
-          <i className="g2-num">{nMonth}</i><span><b>Action needed this month:</b> {firstTodo}{nMonth > 1 ? ` · +${nMonth - 1} more` : ''}</span><em>See {nMonth > 1 ? 'them' : 'it'} ›</em>
-        </button>
-      )}
+      {/* 1. all goals together: what they need today and what the money holds, in debt and in equity; then the one
+          thing to do. The money is one pot, so enough / short and where new money goes are decided here */}
+      <AllGoalsCard all={all} todo={todo} extra={extra} extraEq={extraEq} spare={plan.spareSip || 0} fam={fam} nMonth={nMonth} firstTodo={firstTodo} shortStep={shortStep} onSteps={() => setTab('month')} />
 
       {/* 3. tabs, the page's buttons on the right of the tab line */}
       <div className="g2-tabs">
@@ -164,7 +149,7 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
         <div className="g2-acts2">{chips}{actions}</div>
       </div>
 
-      {tab === 'goals' && <GoalsTable rows={groups.flatMap((x) => x.ps)} mt={mt} navigate={navigate} shortN={shortN} fam={fam} />}
+      {tab === 'goals' && <GoalsTable rows={rows} all={all} mt={mt} navigate={navigate} />}
       {tab === 'month' && <ThisMonth steps={steps} shortStep={shortStep} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />}
       {tab === 'help' && <GoalsHelp live={live} fam={fam} mt={mt} />}
       {tab === 'done' && (
@@ -363,7 +348,7 @@ function EmptyGoals({ navigate, actions }) {
       <style>{GOALS_HOME_CSS}</style>
       <div className="g2-card g2-empty">
         <div className="g2-emh">
-          <div><h2>Plan your first goal</h2><p>Tell the app what the money is for and when. It works out how much is needed today, takes it from your investments in priority order, and shows the steps for each month.</p></div>
+          <div><h2>Plan your first goal</h2><p>Tell the app what the money is for and when. It works out how much is needed today, takes it from your investments (the emergency fund first, then the nearest goal), and shows the steps for each month.</p></div>
           {actions && <div className="g2-ema">{actions}</div>}
         </div>
         <div className="g2-ems">
@@ -399,7 +384,7 @@ function TodoLine({ tone, icon: I, title, text, action, children, n }) {
       <div className="flex items-center gap-3 px-3.5 py-2">
         {n != null && <span className="g2-num">{n}</span>}
         <I size={15} className={`shrink-0 ${T.fg}`} />
-        <p className="min-w-0 flex-1 line-clamp-2 sm:truncate text-[13px] leading-snug text-[var(--text-muted)]" title={[title, text].filter(Boolean).join(' · ')}>
+        <p className="min-w-0 flex-1 line-clamp-3 sm:truncate text-[13px] leading-snug text-[var(--text-muted)]" title={[title, text].filter(Boolean).join(' · ')}>
           <span className="font-semibold text-[var(--text-primary)]">{title}</span>{text && <><span className="text-[var(--text-dim)]"> · </span>{text}</>}
         </p>
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
@@ -426,106 +411,140 @@ export function GoalsStrip({ cells }) {
   )
 }
 
-/** The goals as one table, nearest first. A row opens the goal's details; what needs doing shows under its row. */
 /**
- * Today for all the money for goals: what it should hold and holds, in three parts — equity, debt that any goal can
- * use, and EPF / PPF / NPS (retirement only, never sold) — plus retirement's buckets when it follows them.
- * The steps in This month only move between the first two.
+ * All goals together, today: needed against held, as one number and split into Debt and Equity (a bar each: the solid
+ * part is what you have, the line is what is needed), then the one thing to do. A shortfall says which kind of money
+ * is missing, so new money goes to debt / liquid funds when debt is short (an emergency fund with no debt), to equity
+ * funds when equity is.
  */
-export function TodayAll({ fam }) {
-  const s = fam?.split
-  if (!s || !(fam.P > 0 || s.buckets > 0)) return null
-  const all = fam.P, pc = (x) => (all > 0 ? `${Math.round((x / all) * 100)}%` : '')   // of all the money in the check, EPF included
-  const off = fam.status === 'steps'
-  // more or less than the target: amber only when it is outside the band (the Rebalance step moves it)
-  const tiny = Math.max(1000, all * 0.005)
-  const diff = (x) => (Math.abs(x) < tiny ? <span className="ta-x ok">✓ on target</span>
-    : off ? <span className="ta-x off"><b>{L(Math.abs(x))} {x > 0 ? 'too much' : 'too little'}</b></span>
-    : <span className="ta-x">{L(Math.abs(x))} {x > 0 ? 'more' : 'less'} · no move needed</span>)
+export function AllGoalsCard({ all, todo, extra, extraEq, spare = 0, fam, nMonth, firstTodo, shortStep, onSteps }) {
+  const short = all.short > 1000
+  const tiny = Math.max(1000, all.need * 0.005)
+  const kinds = [
+    { k: 'd', name: 'Debt', sub: all.locked > 1 ? 'debt funds, FDs, cash, EPF / PPF / NPS' : 'debt and liquid funds, FDs, cash', need: all.debtNeed, have: all.debtHave },
+    { k: 'e', name: 'Equity', sub: 'equity funds and stocks', need: all.eqNeed, have: all.eqHave },
+  ]
+  // where the missing money should go: the kind that is short first
+  // (the same split as the Add money step, which already counts this month's moves between equity and debt)
+  const debtShort = Math.max(0, all.debtNeed - all.debtHave), eqShort = Math.max(0, all.eqNeed - all.eqHave)
+  const toDebt = shortStep ? shortStep.toDebt : Math.min(all.short, debtShort), toEq = shortStep ? shortStep.toEq : Math.max(0, all.short - toDebt)
+  const where = !(toEq > 0) ? 'debt or liquid funds' : !(toDebt > 0) ? 'equity funds' : `debt or liquid funds (${L(toDebt)}) and equity funds (${L(toEq)})`
+  // Rebalance comes first when there is one: the line names it, and Add money follows
+  const move = /^Rebalance/.test(firstTodo || '')
+  const lump = shortStep?.lump ?? all.short, sipMore = shortStep?.sip || 0
+  const todoText = move ? <>{firstTodo}.{short ? <> Then add money to {where}: <b>{L(lump)}</b> once{sipMore > 0 ? <>, or <b>{L(sipMore)}</b> a month</> : ''}.</> : ''}</>
+    : short ? <>Add money to {where}: <b>{L(lump)}</b> once{sipMore > 0 ? <>, or <b>{L(sipMore)}</b> a month</> : ''}.{eqShort < tiny && all.eqHave - all.eqNeed > tiny ? ' Equity has enough.' : ''}</>
+      : firstTodo ? <>{firstTodo}.</> : null
   return (
-    <div className="ta-t">
-      <span className="ta-hd" /><span className="ta-hd">Target</span><span className="ta-hd">Now</span><span className="ta-hd">Difference</span>
-      <span className="ta-l"><b className="e">Equity</b><small>equity funds and stocks</small></span>
-      <span className="ta-v"><b>{L(s.eqNeed)}</b><small>{pc(s.eqNeed)}</small></span><span className={`ta-v${off ? ' off' : ''}`}><b>{L(s.eqHave)}</b><small>{pc(s.eqHave)}</small></span>{diff(s.eqHave - s.eqNeed)}
-      <span className="ta-l"><b className="d">Debt you can use</b><small>debt and liquid funds, FDs, cash</small></span>
-      <span className="ta-v"><b>{L(s.debtNeed)}</b><small>{pc(s.debtNeed)}</small></span><span className={`ta-v${off ? ' off' : ''}`}><b>{L(s.debtHave)}</b><small>{pc(s.debtHave)}</small></span>{diff(s.debtHave - s.debtNeed)}
-      {s.locked > 1 && <>
-        <span className="ta-l"><b className="k">EPF / PPF / NPS</b><small>retirement only · counted as debt · never sold</small></span>
-        <span className="ta-v"><b>{L(s.locked)}</b><small>{pc(s.locked)}</small></span><span className="ta-v"><b>{L(s.locked)}</b><small>{pc(s.locked)}</small></span><span className="ta-x">stays as it is</span>
-      </>}
-      {s.buckets > 1 && <>
-        <span className="ta-l"><b className="k">Retirement buckets</b><small>follows its own 3 buckets: see the goal</small></span>
-        <span className="ta-v"><b>{L(s.buckets)}</b></span><span className="ta-v"><b>{L(s.buckets)}</b></span><span className="ta-x">its own refill steps</span>
-      </>}
+    <div className="ag">
+      <div className="ag-top">
+        <div className="ag-sum">
+          <span className="ag-lbl">All goals today</span>
+          <b className="ag-big">{L(all.has)}<small>of {L(all.need)} needed</small></b>
+          {short ? (
+            <div className="ag-req" role="group" aria-label="What your goals need">
+              <div><span>Lump sum needed today</span><b>{L(lump)}</b></div>
+              {sipMore > 0 && <div><span>or SIP needed, more a month</span><b>+{L(sipMore)}</b></div>}
+            </div>
+          ) : <span className="ag-pill ok">On track</span>}
+          <small className="ag-sip">SIPs running {L(todo.runningSip)} a month{todo.runningContrib > 0 ? ` + ${L(todo.runningContrib)} into EPF, PPF, NPS or RD` : ''}{!short && spare >= 1000 ? ` · ${L(spare)} of it is more than your goals need` : ''}{extra > 1000 ? ` · free money ${L(extra)} (${extraEq}% equity)` : ''}</small>
+        </div>
+        <div className="ag-kinds">
+          {kinds.map((x) => {
+            const d = x.have - x.need, ok = Math.abs(d) < tiny, top = Math.max(x.need, x.have) || 1
+            const say = ok ? 'enough' : `${L(Math.abs(d))} ${d < 0 ? 'short' : 'more than needed'}`, tone = ok ? 'ok' : d < 0 ? 'warn' : ''
+            // laptop: the same three lines as "All goals today" (name, what you have of what is needed), then the bar and
+            // what it means. Phone: name and meaning on one line, the bar, then the two amounts under it.
+            return (
+              <div key={x.k} className={`ag-k ${x.k}`}>
+                <div className="ag-kh"><b>{x.name}</b><small>{x.sub}</small><em className={tone}>{say}</em></div>
+                <b className="ag-big ag-kv" aria-hidden="true">{L(x.have)}<small>of {L(x.need)} needed</small></b>
+                <div className="ag-bar" role="img" aria-label={`${x.name}: you have ${L(x.have)}, needed ${L(x.need)}`}>
+                  <i style={{ width: `${(Math.min(x.have, x.need) / top) * 100}%` }} />
+                  {d > tiny && <u style={{ left: `${(x.need / top) * 100}%`, width: `${((x.have - x.need) / top) * 100}%` }} />}
+                  {d < -tiny && <q style={{ left: `${(x.have / top) * 100}%`, width: `${((x.need - x.have) / top) * 100}%` }} />}
+                  {x.need / top < 0.995 && <s style={{ left: `calc(${(x.need / top) * 100}% - 1px)` }} />}
+                </div>
+                <div className="ag-kn"><span>You have <b>{L(x.have)}</b></span><span>Needed <b>{L(x.need)}</b></span></div>
+                <div className={`ag-ks ${tone}`} aria-hidden="true"><i />{say}<span>{x.need > 0 ? `${Math.min(999, Math.round((x.have / x.need) * 100))}% of needed` : ''}</span></div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      {nMonth > 0
+        ? <button type="button" className="ag-do" onClick={onSteps}><i className="g2-num">{nMonth}</i><span><b>To do this month:</b> {todoText}{nMonth > (move && short ? 2 : 1) ? ` +${nMonth - (move && short ? 2 : 1)} more.` : ''}</span><em>See the steps ›</em></button>
+        : <div className="ag-do ok"><span>✓ <b>Nothing to do this month.</b> {Math.abs(all.eqHave - all.eqNeed) < tiny ? 'All goals have what they need today, in debt and in equity.'
+            : all.bucketDebtShort > tiny && all.bucketDebtShort >= (all.debtNeed - all.debtHave) * 0.5
+              ? 'Debt is below what is needed because retirement is still building its buckets: its own steps move a little from equity each quarter, when the market is good.'
+            : all.need > 0 && (Math.abs(all.eqHave - all.eqNeed) / all.need) * 100 < FAMILY_BAND
+              ? `${all.eqHave < all.eqNeed ? 'Equity is below and debt above' : 'Equity is above and debt below'} what is needed, by less than ${FAMILY_BAND}%: the app moves money only from ${FAMILY_BAND}%${all.eqHave < all.eqNeed && todo.runningSip > 0 ? ', and your SIPs into equity funds close it' : ''}.`
+            : all.bucketGoals?.length > 0
+              ? 'Retirement is in its last 5 years: its money follows its 3 buckets, and their own steps (on the retirement page) move it each quarter, not here.'
+            : all.eqHave < all.eqNeed
+              ? `Equity is below what is needed, but the money above it is ${[all.locked > tiny && 'in EPF / PPF / NPS (never sold)', fam && Math.abs(fam.haveEq - fam.needEq) < FAMILY_BAND && "near goals' safe money", 'in FDs, deposits or cash the app does not move'].filter(Boolean).join(', or ')}. ${todo.runningSip > 0 ? 'Your SIPs into equity funds close it.' : 'When an FD matures, or with new money, use equity funds.'}`
+              : 'Equity is above what is needed, but what is over cannot be sold now (stocks, ELSS, or money kept for a near goal).'}</span></div>}
     </div>
   )
 }
 
+/** The goals as one table, nearest first. A row opens the goal's details; what needs doing shows under its row. */
 /** A goal's target today as one bar: equity (green) and debt (blue), the % in words under it. */
-function TargetBar({ ep, eq, debt, note }) {
-  return (
-    <span className="gl-tg">
-      <span className="gl-sb" aria-hidden="true"><i className="e" style={{ width: `${ep}%` }} /><i className="d" style={{ width: `${100 - ep}%` }} /></span>
-      <b><em className="e">{ep}% equity</em> · <em className="d">{100 - ep}% debt</em></b>
-      <small>{L(eq)} · {L(debt)}{note ? ` · ${note}` : ''}</small>
-    </span>
-  )
-}
-
-function GoalsTable({ rows, mt, navigate, shortN, fam }) {
-  const sp = fam?.split
-  const ep = sp && fam.P > 0 ? Math.round((sp.eqNeed / fam.P) * 100) : null
-  return (
+function GoalsTable({ rows, all, mt, navigate }) {
+  const of = Object.fromEntries(all.rows.map((r) => [r.p.goal.goalId, r]))
+  const pc = (x, t) => (t > 0 ? Math.round((x / t) * 100) : 0)
+  const cover = all.need > 0 ? Math.min(100, Math.floor((all.has / all.need) * 100)) : 100
+  return (<>
     <div className="gl-tbl gl-tbl2">
       <div className="gl-h">
-        <span>Goal{shortN ? ` · ${shortN} short` : ''}</span><span>Set aside today</span><span className="gl-hl">Target today</span><span>Status</span><span />
+        <span>Goal</span><span>Needed today</span><span>Allocated today</span><span />
       </div>
-      {rows.map((p) => <GoalRow key={p.goal.goalId} p={p} mt={mt} navigate={navigate} />)}
-      {sp && fam.P > 0 && (
+      {rows.map((p) => <GoalRow key={p.goal.goalId} p={p} r={of[p.goal.goalId]} mt={mt} navigate={navigate} />)}
+      {rows.length > 1 && (
+        // the total of the rows above, set apart like a table's total line: its own colour, a TOTAL tag, bigger amounts
         <div className="gl-row gl-tot">
           <div className="gl-main">
-            <span className="gl-g"><span className="gl-ic">Σ</span><span className="gl-nm"><b>All goals</b><small>{sp.buckets > 1 ? `plus retirement's buckets ${L(sp.buckets)}` : 'what all the money should hold today'}</small></span></span>
-            <span className="gl-c"><b>{L(fam.P)}</b></span>
-            {ep != null ? <TargetBar ep={ep} eq={sp.eqNeed} debt={sp.debtNeed + sp.locked} note={sp.locked > 1 ? `EPF / PPF / NPS ${L(sp.locked)}` : ''} /> : <span />}
-            <span className={`gl-c gl-st ${fam.status === 'steps' ? 'warn' : 'ok'}`}><b>{fam.status === 'steps' ? 'Rebalance' : 'On target'}</b><small>{fam.status === 'steps' ? 'see This month' : 'nothing to move'}</small></span>
+            <span className="gl-g"><span className="gl-ic gl-tic"><Layers size={18} aria-hidden="true" /></span><span className="gl-nm"><b><i className="gl-tag">Total</i>All goals</b><small>{rows.length} goals · one pot of money and SIPs</small></span></span>
+            <span className="gl-c"><b>{L(all.need)}</b>
+              <span className="gl-split" aria-hidden="true"><i className="d" style={{ width: `${pc(all.debtNeed, all.need)}%` }} /><i className="e" style={{ width: `${pc(all.eqNeed, all.need)}%` }} /></span>
+              <small><em className="d">{pc(all.debtNeed, all.need)}% debt</em> · <em className="e">{pc(all.eqNeed, all.need)}% equity</em></small></span>
+            <span className="gl-c"><b>{L(all.has)}</b><small className={`gl-pill ${all.short > 1000 ? 'warn' : 'ok'}`}>{all.short > 1000 ? `${cover}% of what they need` : '✓ all they need'}</small></span>
             <span />
           </div>
         </div>
       )}
     </div>
-  )
+    <p className="gl-how"><Info size={15} aria-hidden="true" /><span><b>How this works:</b> each goal says what it needs today to reach its amount on its date, with your SIPs counted. A near goal needs mostly debt (safe money), a far goal mostly equity; the emergency fund is all debt. Your money and your SIPs are one pot for all goals: they fill the emergency fund first, then the nearest goal. So enough or short, and what to do, are for all goals together, at the top.</span></p>
+  </>)
 }
 
-function GoalRow({ p, mt, navigate }) {
+function GoalRow({ p, r, mt, navigate }) {
   const g = p.goal, gs = goalStatus(p), due = gs.due
-  const t = goalToday(p)
   const exp = Number(g.monthlyExpenses) || 0
   const income = !p.isRet ? null : gs.retired ? `about ${L((p.has * 0.04) / 12)} a month` : `${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month`
-  const goalLine = p.isRet ? `${monthYear(g)} · ${gs.when} · ${income}` : `${monthYear(g)} · ${gs.when} · goal ${L(p.target)}${g.payYears > 1 ? ` over ${g.payYears} yrs` : ''}`
-  const shortNow = p.state === 'short' && p.years > 0
-  const ep = t.has > 0 && t.needEq != null ? Math.round((t.needEq / t.has) * 100) : null
-  const b = t.buckets
+  const ef = g.goalType === 'Emergency Fund'
+  const dp = r.need > 0 ? Math.round((r.debt / r.need) * 100) : 0
+  const full = !(gs.short > 0), cover = r.need > 0 ? Math.min(99, Math.floor((p.has / r.need) * 100)) : 0
+  // nothing needed today and nothing held: its date is far enough for the SIPs alone to build it
+  const bySip = full && !due && r.need < 1 && p.has < 1
   return (
-    <div id={`goal-${g.goalId}`} className={`gl-row ${gs.tone}`}>
+    <div id={`goal-${g.goalId}`} className={`gl-row ${due ? gs.tone : ''}`}>
       <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`, { state: { cfFrom: 'goals' } })} title={`${g.goalName}: open it`}>
         <span className="gl-g"><span className="gl-ic">{icon(g)}</span>
-          <span className="gl-nm"><b>{mt(g.goalName)}</b><small>{goalLine}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
-        <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><small>{shortNow ? `of ${L(p.need)} needed` : due ? 'locked for it' : 'all it needs today'}</small></span>
-        {b ? <span className="gl-tg"><b className="gl-bk">3 buckets</b><small>{b.monthly > 0 ? `Income ${L(b.income)} · Stability ${L(b.stability)} · Growth ${L(b.growth)}` : 'add monthly expenses to the goal'}</small></span>
-          : ep != null ? <TargetBar ep={ep} eq={t.needEq} debt={t.needDebt} note={t.capped ? 'the most it can hold' : t.locked > 1 ? `incl. EPF / PPF ${L(t.locked)}` : ''} />
-          : <span className="gl-tg"><small>—</small></span>}
-        <span className={`gl-c gl-st ${gs.gap[0]}`}><b>{gs.gap[1]}</b><small>{shortNow ? (p.has < 1 ? 'higher-priority goals come first' : 'part of Close the gap') : due ? 'see This month' : b ? 'follows its 3 buckets' : gs.gapNote}</small></span>
+          <span className="gl-nm"><b>{mt(g.goalName)}{due && <i className={`gl-tag ${gs.tone}`}>{gs.badge}</i>}</b><small>{ef ? '' : `${monthYear(g)} · `}{gs.when} · {p.isRet ? income : `goal ${L(p.target)}${g.payYears > 1 ? ` over ${g.payYears} yrs` : ''}`}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
+        <span className="gl-c"><b>{r.need >= 1 ? L(r.need) : '₹0'}</b><small>{bySip ? 'nothing yet' : r.locked > 1 && !ef ? <><em className="d">EPF / PPF {L(r.locked)}</em>{r.debt - r.locked > 1000 ? <> · <em className="d">debt {L(r.debt - r.locked)}</em></> : ''}{r.eq > 1000 ? <> · <em className="e">equity {L(r.eq)}</em></> : ''}</> : dp >= 100 ? <em className="d">all debt{ef ? ': needed any day' : ''}</em> : dp <= 0 ? <em className="e">all equity</em> : <><em className="d">{dp}% debt</em> · <em className="e">{100 - dp}% equity</em></>}</small></span>
+        <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><small className={full ? 'ok' : 'warn'}>{bySip ? 'your SIPs build it' : full ? (due ? 'kept for it' : 'all it needs') : `${cover}% of what it needs`}</small></span>
         <ChevronRight size={16} className="gl-go" />
       </button>
     </div>
   )
 }
 
-/** This month for all goals: one card. Rebalance and Close the gap are for all goals together (the money is shared);
+/** This month for all goals: one card. Rebalance and Add money are for all goals together (the money is shared);
  *  Withdraw is for a goal whose date has come; the retirement refill moves money between its own buckets. */
 /** Goals whose date has come and that need a Withdraw step (money ready, or short of its amount). */
 export const dueOf = (live, readyOf) => live.filter((p) => { const gs = goalStatus(p); return gs.due && (readyOf[p.goal.goalId] || gs.short > 0) })
-/** How many actions This month has: Rebalance (one, its steps inside), Close the gap, and each Withdraw. */
+/** How many actions This month has: Rebalance (one, its steps inside), Add money, and each Withdraw. */
 export const monthCount = ({ steps, shortStep, readyOf, live }) => (steps.length ? 1 : 0) + (shortStep ? 1 : 0) + dueOf(live, readyOf).length
 
 export function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, closeGoal, navigate }) {
@@ -545,7 +564,7 @@ export function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, clo
         </TodoLine>
       )}
       {shortStep && (
-        <TodoLine n={++k} tone="amber" icon={TrendingUp} title="Close the gap" text={`${L(shortStep.gap)} short: add ${L(shortStep.sip)} a month to SIPs, or ${L(shortStep.lump)} once`} action="See options">
+        <TodoLine n={++k} tone="amber" icon={TrendingUp} title="Add money" text={`Lump sum ${L(shortStep.lump)} once${shortStep.sip > 0 ? `, or SIP +${L(shortStep.sip)} a month` : ''}`} action="See options">
           <div className="g2-card g2-all g2-in"><ShortStep s={shortStep} pname={pname} mt={mt} /></div>
         </TodoLine>
       )}
@@ -557,7 +576,7 @@ export function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, clo
               {r && <WithdrawStep s={r} mt={mt} closeGoal={closeGoal} navigate={navigate} />}
               {gs.short > 0 && !r && (
                 <div className="g2-rdy">
-                  <div><b>{p.has >= 1 ? `Only ${L(p.has)} of ${L(p.target)} is set aside` : 'Nothing is set aside for it'}</b><span>{p.has >= 1 ? 'Use what is there, or give it more time.' : 'Move the date, lower the amount, or mark it not needed.'}</span></div>
+                  <div><b>{p.has >= 1 ? `Only ${L(p.has)} of ${L(p.target)} is allocated` : 'Nothing is allocated to it'}</b><span>{p.has >= 1 ? 'Use what is there, or give it more time.' : 'Move the date, lower the amount, or mark it not needed.'}</span></div>
                   <button onClick={() => navigate(`/goals/classic?edit=${encodeURIComponent(p.goal.goalId)}`)} className="px-4 py-2.5 text-sm font-semibold rounded-lg border border-[var(--border-light)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors">Edit goal</button>
                 </div>
               )}
@@ -566,11 +585,6 @@ export function ThisMonth({ steps, shortStep, readyOf, live, fam, mt, pname, clo
         )
       })}
       {rets.map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="alert" />)}
-      <div className="g2-allm">
-        <p className="g2-mn"><b>All goals' money today.</b> All goals share the same money, so it is checked together: its target in equity and debt, and what it holds now.</p>
-        <TodayAll fam={fam} />
-        <BandNote fam={fam} />
-      </div>
     </div>
   )
 }
@@ -619,10 +633,13 @@ export function GoalsHelp({ live, fam, mt = (x) => x }) {
   const buckets = (live || []).filter((p) => p.bucketMode && p.has > 0)
   const sections = [
     { title: 'How the plan works', icon: Target, items: [
-      ['How does the app plan my goals?', <p>For each goal you give an amount in today's money, a date, how fast its cost rises (inflation) and the return you expect. The app grows the amount by inflation up to the date, then works out how much is needed <b>today</b> so that this money, plus its SIP, reaches it. Every day it checks your goal money against that.</p>],
+      ['How does the app plan my goals?', <p>For each goal you give an amount in today's money, a date, how fast its cost rises (inflation) and the return you expect. The app grows the amount by inflation up to the date, then works out how much is needed <b>today</b> so that this money, plus your SIPs, reaches it. Every day it checks your goal money against that.</p>],
+      ['What returns does it count?', <p>The return you set on the goal is for the part in <b>equity</b>. The part in <b>debt</b> (debt and liquid funds, FDs) is counted at 7% a year, and EPF / PPF / NPS at 8%. A goal moves to debt as its date comes near, so it grows slower in its last years, and the app counts that. This is why a goal needs a little more today than a single return would say: it is the safer number.</p>],
       ['Which money counts for goals?', <p>What you tick in <b>Allocate Money for Goals</b>: mutual funds, stocks, FDs, RDs, bonds, cash and savings. EPF, PPF, NPS, VPF and Sukanya count for retirement only. Real estate, physical gold, unlisted shares and crypto never count, because they can't be sold at a fair price on the day you need the money.</p>],
-      ['How is the money shared between goals?', <p>No fund belongs to one goal. The app shares all of it in three steps: <b>safe money</b> goes to the nearest goals first (the emergency fund before everything), <b>equity</b> goes to the goals with the most time, and anything a goal still needs comes from what is left. When there isn't enough, the emergency fund is filled first, then High, Medium and Low priority goals.</p>],
-      ['What do On track, ₹X short, Covered and ₹X ahead mean?', <p><b>On track</b>: what is set aside today, plus its SIP, reaches the goal amount by its date. <b>₹X short</b>: it needs ₹X more today, or a bigger SIP. <b>Covered</b>: the full amount is already set aside. <b>₹X ahead</b>: it has more than it needs today.</p>],
+      ['How is the money shared between goals?', <p>No fund belongs to one goal. The app shares all of it in three steps: <b>safe money</b> goes to the nearest goals first (the emergency fund before everything), <b>equity</b> goes to the goals with the most time, and anything a goal still needs comes from what is left. When there isn't enough, the emergency fund is filled first, then the nearest goal, so a gap shows on the farthest goal: it has the most time to catch up.</p>],
+      ['How are my SIPs counted?', <p>All your running SIPs are one stream for all goals, just like the money. The money you already have fills the nearest goals first; your SIPs then build what is still missing, nearest goal first, each until its own date. When a goal is paid, its part of the SIPs carries on for the next goal, so nothing is lost. A person's SIPs are counted until that person's retirement goal date, since there is no salary to run them from after that. EPF / PPF / NPS contributions stay with retirement. There is no SIP "per goal" to manage: if the total is not enough, <b>Add money</b> shows one amount for all goals.</p>],
+      ['What do On track, ₹X short, Covered and ₹X ahead mean?', <p><b>On track</b>: what is allocated to it today, plus the SIPs counted for it, reaches the goal amount by its date. <b>₹X short</b>: it needs ₹X more today, or a bigger SIP (see Add money, for all goals together). <b>Covered</b>: the full amount is already allocated. <b>₹X ahead</b>: it has more than it needs today. <b>Filling</b> (the emergency fund): it is short, but the SIP you run into a liquid fund fills it within a year. <b>Ready to withdraw</b>: its date is less than a month away and its money is locked for it.</p>],
+      ['How is the emergency fund handled?', <p>It is needed in full any day, so it has no date to wait for: it is all in safe money (liquid and debt funds, FDs, cash) and comes first, before every other goal. If its money is in equity funds, <b>Make it safer</b> moves it to a liquid fund, whatever date you typed on it. If it is short, Add money fills it at once, or with a SIP into a liquid fund within a year.</p>],
     ] },
     { title: 'Equity, debt and the target', icon: Scale, items: [
       ['What are equity and debt?', <p><b>Equity</b> (equity funds, stocks) grows more over many years but can fall 30–40% in a bad year. <b>Debt</b> (debt and liquid funds, FDs, cash, EPF / PPF) grows slowly but steadily. Hybrid funds hold some of each. Gold counts on the equity side: it is growth money whose price swings.</p>],
@@ -645,8 +662,9 @@ export function GoalsHelp({ live, fam, mt = (x) => x }) {
       ['When does the app ask me to move money?', <p>Only when all goals together are more than {FAMILY_BAND} points away from their target{fam?.P > 0 ? ` (today ${Math.round(fam.haveEq)}% equity against ${Math.round(fam.needEq)}%)` : ''}. Then <b>Action needed</b> lists the cheapest way, with the exact funds and units. Too much equity: the extra moves to debt in as few portfolios as possible. Too little: equity is added only for goals 6+ years away, idle cash first.</p>],
       ['Which funds does it sell, and in whose name?', <p>Each person's own funds: a sale and its buy always stay in the same person's name (their PAN). It sells units held over a year first (12.5% tax instead of 20%, and usually no exit load), and spreads the selling across family members so each one's long-term gains stay within their own ₹1.25 lakh tax-free limit where it can. Funds most above their portfolio target go first. It buys a safe fund that person already holds, or asks for a liquid fund of your choice in their name. If one spouse invested money the other gave them, the gains count as the giver's income, so the split saves tax only on each person's own money. The tax shown is an estimate: ask a CA for your case.</p>],
       ['Why not fix every small gap?', <p>Selling can mean capital gains tax and exit loads. A gap under {FAMILY_BAND} points closes by itself as your SIPs go in, so the app waits instead of making you sell.</p>],
-      ['What is "Close the gap"?', <p>When goals are short: one SIP increase, or one amount to invest once, for all short goals together. It shows the portfolios (and funds) to put it in. SIPs follow each portfolio's fund targets.</p>],
-      ['SIP or one amount: what is the difference?', <p>Either one closes the gap. One amount starts working straight away. A SIP spreads it over the years, so it adds up to more in total, because the later money has less time to grow. Pick what suits your cash flow.</p>],
+      ['What is "Add money"?', <p>When all goals together are short: one amount to invest once (a lump sum), or one SIP increase. Either one is enough. New money fills the emergency fund and the nearest goals first, so the app checks the amount on the whole plan: after adding it, no goal is short. That is why it can be a little more than the gaps added up. The new money goes where it is missing: into a debt or liquid fund you already hold when debt is short (an emergency fund or a near goal without safe money), the rest into your equity funds by each portfolio's fund targets. A goal whose date has come can only be filled with money today, so the SIP option shows that part once.</p>],
+      ['What is "Make it safer"?', <p>A goal within 5 years that holds 20 points more equity than its plan (the emergency fund at any time) gets its own step: sell that part of its equity funds and buy a liquid or debt fund. When its money is in two people's funds, there is one step for each person, so every sale and its buy stay in the same name. ELSS (locked for 3 years) and EPF / PPF / NPS are never sold; money in shares or hybrid funds gets a step to move it yourself.</p>],
+      ['SIP or one amount: what is the difference?', <p>Either one closes the gap. One amount starts working straight away. A SIP spreads it over the years, so it adds up to more in total, because the later money has less time to grow. A SIP added today is counted until the family's first retirement (when it shows "until you retire"). Pick what suits your cash flow.</p>],
       ['What happens when a goal\'s date comes?', <p>A month before the date, the app <b>locks</b> the goal's money: the exact units in each fund, plus any FD or cash. Your other goals stop counting it, so nothing is counted twice. <b>Withdraw</b> lists those units: sell them when you pay, then tick what you used and press <b>I've withdrawn the ticked ones</b>. The goal closes. What you ticked stays out of your other goals until your statement shows it sold (60 days at most); what you didn't tick goes back to them at once.</p>],
       ['What if I switch a locked fund to another fund?', <p>A switch your statement shows as a switch (within the same fund house) moves the lock to the new fund: still locked for the goal. Any other sale just shows as sold. The app never guesses what a sale was for: you tell it when you close the goal.</p>],
       ['How are fees paid over several years handled?', <p>Set <b>Withdraw</b> to "Over N years" in the goal (education goals start at 4 years). It pays once a year from the date, each payment a little more than the last as fees rise. Each year's money keeps its own glide path, so only the next payment needs to be safe. After you pay, tick what you used: the goal moves on to the next year with the rest.</p>],
@@ -656,8 +674,8 @@ export function GoalsHelp({ live, fam, mt = (x) => x }) {
       ['Why do EPF / PPF / NPS have their own line?', <p>They are retirement's money, counted as debt, and they can't be sold. The steps never move them; they only mean retirement needs less debt elsewhere.</p>],
     ] },
     { title: 'When markets move', icon: TrendingDown, items: [
-      ['What if the market falls?', <p>Money you need soon is already in debt, so it is safe. Money needed later has years to recover, and the app doesn't ask you to sell equity in a fall to fix a short goal. If a goal ends up short, Close the gap shows what to add. In retirement, Growth is left alone in a fall and income comes from Income and Stability.</p>],
-      ['Why do my numbers change every day?', <p>Fund prices change every day, so the money set aside, each goal's status and the targets in rupees move with them. The plan checks again with today's values each time.</p>],
+      ['What if the market falls?', <p>Money you need soon is already in debt, so it is safe. Money needed later has years to recover, and the app doesn't ask you to sell equity in a fall to fix a short goal. If a goal ends up short, Add money shows what to add. In retirement, Growth is left alone in a fall and income comes from Income and Stability.</p>],
+      ['Why do my numbers change every day?', <p>Fund prices change every day, so the money allocated, each goal's status and the targets in rupees move with them. The plan checks again with today's values each time.</p>],
     ] },
     { title: 'Your part', icon: UserCheck, items: [
       ['What do I need to do?', <p>Keep your SIPs running, import your latest statements, and open the Goals page now and then. When the tab says <b>Action needed</b>, do the steps in order. Nothing else.</p>],
@@ -665,19 +683,6 @@ export function GoalsHelp({ live, fam, mt = (x) => x }) {
     ] },
   ]
   return <Faq sections={sections} openFirst />
-}
-
-/** When all the money is off its target but no move is suggested: why, in plain words. */
-export function BandNote({ fam }) {
-  if (!fam || !(fam.P > 0) || fam.status === 'steps') return null
-  const d = Math.abs(fam.haveEq - fam.needEq), below = fam.haveEq < fam.needEq
-  if (d < 1) return null
-  const pts = d >= FAMILY_BAND - 0.5 && d < FAMILY_BAND ? d.toFixed(1) : Math.round(d)
-  return (
-    <p className="g2-band">Equity is <b>{pts} points {below ? 'below' : 'above'}</b> its target. {d < FAMILY_BAND
-      ? `The app moves money only when all goals together are more than ${FAMILY_BAND} points off${below ? ': until then your SIPs into equity funds close it' : ''}.`
-      : 'That part is money the app never moves into equity (near goals\' safe money, EPF / PPF), so your SIPs into equity funds close it over time.'}</p>
-  )
 }
 
 /** How an amount is split: "Equity 30% ₹6.39 L" and "Debt 70% ₹14.92 L", each named, with a bar. */
@@ -693,40 +698,49 @@ export function Split({ v, eq }) {
 }
 
 export function ShortStep({ s, n, pname, mt = (x) => x }) {
+    // new money goes to the kind that is missing for all goals together: debt / liquid funds first, the rest equity
+    const debtBuys = s.buys.filter((b) => b.kind === 'debt'), eqBuys = s.buys.filter((b) => b.kind !== 'debt' && b.fund)
+    const eqNone = s.buys.filter((b) => b.kind !== 'debt' && !b.fund).reduce((t, b) => t + b.amount, 0)
     const byPort = {}
-    for (const b of s.buys) byPort[b.portfolioId] = (byPort[b.portfolioId] || 0) + b.amount
+    for (const b of eqBuys) byPort[b.portfolioId] = (byPort[b.portfolioId] || 0) + b.amount
     const once = Object.entries(byPort).sort((a, b) => b[1] - a[1])
     const [open, setOpen] = useState(false)
+    const where = s.toDebt > 0 ? (s.toEq > 0 ? <>into <strong>debt or liquid funds</strong> first ({L(s.toDebt)}), the rest into equity funds</> : <>into <strong>debt or liquid funds</strong>: debt is what your goals are short of today</>) : <>into <strong>equity funds</strong>: {s.moved > 1000 ? 'this month\'s move to debt already gives your goals the debt they need' : 'your goals have the debt they need'}</>
     return (
     <div className="g2-step">
-      <div className="g2-sh g2-shs"><div><b>To close the gap, pick one</b><p>Either one is enough. The names below are your portfolios (as in Mutual Funds): SIPs are set per portfolio and split by its fund targets. The money still counts for all goals together.</p></div></div>
+      <div className="g2-sh g2-shs"><div><b>{s.sip > 0 ? 'Add money: pick one' : 'Add money'}</b><p>{s.sip > 0 ? 'Either one is enough. ' : ''}The new money goes {where}. It counts for all goals together.</p></div></div>
       <div className="g2-two">
-        <div className="g2-pk sip">
-          <div className="g2-pkh"><span className="g2-chip sip">SIP</span><span>Raise monthly SIPs <small className="g2-pkn">in these portfolios</small></span><b>+{L(s.sip)}<em>/mo</em></b></div>
-          {s.sipRows.map((r, i) => <div key={i} className="g2-pkr"><span>{r.portfolioId ? <><i className="g2-pf">📁</i>{pname(r.portfolioId)}</> : 'New SIP'}</span><span className="v">{r.portfolioId ? <><s>{L(r.sipFrom)}</s> → <b>{L(r.sipFrom + r.sip)}</b></> : <b>{L(r.sip)}</b>}</span></div>)}
-        </div>
-        <em className="g2-orw">or</em>
         <div className="g2-pk buy">
-          <div className="g2-pkh"><span className="g2-chip buy">ONCE</span><span>Invest one time <small className="g2-pkn">in these portfolios</small></span><b>{L(s.lump)}</b></div>
-          {once.length ? once.map(([pid, v]) => (
+          <div className="g2-pkh"><span className="g2-chip buy">LUMP SUM</span><span>Invest once</span><b>{L(s.lump)}</b></div>
+          {debtBuys.map((b, i) => <div key={`d${i}`} className="g2-pkr"><span><i className="g2-kd d">debt</i>{b.fund ? <>{fname(b.fund)} <small className="g2-pkn">in {pname(b.portfolioId)}</small></> : 'A debt or liquid fund of your choice'}</span><span className="v"><b>{L(b.amount)}</b></span></div>)}
+          {once.map(([pid, v]) => (
             <div key={pid}>
-              <div className="g2-pkr"><span><i className="g2-pf">📁</i>{pname(pid)}</span><span className="v"><b>{L(v)}</b></span></div>
-              {open && s.buys.filter((b) => b.portfolioId === pid).map((b, i) => <div key={i} className="g2-pkf"><span>{fname(b.fund)}</span><span>{L(b.amount)}</span></div>)}
-            </div>)) : <div className="g2-pkr"><span>Into an equity fund</span><span className="v"><b>{L(s.lump)}</b></span></div>}
-          {s.buys.length > 0 && <button className={`g2-pb g2-pkb ${open ? '' : 'g2-pulse'}`} onClick={() => setOpen(!open)}>{open ? 'Hide funds ▴' : `Show the ${s.buys.length} funds ▾`}</button>}
+              <div className="g2-pkr"><span><i className="g2-kd e">equity</i><i className="g2-pf">📁</i>{pname(pid)}</span><span className="v"><b>{L(v)}</b></span></div>
+              {open && eqBuys.filter((b) => b.portfolioId === pid).map((b, i) => <div key={i} className="g2-pkf"><span>{fname(b.fund)}</span><span>{L(b.amount)}</span></div>)}
+            </div>))}
+          {eqNone > 0 && <div className="g2-pkr"><span><i className="g2-kd e">equity</i>An equity fund</span><span className="v"><b>{L(eqNone)}</b></span></div>}
+          {eqBuys.length > 0 && <button className={`g2-pb g2-pkb ${open ? '' : 'g2-pulse'}`} onClick={() => setOpen(!open)}>{open ? 'Hide funds ▴' : `Show the ${eqBuys.length} equity fund${eqBuys.length > 1 ? 's' : ''} ▾`}</button>}
         </div>
+        {s.sip > 0 && <em className="g2-orw">or</em>}
+        {s.sip > 0 && <div className="g2-pk sip">
+          <div className="g2-pkh"><span className="g2-chip sip">SIP</span><span>Add every month{s.sipStops ? ', until you retire' : ''}</span><b>+{RS(s.sip)}<em>/mo</em></b></div>
+          {s.now > 0 && <div className="g2-pkr g2-pknow"><span><i className="g2-kd d">once</i>Also now, for {(s.nowGoals || []).map((g) => mt(g.goalName)).join(', ')}<small className="g2-pkn">a SIP comes too late for it</small></span><span className="v"><b>{L(s.now)}</b></span></div>}
+          {s.sipRows.map((r, i) => r.kind === 'debt'
+            ? <div key={i} className="g2-pkr"><span><i className="g2-kd d">debt</i>{r.fund ? <>{fname(r.fund)} <small className="g2-pkn">in {pname(r.portfolioId)}</small></> : 'A debt or liquid fund of your choice'}{s.efSip > 0 && <small className="g2-pkn">{RS(s.efSip)} of it fills the emergency fund in about a year; then put that part in an equity fund</small>}</span><span className="v">{r.fund && r.sipFrom > 0 ? <><s>{RS(r.sipFrom)}</s> → <b>{RS(r.sipFrom + r.sip)}</b></> : <b>{RS(r.sip)}</b>}</span></div>
+            : <div key={i} className="g2-pkr"><span><i className="g2-kd e">equity</i>{r.portfolioId ? <><i className="g2-pf">📁</i>{pname(r.portfolioId)} <small className="g2-pkn">portfolio SIP</small></> : 'A new SIP in an equity fund'}</span><span className="v">{r.portfolioId ? <><s>{RS(r.sipFrom)}</s> → <b>{RS(r.sipFrom + r.sip)}</b></> : <b>{RS(r.sip)}</b>}</span></div>)}
+        </div>}
       </div>
       {s.parts?.length > 0 && (
         <div className="g2-why">
-          <b>Why: the goals that are short today</b>
+          <b>Which goals it is for</b>
           {s.parts.map((x) => (
             <div key={x.goal.goalId} className="g2-wr">
               <span className="g2-wi">{icon(x.goal)}</span>
-              <span className="g2-wn"><b>{mt(x.goal.goalName)}</b><small>{[x.goal.priority && `${x.goal.priority} priority`, `in ${yearOf(x.goal)}`].filter(Boolean).join(' · ')}</small></span>
-              <span className="g2-wv"><b>{L(x.gap)}</b><small>short</small></span>
+              <span className="g2-wn"><b>{mt(x.goal.goalName)}</b><small>{x.goal.goalType === 'Emergency Fund' ? 'needed any time' : `in ${yearOf(x.goal)}`}</small></span>
+              <span className="g2-wv"><b>{L(x.gap)}</b><small>{x.now ? 'needed now' : 'missing today'}</small></span>
             </div>
           ))}
-          <p className="g2-wnote">The money is shared by all goals, so new money fills the emergency fund first, then High, Medium and Low priority goals. Only the total closes every gap.</p>
+          <p className="g2-wnote">All goals share the money and the SIPs: both fill the emergency fund and the nearest goals first, so what is missing shows on the farthest goals (they have the most time). One amount covers all of them: the app checks that after adding it no goal is short, so it can be a little more than the gaps added up.{s.toDebt > 0 ? ' New money in a debt fund becomes the near goals\' safe money, and the equity they hold today then counts for the later goals.' : ''}</p>
         </div>
       )}
     </div>
@@ -836,7 +850,8 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
   )
   if (s.t === 'warn') {
     // too much equity, but in shares, ELSS or hybrid funds: no units to list, so the amount and what to do by hand
-    const left = s.years < 1 ? `${Math.max(1, Math.round(s.years * 12))} months` : `${Math.round(s.years * 2) / 2} years`
+    const yw = Math.round((s.years || 0) * 2) / 2
+    const left = s.years < 1 ? `${Math.max(1, Math.round(s.years * 12))} months` : `${yw} year${yw === 1 ? '' : 's'}`
     return (
       <div className="g2-step">
         <div className="g2-sh"><span className="g2-n">{n}</span><div><small>⚠ {mt(s.goal.goalName)} · {left} left</small><b>Too much equity: move about {L(s.total)} to safe funds yourself</b>
@@ -847,18 +862,19 @@ export function Step({ s, n, mt, pname, closeGoal, navigate }) {
   if (s.t === 'switch' || s.t === 'protect') {
     const prot = s.t === 'protect'
     const buys = prot ? [{ fund: s.buy, value: s.total, wantSafe: true }] : s.buys
-    const who = !prot && s.owner ? mt(s.owner) : null
+    const who = (!prot || s.split) && s.owner ? mt(s.owner) : null
     // the portfolio a new fund lands in: its targets need the new fund once your next statement shows it
     const newIn = buys.filter((r) => r.portfolioId && (!r.fund || !(Number(r.fund.targetAllocationPct) > 0))).map((r) => r.portfolioId)
     const t = s.tax
-    const left = prot ? (s.years < 1 ? `${Math.max(1, Math.round(s.years * 12))} months` : `${Math.round(s.years * 2) / 2} years`) : null
+    const yl = Math.round((s.years || 0) * 2) / 2
+    const left = prot ? (s.goal?.goalType === 'Emergency Fund' ? null : s.years < 1 ? `${Math.max(1, Math.round(s.years * 12))} months` : `${yl} year${yl === 1 ? '' : 's'}`) : null
     return (
       <div className="g2-mv">
         <div className="g2-mvh">
           <div className="g2-mvi">{prot ? icon(s.goal) : '🔁'}</div>
-          <div className="g2-mvt"><small>{prot ? `${mt(s.goal.goalName)} · ${left} left` : s.helps?.length ? `Makes ${s.helps.map((g) => mt(g.goalName)).join(', ')} safer · all goals' mix more than 10 points off` : 'All goals · mix more than 10 points off'}</small>
+          <div className="g2-mvt"><small>{prot ? `${mt(s.goal.goalName)} · ${left ? `${left} left` : 'needed any time'}` : s.helps?.length ? `Makes ${s.helps.map((g) => mt(g.goalName)).join(', ')} safer · all goals' mix more than 10 points off` : 'All goals · mix more than 10 points off'}</small>
             <b>{prot ? 'Make it safer' : s.toSafe ? 'Move some equity to safe funds' : 'Move some safe money to equity'}</b>
-            <span>{prot ? `${s.eqNow}% is in equity; with ${left} left its plan is ${s.eqTarget}%.` : who ? `In ${who}'s funds: the sale and the buy stay in ${who}'s name.` : `In ${pname(s.portfolioId)}, only between your own funds.`}</span></div>
+            <span>{prot ? `${s.eqNow}% is in equity; ${left ? `with ${left} left its plan is ${s.eqTarget}%` : `it is needed any day, so its plan is ${s.eqTarget}%`}.${who ? ` This part is in ${who}'s funds: the sale and the buy stay in ${who}'s name.` : ''}` : who ? `In ${who}'s funds: the sale and the buy stay in ${who}'s name.` : `In ${pname(s.portfolioId)}, only between your own funds.`}</span></div>
         </div>
         {/* one straight table, the same as the Rebalance window: what to sell (in units) and what to buy with that money */}
         <div className="g2-mvp"><PersonMove s={{ ...s, sells: s.sells || [], buys: buys.map((r) => ({ portfolioId: r.portfolioId || (prot ? s.portfolioId : undefined), ...r })) }} mt={mt} pname={pname} /></div>
@@ -963,7 +979,7 @@ function WhyGoals({ s, mt }) {
 }
 
 /** "₹X to safe funds and ₹Y into equity": what this month's moves add up to. */
-function moveText(steps) {
+export function moveText(steps) {
   const safe = steps.filter((x) => (x.t === 'switch' && x.toSafe) || x.t === 'protect' || x.t === 'warn').reduce((t, x) => t + (Number(x.total) || 0), 0)
   const eq = steps.filter((x) => (x.t === 'switch' && !x.toSafe) || x.t === 'cash').reduce((t, x) => t + (Number(x.total) || 0), 0)
   return [safe >= 1000 && `${L(safe)} from equity to debt`, eq >= 1000 && `${L(eq)} from debt to equity`].filter(Boolean).join(' and ') || `${steps.length} step${steps.length > 1 ? 's' : ''}`
@@ -995,11 +1011,11 @@ export const GOALS_HOME_CSS = `
 .g2-mh>b{font-size:15px;font-weight:700;color:var(--text-primary)}
 .g2-mh>span{font-size:12.5px;color:var(--text-muted)}.g2-mh em{font-style:normal;font-weight:600;color:var(--text-primary)}
 ${SPLIT_CSS}
-.gl-tbl2 .gl-h,.gl-tbl2 .gl-main{grid-template-columns:minmax(0,1.7fr) 120px minmax(220px,1.3fr) minmax(130px,1fr) 16px}
-.gl-tbl2 .gl-h .gl-hl{text-align:left}
+.gl-tbl2 .gl-h,.gl-tbl2 .gl-main{grid-template-columns:minmax(0,2.2fr) minmax(150px,1fr) minmax(150px,1fr) 16px}
+.gl-sa.short b{color:var(--warn)}
+.gl-how{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 0;font-size:12.5px;line-height:1.5;color:var(--text-muted)}
+.gl-how svg{flex:none;margin-top:2px;color:var(--text-dim)}.gl-how b{color:var(--text-primary);font-weight:600}
 .gl-tg{display:flex;flex-direction:column;gap:2px;min-width:0}
-.gl-sb{display:flex;width:150px;max-width:100%;height:5px;border-radius:3px;overflow:hidden;background:var(--bg-inset);margin-bottom:2px}
-.gl-sb i{display:block;height:100%}.gl-sb i.e{background:var(--sp-e)}.gl-sb i.d{background:var(--sp-d);opacity:.75}
 .gl-tg b{font-size:13px;font-weight:600;color:var(--text-primary);white-space:nowrap}.gl-tg em{font-style:normal}.gl-tg em.e{color:var(--sp-e)}.gl-tg em.d{color:var(--sp-d)}
 .gl-tg small{font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gl-tg .gl-bk{color:#2dd4bf}
 .g2-page{display:flex;flex-direction:column;gap:12px}
@@ -1008,13 +1024,11 @@ ${SPLIT_CSS}
 .g2-nudge{display:flex;align-items:center;gap:10px;width:100%;padding:9px 14px;border-radius:10px;border:1px solid rgba(245,158,11,.3);background:rgba(245,158,11,.07);font:inherit;font-size:13px;text-align:left;color:var(--text-muted);cursor:pointer}
 .g2-nudge svg{flex:none;color:#f59e0b}.g2-nudge>span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.g2-nudge b{color:var(--text-primary)}
 .g2-nudge em{flex:none;font-style:normal;font-size:12.5px;font-weight:600;color:#f59e0b}.g2-nudge:hover em{text-decoration:underline;text-underline-offset:4px}
-.g2-mn{margin:0;font-size:12.5px;line-height:1.45;color:var(--text-muted)}
 .g2-card.g2-month{padding:12px 16px 14px}
 .g2-mhd{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:10px}.g2-mhd b{font-size:15px;font-weight:700}.g2-mhd span{font-size:12.5px;color:var(--text-muted)}
 .g2-mhd.warn{background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.4)}.g2-mhd.warn b{color:#f59e0b}
 .g2-mhd.ok{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.3)}.g2-mhd.ok b{color:var(--ok,#34d399)}
 .g2-num{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#f59e0b;color:#111827;font-size:11.5px;font-weight:800;font-style:normal}
-.g2-allm{display:flex;flex-direction:column;gap:8px;margin-top:4px;padding-top:12px;border-top:1px dashed var(--border)}.g2-mn b{color:var(--text-primary)}
 .gsum{display:flex;flex-direction:column;margin:8px 0;border:1px solid var(--border);border-radius:9px;overflow:hidden;font-variant-numeric:tabular-nums}
 .gsum-r{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr);gap:10px;padding:6px 12px;font-size:12.5px;color:var(--text-muted)}
 .gsum-r+.gsum-r{border-top:1px solid var(--border)}.gsum-r b{color:var(--text-primary);font-weight:600;text-align:right}.gsum-r>span:nth-child(2){text-align:right}
@@ -1050,27 +1064,48 @@ ${SPLIT_CSS}
 .rb-tg{padding:0;border:0;background:none;font:inherit;font-weight:600;color:#5fe0bd;cursor:pointer}.rb-tg:hover{text-decoration:underline;text-underline-offset:3px}
 @media (max-width:640px){.rb{padding:10px}.rb-ph{align-items:flex-start;padding:9px 10px}.rb-pn{flex-direction:column;align-items:flex-start;gap:0}
   .rb-ph>span:last-child{flex-direction:column;align-items:flex-end;gap:0;white-space:nowrap}.rb-r{grid-template-columns:40px minmax(0,1fr) auto;gap:8px;padding:8px 10px}.rb-r.lk{grid-template-columns:16px 40px minmax(0,1fr) auto}.rb-why{padding:10px}}
-.g2-band{margin:0;padding:8px 12px;border-radius:9px;background:var(--bg-inset);font-size:12.5px;line-height:1.5;color:var(--text-muted)}.g2-band b{color:var(--text-primary);font-weight:600}
 .g2-donel{padding:4px 16px}.g2-foot{text-align:center;margin:0}
-.ta-x{display:flex;align-items:center;font-size:12.5px;color:var(--text-dim)}.ta-x.ok{color:var(--ok,#34d399)}.ta-x.off b{font-size:13px;font-weight:700;color:#f59e0b}
 .gl-n small{font-size:11.5px}.gl-n.e small{color:var(--sp-e)}.gl-n.d small{color:var(--sp-d)}
-.ta-t{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr);border:1px solid var(--border);border-radius:10px;overflow:hidden;--sp-e:#34d399;--sp-d:#60a5fa}
-[data-theme="light"] .ta-t{--sp-e:#059669;--sp-d:#2563eb}
-.ta-t>span{padding:8px 14px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;min-width:0}.ta-t>span:nth-last-child(-n+4){border-bottom:0}
-.ta-hd{font-size:11.5px;font-weight:700;color:var(--text-dim);background:var(--bg-inset)}
-.ta-l{display:flex;flex-direction:column;gap:1px}.ta-l b{font-size:13px;font-weight:700;color:var(--text-primary)}.ta-l b.e{color:var(--sp-e)}.ta-l b.d{color:var(--sp-d)}.ta-l b.k{color:var(--text-muted)}
-.ta-l small{font-size:11px;color:var(--text-dim)}
-.ta-v{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.ta-v b{font-size:15px;font-weight:700;color:var(--text-primary)}.ta-v small{font-size:12px;color:var(--text-dim)}
-.ta-v.off b{color:#f59e0b}
-@media (max-width:640px){
-  .ta-t{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr)}.ta-t>span{padding:7px 10px}
-  .ta-t>span:nth-child(4){display:none}.ta-t>span:nth-child(-n+3){border-bottom:1px solid var(--border)}
-  .ta-t>span:nth-child(4n+5),.ta-t>span:nth-child(4n+6),.ta-t>span:nth-child(4n+7){border-bottom:0;padding-bottom:2px}
-  .ta-t>span:nth-child(4n+8){grid-column:1/-1;padding-top:0}
-  .ta-l small{display:none}.ta-v{flex-direction:column;gap:0}.ta-v b{font-size:14px}.ta-v small{font-size:11px}.ta-x{font-size:12px}
-}
 .gl-tbl2{--sp-e:#34d399;--sp-d:#60a5fa;--sp-pd:#4ade80}[data-theme="light"] .gl-tbl2{--sp-e:#059669;--sp-d:#2563eb;--sp-pd:#15803d}
-.gl-tot{background:var(--bg-inset)}.gl-tot .gl-main{cursor:default}.gl-tot .gl-ic{font-weight:700;color:var(--text-muted)}
+.ag{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;--sp-e:#34d399;--sp-d:#60a5fa;--ok:#34d399;--warn:#fbbf24}
+[data-theme="light"] .ag{--sp-e:#059669;--sp-d:#2563eb;--ok:#047857;--warn:#b45309}
+.ag-top{display:grid;grid-template-columns:minmax(270px,1fr) minmax(0,2fr);gap:0}
+.ag-sum{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:14px 18px;border-right:1px solid var(--border)}
+.ag-lbl{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}
+.ag-big{font-size:24px;font-weight:700;line-height:1.15;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.ag-big small{display:block;margin-top:1px;font-size:12.5px;font-weight:500;color:var(--text-muted)}
+.ag-pill{padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.ag-pill.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}.ag-pill.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.ag-req{display:flex;flex-direction:column;gap:3px;align-self:stretch;padding:7px 10px;border-radius:9px;background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid color-mix(in srgb,var(--warn) 28%,transparent)}
+.ag-req div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12.5px;color:var(--text-secondary)}.ag-req b{font-size:15px;font-weight:700;color:var(--warn);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ag-sip{font-size:11.5px;color:var(--text-dim)}
+.ag-kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+.ag-k{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;padding:14px 18px}.ag-k+.ag-k{border-left:1px solid var(--border)}
+.ag-kh{display:flex;align-items:baseline;gap:8px;min-width:0}.ag-kh b{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.ag-k.d .ag-kh b{color:var(--sp-d)}.ag-k.e .ag-kh b{color:var(--sp-e)}
+.ag-kh small{min-width:0;flex:1;font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-kh em{display:none;flex:none;font-style:normal;font-size:12.5px;font-weight:700;color:var(--text-secondary);white-space:nowrap}.ag-kh em.warn{color:var(--warn)}.ag-kh em.ok{color:var(--ok)}
+.ag-bar{position:relative;height:12px;margin-top:9px;border-radius:6px;background:var(--bg-inset);overflow:hidden}
+.ag-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px 0 0 6px}.ag-k.d .ag-bar i{background:var(--sp-d)}.ag-k.e .ag-bar i{background:var(--sp-e)}
+.ag-bar u{position:absolute;top:0;bottom:0;opacity:.38}.ag-k.d .ag-bar u{background:var(--sp-d)}.ag-k.e .ag-bar u{background:var(--sp-e)}
+.ag-bar q{position:absolute;top:0;bottom:0;quotes:none;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--warn) 55%,transparent) 0 4px,transparent 4px 8px)}.ag-bar q::before,.ag-bar q::after{content:none}
+.ag-bar s{position:absolute;top:0;bottom:0;width:2px;background:var(--text-primary)}
+.ag-kn{display:none;justify-content:space-between;gap:10px;font-size:12px;color:var(--text-muted)}.ag-kn b{color:var(--text-primary);font-weight:700;font-variant-numeric:tabular-nums}
+.ag-ks{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px;margin-top:3px;font-size:13px;font-weight:700;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.ag-ks i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--text-dim)}.ag-ks.warn{color:var(--warn)}.ag-ks.warn i{background:var(--warn)}.ag-ks.ok{color:var(--ok)}.ag-ks.ok i{background:var(--ok)}
+.ag-ks span{margin-left:auto;font-size:12px;font-weight:500;color:var(--text-muted)}
+.ag-do{display:flex;align-items:center;gap:10px;width:100%;padding:10px 18px;border:0;border-top:1px solid color-mix(in srgb,#f59e0b 28%,transparent);background:color-mix(in srgb,#f59e0b 7%,transparent);font:inherit;font-size:13px;text-align:left;color:var(--text-muted);cursor:pointer}
+.ag-do>span{min-width:0;flex:1}.ag-do b{color:var(--text-primary)}.ag-do em{flex:none;font-style:normal;font-size:12.5px;font-weight:600;color:#f59e0b}.ag-do:hover em{text-decoration:underline;text-underline-offset:4px}
+.ag-do.ok{cursor:default;border-top-color:var(--border);background:none}
+@media (max-width:900px){.ag-top{grid-template-columns:1fr}.ag-sum{border-right:0;border-bottom:1px solid var(--border)}}
+@media (max-width:640px){.ag-kinds{grid-template-columns:1fr}.ag-k{gap:7px}.ag-k+.ag-k{border-left:0;border-top:1px solid var(--border)}.ag-kh small{display:none}
+  .ag-kh b{font-size:14px;letter-spacing:0;text-transform:none}.ag-kh em{display:inline}.ag-kv,.ag-ks{display:none}.ag-kn{display:flex}.ag-bar{height:10px;margin-top:0}}
+.gl-c small em{font-style:normal}.gl-c small em.d{color:var(--sp-d)}.gl-c small em.e{color:var(--sp-e)}.gl-c small.ok{color:var(--ok)}.gl-c small.warn{color:var(--warn)}
+.gl-tag{margin-left:8px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:10.5px;font-weight:700;vertical-align:1px;color:var(--due,#60a5fa);background:color-mix(in srgb,var(--due,#60a5fa) 15%,transparent)}.gl-tag.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 15%,transparent)}
+.gl-tot{background:var(--bg-inset)}.gl-tot .gl-main{cursor:default}.gl-tot .gl-main:hover{background:none}.gl-tot .gl-ic{font-weight:700;color:var(--text-muted)}
+.gl-mx{min-height:46px;border-top:1px dashed var(--border)}.gl-dot{width:34px;flex:none;display:grid;place-items:center}
+.gl-dot::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--sp-e)}.gl-dot.d::before{background:var(--sp-d)}.gl-dot.k::before{background:#2dd4bf}
+.gl-mx .gl-nm b.e{color:var(--sp-e)}.gl-mx .gl-nm b.d{color:var(--sp-d)}.gl-mx .gl-nm b.k{color:#2dd4bf}
+.gl-mxn{margin:0;padding:6px 16px 11px 61px;font-size:12px;line-height:1.45;color:var(--text-muted)}
 .gl-lk{font-size:10.5px;color:var(--text-dim)}
 .g2-why{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border);display:flex;flex-direction:column;gap:2px}
 .g2-why>b{font-size:12.5px;font-weight:600;color:var(--text-muted);margin-bottom:4px}
@@ -1081,6 +1116,7 @@ ${SPLIT_CSS}
 .g2-wn small,.g2-wv small{font-size:11.5px;color:var(--text-dim)}
 .g2-wv{display:flex;flex-direction:column;align-items:flex-end;text-align:right}.g2-wv b{font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--text-primary)}
 .g2-wnote{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--text-dim)}
+.g2-pknow{border-top:1px dashed var(--border)}
 .gl-tbl{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
 .gl-h,.gl-main{display:grid;grid-template-columns:minmax(0,2.4fr) repeat(2,minmax(0,1fr)) minmax(0,1.5fr) 16px;align-items:center;gap:14px;padding:0 16px}
 .gl-h{height:38px;font-size:11.5px;font-weight:600;color:var(--text-dim);border-bottom:1px solid var(--border)}
@@ -1133,7 +1169,7 @@ ${SPLIT_CSS}
 .g2-ok{font-size:14px;font-weight:600;color:var(--ok);padding:4px 0}
 .g2-step{border-top:1px solid var(--border);padding:14px 0 6px}.g2-lbl+.g2-step{border-top:0;padding-top:0}
 .g2-sh{display:flex;gap:12px}.g2-sh small{display:block;font-size:11.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
-.g2-sh b{display:block;font-size:15.5px;color:var(--text-primary);margin-top:3px}.g2-sh p{margin:3px 0 0;font-size:13px;color:var(--text-secondary)}
+.g2-sh b{display:block;font-size:15.5px;color:var(--text-primary);margin-top:3px}.g2-sh p{margin:3px 0 0;font-size:13px;color:var(--text-secondary)}.g2-sh p strong{font-weight:600;color:var(--text-primary)}
 .g2-n{width:24px;height:24px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--acc,#5fe0bd);background:var(--bg-inset)}
 .g2-row{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;padding:10px 0 10px 36px;border-top:1px dashed var(--border)}
 .g2-row b{display:block;font-size:14px;color:var(--text-primary)}.g2-row small{display:block;font-size:12px;color:var(--text-muted);margin-top:2px}
@@ -1200,7 +1236,8 @@ ${SPLIT_CSS}
 .g2-pk{border:1px solid var(--border)!important;border-radius:12px;background:var(--bg-inset)!important;padding:4px 14px 8px}.g2-pk.sip{border-top:3px solid var(--e)}.g2-pk.buy{border-top:3px solid var(--ok)}
 .g2-pkh{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12.5px;color:var(--text-secondary)}.g2-pkh .g2-chip{padding:3px 7px;flex:none}.g2-pkh b{margin-left:auto;font-size:16px;color:var(--text-primary);white-space:nowrap}.g2-pkh b em{font-style:normal;font-size:11px;color:var(--text-muted)}
 .g2-pkf{display:flex;justify-content:space-between;gap:10px;padding:3px 0 3px 12px;font-size:11.5px;color:var(--text-muted);border-left:2px solid var(--border);margin-left:2px}.g2-pkb{margin:6px 0 4px}
-.g2-pkr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:12.5px;color:var(--text-secondary)}.g2-pkr .v{white-space:nowrap;color:var(--text-muted)}.g2-pkr .v b{color:var(--text-primary)}.g2-pkr s{opacity:.7}
+.g2-pkr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:12.5px;color:var(--text-secondary)}.g2-pkr .v{white-space:nowrap;color:var(--text-muted)}
+.g2-kd{display:inline-block;margin-right:7px;padding:1px 6px;border-radius:999px;font-style:normal;font-size:10px;font-weight:700;vertical-align:1px}.g2-kd.d{color:var(--dt);background:color-mix(in srgb,var(--dt) 15%,transparent)}.g2-kd.e{color:var(--e);background:color-mix(in srgb,var(--e) 15%,transparent)}.g2-pkr .v b{color:var(--text-primary)}.g2-pkr s{opacity:.7}
 .g2-sum3{display:grid;grid-template-columns:1.4fr 1fr;padding-bottom:16px}.g2-sum3.one{grid-template-columns:1fr}
 .g2-mixrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}.g2-mixrow .g2-okline{margin:0}
 .g2-sum3>div{padding:0 20px;border-left:1px solid var(--border)}.g2-sum3>div:first-child{padding-left:0;border-left:0}.g2-sum3>div:last-child{padding-right:0}
@@ -1342,4 +1379,14 @@ div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2du
 .g2-prio{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:600;color:var(--text-muted);border:1px solid var(--border);border-radius:999px;padding:3px 9px;vertical-align:middle}
 .g2-in .g2-shs{margin-top:0;padding-top:0;border-top:0}
 .g2-prio.High{color:#fb7185;border-color:color-mix(in srgb,#fb7185 40%,transparent)}
+/* the All goals line under the goals: a total, set apart from the goal rows */
+.gl-tbl2{--tot:#a78bfa}[data-theme="light"] .gl-tbl2{--tot:#6d28d9}
+.gl-row.gl-tot{border-top:2px solid color-mix(in srgb,var(--tot) 55%,transparent);background:color-mix(in srgb,var(--tot) 9%,var(--bg-card))}
+.gl-tot .gl-tic{background:color-mix(in srgb,var(--tot) 20%,transparent);color:var(--tot)}
+.gl-tag{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--tot);border:1px solid color-mix(in srgb,var(--tot) 55%,transparent);border-radius:5px;padding:1px 5px;margin-right:8px;vertical-align:2px}
+.gl-tot .gl-c b{font-size:16px;font-weight:700}
+.gl-split{display:flex;width:104px;height:5px;border-radius:3px;overflow:hidden;margin:5px 0 3px;background:var(--bg-inset)}
+.gl-split i{display:block;height:100%}.gl-split i.d{background:var(--sp-d)}.gl-split i.e{background:var(--sp-e)}
+.gl-c small.gl-pill{margin-top:4px;padding:1px 9px;border-radius:999px;font-weight:600}
+.gl-c small.gl-pill.ok{background:color-mix(in srgb,var(--ok) 15%,transparent)}.gl-c small.gl-pill.warn{background:color-mix(in srgb,var(--warn) 16%,transparent)}
 `

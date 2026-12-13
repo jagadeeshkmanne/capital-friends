@@ -14,16 +14,21 @@
  *      A. safe money first to the nearest goals (Emergency Fund first), up to the safe part each needs
  *         (retirement takes its EPF / PPF / NPS here, counted in full)
  *      B. equity: the goals with the most time first (a 10-year goal before a 4-year one)
- *      C. anything a goal still needs, from whatever is left (retirement first — there is no loan for retirement)
+ *      C. anything a goal still needs, from whatever is left
+ *      When the money is short: the emergency fund first, then the nearest goal first (a near goal is paid first in
+ *      real life; a far goal has the most time to catch up, so a gap shows on the farthest goal)
  *      Money left over stays extra (not pushed into any goal), shown once for the family
  *    Every goal's mix follows its timeline, also when it is already fully covered.
- *    Each goal's "need" is what it should hold today for its amount and date (no SIP assumed).
+ *    Each goal's "want" is what it should hold today to reach its amount on its own path with no new money at all
+ *    (utils/goalFlow.js: equity at its return, debt at 7%, EPF / PPF / NPS at 8%). Money fills that first; the
+ *    family's running SIPs then build what money does not cover (goalPlan.js, shareStream).
  *    The result is written as ordinary goal links (goalId, portfolioId, allocationPct), so the buckets page,
  *    dashboard, email report and everything else keep working unchanged.
  */
 import { getGoalAllocation, spendsOverYears } from '../data/glidePath'
 import { openPortfolios } from './mfClosed'
-import { needTodayN } from './goalPlan'
+import { goalPath, needFree } from './goalFlow'
+import { monthlyContribution } from './portfolioSip'
 import { lockNeed, LOCK_DAYS } from './goalSetAside'
 
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
@@ -82,6 +87,7 @@ export function poolItems({ mfPortfolios, mfHoldings, stockPortfolios, stockHold
     const kind = otherKind(i)
     items.push({ id: i.investmentId, type: 'Other', name: i.investmentName || i.investmentType, owner: i.familyMemberName, value: Number(i.currentValue) || 0,
       eq: norm(i.investmentCategory) === 'equity' || /gold|silver|sgb|sovereign/i.test(`${i.investmentType} ${i.investmentCategory}`) ? 1 : 0, kind, otherType: i.investmentType, locked: kind === 'retirement', why: kind === 'locked' ? lockedWhy(i) : '',
+      monthly: monthlyContribution(i),   // ₹ a month going into it (EPF / PPF / NPS / RD), when the person entered it
       // cash that came from an EPF / PPF / NPS payout ("Received") stays retirement's money first
       fromRetirement: kind === 'pool' && /^from (epf|ppf|nps|vpf)/i.test(String(i.notes || '')) })
   }
@@ -99,21 +105,21 @@ export const validDate = (d) => !!d && Number.isFinite(new Date(d).getTime())
 const yearsTo = (g, now) => (new Date(g.targetDate) - now) / YEAR_MS
 const isEF = (g) => g.goalType === 'Emergency Fund'
 const isRet = (g) => g.goalType === 'Retirement'
-// the goal's own Priority (High / Medium / Low) decides who is funded first when money is short
-const prio = (g) => ({ high: 0, medium: 1, low: 2 })[norm(g.priority)] ?? 1
 // a goal paid at once whose money is locked now (from a month before its date): it needs all of it, in safe money,
 // and it comes first after the emergency fund (the other goals still have time; utils/goalSetAside.js)
 const dueSoon = (g, years) => !isRet(g) && !isEF(g) && !spendsOverYears(g) && years * 365.25 <= LOCK_DAYS
 
-/** What a goal should hold today, and the equity share its glide path wants (0..1). */
-export function goalWant(g, now = new Date(), sip = 0) {
+/**
+ * What a goal should hold today to reach its amount with no new money, and the equity share its glide path wants (0..1).
+ * locked / lockedSip: its EPF / PPF / NPS today and what goes into them a month (retirement): they are part of `want`.
+ */
+export function goalWant(g, now = new Date(), { locked = 0, lockedSip = 0 } = {}) {
   const years = Math.max(0, yearsTo(g, now) || 0)
   const target = Number(g.targetAmount) || 0
-  const r = Number(g.expectedCAGR) || 0.12
-  // the emergency fund must be there in full today (it is not invested to grow)
-  // what it should hold today so that this + its running SIP reaches the amount (the same "Need today" the goal shows)
+  // a goal whose money is locked now needs all of it, in safe money
   if (dueSoon(g, years)) return { want: target, eq: 0, years, target }
-  const want = (years > 0 || Number(g.payYears) > 1) && !isEF(g) ? needTodayN({ target, years, annualReturn: r, sip: Number(sip) || 0, payYears: g.payYears, inflation: g.expectedInflation }) : target
+  // the emergency fund must be there in full today (it is not invested to grow); so must a goal on its date
+  const want = (years > 0 || Number(g.payYears) > 1) && !isEF(g) ? locked + needFree(goalPath(g, { now, years, target }), { locked, lockedSip }) : target
   // a retirement goal keeps its mix after the date (the money must last for decades); other goals are spent then
   // (retirement in its last 5 years and after keeps its glide path here: its buckets then decide its own mix)
   const eq = isEF(g) || (years <= 0 && !isRet(g) && !spendsOverYears(g)) ? 0 : getGoalAllocation(g, years).equity / 100
@@ -125,7 +131,7 @@ export function goalWant(g, now = new Date(), sip = 0) {
  * @param items  poolItems(...) (only included ones are used)
  * @returns { mappings: [{ goalId, portfolioId, allocationPct, investmentType }], byGoal: { [goalId]: { want, got, eq } }, left: ₹ not used }
  */
-export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved = [], setAside = {}, lock = {}, otherKnown = true }) {
+export function sharePool({ goals, items, now = new Date(), reserved = [], setAside = {}, lock = {}, otherKnown = true }) {
   const live = (goals || []).filter((g) => g.isActive !== false && validDate(g.targetDate) && Number(g.targetAmount) > 0)
   // a mutual fund portfolio is shared fund by fund: near goals take the debt / liquid funds first, a hybrid fund
   // counts with its own equity and debt (it cannot be split), far goals take the equity funds
@@ -137,7 +143,7 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
   }
   const take = {} // goalId -> itemId -> ₹
   const meta = {}
-  for (const g of live) { meta[g.goalId] = { ...goalWant(g, now, sipOf[g.goalId]), got: 0, gotSafe: 0, gotEq: 0 }; take[g.goalId] = {} }
+  for (const g of live) { meta[g.goalId] = { ...goalWant(g, now), got: 0, gotSafe: 0, gotEq: 0 }; take[g.goalId] = {} }
   const give = (g, it, x) => {
     if (!(x > 0.5)) return 0
     const v = Math.min(x, it.left); if (!(v > 0.5)) return 0
@@ -147,13 +153,13 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
   }
   // a goal whose date has passed (not retirement) waits for you to confirm it: it never takes money ahead of the
   // other goals, it only keeps what is left after them (so after you withdraw, the others are not touched)
-  const past = (g) => !isRet(g) && yearsTo(g, now) <= 0
+  // (the emergency fund has no such date: it is needed any day and keeps its first claim on safe money)
+  const past = (g) => !isRet(g) && !isEF(g) && yearsTo(g, now) <= 0
   const pastLast = () => 0 // (a past goal with saved shares keeps them; without, it is simply the nearest goal)
   const byDate = live.slice().sort((a, b) => pastLast(a, b) || (isEF(b) - isEF(a)) || (yearsTo(a, now) - yearsTo(b, now)))
   // equity goes to the goals with the most time first (they can ride out a fall); when equity is short,
   // the near goals hold the safe money
-  const farFirst = live.slice().sort((a, b) => pastLast(a, b) || (prio(a) - prio(b)) || (isRet(b) - isRet(a)) || (yearsTo(b, now) - yearsTo(a, now)))
-  const retFirst = live.slice().sort((a, b) => pastLast(a, b) || (isEF(b) - isEF(a)) || (prio(a) - prio(b)) || (isRet(b) - isRet(a)) || (yearsTo(a, now) - yearsTo(b, now)))
+  const farFirst = live.slice().sort((a, b) => pastLast(a, b) || (yearsTo(b, now) - yearsTo(a, now)))
   const pool = its.filter((i) => i.kind !== 'retirement')
   const safeItems = pool.filter((i) => i.eq < 0.5).sort((a, b) => a.eq - b.eq)
   const eqItems = pool.filter((i) => i.eq >= 0.5).sort((a, b) => b.eq - a.eq)
@@ -294,31 +300,24 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
 
   // retirement-only money (EPF, PPF, NPS) belongs to the owner's retirement goal in full (the first retirement
   // goal when its owner has none); with no retirement goal it is not used
-  const rets = retFirst.filter(isRet)
+  const rets = byDate.filter(isRet)
   const retOf = (it) => rets.find((g) => own(g, it)) || rets[0]
-  for (const it of its.filter((i) => i.kind === 'retirement')) { const g = retOf(it); if (g) give(g, it, it.left) }
+  const lockedSip = {}
+  for (const it of its.filter((i) => i.kind === 'retirement')) { const g = retOf(it); if (g) { const v = give(g, it, it.left); lockedSip[g.goalId] = (lockedSip[g.goalId] || 0) + (Number(it.monthly) || 0) * (it.value > 0 ? v / it.value : 0) } }
+  // a retirement goal's EPF / PPF / NPS are part of what it holds and grow on their own (8%, with their monthly
+  // contributions): what it still wants in money that can move is worked out with them
+  for (const g of rets) { const m = meta[g.goalId]; if (m.got > 0 && open(g)) m.want = goalWant(g, now, { locked: m.got, lockedSip: lockedSip[g.goalId] || 0 }).want }
   for (const it of its.filter((i) => i.fromRetirement)) { const g = retOf(it); if (g) { const m = meta[g.goalId]; give(g, it, Math.max(0, m.want - m.got)) } }
 
-  // When money is short: the emergency fund comes first, then a higher Priority is funded first; goals with the
-  // SAME priority share what is left in proportion to what each needs (each gets the same % of its need), so two
-  // goals can be put first together. A goal still keeps its own member's money (Priya's portfolio stays with
-  // Priya's goal) before anything is shared.
-  const poolLeft = its.filter((i) => i.kind !== 'retirement')
-  let avail = poolLeft.reduce((t, i) => t + i.left, 0)
-  for (const g of live.filter((x) => open(x) && isEF(x))) avail -= Math.min(avail, room(g))
-  const tierOf = (g) => (dueSoon(g, yearsTo(g, now)) ? -1 : prio(g))   // a goal due now first, then by Priority
-  for (const tier of [-1, 0, 1, 2]) {
-    const tg = live.filter((g) => open(g) && !isEF(g) && tierOf(g) === tier)
-    const want = tg.reduce((t, g) => t + room(g), 0)
-    const give = Math.min(avail, want), f = want > 0 ? give / want : 0
-    for (const g of tg) {
-      const m = meta[g.goalId]
-      const mates = tg.filter((x) => norm(x.familyMemberName) && norm(x.familyMemberName) === norm(g.familyMemberName)).length || 1
-      const mine = g.familyMemberName && !isEF(g) ? poolLeft.filter((it) => own(g, it) && (it.peq ?? it.eq) >= 0.5).reduce((t, it) => t + it.left, 0) / mates : 0
-      m.cap = m.got + Math.min(room(g), Math.max(room(g) * f, mine))
-    }
-    avail -= give
-  }
+  // a child's own money stays with that child's own goals first (nearest first); what they don't need joins the pot
+  for (const it of its.filter((i) => i.kidGoal)) for (const g of byDate) { if (open(g) && own(g, it)) give(g, it, Math.min(it.left, room(g))) }
+
+  // When money is short: the emergency fund first, then the nearest goal first. A near goal is paid first in real
+  // life, and a far goal has the most time to catch up, so a gap shows on the farthest goal (never on the emergency
+  // fund while any other goal holds money). What a goal is given here is its cap; below it takes that as safe money
+  // (near goals) and equity (far goals), and since the caps add up to what there is, every goal reaches its cap.
+  let avail = its.filter((i) => i.kind !== 'retirement').reduce((t, i) => t + i.left, 0)
+  for (const g of byDate) { if (!open(g)) continue; const m = meta[g.goalId]; const x = Math.min(avail, room(g)); m.cap = m.got + x; avail -= x }
 
   // A. safe part, nearest goal first (the emergency fund and near goals come first, whoever owns the money)
   for (const g of byDate) { if (!open(g)) continue; const m = meta[g.goalId]; fromSafe(g, safeItems, m.want * (1 - m.eq) - m.gotSafe) }
@@ -330,7 +329,7 @@ export function sharePool({ goals, items, now = new Date(), sipOf = {}, reserved
   }
   ownOnly = false
   // C. whatever a goal still needs, from what is left (near goals prefer safe money)
-  for (const g of retFirst) { if (!open(g)) continue; const m = meta[g.goalId]; from(g, isEF(g) ? [...safeItems, ...eqItems] : m.eq < 0.5 ? [...safeItems, ...eqItems] : [...eqItems, ...safeItems], m.want - m.got) }
+  for (const g of byDate) { if (!open(g)) continue; const m = meta[g.goalId]; from(g, isEF(g) ? [...safeItems, ...eqItems] : m.eq < 0.5 ? [...safeItems, ...eqItems] : [...eqItems, ...safeItems], m.want - m.got) }
   // money left over is NOT pushed into goals: each goal holds what it needs today (with its SIP), and the rest is
   // "extra" — shown once for the family (lower a SIP, or start a new goal). So no goal is ahead while another is
   // short; only EPF / PPF / NPS (retirement only, never moved) can leave retirement ahead.

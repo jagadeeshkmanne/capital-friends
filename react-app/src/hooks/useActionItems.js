@@ -126,7 +126,7 @@ function useComputeActionItems() {
     for (const st of goalsTodo?.steps || []) {
       if (st.goal && !forMember(st.goal)) continue
       if (st.t === 'ready') add('goals', 'todo', 1, `goal:ready:${st.goal.goalId}`, { title: `${st.goal.goalName}: ready to withdraw`, description: 'Its money is locked for it. Sell the units listed in Goals when you pay, then tick what you used to close the goal.', action: 'Open', to: '/goals?tab=month' })
-      else if (st.t === 'protect') add('goals', 'alert', 2, `goal:protect:${st.goal.goalId}`, { title: `${st.goal.goalName}: high equity for the time left`, description: `${st.eqNow}% is in equity. Your plan moves a goal to safer funds as its date comes near.`, action: 'View goal', to: '/goals' })
+      else if (st.t === 'protect' && !out.some((it) => it.key === `goal:protect:${st.goal.goalId}`)) add('goals', 'alert', 2, `goal:protect:${st.goal.goalId}`, { title: `${st.goal.goalName}: high equity for the time left`, description: `${st.eqNow}% is in equity. Your plan moves a goal to safer funds as its date comes near.`, action: 'View goal', to: '/goals' })
       else if (st.t === 'warn') add('goals', 'alert', 2, `goal:protect:${st.goal.goalId}`, { title: `${st.goal.goalName}: high equity for the time left`, description: `${st.eqNow}% is in equity (plan ${st.eqTarget}%). Move about ${formatINR(Math.round(st.total))} to safe funds yourself: it is in shares, ELSS or hybrid funds.`, action: 'View goal', to: '/goals' })
       else if (st.t === 'cash' && selectedMember === 'all') add('goals', 'alert', 3, 'goal:cash', { title: 'Goal money in cash', description: `${formatINR(Math.round(st.total))} kept for your goals is not invested.`, action: 'View', to: '/goals' })
     }
@@ -147,9 +147,13 @@ function useComputeActionItems() {
       if (p.goal.goalType === 'Emergency Fund') {
         const pct = p.target > 0 ? (p.has / p.target) * 100 : 100
         if (pct < 98) add('goals', 'alert', 3, `goal:ef:${p.goal.goalId}`, { title: `Emergency fund at ${Math.round(pct)}%`, description: `${formatINR(Math.round(p.target - p.has))} more reaches its target of ${formatINR(Math.round(p.target))}.`, action: 'View goal', to: '/goals' })
-      } else if (p.state === 'short') {
-        add('goals', 'alert', 3, `goal:short:${p.goal.goalId}`, { title: `${p.goal.goalName} is short`, description: `${formatINR(Math.round(-p.gap))} short of its target, as the plan stands.`, action: 'View goal', to: '/goals' })
       }
+    }
+    // the goals share one pot of money and SIPs, so what is missing is one amount for all of them (Goals → Add money),
+    // not a line per goal
+    const addMoney = (goalsTodo?.steps || []).find((st) => st.t === 'short')
+    if (addMoney && (selectedMember === 'all' || (addMoney.goals || []).some(forMember))) {
+      add('goals', 'alert', 3, 'goal:add-money', { title: 'Your goals need more money', description: `All goals together: ${formatINR(Math.round(addMoney.lump))} once${addMoney.sip > 0 ? `, or ${formatINR(Math.round(addMoney.sip))} more a month in SIPs` : ''}.`, action: 'See options', to: '/goals?tab=month' })
     }
 
     // ── Mutual Funds: each portfolio off the target split you set (where each fund is, and your target) ──

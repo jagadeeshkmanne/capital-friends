@@ -569,7 +569,7 @@ function goalDeriskHTML_(items, moves) {
   items.forEach(function (it, i) {
     var who = [it.owner, it.platform].filter(function (x) { return x; }).join(' &middot; ');
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + C + '"><tbody><tr><td style="padding:20px">'
-      + alertSecH_('Step ' + (i + 1) + ' &middot; ' + (it.t === 'protect' ? 'Protect ' + escHtml_(it.goalName) : 'Switch in ' + escHtml_(it.portfolioName || 'portfolio')), it.t === 'protect' ? '#7c3aed' : '#2563eb',
+      + alertSecH_('Step ' + (i + 1) + ' &middot; ' + (it.t === 'protect' ? 'Protect ' + escHtml_(it.goalName) + (it.split && it.owner ? ' &middot; ' + escHtml_(it.owner) : '') : it.manyPortfolios ? 'Switch' + (it.owner ? ' &middot; ' + escHtml_(it.owner) : '') : 'Switch in ' + escHtml_(it.portfolioName || 'portfolio')), it.t === 'protect' ? '#7c3aed' : '#2563eb',
         '<span style="font-size:13px;font-weight:700;color:#1e293b">' + money(it.total) + '</span>');
     if (it.t === 'protect') {
       var yrs = it.goalYears < 1 ? 'less than a year' : (Math.round(it.goalYears * 10) / 10) + ' years';
@@ -583,13 +583,14 @@ function goalDeriskHTML_(items, moves) {
       + '<td style="padding:8px 6px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;text-align:right;width:70px">Units</td>'
       + '<td style="padding:8px 10px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;text-align:right;border-radius:0 8px 0 0">About</td></tr>';
     it.sells.forEach(function (r) {
-      h += '<tr><td style="padding:10px;border-top:1px solid #f1f5f9;font-size:13px;color:#1e293b"><span style="background:rgba(220,38,38,0.08);color:#dc2626;font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;margin-right:6px">SELL</span>' + escHtml_(r.fundName) + '</td>'
+      h += '<tr><td style="padding:10px;border-top:1px solid #f1f5f9;font-size:13px;color:#1e293b"><span style="background:rgba(220,38,38,0.08);color:#dc2626;font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;margin-right:6px">SELL</span>' + escHtml_(r.fundName)
+        + (it.manyPortfolios && r.portfolioName ? '<div style="font-size:11px;color:#94a3b8;margin-top:3px">in ' + escHtml_(r.portfolioName) + '</div>' : '') + '</td>'
         + '<td style="padding:10px 6px;border-top:1px solid #f1f5f9;font-size:13px;font-weight:700;color:#1e293b;text-align:right;white-space:nowrap">' + (r.units == null ? '&ndash;' : (r.all ? 'All &middot; ' : '') + (Math.floor(r.units * 1000) / 1000).toFixed(3)) + '</td>'
         + '<td style="padding:10px;border-top:1px solid #f1f5f9;font-size:13px;color:#475569;text-align:right;white-space:nowrap">' + money(r.value) + '</td></tr>';
     });
     h += '<tr><td style="padding:10px;border-top:1px solid #f1f5f9;font-size:13px;color:#1e293b"><span style="background:rgba(5,150,105,0.1);color:#059669;font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;margin-right:6px">BUY</span>'
-      + (it.buyFund ? escHtml_(it.buyFund) : '<span style="color:#64748b">A debt or liquid fund of your choice in this portfolio</span>')
-      + '<div style="font-size:11px;color:#94a3b8;margin-top:3px">Units depend on that day\'s NAV</div></td>'
+      + (it.buyFund ? escHtml_(it.buyFund) : '<span style="color:#64748b">A debt or liquid fund of your choice' + (it.manyPortfolios && it.buyPortfolioName ? ' in ' + escHtml_(it.buyPortfolioName) : ' in this portfolio') + '</span>')
+      + '<div style="font-size:11px;color:#94a3b8;margin-top:3px">' + (it.buyFund && it.buyPortfolioName && (it.manyPortfolios || it.buyPortfolioName !== it.portfolioName) ? 'in ' + escHtml_(it.buyPortfolioName) + ' &middot; ' : '') + 'Units depend on that day\'s NAV</div></td>'
       + '<td style="padding:10px;border-top:1px solid #f1f5f9;font-size:13px;color:#94a3b8;text-align:right">&ndash;</td>'
       + '<td style="padding:10px;border-top:1px solid #f1f5f9;font-size:13px;font-weight:700;color:#059669;text-align:right;white-space:nowrap">' + money(it.total) + '</td></tr>'
       + '</tbody></table>'

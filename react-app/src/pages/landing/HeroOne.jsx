@@ -68,7 +68,7 @@ const FEATS = {
   ]],
   goals: ['Goals', Target, 'Every goal, on track', "All goals together: money set aside, what's short, and this month's to-do.", [
     [Target, 'Status at a glance', 'On track, short or done'],
-    [IndianRupee, 'Extra SIP or lump sum', 'Worked out for each goal'],
+    [IndianRupee, 'One amount for all', 'Once, or a SIP a month'],
     [TrendingUp, 'Inflation built in', 'Targets grow every year'],
     [ListChecks, "This month's actions", 'One list for the family'],
     [Flag, 'Finished goals kept', 'With the date and money used'],

@@ -1,7 +1,8 @@
 // Phone app shell built with Ionic (Material look, Capital Friends colours).
 // Top app bar (title / back / actions), scrolling content, footer actions + bottom tab bar.
 // Desktop never loads this file (Layout lazy-loads it below 1024 px).
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import PageLoading from '../components/PageLoading'
 import { Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { keepsScroll } from '../utils/scrollKeep'
 import { motion } from 'motion/react'
@@ -176,7 +177,7 @@ export default function PhoneLayout() {
               </div>
             )}
             <motion.div key={pageKey(pathname)} initial={from} animate={{ x: 0, opacity: 1 }} transition={kind === 'fade' ? { duration: 0.16 } : { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 }}>
-              <Outlet />
+              <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
             </motion.div>
           </div>
         </IonContent>

@@ -24,7 +24,7 @@ export const SCREENS = [
   ['performance', 'Performance', 'Are your funds beating the index?', 'Your own NAV against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250.', 'against the index'],
   ['rebalance', 'Rebalance', 'Have your funds drifted from your plan?', 'See which funds drifted and fix it: change SIPs, add a lump sum, or sell and buy.', 'back on target'],
   ['goal-money', 'Money for goals', 'Which money is for our goals?', 'Tick the funds, stocks, FDs and cash that count. EPF, PPF and NPS stay for retirement.', 'set aside for goals'],
-  ['goals', 'Goals', 'Will we reach every goal?', 'Each goal shows On track, or how much more SIP or lump sum it needs.', 'on track for every goal'],
+  ['goals', 'Goals', 'Will we reach every goal?', 'Each goal shows On track or how much it is short. One amount, once or a month, covers them all.', 'on track for every goal'],
   ['year-by-year', 'Year by year', 'When should I move to safer funds?', "Each goal's equity and debt split, year by year, safer as its date comes near.", 'safer every year'],
   ['buckets', 'Retirement buckets', 'Will our retirement money last?', 'The next 2 years of spending kept safe, refilled from growth based on the market.', 'ready for retirement'],
 ]

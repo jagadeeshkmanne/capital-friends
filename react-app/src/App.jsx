@@ -6,25 +6,28 @@ import ProtectedRoute from './components/ProtectedRoute'
 import HomePage from './components/HomePage'
 import LandingPage from './pages/LandingPage'
 import Placeholder from './pages/Placeholder'
-import AccountsPage from './pages/accounts/AccountsPage'
-import OtherInvestmentsTab from './pages/accounts/OtherInvestmentsTab'
-import MutualFundsPage from './pages/investments/MutualFundsPage'
-import FundsDashboardPage from './pages/investments/FundsDashboardPage'
-import StocksPage from './pages/investments/StocksPage'
-import RetirementBucketsPage from './pages/goals/RetirementBucketsPage'
-import GoalsPlanPage from './pages/goals/GoalsPlanPage'
-import MorePage from './pages/MorePage'
-import ActionItemsPage from './pages/ActionItemsPage'
-import SettingsPage from './pages/SettingsPage'
-import RemindersPage from './pages/RemindersPage'
-import ReportsPage from './pages/ReportsPage'
-import HealthCheckPage from './pages/HealthCheckPage'
-import AboutPage from './pages/AboutPage'
-import TestPage from './pages/TestPage'
-import Dashboard from './pages/dashboard/Dashboard'
-import DonatePage from './pages/DonatePage'
-import PrivacyPolicy from './pages/PrivacyPolicy'
-import TermsAndConditions from './pages/TermsAndConditions'
+import { page } from './pageImports'
+// Every page of the app loads the first time it is opened (see pageImports.js); the layouts show "Loading" meanwhile.
+// The home page stays in the first download, so a visitor sees it at once.
+const AccountsPage = lazy(page.AccountsPage)
+const OtherInvestmentsTab = lazy(page.OtherInvestmentsTab)
+const MutualFundsPage = lazy(page.MutualFundsPage)
+const FundsDashboardPage = lazy(page.FundsDashboardPage)
+const StocksPage = lazy(page.StocksPage)
+const RetirementBucketsPage = lazy(page.RetirementBucketsPage)
+const GoalsPlanPage = lazy(page.GoalsPlanPage)
+const MorePage = lazy(page.MorePage)
+const ActionItemsPage = lazy(page.ActionItemsPage)
+const SettingsPage = lazy(page.SettingsPage)
+const RemindersPage = lazy(page.RemindersPage)
+const ReportsPage = lazy(page.ReportsPage)
+const HealthCheckPage = lazy(page.HealthCheckPage)
+const AboutPage = lazy(page.AboutPage)
+const TestPage = lazy(page.TestPage)
+const Dashboard = lazy(page.Dashboard)
+const DonatePage = lazy(page.DonatePage)
+const PrivacyPolicy = lazy(page.PrivacyPolicy)
+const TermsAndConditions = lazy(page.TermsAndConditions)
 // Statement import (beta): loaded only when opened, so the PDF reader is not in the main bundle
 const ImportStatementPage = lazy(() => import('./pages/ImportStatementPage'))
 const PaperBookPage = lazy(() => import('./pages/PaperBookPage'))
@@ -43,9 +46,9 @@ export default function App() {
       <Route index element={<HomePage />} />
       <Route path="login" element={<LandingPage v2 />} />
       <Route path="new-home" element={<LandingPage v2 preview />} />
-      <Route path="donate" element={<DonatePage />} />
-      <Route path="privacy" element={<PrivacyPolicy />} />
-      <Route path="terms" element={<TermsAndConditions />} />
+      <Route path="donate" element={<Suspense fallback={<PageLoading />}><DonatePage /></Suspense>} />
+      <Route path="privacy" element={<Suspense fallback={<PageLoading />}><PrivacyPolicy /></Suspense>} />
+      <Route path="terms" element={<Suspense fallback={<PageLoading />}><TermsAndConditions /></Suspense>} />
 
       {/* Protected routes */}
       <Route element={<ProtectedRoute />}>

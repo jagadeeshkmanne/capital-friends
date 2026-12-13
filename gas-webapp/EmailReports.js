@@ -578,6 +578,7 @@ function buildDashboardReportData() {
         totalInvestment: parseFloat(p.totalInvestment) || 0,
         initialInvestment: parseFloat(p.initialInvestment) || 0,
         currentValue: parseFloat(p.currentValue) || 0,
+        sipTarget: parseFloat(p.sipTarget) || 0,   // the portfolio's SIP, counted for the goals when its funds have none typed
         rebalanceThreshold: parseFloat(p.rebalanceThreshold) || 0.05,
         unrealizedPL: parseFloat(p.unrealizedPL) || 0,
         unrealizedPLPct: parseFloat(p.unrealizedPLPct) || 0,
@@ -1028,6 +1029,40 @@ function buildDashboardReportData() {
     const actionItems = [];
     const now = new Date();
 
+    // ── 13a. Goals: the app's numbers (GoalAttribution.js; react-app/src/utils/serverGoals.test.js keeps them equal) ──
+    // The money and the SIPs are one pot for all goals. Each goal: what is allocated to it (the goal links the app
+    // saved), what it needs today with the family's SIPs counted, and its status. For all goals together: one amount
+    // to add (once, or a month), and this month's switches. All active goals take part, as in the app.
+    var goalSettings = {};
+    try { goalSettings = getAllSettings() || {}; } catch (e) { goalSettings = {}; }
+    var goalJson = function (v) { try { return JSON.parse(v || '{}') || {}; } catch (e) { return {}; } };
+    var allWithExtras = goalsWithExtras_(activeGoals, goalJson(goalSettings.GoalExtras));
+    var goalPlansById = {}, goalMoves = { steps: [] }, goalAdd = { any: false, goals: [] };
+    try {
+      // the SIPs from the statement, as in the app (a stopped SIP no longer counts for the goals)
+      var sipTxns = []; try { sipTxns = getAllMFTransactions() || []; } catch (e) { sipTxns = []; }
+      var goalMFHoldings = goalHoldingsWithSip_(activeMFHoldings, activeMFPortfolios, sipTxns);
+      var mv = goalMoves_(allWithExtras, allGoalMappings, goalMFHoldings, activeStockHoldings, activeOther, allocMap, now,
+        { mfPortfolios: activeMFPortfolios, members: allMembers, choice: goalJson(goalSettings.GoalsPool), mfTransactions: sipTxns });
+      goalPlansById = mv.byId;
+      goalAdd = { any: mv.add.any, goals: mv.add.goals, running: Math.round(mv.plans.stream || 0) };
+      var pInfo = function(pid) { var p = activeMFPortfolios.filter(function(x) { return x.portfolioId === pid; })[0] || {}; return { name: String(p.portfolioName || '').replace(/^PFL-/, ''), owner: p.ownerName || '', platform: p.platformBroker || '' }; };
+      var fRow = function(r) { return { fundName: r.fund ? r.fund.fundName : '', portfolioName: pInfo(r.portfolioId || (r.fund && r.fund.portfolioId)).name, units: r.units, value: Math.round(r.value || 0), nav: r.fund ? goalNavOf_(r.fund) : 0, all: !!r.all }; };
+      goalMoves = { haveEq: Math.round(mv.family.haveEq), needEq: Math.round(mv.family.needEq), status: mv.family.status,
+        steps: mv.steps.filter(function(st) { return st.t === 'protect' || st.toSafe; }).map(function(st) {
+          var pi = pInfo(st.portfolioId);
+          var buy = st.t === 'switch' ? st.buys[0] : null;
+          var buyFund = st.t === 'switch' ? (buy && buy.fund) : st.buy;
+          // a family switch is one per person: its sells can be in more than one of that person's portfolios
+          var ports = {}; st.sells.forEach(function(r) { ports[r.portfolioId || (r.fund && r.fund.portfolioId)] = true; });
+          return { t: st.t, goalId: st.goal ? st.goal.goalId : '', portfolioId: st.portfolioId, portfolioName: pi.name, owner: st.owner && st.owner !== st.portfolioId ? st.owner : pi.owner, platform: pi.platform,
+            manyPortfolios: Object.keys(ports).length > 1, split: !!st.split,   // a goal's "Make it safer" in more than one person's funds: one step each
+            goalName: st.goal ? st.goal.goalName : '', goalYears: st.years || 0, eqNow: st.eqNow, eqTarget: st.eqTarget,
+            total: Math.round(st.total), sells: st.sells.map(fRow), buyFund: buyFund ? buyFund.fundName : '',
+            buyPortfolioName: buyFund ? pInfo(buyFund.portfolioId).name : (buy ? pInfo(buy.portfolioId).name : pi.name) };
+        }) };
+    } catch (e) { log('goalMoves_ error: ' + e); }
+
     // Check term life insurance
     const hasTermLife = activeInsurance.some(function(p) { 
         const type = (p.policyType || '').toLowerCase();
@@ -1056,19 +1091,17 @@ function buildDashboardReportData() {
       });
     }
 
-    // Emergency fund goals
-    activeGoals.forEach(function(g) {
-      if (g.goalType === 'Emergency Fund') {
-        const targetAmt = parseFloat(g.targetAmount) || 0;
-        const currentVal = parseFloat(g.currentValue) || 0;
-        const pct = targetAmt > 0 ? (currentVal / targetAmt) * 100 : 0;
-        if (pct < 100) {
-          actionItems.push({
-            type: 'warning',
-            title: 'Emergency Fund at ' + pct.toFixed(0) + '%',
-            description: 'Job loss or medical emergency forces debt. More needed for full cushion.'
-          });
-        }
+    // Emergency fund: what is allocated to it against its amount (the app's rule: an alert under 98%)
+    allWithExtras.forEach(function(g) {
+      var p = goalPlansById[g.goalId];
+      if (!p || !p.ef || !(p.target > 0)) return;
+      var pct = (p.has / p.target) * 100;
+      if (pct < 98) {
+        actionItems.push({
+          type: 'warning',
+          title: 'Emergency fund at ' + Math.round(pct) + '%',
+          description: formatEmailCurrency(Math.round(p.target - p.has)) + ' more reaches its target of ' + formatEmailCurrency(Math.round(p.target)) + '.'
+        });
       }
     });
 
@@ -1085,16 +1118,16 @@ function buildDashboardReportData() {
       }
     });
 
-    // Goals needing attention
-    activeGoals.forEach(function(g) {
-      if (g.status === 'Needs Attention') {
-        actionItems.push({
-          type: 'warning',
-          title: (g.goalName || 'Goal') + ' needs attention',
-          description: 'Progress is behind schedule. Consider increasing monthly investment.'
-        });
-      }
-    });
+    // The goals share one pot of money and SIPs, so what is missing is one amount for all of them (the app's
+    // "Add money"), not a line per goal
+    // (the app works the one amount out on the whole plan: new money fills the nearest goals first)
+    if (goalAdd.any) {
+      actionItems.push({
+        type: 'warning',
+        title: 'Your goals need more money',
+        description: goalAdd.goals.map(function (x) { return x.goalName; }).join(', ') + (goalAdd.goals.length > 1 ? ' are' : ' is') + ' short. Open Goals → Action needed in Capital Friends: one amount once, or one SIP a month, covers all of them, with the funds to put it in.'
+      });
+    }
 
     // Goals coming up (the app shows the withdraw steps: which platform, how many units, which bank)
     activeGoals.forEach(function(g) {
@@ -1174,74 +1207,39 @@ function buildDashboardReportData() {
     var topPortfolios = portfolioPerf.filter(function(p) { return p.plPct > 0; }).slice(0, 5);
     var bottomPortfolios = portfolioPerf.filter(function(p) { return p.plPct < 0; }).sort(function(a, b) { return a.plPct - b.plPct; }).slice(0, 5);
 
-    // ── 19. Goal Allocation Health ──
-    // Same glide path and the same split of shared portfolios as the app (GoalAttribution.js): the debt-like funds of
-    // a shared portfolio go first to the goals that need them most, and stocks / FDs / other investments count too.
-    var goalExtras = {};
-    try { goalExtras = JSON.parse((getAllSettings() || {}).GoalExtras || '{}') || {}; } catch (e) { goalExtras = {}; }
-    var allWithExtras = activeGoals.map(function(g) {
-      var x = goalExtras[g.goalId] || {};
-      return x.payYears ? Object.assign({}, g, { payYears: x.payYears }) : g;
-    });
-    var withExtras = allWithExtras.filter(function(g) { return g.status !== 'Achieved'; });
-    // all active goals take part in the split, as in the app; the family plan gives the exact switches of the
-    // app's Goals page ("To do this month")
-    var goalAtt = {}, goalMoves = { steps: [] };
-    try {
-      // the SIPs from the statement, as in the app (a stopped SIP no longer counts for the goals)
-      var sipTxns = []; try { sipTxns = getAllMFTransactions() || []; } catch (e) { sipTxns = []; }
-      var goalMFHoldings = goalHoldingsWithSip_(activeMFHoldings, activeMFPortfolios, sipTxns);
-      var mv = goalMoves_(allWithExtras, allGoalMappings, goalMFHoldings, activeStockHoldings, activeOther, allocMap, now);
-      goalAtt = mv.att;
-      var pInfo = function(pid) { var p = activeMFPortfolios.filter(function(x) { return x.portfolioId === pid; })[0] || {}; return { name: String(p.portfolioName || '').replace(/^PFL-/, ''), owner: p.ownerName || '', platform: p.platformBroker || '' }; };
-      var fRow = function(r) { return { fundName: r.fund ? r.fund.fundName : '', units: r.units, value: Math.round(r.value || 0), nav: r.fund ? goalNavOf_(r.fund) : 0, all: !!r.all }; };
-      goalMoves = { haveEq: Math.round(mv.family.haveEq), needEq: Math.round(mv.family.needEq), status: mv.family.status,
-        steps: mv.steps.filter(function(st) { return st.t === 'protect' || st.toSafe; }).map(function(st) {
-          var pi = pInfo(st.portfolioId);
-          var buyFund = st.t === 'switch' ? (st.buys[0] && st.buys[0].fund) : st.buy;
-          return { t: st.t, goalId: st.goal ? st.goal.goalId : '', portfolioId: st.portfolioId, portfolioName: pi.name, owner: pi.owner, platform: pi.platform,
-            goalName: st.goal ? st.goal.goalName : '', goalYears: st.years || 0, eqNow: st.eqNow, eqTarget: st.eqTarget,
-            total: Math.round(st.total), sells: st.sells.map(fRow), buyFund: buyFund ? buyFund.fundName : '' };
-        }) };
-    } catch (e) { log('goalMoves_ error: ' + e); }
+    // ── 19. Each goal, for the email: the same words and numbers as the app's Goals page ──
+    // (the plans were worked out in 13a). No SIP or lump sum per goal: one amount for all goals (goalAdd).
     var goalHealth = {};
-    withExtras.forEach(function(g) {
-      var targetDate = new Date(g.targetDate);
-      var yearsLeft = Math.max(0, (targetDate - now) / (365.25 * 24 * 60 * 60 * 1000));
-      if (yearsLeft <= 0) return;
-      var rec = goalAllocation_(g, yearsLeft);
-      var bucketMode = g.goalType === 'Retirement' && yearsLeft <= 5;   // the Retirement Buckets plan decides, not a fixed %
-      var att = goalAtt[g.goalId] || { total: 0, equity: 0 };
+    allWithExtras.forEach(function(g) {
+      var p = goalPlansById[g.goalId];
+      if (!p) return;
+      var toDate = Math.max(0, (new Date(g.targetDate) - now) / (365.25 * 24 * 60 * 60 * 1000));
+      var rec = goalAllocation_(g, p.years);
       var maps = allGoalMappings.filter(function(m) { return m.goalId === g.goalId; });
-      var actualEq = att.total > 0 ? Math.round(att.equity / att.total * 100) : null;
-      var mismatch = !bucketMode && actualEq !== null ? Math.round(actualEq - rec.equity) : null;
-
-      // On track or short: the app's rule (GoalAttribution.js goalNeedToday_). What the goal should hold today counts the
-      // SIP already running into its funds; the emergency fund is needed in full today; a goal paid over several years
-      // needs less today. The gap is in today's money, and the SIP shown is the extra one on top of the running SIP.
-      var gTarget = parseFloat(g.targetAmount) || 0;
-      var cagr = parseFloat(g.expectedCAGR) || 0.12;
-      var hasNow = att.total > 0 ? att.total : (parseFloat(g.currentValue) || 0);
-      var runSip = Math.round(goalRunningSip_(att));
-      var isEF = g.goalType === 'Emergency Fund';
-      var needNow = isEF ? gTarget : goalNeedToday_(gTarget, yearsLeft, cagr, runSip, g.payYears);
-      var gapNow = hasNow - needNow, tol = Math.max(1000, 0.02 * needNow);
-      var achieved = gTarget > 0 && hasNow >= gTarget * 0.98;
-      var isShort = !achieved && gapNow < -tol;
-      var liveLumpsum = isShort ? Math.round(-gapNow) : 0;
-      var liveSIP = isShort && !isEF ? goalSipFor_(-gapNow, yearsLeft, cagr) : 0;
-
-
+      var retired = p.isRet && p.years <= 0, due = p.state === 'due' && !p.isRet;
+      var actualEq = p.eqNow;
+      var mismatch = !p.bucketMode && !due && actualEq !== null ? Math.round(actualEq - p.eqTarget) : null;
+      // what it needs today, as the app's goal list shows it: its amount when its date has come, else p.need
+      var needShown = due && !p.multi ? p.target : p.need;
+      var short = p.state === 'short' ? Math.round(-p.gap) : retired ? Math.max(0, Math.round(p.target - p.has)) : 0;
+      if (retired && short <= 1000) short = 0;
+      var status = due ? 'DUE' : short > 0 ? 'BEHIND' : p.state === 'achieved' ? 'ACHIEVED' : 'ON TRACK';
+      var statusText = due ? (p.years > 0 ? 'Locked for its date' : 'Date reached')
+        : retired ? (short > 0 ? 'Retired · ' + formatEmailCurrency(short) + ' short' : 'Retired · on track')
+        : short > 0 ? formatEmailCurrency(short) + ' short'
+        : p.state === 'filling' ? 'Filling · ' + formatEmailCurrency(Math.round(-p.gap)) + ' to go'   // the debt SIPs fill it within a year
+        : p.state === 'achieved' ? 'Covered' : 'On track';
       goalHealth[g.goalId] = {
-        yearsLeft: yearsLeft, label: rec.label,
-        recommendedEquity: rec.equity, recommendedDebt: 100 - rec.equity,
-        actualEquity: actualEq, isMapped: maps.length > 0, value: Math.round(att.total), bucketMode: bucketMode,
+        yearsLeft: toDate, label: rec.label,
+        recommendedEquity: p.eqTarget, recommendedDebt: 100 - p.eqTarget,
+        actualEquity: actualEq, isMapped: maps.length > 0, value: Math.round(p.has), bucketMode: p.bucketMode,
         mismatch: mismatch, needsAttention: mismatch !== null && Math.abs(mismatch) > 10,   // the app shows "On target" within 10 points
         // the app's own "make it safer" rule (a goal within 5 years, more than 20 points over its plan)
-        tooRisky: !bucketMode && g.goalType !== 'Retirement' && mismatch !== null && mismatch > 20 && yearsLeft <= 5,
-        liveSIP: liveSIP, liveLumpsum: liveLumpsum,
-        has: Math.round(hasNow), need: Math.round(needNow), runSip: runSip,
-        status: achieved ? 'ACHIEVED' : isShort ? 'BEHIND' : 'ON TRACK', gap: isShort ? Math.round(-gapNow) : 0
+        tooRisky: !p.bucketMode && !p.isRet && mismatch !== null && mismatch > 20 && p.years > 0 && p.years <= 5,
+        has: Math.round(p.has), need: Math.round(needShown), target: Math.round(p.target),
+        status: status, statusText: statusText, gap: short,
+        ef: p.ef, due: due, retired: retired, paidOverYears: p.multi ? Math.round(Number(g.payYears) || 1) : 1,
+        sip: p.sip   // of the family's SIPs (and its EPF / PPF / NPS contributions), what is counted for it today
       };
     });
 
@@ -1293,6 +1291,7 @@ function buildDashboardReportData() {
       activeInsurance: activeInsurance,
       activeGoals: activeGoals,
       goalHealth: goalHealth,
+      goalAdd: goalAdd,     // the goals short today, all together: { any, goals, running }
       goalMoves: goalMoves,
       upcomingReminders: upcomingReminders.slice(0, 10),
       topGainers: topGainers,

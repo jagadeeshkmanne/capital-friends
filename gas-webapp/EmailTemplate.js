@@ -865,26 +865,31 @@ function buildDashboardPDFHTML(data) {
   }
 
   // ══════════════════════════════════════════════════════════════════
-  // 8. GOALS (with allocation health + suggestions)
+  // 8. GOALS — the same numbers and words as the app's Goals page
+  // The money and the SIPs are one pot for all goals: each goal shows what is allocated to it, what it needs today
+  // and its status. There is no SIP or lump sum per goal: one amount for all goals together, under the list.
   // ══════════════════════════════════════════════════════════════════
   var goalHealth = data.goalHealth || {};
+  var goalAdd = data.goalAdd || { any: false, goals: [] };
   if (activeGoals.length > 0) {
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
     h += _secH('Financial Goals', '#7c3aed');
 
+    var anyPlan = false, anyShort = false;
     for (var gi = 0; gi < activeGoals.length; gi++) {
       var g = activeGoals[gi];
       var gTarget = parseFloat(g.targetAmount) || 0;
       var gh = goalHealth[g.goalId];
-      // the app's numbers when the report has them (goalHealth): what the goal holds, on track counting its running
-      // SIP, and the gap in today's money
+      // the app's numbers when the report has them (goalHealth); else the plain progress saved with the goal
       var gCurrent = gh && gh.has != null ? gh.has : (parseFloat(g.currentValue) || 0);
-      var gProgress = gh && gh.has != null ? (gTarget > 0 ? Math.min(100, (gCurrent / gTarget) * 100) : 0)
+      var gNeed = gh && gh.need != null ? gh.need : gTarget;
+      var gProgress = gh ? (gNeed >= 1 ? Math.min(100, (gCurrent / gNeed) * 100) : 100)
         : g.fixedProgressPercent !== undefined ? Math.min(100, g.fixedProgressPercent) : (gTarget > 0 ? Math.min(100, (gCurrent / gTarget) * 100) : 0);
       var gLabel = (gh && gh.status) || g.computedStatus || (gProgress >= 100 ? 'ACHIEVED' : gProgress >= 75 ? 'ALMOST' : gProgress >= 40 ? 'ON TRACK' : 'BEHIND');
-      var gColor = gLabel === 'ACHIEVED' ? '#059669' : gLabel === 'ON TRACK' ? '#059669' : gLabel === 'ALMOST' ? '#d97706' : '#ea580c';
+      var gColor = gLabel === 'ACHIEVED' ? '#059669' : gLabel === 'ON TRACK' ? '#059669' : gLabel === 'ALMOST' || gLabel === 'DUE' ? '#d97706' : '#ea580c';
       var labelColor = gh ? (gh.label === 'Short-term' ? '#3b82f6' : gh.label === 'Medium-term' ? '#d97706' : gh.label === 'Long-term' ? '#059669' : '#64748b') : '#64748b';
       var gap = gh && gh.gap != null ? gh.gap : Math.max(0, gTarget - gCurrent);
+      if (gh) { anyPlan = true; if (gh.status === 'BEHIND') anyShort = true; }
 
       h += '<div style="border:1px solid #e2e8f0;border-radius:8px;padding:14px;' + (gi < activeGoals.length - 1 ? 'margin-bottom:12px' : '') + '">';
 
@@ -894,28 +899,41 @@ function buildDashboardPDFHTML(data) {
       h += '<span style="font-size:14px;font-weight:700;color:#1e293b">' + _escHtml(g.goalName) + '</span>';
       if (gh) h += ' <span style="font-size:10px;font-weight:700;color:' + labelColor + ';background:' + _hexBg(labelColor, 0.1) + ';padding:2px 6px;border-radius:10px;margin-left:4px">' + gh.label + '</span>';
       h += '</div>';
-      h += '<span style="background:' + _hexBg(gColor, 0.08) + ';color:' + gColor + ';font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px">' + gProgress.toFixed(0) + '% &middot; ' + gLabel + '</span>';
+      h += '<span style="background:' + _hexBg(gColor, 0.08) + ';color:' + gColor + ';font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;white-space:nowrap">'
+        + (gh && gh.statusText ? _escHtml(gh.statusText) : gProgress.toFixed(0) + '% &middot; ' + gLabel) + '</span>';
       h += '</div>';
 
-      // Row 2: Type + Target Date
-      h += '<div style="font-size:12px;color:#64748b;margin-bottom:10px">' + _escHtml(g.goalType) + ' &middot; Target: ' + _fmtDate(g.targetDate);
-      if (gh) h += ' &middot; ' + gh.yearsLeft.toFixed(1) + ' yrs left';
+      // Row 2: Type + Target Date (an emergency fund has no date to wait for)
+      h += '<div style="font-size:12px;color:#64748b;margin-bottom:10px">' + _escHtml(g.goalType);
+      if (gh && gh.ef) h += ' &middot; needed any time';
+      else {
+        h += ' &middot; Target: ' + _fmtDate(g.targetDate);
+        if (gh && gh.yearsLeft > 0) h += ' &middot; ' + (gh.yearsLeft < 1 ? Math.max(1, Math.round(gh.yearsLeft * 12)) + ' months left' : gh.yearsLeft.toFixed(1) + ' yrs left');
+        if (gh && gh.paidOverYears > 1) h += ' &middot; paid over ' + gh.paidOverYears + ' years';
+      }
       h += '</div>';
 
-      // Progress bar
+      // Progress bar: what is allocated, of what it needs today
       h += '<div style="background:#f1f5f9;border-radius:4px;height:6px;margin-bottom:10px;overflow:hidden"><div style="height:6px;border-radius:4px;background:' + gColor + ';width:' + Math.min(gProgress, 100).toFixed(0) + '%"></div></div>';
 
-      // Stats row: Current | Target | Gap
+      // Stats row: Allocated today | Needed today | Goal amount
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:8px"><tbody><tr>';
-      h += '<td style="font-size:11px;color:#64748b">Current<br><span style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(gCurrent) + '</span></td>';
-      h += '<td style="font-size:11px;color:#64748b;text-align:center">Target<br><span style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(gTarget) + '</span></td>';
-      h += '<td style="font-size:11px;color:#64748b;text-align:right">Gap<br><span style="font-size:13px;font-weight:600;color:' + (gap > 0 ? '#d97706' : '#059669') + '">' + (gap > 0 ? _fmtCur(gap) : 'On track') + '</span></td>';
+      if (gh) {
+        var buildsIt = gNeed < 1 && gCurrent < 1;   // far away: the SIPs alone build it
+        h += '<td style="font-size:11px;color:#64748b">Allocated today<br><span style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(gCurrent) + '</span></td>';
+        h += '<td style="font-size:11px;color:#64748b;text-align:center">Needed today<br><span style="font-size:13px;font-weight:600;color:#1e293b">' + (buildsIt ? 'Your SIPs build it' : _fmtCur(gNeed)) + '</span></td>';
+        h += '<td style="font-size:11px;color:#64748b;text-align:right">Goal amount<br><span style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(gTarget) + '</span></td>';
+      } else {
+        h += '<td style="font-size:11px;color:#64748b">Current<br><span style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(gCurrent) + '</span></td>';
+        h += '<td style="font-size:11px;color:#64748b;text-align:center">Target<br><span style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(gTarget) + '</span></td>';
+        h += '<td style="font-size:11px;color:#64748b;text-align:right">Gap<br><span style="font-size:13px;font-weight:600;color:' + (gap > 0 ? '#d97706' : '#059669') + '">' + (gap > 0 ? _fmtCur(gap) : 'On track') + '</span></td>';
+      }
       h += '</tr></tbody></table>';
 
       // Allocation health (if available)
       if (gh) {
-        h += '<div style="background:#f8fafc;border-radius:6px;padding:8px 10px;margin-bottom:6px">';
-        h += '<div style="font-size:11px;color:#64748b;margin-bottom:4px">Recommended: <strong>' + gh.recommendedEquity + '% Equity</strong> &middot; <strong>' + gh.recommendedDebt + '% Debt</strong></div>';
+        h += '<div style="background:#f8fafc;border-radius:6px;padding:8px 10px">';
+        h += '<div style="font-size:11px;color:#64748b;margin-bottom:4px">' + (gh.bucketMode ? 'Follows its 3 retirement buckets (Income, Stability, Growth)' : 'Its plan for now: <strong>' + gh.recommendedEquity + '% Equity</strong> &middot; <strong>' + gh.recommendedDebt + '% Debt</strong>') + '</div>';
         if (gh.isMapped && gh.actualEquity !== null) {
           // Allocation bar
           h += '<div style="display:flex;align-items:center;gap:6px">';
@@ -926,35 +944,35 @@ function buildDashboardPDFHTML(data) {
           h += '<div style="width:' + gh.actualEquity + '%;height:5px;background:' + eqColor + '"></div>';
           h += '<div style="width:' + (100 - gh.actualEquity) + '%;height:5px;background:' + dtColor + '"></div>';
           h += '</div>';
-          h += '<span style="font-size:11px;font-weight:600;color:' + (gh.needsAttention ? '#d97706' : '#64748b') + '">' + gh.actualEquity + '% Equity</span>';
+          h += '<span style="font-size:11px;font-weight:600;color:' + (gh.needsAttention ? '#d97706' : '#64748b') + '">' + gh.actualEquity + '% Equity now</span>';
           h += '</div>';
           if (gh.tooRisky) {
             // only when the app also asks to make it safer (the de-risk email and the Goals page list the switch)
             h += '<div style="font-size:11px;color:#d97706;margin-top:4px">&#9888; ' + gh.mismatch + ' points more equity than its plan for the time left. The Goals page in the app lists the switch.</div>';
           }
-          if (gh.needsAttention && gh.mismatch < 0) {
-            h += '<div style="font-size:11px;color:#3b82f6;margin-top:4px">&#8505; ' + Math.abs(gh.mismatch) + '% under equity — room for more growth</div>';
-          }
         }
         if (!gh.isMapped) {
-          h += '<div style="font-size:11px;color:#94a3b8">No investments linked yet</div>';
+          h += '<div style="font-size:11px;color:#94a3b8">' + (gh.status === 'BEHIND' ? 'No money allocated to it yet' : gNeed < 1 ? 'Nothing needed for it today' : 'No money allocated to it yet') + '</div>';
         }
         h += '</div>';
-
-        // SIP / Lumpsum suggestions
-        if (gap > 0 && gh.liveSIP > 0) {
-          h += '<div style="background:#f5f3ff;border-radius:6px;padding:8px 10px">';
-          h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
-          h += '<tr><td style="font-size:11px;color:#64748b">' + (gh.runSip > 0 ? 'Extra SIP needed (on top of ' + _fmtCur(gh.runSip) + '/mo)' : 'SIP needed') + '</td><td style="font-size:12px;font-weight:700;color:#7c3aed;text-align:right">' + _fmtCur(gh.liveSIP) + '/mo</td></tr>';
-          h += '<tr><td style="font-size:11px;color:#64748b">Or one-time today</td><td style="font-size:12px;font-weight:700;color:#7c3aed;text-align:right">' + _fmtCur(gh.liveLumpsum) + '</td></tr>';
-          h += '</tbody></table>';
-          var cagr = parseFloat(g.expectedCAGR) || 0.12;
-          h += '<div style="font-size:10px;color:#94a3b8;margin-top:2px">at ' + (cagr * 100).toFixed(0) + '% expected return</div>';
-          h += '</div>';
-        }
       }
 
       h += '</div>'; // close goal card
+    }
+
+    // All goals together: one amount to add (the money and the SIPs are shared, so there is no SIP per goal). The app
+    // works it out on the whole plan (new money fills the nearest goals first), so the email names the goals and sends there.
+    if (goalAdd.any) {
+      h += '<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:8px;padding:12px 14px;margin-top:12px">';
+      h += '<div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:6px">All goals together need more money</div>';
+      h += '<div style="font-size:12px;color:#334155;line-height:1.6">' + goalAdd.goals.map(function (x) { return _escHtml(x.goalName) + ' <span style="color:#7c3aed;font-weight:700;white-space:nowrap">' + _fmtCur(x.gap) + ' short</span>'; }).join(' &middot; ') + '</div>';
+      h += '<div style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Your money and SIPs are shared by all goals: they fill the emergency fund first, then the nearest goal. '
+        + 'Open <strong>Goals → Action needed</strong> in the app: it shows one amount once, or one SIP a month, after which no goal is short, and the funds to put it in.'
+        + (goalAdd.running > 0 ? ' SIPs running now: ' + _fmtCur(goalAdd.running) + ' a month.' : '') + '</div>';
+      h += '</div>';
+    } else if (anyPlan && !anyShort) {
+      h += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12px;color:#065f46">&#10003; <strong>All goals together have what they need today.</strong> Nothing to add'
+        + (goalAdd.running > 0 ? '; keep your SIPs running (' + _fmtCur(goalAdd.running) + ' a month).' : '.') + '</div>';
     }
     h += '</td></tr></tbody></table>';
   }

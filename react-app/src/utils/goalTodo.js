@@ -6,14 +6,17 @@ import { isClosedPortfolio } from './mfClosed'
  * the person only follows the steps.
  *
  *   ready   a goal's date has come: withdraw its money (units per fund), then Withdrawn / More time / Not needed
- *   short   the goals together are short: raise ONE portfolio's SIP by ₹X, or invest ₹Y once split by the
- *           portfolio's own fund targets (the goal that is short gets it)
+ *   short   ("Add money") the goals together are short: one amount once, or a SIP increase. The new money goes to the KIND that is
+ *           missing for all goals together (allGoalsToday): into a debt / liquid fund you hold while debt is short
+ *           (an emergency fund or a near goal without safe money), the rest into equity funds, split by the
+ *           portfolio's own fund targets
  *   cash    idle cash into equity funds (from the family plan)
  *   switch  last resort, sell units of one fund and buy another in the same portfolio (from the family plan)
  *
  * banner   only when today's SIPs and investments cannot reach the goals: the extra SIP the goals need
  */
 import { splitSip } from './goalPlan'
+import { allGoalsToday } from './familyRoad'
 
 const isLocked = (h) => /elss/i.test(h?.category || '') || /\b(elss|tax ?saver)\b/i.test(h?.fundName || '')
 const fkey = (h) => `${h?.portfolioId}::${h?.schemeCode || h?.fundCode || h?.fundName}`
@@ -62,10 +65,33 @@ export function switchCovers(todo, p) {
   return c >= 25000 ? c : 0
 }
 
-export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPortfolios = [], otherInvList = [], lockedRs = {} }) {
+/** Add money from the goals' own numbers only (no whole data to check it on): what the short goals miss, and their SIPs. */
+function ownGaps(plans) {
+  const short = (plans || []).filter((p) => p.state === 'short' && -p.gap >= 1000 && p.years > 0)
+  if (!short.length) return null
+  const parts = short.map((p) => ({ p, goal: p.goal, gap: -p.gap }))
+  const sip = short.reduce((t, p) => t + Math.max(0, Math.ceil((p.addSip || 0) / 100) * 100), 0)
+  // sipDebt null: the monthly money is split like the one-time money
+  return { lump: short.reduce((t, p) => t + Math.round(-p.gap / 100) * 100, 0), sip, sipDebt: null, now: 0, nowGoals: [],
+    sipStops: short.some((p) => Number.isFinite(p.flow?.plusUntil) && (p.path?.n || 0) > p.flow.plusUntil), parts }
+}
+
+const SAFE_MAX = 0.2, EQ_MIN = 0.65   // a debt fund holds under 20% equity, an equity fund 65% or more
+// money that may be needed any day sits best in these (they come before other debt funds)
+const liquidLike = (h) => (/liquid|overnight|money market|ultra short|low duration/i.test(`${h?.category || ''} ${h?.fundName || ''}`) ? 1 : 0)
+
+/**
+ * @param addMoney  "Add money" worked out on the whole plan (hooks/useGoalsPlan.js addMoneyFor): { lump, sip, now,
+ *                  nowGoals, sipDebt, sipStops, parts: [{ p, gap }] }. Without it (tests): the goals' own gaps and SIPs.
+ * @param efCredit  ₹ of the emergency fund's equity that the debt SIPs already running replace within a year: not sold
+ */
+export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPortfolios = [], otherInvList = [], lockedRs = {}, eqOf = null, addMoney = null, efCredit = 0 }) {
   const steps = []
   const included = new Set(poolItems.filter((i) => i.included).map((i) => i.id))
   const portSip = (pid) => Number((mfPortfolios || []).find((x) => x.portfolioId === pid)?.sipTarget) || 0
+  // whose name each portfolio is in: a sale and its buy stay with one person
+  const ownerOfP = Object.fromEntries((poolItems || []).map((i) => [i.id, String(i.owner || '').trim() || i.id]))
+  const eqH = (h) => (eqOf ? eqOf(h) : (plans || []).flatMap((q) => q.att?.items || []).find((it) => it.kind === 'mf' && fkey(it.holding) === fkey(h))?.eq)
 
   // 1. goals whose date has come (not retirement: a retired goal keeps paying through its buckets)
   for (const p of plans || []) {
@@ -79,29 +105,7 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
     steps.push({ t: 'ready', goal: p.goal, has: p.has, rows })
   }
 
-  // 2. the goals together are short (in pool mode a goal is short only when the family is short)
-  const short = (plans || []).filter((p) => p.state === 'short' && -p.gap >= 1000 && p.years > 0)
-  let extraSip = 0
-  const parts = []
-  for (const p of short) {
-    const lump = Math.round(-p.gap / 100) * 100
-    const sip = Math.max(0, Math.ceil(((p.sipNeeded || 0) - (p.sip || 0)) / 100) * 100)
-    extraSip += sip
-    const pid = portfolioFor(p, { mfHoldings, poolItems, mfPortfolios })
-    const hs = (mfHoldings || []).filter((h) => h.portfolioId === pid && !h.lumpsumRestricted)
-    const att = { items: hs.map((h) => ({ kind: 'mf', portfolioId: pid, holding: h, value: Number(h.currentValue) || 1 })) }
-    const buys = pid && lump > 0 ? splitSip({ att, amount: lump, mfHoldings: hs }) : []
-    parts.push({ goal: p.goal, gap: -p.gap, sip, lump, portfolioId: pid, buys })
-  }
-  // one step for all goals together (SIPs are per portfolio, and the money is shared by all goals)
-  if (parts.length) {
-    const ports = {}
-    for (const x of parts) { const k = x.portfolioId || ''; (ports[k] = ports[k] || { portfolioId: x.portfolioId, sip: 0, sipFrom: x.portfolioId ? portSip(x.portfolioId) : 0 }).sip += x.sip }
-    const funds = {}
-    for (const x of parts) for (const b of x.buys) { const k = b.fund.portfolioId + '::' + (b.fund.schemeCode || b.fund.fundCode); (funds[k] = funds[k] || { fund: b.fund, portfolioId: b.fund.portfolioId, amount: 0 }).amount += b.amount }
-    steps.push({ t: 'short', goals: parts.map((x) => x.goal), gap: parts.reduce((t, x) => t + x.gap, 0), sip: parts.reduce((t, x) => t + x.sip, 0), lump: parts.reduce((t, x) => t + x.lump, 0),
-      sipRows: Object.values(ports).filter((r) => r.sip > 0), buys: Object.values(funds).sort((a, b) => b.amount - a.amount), parts })
-  }
+  const shortAt = steps.length   // "Close the gap" is listed here (worked out below, once this month's moves are known)
 
   // 3. + 4. the family plan's moves (idle cash first, then one switch)
   if (family?.status === 'steps') {
@@ -126,6 +130,13 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
   //    to the Emergency Fund first, then to the nearest goals (goalPool.js, step A). So "Make it safer" only covers
   //    what those switches leave, and the same extra equity is never sold twice.
   const coveredOf = coveredBySwitches(plans, steps)
+  // the funds a "Make it safer" buy can go to: held in the money for goals (and any goal's own funds)
+  const safeFunds = (() => {
+    const seen = new Set(), out = []
+    const all = [...(mfHoldings || []).filter((h) => included.has(h.portfolioId) && Number(h.units) > 0), ...(plans || []).flatMap((q) => q.att?.items || []).filter((it) => it.kind === 'mf').map((it) => it.holding)]
+    for (const h of all) { const k = fkey(h); if (h && !seen.has(k)) { seen.add(k); out.push(h) } }
+    return out
+  })()
   const helped = (plans || []).filter((p) => switchCovers({ covered: coveredOf }, p) > 0).map((p) => p.goal)
   for (const st of steps) if (st.t === 'switch' && st.toSafe && helped.length) st.helps = helped
   // goal by goal, what this month's moves do (shown under each move). Safe money goes to the Emergency Fund and the
@@ -144,41 +155,129 @@ export function goalTodo({ plans, family, poolItems = [], mfHoldings = [], mfPor
     Object.assign(toEq[0], { why, whyRest: 0, whyAll: toEq.length > 1, wants: true })
   }
   for (const p of plans || []) {
-    if (p.isRet || p.state === 'due' || !(p.years > 0) || p.years > 5 || p.eqNow == null) continue
-    const extra = ((p.eqNow - p.eqTarget) / 100) * p.has - (coveredOf[p.goal.goalId] || 0)
+    // the emergency fund is needed any day, whatever date was typed on it
+    if (p.isRet || p.state === 'due' || !(p.years > 0) || (!p.ef && p.years > 5) || p.eqNow == null) continue
+    // the emergency fund: the debt SIPs already running fill it first, so what they replace within a year needs no sale
+    const extra = ((p.eqNow - p.eqTarget) / 100) * p.has - (coveredOf[p.goal.goalId] || 0) - (p.ef ? Math.max(0, efCredit) : 0)
     const over = p.has > 0 ? (extra / p.has) * 100 : 0
     const amount = Math.round(extra / 1000) * 1000
     if (over <= 20 || amount < 25000) continue
     // never ELSS (locked 3 years), and never units another step on this page already sells
     const eqMf = (p.att?.items || []).filter((it) => it.kind === 'mf' && it.eq >= 0.65 && it.value > 0.5 && !isLocked(it.holding)).sort((a, b) => b.value - a.value)
+    // one step per person: what is sold in a person's funds is bought back in that person's name (their tax, their PAN)
+    const byOwner = {}
+    for (const it of eqMf) (byOwner[ownerOfP[it.portfolioId] || it.portfolioId] = byOwner[ownerOfP[it.portfolioId] || it.portfolioId] || []).push(it)
+    const groups = Object.entries(byOwner).sort((a, b) => b[1].reduce((t, it) => t + it.value, 0) - a[1].reduce((t, it) => t + it.value, 0))
     let left = amount
-    const sells = []
-    for (const it of eqMf) {
+    const mine = []
+    for (const [owner, its] of groups) {
       if (left < 1000) break
-      const free = Math.min(it.value, (Number(it.holding.currentValue) || 0) - (sold[fkey(it.holding)] || 0))
-      const v = Math.min(left, free)
-      if (v < 1000) continue
-      sold[fkey(it.holding)] = (sold[fkey(it.holding)] || 0) + v
-      const nav = navOf(it.holding)
-      sells.push({ fund: it.holding, portfolioId: it.portfolioId, value: v, units: nav ? v / nav : null, all: v >= (Number(it.holding.currentValue) || 0) - 1 })
-      left -= v
+      const sells = []
+      for (const it of its) {
+        if (left < 1000) break
+        const free = Math.min(it.value, (Number(it.holding.currentValue) || 0) - (sold[fkey(it.holding)] || 0))
+        const v = Math.min(left, free)
+        if (v < 1000) continue
+        sold[fkey(it.holding)] = (sold[fkey(it.holding)] || 0) + v
+        const nav = navOf(it.holding)
+        sells.push({ fund: it.holding, portfolioId: it.portfolioId, value: v, units: nav ? v / nav : null, all: v >= (Number(it.holding.currentValue) || 0) - 1 })
+        left -= v
+      }
+      if (!sells.length) continue
+      // buy: a debt fund this person already holds in the money for goals (in the same portfolio first, a liquid-type
+      // fund first), else one of their choice in that portfolio
+      const pid = sells[0].portfolioId
+      const debt = safeFunds.filter((h) => !h.lumpsumRestricted && (ownerOfP[h.portfolioId] || h.portfolioId) === owner && (eqH(h) ?? 1) < SAFE_MAX)
+        .sort((x, y) => ((y.portfolioId === pid) - (x.portfolioId === pid)) || (liquidLike(y) - liquidLike(x)) || ((Number(y.currentValue) || 0) - (Number(x.currentValue) || 0)))[0] || null
+      mine.push({ t: 'protect', goal: p.goal, portfolioId: pid, owner, eqNow: p.eqNow, eqTarget: p.eqTarget, years: p.years, total: sells.reduce((t, x) => t + x.value, 0), sells, buy: debt })
     }
-    if (!sells.length) {
-      // nothing the app can switch for it (its equity is in shares, ELSS or hybrid funds): never stay silent,
-      // say how much should move to safe money
-      steps.push({ t: 'warn', goal: p.goal, eqNow: p.eqNow, eqTarget: p.eqTarget, years: p.years, total: amount })
+    if (!mine.length) {
+      // nothing the app can switch for it (its equity is in shares or hybrid funds): never stay silent, say how much
+      // should move to safe money. ELSS units are locked for 3 years, so they are not counted in it.
+      const movable = (p.att?.items || []).filter((it) => it.value > 0.5 && (it.eq || 0) >= 0.2 && !(it.kind === 'mf' && isLocked(it.holding))).reduce((t, it) => t + it.value * (it.eq || 0), 0)
+      const can = Math.round(Math.min(amount, movable) / 1000) * 1000
+      if (can >= 25000) steps.push({ t: 'warn', goal: p.goal, eqNow: p.eqNow, eqTarget: p.eqTarget, years: p.years, total: can })
       continue
     }
-    // buy: a debt fund already in that portfolio (from any goal's money), else one of your choice
-    const pid = sells[0].portfolioId
-    const debt = (plans || []).flatMap((q) => q.att?.items || []).filter((it) => it.kind === 'mf' && it.portfolioId === pid && it.eq < 0.2 && !it.holding?.lumpsumRestricted).sort((a, b) => b.value - a.value)[0]
-    steps.push({ t: 'protect', goal: p.goal, portfolioId: pid, eqNow: p.eqNow, eqTarget: p.eqTarget, years: p.years, total: sells.reduce((t, x) => t + x.value, 0), sells, buy: debt?.holding || null })
+    for (const x of mine) steps.push(mine.length > 1 ? { ...x, split: true } : x)
+  }
+
+  // 2. "Add money": the goals together are short. One amount once, or more a month, after which no goal is short:
+  //    worked out on the whole plan (hooks/useGoalsPlan.js), since new money fills the nearest goals first
+  const am = addMoney || ownGaps(plans)
+  let extraSip = 0
+  if (am && am.lump > 0) {
+    // which kind of money is missing for all goals together: new money goes to debt first while debt is short
+    const all = allGoalsToday(plans)
+    const lump = am.lump, sip = am.sip
+    extraSip = sip
+    // this month's moves above already turn some equity into debt (or idle cash / debt into equity), and the "move it
+    // yourself" ones will: count them, so the same debt is not asked for twice
+    const moved = steps.reduce((t, x) => t + (x.t === 'protect' || x.t === 'warn' ? x.total || 0 : x.t === 'switch' ? (x.toSafe ? 1 : -1) * (x.total || 0) : x.t === 'cash' ? -(x.total || 0) : 0), 0)
+    // the debt the goals need once the money is in (new money first fills the nearest goals, which want safe money)
+    let toDebt = Math.min(lump, Math.round(Math.max(0, (am.debtNeed ?? all.debtNeed) - all.debtHave - moved) / 100) * 100)
+    // a sliver of one kind is not worth a second purchase: it goes with the other (the next check picks it up)
+    const sliver = Math.min(Math.max(5000, 0.02 * lump), lump * 0.25)
+    if (toDebt < sliver) toDebt = 0; else if (lump - toDebt < sliver) toDebt = lump
+    const toEq = lump - toDebt
+    // the monthly option: the emergency fund's part and the safe part of the near goals go to a debt fund
+    let sipDebt = Math.min(sip, Math.max(0, Math.round((am.sipDebt != null ? am.sipDebt : (lump > 0 ? (sip * toDebt) / lump : 0)) / 100) * 100))
+    if (sipDebt < 500) sipDebt = 0; else if (sip - sipDebt < 500) sipDebt = sip   // no SIP under ₹500
+    const sipEq = sip - sipDebt
+    // the funds of each kind the family holds, in portfolios that are in Money for goals and not closed
+    const openIds = new Set((poolItems || []).filter((i) => i.type === 'MF' && i.included && !isClosedPortfolio((mfPortfolios || []).find((x) => x.portfolioId === i.id), mfHoldings)).map((i) => i.id))
+    const held = (mfHoldings || []).filter((h) => openIds.has(h.portfolioId) && Number(h.units) > 0)
+    const debtFund = (mode) => held.filter((h) => { const e = eqH(h); return e != null && e < SAFE_MAX && !(mode === 'sip' ? h.sipRestricted : h.lumpsumRestricted) })
+      .sort((x, y) => (liquidLike(y) - liquidLike(x)) || ((Number(y.currentValue) || 0) - (Number(x.currentValue) || 0)))[0] || null
+    // a portfolio's SIP can go up only where an equity fund in it takes SIPs: else another of that person's (or the
+    // family's) portfolios that has one; none: a new SIP in an equity fund of their choice
+    const takesSip = (pid) => held.some((h) => h.portfolioId === pid && !h.sipRestricted && (eqH(h) ?? 1) >= EQ_MIN)
+    const sipPortfolio = (pid) => {
+      if (pid && takesSip(pid)) return pid
+      const who = pid ? ownerOfP[pid] : null
+      const cands = [...openIds].filter(takesSip).sort((x, y) => (((ownerOfP[y] === who) - (ownerOfP[x] === who))) || (held.filter((h) => h.portfolioId === y).reduce((t, h) => t + (Number(h.currentValue) || 0), 0) - held.filter((h) => h.portfolioId === x).reduce((t, h) => t + (Number(h.currentValue) || 0), 0)))
+      return cands[0] || null
+    }
+    const funds = {}, ports = {}
+    const addBuy = (fund, amount, k) => { if (!(amount > 0)) return; const key = fund ? fkey(fund) : `none::${k}`; (funds[key] = funds[key] || { fund, portfolioId: fund?.portfolioId || null, amount: 0, kind: k }).amount += amount }
+    // debt: one fund you already hold (a liquid-type fund first); none held: the step says to start one (fund: null)
+    addBuy(debtFund('lump'), toDebt, 'debt')
+    // equity: into the portfolios of the goals that are short and have years to go, each by its part of what is
+    // missing, into that portfolio's equity funds by its own fund targets
+    const parts = (am.parts || []).filter((x) => x.gap >= 1000)
+    const eqParts = parts.filter((x) => x.p && !x.p.ef && x.p.state === 'short' && x.p.years > 0)
+    const base = eqParts.length ? eqParts : parts.filter((x) => x.p)
+    const W = base.reduce((t, x) => t + x.gap, 0) || 1
+    let eqLeft = toEq, sipLeft = sipEq
+    base.forEach((x, i) => {
+      const last = i === base.length - 1
+      const eqLump = last ? eqLeft : Math.min(eqLeft, Math.round((toEq * x.gap) / W / 100) * 100)
+      const eqSip = last ? sipLeft : Math.min(sipLeft, Math.round((sipEq * x.gap) / W / 100) * 100)
+      eqLeft -= eqLump; sipLeft -= eqSip
+      const pid = portfolioFor(x.p, { mfHoldings, poolItems, mfPortfolios })
+      const hs = (mfHoldings || []).filter((h) => h.portfolioId === pid && Number(h.units) > 0 && !h.lumpsumRestricted && (eqH(h) ?? 1) >= EQ_MIN)
+      const att = { items: hs.map((h) => ({ kind: 'mf', portfolioId: pid, holding: h, value: Number(h.currentValue) || 1 })) }
+      const buys = pid && eqLump > 0 && hs.length ? splitSip({ att, amount: eqLump, mfHoldings: hs }) : []
+      for (const b of buys) addBuy(b.fund, b.amount, 'equity')
+      if (eqLump > 0 && !buys.length) addBuy(null, eqLump, 'equity')
+      const sp = sipPortfolio(pid), k = sp || ''
+      if (eqSip > 0) (ports[k] = ports[k] || { portfolioId: sp, sip: 0, sipFrom: sp ? portSip(sp) : 0, kind: 'equity' }).sip += eqSip
+    })
+    if (!base.length && toEq > 0) addBuy(null, toEq, 'equity')
+    let rows = Object.values(ports).filter((r) => r.sip > 0)
+    if (!rows.length && sipEq > 0) rows = [{ portfolioId: null, sip: sipEq, sipFrom: 0, kind: 'equity' }]
+    if (sipDebt > 0) { const f = debtFund('sip'); rows.unshift({ portfolioId: f?.portfolioId || null, fund: f, sip: sipDebt, sipFrom: f ? Number(f.ongoingSIP) || 0 : 0, kind: 'debt' }) }
+    // one step for all goals together (the money is shared by all goals)
+    steps.splice(shortAt, 0, { t: 'short', goals: parts.map((x) => x.goal), gap: parts.reduce((t, x) => t + x.gap, 0), sip, lump, now: am.now || 0, nowGoals: am.nowGoals || [], debtNeed: am.debtNeed ?? all.debtNeed, efSip: Math.min(sipDebt, am.efSip || 0),
+      toDebt, toEq, moved, sipStops: !!am.sipStops, sipRows: rows.filter((r) => r.sip > 0),
+      buys: Object.values(funds).sort((x, y) => (x.kind === 'debt' ? -1 : 0) - (y.kind === 'debt' ? -1 : 0) || y.amount - x.amount),
+      parts: parts.map((x) => ({ goal: x.goal, gap: x.gap, now: !!x.now, portfolioId: x.p ? portfolioFor(x.p, { mfHoldings, poolItems, mfPortfolios }) : null })) })
   }
 
   // banner: today's SIPs + investments cannot reach the goals
   const runningSip = Math.round((mfHoldings || []).filter((h) => included.has(h.portfolioId) && Number(h.units) > 0).reduce((t, h) => t + (Number(h.ongoingSIP) || 0), 0))
   // a small top-up is just a step; the banner is for SIPs that clearly can't reach the goals
-  const banner = short.length && extraSip >= Math.max(5000, runningSip * 0.25) ? { runningSip, extraSip, needSip: runningSip + extraSip, shortBy: short.reduce((t, p) => t - p.gap, 0) } : null
+  const banner = am && am.lump > 0 && extraSip >= Math.max(5000, runningSip * 0.25) ? { runningSip, extraSip, needSip: runningSip + extraSip, shortBy: am.lump } : null
   // monthly contributions to EPF / PPF / NPS / RD that are in Money for goals (shown next to the SIPs)
   const runningContrib = Math.round((otherInvList || []).filter((i) => included.has(i.investmentId)).reduce((t, i) => t + monthlyContribution(i), 0))
   return { steps, banner, runningSip, runningContrib, covered: coveredOf }
