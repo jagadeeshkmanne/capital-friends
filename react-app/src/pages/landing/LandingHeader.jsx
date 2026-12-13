@@ -33,6 +33,7 @@ export default function LandingHeader({ signIn, isMobile, youtube, linkedin }) {
             <a href="/goal-planner/">Goal planner<small>Plan any goal, no sign-in</small></a>
             <a href="/tools/">Free calculators<small>SIP, SWP, XIRR, retirement and more</small></a>
             <a href="/guides/">Guides<small>Every feature, step by step</small></a>
+            <a href="/about-me/">About me<small>Who builds Capital Friends, and why</small></a>
             <span className="lh-soc">{youtube && <a href={youtube} target="_blank" rel="noopener noreferrer">YouTube</a>}{linkedin && <a href={linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>}</span>
           </nav>
         </>}
@@ -47,7 +48,7 @@ const TOOLS = [['/sip-calculator/', 'SIP (+ step-up, + lumpsum)'], ['/lumpsum-ca
   ['/retirement-corpus-calculator/', 'Retirement corpus'], ['/fire-calculator/', 'FIRE'], ['/emergency-fund-calculator/', 'Emergency fund'], ['/net-worth-calculator/', 'Net worth']]
 const GUIDES = [['/family-net-worth-tracker/', 'Start here: what it does'], ['/cams-cas-import/', 'Import your CAMS statement'], ['/mutual-fund-portfolio-tracker/', 'Mutual fund tracker'],
   ['/mutual-fund-overlap/', 'Fund insights & overlap'], ['/goal-based-investing/', 'Goals & glide path'], ['/which-investment-to-sell-first/', 'Need money'],
-  ['/family-income-expense-tracker/', 'Income & expenses'], ['/mutual-fund-nav/', 'Mutual fund NAV'], ['/insurance-tracker/', 'Insurance & emergency note'], ['/retirement-bucket-strategy/', 'Retirement buckets']]
+  ['/family-income-expense-tracker/', 'Income & expenses'], ['/mutual-fund-nav/', 'Performance vs index'], ['/insurance-tracker/', 'Insurance & emergency note'], ['/retirement-bucket-strategy/', 'Retirement buckets']]
 function Drop({ href, label, items, all }) {
   const [open, setOpen] = useState(false)
   return (
@@ -61,6 +62,7 @@ function ToolsMenu() {
     <a className="lh-tools lh-gp" href="/goal-planner/">Goal planner</a>
     <Drop href="/tools/" label="Free calculators" items={TOOLS} all="All calculators" />
     <Drop href="/guides/" label="Guides" items={GUIDES} all="All guides" />
+    <a className="lh-tools" href="/about-me/">About me</a>
   </nav>)
 }
 

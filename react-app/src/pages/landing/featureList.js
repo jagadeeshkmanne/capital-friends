@@ -14,7 +14,7 @@ export const MODULES = [
     [PieChart, 'Mutual funds', 'XIRR, gains and SIPs, and how far each fund is below its high.'],
     [ScanSearch, 'Fund insights', 'Your real equity, debt and gold split, market caps, sectors and stocks.'],
     [Coins, 'Stocks, gold and more', 'Stocks, gold, silver, FDs, EPF, PPF and NPS. Market prices update by themselves.'],
-    [TrendingUp, 'Mutual fund NAV', "All your funds followed like one fund's NAV, so a SIP never looks like returns."],
+    [TrendingUp, 'Performance vs index', "Your funds' own NAV against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250, with rolling returns.", 'New'],
   ] },
   { k: 'plan', name: 'Plan your goals', short: 'Plan', tag: 'One shared pool for every goal', c: '#d97706', icon: Target, items: [
     [Target, 'Goals', 'On track, or the SIP or lump sum each goal still needs.'],
@@ -44,7 +44,7 @@ export const MODULES = [
 // Each feature's guide (the static pages under /<slug>/), so a card says how it works in the app, step by step
 export const FEATURE_GUIDE = {
   'Family net worth': '/family-net-worth-tracker/', 'CAS import': '/cams-cas-import/', 'Mutual funds': '/mutual-fund-portfolio-tracker/',
-  'Fund insights': '/mutual-fund-overlap/', 'Stocks, gold and more': '/track-fd-ppf-epf-gold-property/', 'Mutual fund NAV': '/mutual-fund-nav/',
+  'Fund insights': '/mutual-fund-overlap/', 'Stocks, gold and more': '/track-fd-ppf-epf-gold-property/', 'Performance vs index': '/mutual-fund-nav/',
   Goals: '/goal-based-investing/', 'Money for goals': '/goal-based-investing/#money', 'Year by year': '/goal-based-investing/#years',
   'Retirement buckets': '/retirement-bucket-strategy/', Rebalance: '/portfolio-rebalancing/', 'Need money': '/which-investment-to-sell-first/',
   Insurance: '/insurance-tracker/', 'In an emergency': '/insurance-tracker/#emergency', 'Family email': '/family-financial-blueprint-email/',

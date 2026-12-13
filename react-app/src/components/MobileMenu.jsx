@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useMask } from '../context/MaskContext'
 import DonateDialog from './DonateDialog'
-const LOGO_ICON = `${import.meta.env.BASE_URL}logo-new.png`
+const LOGO_ICON = `${import.meta.env.BASE_URL}logo-mark.png`
 
 // Phone menu: a drawer from the left with every page, opened by the ☰ button (top bar on the main tabs, and the
 // "Menu" tab). The phone's Back button closes it, like a native app.
@@ -88,7 +88,7 @@ export default function MobileMenu() {
       <aside aria-hidden={!open} className={`lg:hidden fixed top-0 bottom-0 left-0 z-[61] w-[86vw] max-w-[340px] bg-[var(--bg-sidebar)] border-r border-[var(--border)] shadow-2xl rounded-r-2xl flex flex-col transition-transform duration-[250ms] ease-out ${open ? 'translate-x-0' : '-translate-x-full'}`}
         style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div className="flex items-center gap-3 px-4 h-16 border-b border-[var(--border)] shrink-0">
-          <img src={LOGO_ICON} alt="" className="h-8 w-auto" />
+          <img src={LOGO_ICON} alt="" className="h-7 w-auto" />
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-bold text-[var(--text-primary)] leading-tight" style={{ fontFamily: "'Poppins', sans-serif" }}>Capital <span className="text-emerald-400">Friends</span></p>
             {user?.email && <p className="text-xs text-[var(--text-dim)] truncate">{user.email}</p>}

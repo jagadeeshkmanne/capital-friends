@@ -118,11 +118,11 @@ def register_more(add):
      related=['which-investment-to-sell-first', 'goal-based-investing', 'emergency-fund-calculator', 'family-net-worth-tracker'])
 
     # ───────────────────────── mutual fund NAV ─────────────────────────
-    add('mutual-fund-nav', guide=True, nav='Mutual fund NAV', blurb='All your mutual funds followed like one fund, so a SIP never looks like returns.',
-     title='Mutual Fund NAV for Your Portfolio – All Funds as One (Free)',
-     desc='Your own NAV for all your mutual funds: SIPs and withdrawals buy and sell units, so only returns move it. Worked out from your CAMS statement, free.',
-     h1='Mutual fund NAV: all your funds followed like one fund',
-     lead='Your portfolio\'s value goes up every time a SIP goes in, so it never shows how your funds really did. A mutual fund solves this with a NAV: new money buys units, and only the market moves the price. Capital Friends gives all your family\'s funds one NAV like that, worked out from your CAMS statement.',
+    add('mutual-fund-nav', guide=True, nav='Performance vs index', blurb='Your funds followed like one fund, against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250.',
+     title='Mutual Fund Portfolio Performance vs Nifty – Your NAV',
+     desc='Your own NAV for all your mutual funds, against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250 over the same dates, with rolling returns. Free.',
+     h1='Mutual fund performance: your own NAV against the index',
+     lead='Your portfolio\'s value goes up every time a SIP goes in, so it never shows how your funds really did. A mutual fund solves this with a NAV: new money buys units, and only the market moves the price. Capital Friends gives all your family\'s funds one NAV like that, worked out from your CAMS statement, and puts it against the index over the same dates.',
      body="""<h2 id="how">How it works</h2>
 <p>It starts at 10 on the day of your first purchase. Money you put in buys units at that day\'s NAV, and money you take out sells units. So a SIP or a withdrawal changes the number of units, never the NAV. Only the market moves it.</p>
 """ + table(['Every day', 'Rule'], [
@@ -132,9 +132,10 @@ def register_more(add):
         'mf-nav', 'Mutual fund NAV in Capital Friends: all the family\'s funds followed like one fund, with the change over every period',
         'A sample family\'s funds as one NAV, in Mutual Funds → Performance.') + """
 <h2 id="where">Where to find it</h2>
-<p>Open <strong>Mutual Funds → Performance</strong>, for all your portfolios together or inside any one portfolio. The NAV also sits in the summary card at the top, after CAGR. You see:</p>
+<p>Open <strong>Mutual Funds → Performance</strong>, for all your portfolios together or inside any one portfolio. The NAV also sits in the summary card at the top, after CAGR, and the line under it shows where you stand among the four indexes: a green dot is an index you beat, a rose one beat you, with <strong>Beat 2 of 4</strong> beside it. In Performance you see:</p>
 <ul><li><strong>The NAV and its line</strong> for 1 week up to all the years, following your finger or the mouse, with the change of every period on its button.</li>
 <li><strong>Against the index</strong>: Nifty 50, Nifty 500, Midcap 150 and Smallcap 250 over the same dates, and whether you are ahead or behind each one. Tap one to draw it on the chart.</li>
+<li><strong>Rolling returns</strong>: every 1, 2, 3, 5, 7 or 10-year stretch of your NAV, the worst, average and best, against the same stretches of each index, and how often you were ahead.</li>
 <li><strong>What stands out</strong>: the highest NAV and how far below it you are, the biggest fall and when it recovered, and the best and worst years.</li>
 <li><strong>Which number to look at</strong>: the NAV, XIRR and total profit side by side, with what each one is for.</li>
 <li><strong>Year by year</strong>: the NAV at each year\'s end, the change and the money that went in. Tap a year to see its months.</li></ul>
@@ -149,6 +150,8 @@ def register_more(add):
           ('Why are stocks, gold and EPF not in it?', 'Their values are typed in by hand or recorded once a day, so the app cannot tell new money from growth exactly. Mutual funds have every transaction with its date in your CAMS statement, so their NAV is exact.'),
           ('How is this different from XIRR?', 'XIRR gives one yearly rate for money that came in at different times. The NAV gives a daily price you can compare over any period, and with an index fund. The app shows both.'),
           ('How does the app compare it with the index?', 'Over the same dates as your NAV, through low-cost index funds\' daily NAVs: Nifty 50, Nifty 500, Midcap 150 and Smallcap 250. Index funds include dividends and their small costs, like your funds, so the comparison is fair. Three of them began in September 2019; before that they are compared from then.'),
+          ('Is the index number an XIRR?', 'No. It is the index\'s growth a year over the same dates as your NAV, which is also a yearly growth from your first day. That compares like with like: how good your fund choices were, whatever you put in and when. XIRR is a separate number that also counts when each rupee went in.'),
+          ('What are rolling returns?', 'Every stretch of the length you pick, say every 3-year period, one starting on each day. The app shows your worst, average and best stretch next to each index\'s, and how often you were ahead. One lucky start date can flatter a single return; rolling returns show the whole picture.'),
           ('What if a fund\'s daily NAVs do not load?', 'The app downloads each fund\'s daily NAVs from AMFI\'s history, through its own server. If a fund\'s NAVs are missing, the page names the fund and uses its buy and sell prices for those days until they load; it tries again by itself.')],
      related=['mutual-fund-portfolio-tracker', 'mutual-fund-overlap', 'xirr-calculator', 'cams-cas-import'])
 

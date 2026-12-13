@@ -95,29 +95,77 @@ export function Summary({ o, sip, chips, asOf, asOfOld, nav, bench }) {
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const monOf = (t) => { const d = new Date(t * 1000); return `${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}` }
 const fr = (p) => (p == null || !Number.isFinite(p) ? '—' : `${p < 0 ? '−' : ''}${Math.abs(p * 100).toFixed(1)}%`)
-/** Under the summary card, one quiet line: the funds' NAV against four indexes since the first purchase (a year, from
- *  two years on), each with how far ahead or behind. Tapping it opens Performance (as the NAV figure does). */
+/** Where the funds stand among the indexes, drawn on one line from the lowest to the highest return: a dot for each index
+ *  (green: you did better than it, rose: it did better than you) and You marked on the line, with "Beat 2 of 4" beside
+ *  it. All of it over the same dates: % a year since the first purchase (the total % when that is under 2 years).
+ *  Tap for Performance. Labels that would touch move to a second line under it. */
+const CH = 6.4   // about one character of the 11px labels, to keep them apart
 export function BenchRow({ pid = null, onOpen }) {
   const { data } = useFundNav(pid)
   const [hs] = useBenchHistories()
+  const [el, setEl] = useState(null)
+  const [w, setW] = useState(0)
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
   const series = data?.series
   if (!series || series.length < 2) return null
   const from = series[0].t, to = series[series.length - 1].t
-  const yrs = (to - from) / (365.25 * 86400), byYear = yrs >= 1.9
-  const you = byYear ? data.highlights?.perYear : data.highlights?.total
-  const rows = BENCH.map((b) => ({ b, c: hs ? against(hs.get(b.code), series, from, to) : null })).filter((x) => !hs || x.c)
+  const byYear = (to - from) / (365.25 * 86400) >= 1.9
+  const pts = hs ? BENCH.map((b) => {
+    const c = against(hs.get(b.code), series, from, to)
+    const v = c ? (byYear ? c.idxYr : c.idx) : null, y = c ? (byYear ? c.youYr : c.you) : null
+    return v == null || y == null ? null : { key: b.code, name: b.name, v, y }
+  }).filter(Boolean) : []
+  // You over the same dates as the indexes, so the order on the line, the colours and the numbers always agree
+  const you = pts.length ? pts[0].y : (byYear ? data.highlights?.perYear : data.highlights?.total)
+  if (you == null || (hs && !pts.length)) return null
+  const who = pid ? 'This portfolio' : 'You'
+  const vals = [you, ...pts.map((p) => p.v)]
+  let lo = Math.min(...vals), hi = Math.max(...vals)
+  const span = Math.max(hi - lo, 0.04), mid = (lo + hi) / 2
+  lo = mid - span * 0.56; hi = mid + span * 0.56
+  const x = (v) => ((v - lo) / (hi - lo)) * 100
+  const beat = pts.filter((p) => p.y > p.v).length
+  // labels under the line: centred on their dot, kept inside, a second line when two would touch
+  const rows = [[], []]
+  const labs = pts.slice().sort((a, b) => a.v - b.v).map((p) => {
+    const txt = `${p.name} ${fr(p.v)}`
+    if (!w) return { ...p, row: 0, style: { left: `${x(p.v)}%`, transform: 'translateX(-50%)' } }
+    const lw = txt.length * CH + 6
+    const want = Math.min(Math.max(0, (x(p.v) / 100) * w - lw / 2), Math.max(0, w - lw))
+    // on each of the two lines, the nearest free spot at or right of where it wants to be; the line that moves it least
+    const spot = (r) => { const last = rows[r][rows[r].length - 1]; const at = last ? Math.max(want, last + 8) : want; return { r, at, cost: at - want + Math.max(0, at + lw - w) * 10 } }
+    const best = [spot(0), spot(1)].sort((m, n) => m.cost - n.cost)[0]
+    const left = Math.min(best.at, Math.max(0, w - lw))
+    rows[best.r].push(left + lw)
+    return { ...p, row: best.r, style: { left } }
+  })
+  const pillW = (who.length + 7) * 7 + 16
+  const pill = w ? { left: Math.min(Math.max(0, (x(you) / 100) * w - pillW / 2), Math.max(0, w - pillW)) } : { left: `${x(you)}%`, transform: 'translateX(-50%)' }
+  const two = labs.some((l) => l.row === 1)
+  const when = byYear ? `a year since ${monOf(from)}` : `since ${monOf(from)}`
+  const say = `${who} ${fr(you)} ${when}` + pts.map((p) => `, ${p.name} ${fr(p.v)}`).join('') + (pts.length ? `. Beat ${beat} of ${pts.length}.` : '')
   return (
-    <button type="button" className="mf-bench n" onClick={onOpen}>
-      <span className="mf-bh">vs index · {byYear ? `a year since ${monOf(from)}` : `since ${monOf(from)}`}</span>
-      <span className="mf-bx you"><i>{pid ? 'This portfolio' : 'You'}</i><b className={you == null ? '' : tone(you)}>{fr(you)}</b></span>
-      {rows.map(({ b, c }) => {
-        const v = c ? (byYear ? c.idxYr : c.idx) : null
-        const d = c ? (byYear && c.youYr != null && c.idxYr != null ? c.youYr - c.idxYr : c.you - c.idx) : null
-        return (
-          <span key={b.code} className="mf-bx"><i>{b.name}</i><b>{hs ? fr(v) : '…'}</b>
-            {d != null && <em className={tone(d)}><u>you</u> {d >= 0 ? '+' : '−'}{Math.abs(d * 100).toFixed(1)}%</em>}</span>
-        )
-      })}
+    <button type="button" className="mf-bench v" onClick={onOpen} aria-label={`Against the index: ${say} Open Performance`}>
+      <span className="mf-bh"><b>vs index</b><small>{when}</small></span>
+      <span className={`mf-bt${two ? ' two' : ''}`} ref={setEl}>
+        <i className="ln" />
+        <i className="ln up" style={{ width: `${x(you)}%` }} />
+        <i className="ln down" style={{ left: `${x(you)}%` }} />
+        {pts.map((p) => <i key={p.key} className={`dot ${p.y > p.v ? 'up' : 'down'}`} style={{ left: `${x(p.v)}%` }} />)}
+        <i className="me" style={{ left: `${x(you)}%` }} />
+        <span className="pl" style={pill}>{who} <b>{fr(you)}</b></span>
+        {labs.map((l) => (
+          <span key={l.key} className={`lb${l.row ? ' r2' : ''}`} style={l.style}
+            title={`${l.name}: ${fr(l.v)}${byYear ? ' a year' : ''} · ${who.toLowerCase()} ${l.y >= l.v ? '+' : '−'}${Math.abs((l.y - l.v) * 100).toFixed(1)}%`}>
+            {l.name} <b>{fr(l.v)}</b></span>
+        ))}
+      </span>
+      <span className="mf-bv">{hs ? <>Beat <b>{beat} of {pts.length}</b></> : <span className="dim">…</span>}<ChevronRight size={14} /></span>
     </button>
   )
 }

@@ -5,10 +5,11 @@
 .sm { position: relative; width: 232px; flex: none; height: 100%; display: flex; flex-direction: column; background: var(--bg-sidebar); border-right: 1px solid var(--border); overflow: hidden }
 .sm.rail { width: 64px }
 .sm-brand { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 18px; flex: none; text-decoration: none; border-bottom: 1px solid var(--border) }
-.sm-brand img { width: 28px; height: 28px; object-fit: contain; flex: none }
-.sm-word { font-family: 'Poppins', sans-serif; font-size: 16px; letter-spacing: -.01em; white-space: nowrap }
+.sm-brand img { height: 30px; width: auto; flex: none; display: block }
+.sm-word { font-family: Inter, system-ui, sans-serif; font-size: 17px; letter-spacing: -.02em; white-space: nowrap }
 .sm-word b { font-weight: 700; color: var(--text-primary) }
-.sm-word em { font-style: normal; font-weight: 800; color: #10b981 }
+.sm-word em { font-style: normal; font-weight: 700; color: #34d399 }
+[data-theme="light"] .sm-word em { color: #059669 }
 .sm-nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 12px 8px; scrollbar-width: thin }
 /* more pages above or below: the list fades at that edge (a laptop hides its scroll bar until you scroll) */
 .sm-nav[data-down] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent) }
@@ -30,7 +31,7 @@
   letter-spacing: .4px; text-transform: uppercase; color: var(--text-dim) }
 .sm-foot { flex: none; padding: 6px 12px 12px; border-top: 1px solid var(--border) }
 .sm.rail .sm-t { display: none }
-.sm.rail .sm-brand { justify-content: center; padding: 0 }
+.sm.rail .sm-brand { justify-content: center; padding: 0 } .sm.rail .sm-brand img { height: 22px }
 .sm.rail .sm-it { justify-content: center; padding: 0 }
 [data-theme="light"] .sm-it.on { background: rgba(0, 179, 134, .13) }
 [data-theme="light"] .sm-it.on svg { color: #047857 }

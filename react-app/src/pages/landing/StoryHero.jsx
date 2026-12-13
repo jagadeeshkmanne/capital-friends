@@ -1,7 +1,7 @@
 // The landing page's first screen: everything Capital Friends does, without scrolling.
 // Left: what it is + Sign in + five chapters. Right: a stage that plays each chapter as a small animated scene
 // (flat illustrations + Open Peeps people, CSS3 animations) and moves on by itself; tap a chapter to jump.
-import { memo, useEffect, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useRef, useState } from 'react'
 import { track } from '../../services/track'
 import { C, G, Disc, ART_CSS } from './LandingArt'
 import SeeTheApp from './SeeTheApp'
@@ -52,9 +52,12 @@ function Glyph({ name, color, size = 18 }) {
 
 /* ───────── all five scenes are drawn wide (1100 × 420) so they fill the hero from edge to edge ───────── */
 const T = (t) => ({ animationDelay: `${t}s` })
-const Tx = ({ x, y, s = 11, w = 700, c = C.ink, a, len, children, ...r }) => (
-  <text x={x} y={y} fontSize={s} fontWeight={w} fill={c} fontFamily="Inter" textAnchor={a} {...(len ? { textLength: len, lengthAdjust: 'spacingAndGlyphs' } : {})} {...r}>{children}</text>
-)
+// how much bigger the drawings' text is drawn: 1 here; the home page's hero shows some drawings small and makes it bigger
+const TxK = createContext(1)
+const Tx = ({ x, y, s = 11, w = 700, c = C.ink, a, len, children, ...r }) => {
+  const k = useContext(TxK)
+  return <text x={x} y={y} fontSize={s * k} fontWeight={w} fill={c} fontFamily="Inter" textAnchor={a} {...(len ? { textLength: len * k, lengthAdjust: 'spacingAndGlyphs' } : {})} {...r}>{children}</text>
+}
 const VB = '0 0 1100 420'
 // a line that draws itself, with a dot running along it
 const Flow = ({ d, c, t, dot = true }) => (
@@ -66,20 +69,21 @@ const Flow = ({ d, c, t, dot = true }) => (
 
 /* 1 · your Drive: sign in → My Drive → your sheet, locked to you */
 // a card in the Drive scene — kept outside the scene so a re-render never re-mounts it (that replayed its animation)
-const DS = 1.2, DW = 172, DH = 186, DY = 44
-function DriveCard({ x, t, children }) {
+const DS = 1.2, DW = 172, DH = 186, DY = 44, DX = [110, 447, 784]
+function DriveCard({ x, t, s = DS, children }) {
   return (
-    <g transform={`translate(${x} ${DY}) scale(${DS})`}><g className="st-rise" style={T(t)}>
+    <g transform={`translate(${x} ${DY}) scale(${s})`}><g className="st-rise" style={T(t)}>
       <rect width={DW} height={DH} rx="16" fill="#fff" stroke={C.line} strokeWidth="1.5" />{children}
     </g></g>
   )
 }
-function SceneDrive() {
-  const S = DS, W = DW, H = DH, Y = DY, X = [110, 447, 784], MID = Y + (H * S) / 2
+// ds, xs: the cards' size and where they sit; bs: the size of the three words under them (bigger in the home page's hero)
+function SceneDrive({ vb = VB, ds = DS, xs = DX, bs = 14 } = {}) {
+  const S = ds, W = DW, H = DH, Y = DY, X = xs, MID = Y + (H * S) / 2, bk = bs / 14
   const Card = DriveCard
   return (
-    <svg viewBox={VB} className="st-svg" aria-label="Sign in with Google, a private sheet is made in your own Google Drive, and only you can see it">
-      <Card x={X[0]} t={0}>
+    <svg viewBox={vb} className="st-svg" aria-label="Sign in with Google, a private sheet is made in your own Google Drive, and only you can see it">
+      <Card x={X[0]} t={0} s={S}>
         <circle cx="16" cy="16" r="3.5" fill="#fca5a5" /><circle cx="27" cy="16" r="3.5" fill="#fcd34d" /><circle cx="38" cy="16" r="3.5" fill="#86efac" />
         <g transform={`translate(${W / 2} 66)`}><Bust k="you" r={26} /></g>
         <g transform="translate(16 110)"><g className="st-press" style={T(1.1)}>
@@ -91,7 +95,7 @@ function SceneDrive() {
       </Card>
       <g className="st-cursor" style={{ offsetPath: `path('M${X[0] + 250} 400 C${X[0] + 240} 320 ${X[0] + 215} 250 ${X[0] + 185} 220')` }}><path d="M0 0 L0 18 L5 13 L9 22 L12 20 L8 12 L15 12 Z" fill={C.navy} stroke="#fff" strokeWidth="1.5" /></g>
       <Flow d={`M${X[0] + W * S + 10} ${MID} H${X[1] - 10}`} c={C.teal} t={1.8} />
-      <Card x={X[1]} t={2.1}>
+      <Card x={X[1]} t={2.1} s={S}>
         <g transform="translate(18 18)"><path d="M8 0 h12 l10 17 h-12 Z" fill="#0f9d58" /><path d="M-1 22 l6 -10 h20 l-6 10 Z" fill="#4285f4" /><path d="M20 0 l10 17 l-6 10 l-10 -17 Z" fill="#fbbc04" /></g>
         <Tx x={58} y={34} s={12} w={800} c={C.navy}>Your Drive</Tx>
         {[0, 1, 2].map((k) => <g key={k} transform={`translate(14 ${54 + k * 28})`}><rect width={W - 28} height="22" rx="6" fill={C.mist} /><rect x="8" y="6" width="14" height="10" rx="2" fill="#cbd5e1" /><rect x="30" y="8" width={[60, 76, 48][k]} height="6" rx="3" fill="#cbd5e1" /></g>)}
@@ -102,7 +106,7 @@ function SceneDrive() {
         </g></g>
       </Card>
       <Flow d={`M${X[1] + W * S + 10} ${MID} H${X[2] - 10}`} c={C.teal} t={3.4} />
-      <Card x={X[2]} t={3.7}>
+      <Card x={X[2]} t={3.7} s={S}>
         <path d={`M0 16 Q0 0 16 0 H${W - 16} Q${W} 0 ${W} 16 V30 H0 Z`} fill="#16a34a" />
         <Tx x={14} y={20} s={11.5} w={800} c="#fff">Your sheet</Tx>
         {[0, 1, 2, 3, 4].map((r) => (
@@ -119,8 +123,8 @@ function SceneDrive() {
       </Card>
       {[['check', 'Free'], ['lock', 'Only you see it'], ['shield', 'No bank logins']].map(([g, l], n) => (
         <g key={l} transform={`translate(${X[n] + (W * S) / 2} ${Y + H * S + 50})`}><g className="st-pop" style={T(5.6 + n * 0.2)}>
-          <circle cx={-(l.length * 3.9) - 14} r="12" fill={`color-mix(in srgb, ${C.teal} 16%, #fff)`} /><g transform={`translate(${-(l.length * 3.9) - 14} 0) scale(.5)`} style={{ color: C.teal }}>{G[g]}</g>
-          <Tx x={-(l.length * 3.9)} y={5} s={14} c={C.ink}>{l}</Tx>
+          <circle cx={(-(l.length * 3.9) - 14) * bk} r={12 * bk} fill={`color-mix(in srgb, ${C.teal} 16%, #fff)`} /><g transform={`translate(${(-(l.length * 3.9) - 14) * bk} 0) scale(${0.5 * bk})`} style={{ color: C.teal }}>{G[g]}</g>
+          <Tx x={-(l.length * 3.9) * bk} y={5 * bk} s={bs} c={C.ink}>{l}</Tx>
         </g></g>
       ))}
     </svg>
@@ -406,11 +410,12 @@ function SceneGoals() {
 }
 
 /* 6 · you → the summary email → each family member */
-function SceneFamily() {
+function SceneFamily({ vb = VB } = {}) {
+  const k = useContext(TxK)   // with bigger text, the letter's title is kept inside it and the note under it gets wider
   const people = [['spouse', 820, 80, 'Spouse'], ['mother', 940, 170, 'Mother'], ['father', 940, 290, 'Father'], ['son', 820, 370, 'Son']]
   const from = [610, 220]
   return (
-    <svg viewBox={VB} className="st-svg" aria-label="A summary email from you flying to each family member">
+    <svg viewBox={vb} className="st-svg" aria-label="A summary email from you flying to each family member">
       <g transform="translate(150 210)"><g className="st-pop" style={T(0.1)}>
         <circle r="58" fill="#fff" stroke={C.line} strokeWidth="1.5" /><Bust k="you" r={52} />
         <Tx y={84} s={13} c={C.slate} a="middle">You</Tx>
@@ -420,7 +425,7 @@ function SceneFamily() {
         <rect x="0" y="40" width="260" height="160" rx="8" fill="#bbf7d0" />
         <path className="st-flap" d="M0 40 L130 130 L260 40 Z" fill="#6ee7b7" />
         <g className="st-letter"><rect x="16" y="-90" width="228" height="200" rx="10" fill="#fff" stroke={C.line} strokeWidth="1.5" />
-          <Tx x={34} y={-62} s={11} w={800} c={C.emerald}>FAMILY SUMMARY · OCTOBER</Tx>
+          <Tx x={34} y={-62} s={11} w={800} c={C.emerald} len={k > 1 ? 150 : undefined}>FAMILY SUMMARY · OCTOBER</Tx>
           {[['Net worth', '₹1.17 Cr'], ['Mutual funds', '12 funds'], ['Insurance', '3 policies'], ['Nominees', 'all set ✓'], ['Goals', '4 on track']].map(([a, b], i) => (
             <g key={a} transform={`translate(34 ${-38 + i * 26})`}><Tx s={11.5} w={600} c={C.slate}>{a}</Tx><Tx x={192} s={11.5} w={800} c={C.navy} a="end">{b}</Tx></g>
           ))}
@@ -429,8 +434,8 @@ function SceneFamily() {
         <path d="M0 200 L130 112 L260 200 Z" fill="#a7f3d0" />
       </g>
       <g transform="translate(475 382)"><g className="st-pop" style={T(3.4)}>
-        <rect x="-196" y="-20" width="392" height="40" rx="20" fill="#ecfdf5" stroke="#a7f3d0" />
-        <g transform="translate(-172 0)"><circle r="12" fill={C.emerald} /><g transform="scale(.46)" style={{ color: '#fff' }}>{G.shield}</g></g>
+        <rect x={-196 * k} y={-20 * k} width={392 * k} height={40 * k} rx={20 * k} fill="#ecfdf5" stroke="#a7f3d0" />
+        <g transform={`translate(${-172 * k} 0) scale(${k})`}><circle r="12" fill={C.emerald} /><g transform="scale(.46)" style={{ color: '#fff' }}>{G.shield}</g></g>
         <Tx x={12} y={5} s={13} w={700} c="#065f46" a="middle">If something happens to you, your family knows</Tx>
       </g></g>
       {people.map(([k, x, y, l], i) => {
@@ -457,7 +462,7 @@ const SCENES_RAW = { drive: SceneDrive, all: SceneAll, cas: SceneCas, ath: Scene
 const SCENES = Object.fromEntries(Object.entries(SCENES_RAW).map(([k, f]) => [k, memoScene(f)]))
 
 const DOWN = <svg width="14" height="14" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-const APP_FIRST = [{ k: 'app', ph: 'all in one app', icon: 'phone', c: '#ef4444', s: 'The app', t: 'Screens from the app', dur: 36000 }, ...CHAPTERS]   // 8 screens x 4.5 s
+const APP_FIRST = [{ k: 'app', ph: 'all in one app', icon: 'phone', c: '#ef4444', s: 'The app', t: 'Screens from the app', dur: 40500 }, ...CHAPTERS]   // 9 screens x 4.5 s
 
 /** The families count, counting up from 0 when it appears (a small part of its own, so the hero is not drawn again) */
 function Count({ n, ms = 1100 }) {
@@ -478,10 +483,11 @@ const Faces = ({ w, h }) => (
   </svg>
 )
 
-function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, videoLabel = 'Watch the demo' }) {
+function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, videoLabel = 'Watch the demo', trust = 'top', appOnly = false }) {
   const [i, setI] = useState(0)
   // the first step shows the app itself (real screens, a made-up family); the drawn scenes follow and loop back to it
-  const chapters = APP_FIRST
+  // appOnly (the new home page): just the app screens here; the drawn scenes move down to the features
+  const chapters = appOnly ? APP_FIRST.slice(0, 1) : APP_FIRST
   const [hold, setHold] = useState(false)   // someone is looking at the screens (mouse over, or a finger just touched them): stay
   const [appPh, setAppPh] = useState('')    // the app step's headline words, from the screen on show
   // the scenes play on by themselves; they only wait while the browser tab is hidden
@@ -492,7 +498,7 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
     return () => document.removeEventListener('visibilitychange', f)
   }, [])
   useEffect(() => {
-    if (paused || (hold && chapters[i].k === 'app')) return undefined
+    if (paused || chapters.length < 2 || (hold && chapters[i].k === 'app')) return undefined
     const t = setTimeout(() => setI((x) => (x + 1) % chapters.length), chapters[i].dur || DUR)
     return () => clearTimeout(t)
   }, [i, paused, hold, chapters])
@@ -506,10 +512,6 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
     el.scrollIntoView({ behavior: 'smooth', block: 'start' })
     track('see_features', { from: 'hero' })
   }
-  // the demo video, on YouTube (phone: a short label, it shares the row with All features)
-  const vLabel = isMobile ? 'Watch demo' : videoLabel
-  const video = videoId ? <a className="st-btn2" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" onClick={() => track('demo_video_play', { from: 'hero_button' })} aria-label={`${vLabel} on YouTube`}><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">{vLabel}</span></a>
-          : videoUrl && <a className="st-btn2" href={videoUrl} target="_blank" rel="noopener noreferrer" aria-label="Watch on YouTube"><span className="st-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span><span className="st-btn2t">Watch on YouTube</span></a>
   // the scene leans towards the mouse (3D tilt), the floating things move the other way (depth)
   const ref = useRef(null)
   const onMove = (e) => {
@@ -525,25 +527,33 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
       <div className="st-glow" aria-hidden="true" />
       <h1 className="st-eyebrow">Free family net worth tracker for India</h1>
       <p className="st-h"><span className="st-h1a">Your family's money,</span> <span className="st-rot"><span key={ch.k === 'app' ? `app ${appPh}` : ch.k} style={{ '--c': ch.c }}>{ch.k === 'app' && appPh ? appPh : ch.ph}</span></span></p>
-      {/* social proof right under the headline (the header pill in the corner was easy to miss). A phone shows it under the
-          buttons instead, so the app screens start higher */}
-      {families ? (isMobile ? (
-        // a phone: one slim line, so the app screens still start high
-        <div className="st-trust st-trust-top" title="Families using Capital Friends">
-          <Faces w={50} h={22} />
-          <span><b><Count n={Number(families)} /> families</b> already use it</span>
-          <i className="st-live" aria-hidden="true" />
+      {/* trust, right under the headline: how many families use it, where the data lives, that it is free and open, and the
+          person who makes it. A phone keeps one slim line (families and the maker), so the app screens still start high */}
+      {trust === 'top' && (isMobile ? (
+        <div className="st-trust st-trust-top">
+          {families ? <span className="st-tf"><Faces w={46} h={20} /><span><b><Count n={Number(families)} /> families</b> use it</span><i className="st-live" aria-hidden="true" /></span> : null}
+          <a className="st-tme" href="/about-me/" onClick={() => track('about_me', { from: 'hero' })}><img src="/about-me/jagadeesh-manne.jpg" alt="" width="22" height="22" /><span>Made by <b>Jagadeesh</b></span><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg></a>
         </div>
       ) : (
-        <div className="st-proof" title="Families using Capital Friends">
-          <Faces w={70} h={30} />
-          <span><b><Count n={Number(families)} /> families</b> already track their money here</span>
-          <i className="st-live" aria-hidden="true" />
-        </div>
-      )) : null}
+        <ul className="st-tb" aria-label="Why families trust Capital Friends">
+          {families ? <li><Faces w={46} h={20} /><span><b><Count n={Number(families)} /> families</b> track their money here</span><i className="st-live" aria-hidden="true" /></li> : null}
+          <li><svg className="st-ti" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" /></svg><span>Your data stays in <b>your Google Drive</b></span></li>
+          <li className="st-tgh"><a href="https://github.com/jagadeeshkmanne/capital-friends" target="_blank" rel="noopener noreferrer" onClick={() => track('github', { from: 'hero' })}><svg className="st-ti" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.58 9.58 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2z" /></svg><span><b>Free</b> &amp; open source</span></a></li>
+          <li className="st-tme"><a href="/about-me/" onClick={() => track('about_me', { from: 'hero' })}><img src="/about-me/jagadeesh-manne.jpg" alt="" width="24" height="24" /><span>Made by <b>Jagadeesh Manne</b></span><svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg></a></li>
+        </ul>
+      ))}
+      {/* the new home page: small cards under the headline, the families count first and highlighted */}
+      {trust === 'box' && (
+        <ul className={`st-tbx${isMobile ? ' m' : ''}`} aria-label="Why families trust Capital Friends">
+          {families ? <li className="fam"><Faces w={isMobile ? 44 : 54} h={isMobile ? 19 : 23} /><span><b><Count n={Number(families)} /> families</b><small>{isMobile ? 'use it' : 'track their money here'}</small></span><i className="st-live" aria-hidden="true" /></li> : null}
+          {!isMobile && <li><span className="st-tbi g" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" /></svg></span><span><b>Your data stays yours</b><small>in your own Google Drive</small></span></li>}
+          {!isMobile && <li className="gh"><a href="https://github.com/jagadeeshkmanne/capital-friends" target="_blank" rel="noopener noreferrer" onClick={() => track('github', { from: 'hero' })}><span className="st-tbi" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.58 9.58 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2z" /></svg></span><span><b>Free &amp; open source</b><small>no ads, code on GitHub</small></span></a></li>}
+          <li className="me"><a href="/about-me/" onClick={() => track('about_me', { from: 'hero' })}><img src="/about-me/jagadeesh-manne.jpg" alt="" width="28" height="28" /><span><b>{isMobile ? 'Made by Jagadeesh' : 'Made by Jagadeesh Manne'}</b><small>{isMobile ? 'About me ›' : 'Lead Software Engineer ›'}</small></span></a></li>
+        </ul>
+      )}
       <div className="st-mid">
       {/* how it works, as a path: Your Drive → Track → Import → Goals → Family */}
-        <ol className="st-path" role="tablist">
+        {!appOnly && <ol className="st-path" role="tablist">
           {chapters.map((c, k) => (
             <li key={c.k} className={k === i ? 'on' : k < i ? 'done' : ''} style={{ '--cc': c.c }}>
               <button type="button" role="tab" aria-selected={k === i} aria-label={c.t} onClick={() => setI(k)}>
@@ -553,36 +563,37 @@ function StoryHero({ signIn, isMobile, GoogleIcon, families, videoUrl, videoId, 
               {k < chapters.length - 1 && <span className="st-ln"><i style={k === i ? { animationDuration: `${c.dur || DUR}ms`, animationPlayState: paused ? 'paused' : 'running' } : undefined} /></span>}
             </li>
           ))}
-        </ol>
+        </ol>}
         {/* the scene, edge to edge */}
         <div className="st-r">
           {ch.k === 'app' ? <div key="app" className="st-scene st-scene-app"><SeeTheApp isMobile={isMobile} onHold={setHold} onScreen={setAppPh} /></div> : <div key={ch.k} className="st-scene" style={{ '--pd': `${ch.dur || DUR}ms` }}><Scene /></div>}
         </div>
       </div>
-      {/* the buttons under the scene. Laptop: one dock (start, watch, see all features). Phone: Sign in across the width,
-          then Watch and See all features side by side, nothing floating over the screens (the header has Sign in too) */}
+      {/* the buttons under the scene: Sign in, and the demo as a light button of the same height (side by side on a laptop,
+          one under the other on a phone); under them a small arrow down to the features */}
       <div className="st-dock">
         <button onClick={signIn} className="st-btn"><span className="st-g">{GoogleIcon}</span>Sign in with Google<span className="st-free">FREE</span></button>
-        {isMobile ? (<>
-          {/* a phone: under the button, the demo and the features as two quiet links on one line */}
-          <div className="st-links">
-            {videoId && <a className="st-lk" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" onClick={() => track('demo_video_play', { from: 'hero_link' })}>
-              <svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg>Watch demo</a>}
-            <i className="st-sep" aria-hidden="true" />
-            <a className="st-lk" href="#features" onClick={goFeatures}>All features{DOWN}</a>
-          </div>
-        </>) : (<>
-          {video}
-          <a className="st-btn2 st-feat" href="#features" onClick={goFeatures}>
-            <span className="st-down" aria-hidden="true">{DOWN}</span>See all features
+        {/* beside it (a laptop) or under it (a phone): the demo, as a light button of the same height */}
+        {(videoId || videoUrl) && (
+          <a className="st-demo" href={videoId ? `https://www.youtube.com/watch?v=${videoId}` : videoUrl} target="_blank" rel="noopener noreferrer" onClick={() => track('demo_video_play', { from: 'hero_button' })} aria-label={`${videoLabel} on YouTube`}>
+            <span className="st-pl" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M3 1.8 L10 6 L3 10.2 Z" fill="currentColor" /></svg></span>
+            <span className="st-dt"><b>Watch the demo</b><small>30-min walkthrough</small></span>
           </a>
-        </>)}
+        )}
       </div>
+      {/* a small arrow that scrolls to the features */}
+      <a className="st-down2" href="#features" onClick={goFeatures} aria-label="See all features" title="See all features">{DOWN}</a>
+      {trust === 'cta' && families ? (
+        <p className="st-fp"><Faces w={isMobile ? 50 : 58} h={isMobile ? 22 : 25} /><span>Join <b><Count n={Number(families)} /> families</b> who track their money here</span><i className="st-live" aria-hidden="true" /></p>
+      ) : null}
     </section>
   )
 }
 
 export default memo(StoryHero)
+
+// the drawn scenes, for the new home page's features (they share this file's styles, which the hero puts on the page)
+export { SceneDrive, SceneAll, SceneCas, SceneAlerts, SceneGoals, SceneFamily, Count, Faces, TxK, CSS as STORY_CSS }
 
 const CSS = `
 .st{position:relative;overflow:hidden;background:linear-gradient(180deg,#f6f8fc 0%,#ffffff 70%);height:calc(100vh - 60px);min-height:600px;max-height:940px;display:flex;flex-direction:column}
@@ -606,6 +617,22 @@ const CSS = `
 .st-eyebrow{position:relative;z-index:3;margin:0;padding:16px 24px 0;text-align:center;font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;letter-spacing:.02em;color:#047857}.st-eyebrow+.st-h{padding-top:6px}.st.m .st-eyebrow{padding:12px 16px 0;font-size:11.5px}.st.m .st-eyebrow+.st-h{padding-top:4px}
 .st-proof{position:relative;z-index:3;align-self:center;display:inline-flex;align-items:center;gap:10px;margin:12px auto 0;padding:5px 16px 5px 6px;border-radius:999px;background:#ecfdf5;box-shadow:inset 0 0 0 1.5px #6ee7b7,0 8px 22px -12px rgba(5,150,105,.55);font-family:Inter,system-ui,sans-serif;font-size:14.5px;font-weight:500;color:#065f46;white-space:nowrap;animation:stProofIn .6s ease-out both}
 .st-proof b{font-weight:800;color:#047857;font-size:15.5px}
+.st-tb{position:relative;z-index:3;align-self:center;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;row-gap:6px;margin:12px auto 0;padding:0 16px;list-style:none;font-family:Inter,system-ui,sans-serif;font-size:13.5px;color:#475569;animation:stProofIn .6s ease-out both}
+.st-tb li{display:inline-flex;align-items:center;gap:7px;padding:0 14px;white-space:nowrap}
+.st-tb li+li{border-left:1px solid #dbe2ea}
+.st-tb b{font-weight:700;color:#0b1120}
+.st-tb li:first-child b{color:#047857;font-weight:800}
+.st-tb .st-ti{flex:none;color:#059669}
+.st-tb li>a{display:inline-flex;align-items:center;gap:7px;color:inherit;text-decoration:none;border-radius:999px}
+.st-tb li>a:hover b{color:#047857}.st-tb li>a:focus-visible{outline:2px solid #10b981;outline-offset:3px}
+.st-tb li>a>svg:last-child{color:#94a3b8}
+.st-tb .st-tme img{width:24px;height:24px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #fff,0 0 0 3px #a7f3d0}
+.st-tb .st-live{margin-left:2px}
+@media (max-width:1100px){.st-tb .st-tgh{display:none}}
+.st-trust .st-tf{display:inline-flex;align-items:center;gap:7px}
+.st-trust a.st-tme{display:inline-flex;align-items:center;gap:6px;padding:2px 8px 2px 2px;border-radius:999px;background:#fff;box-shadow:0 0 0 1px #e2e8f0;color:#334155;text-decoration:none}
+.st-trust a.st-tme img{width:22px;height:22px;box-shadow:none}
+.st-trust a.st-tme b{color:#0b1120;font-weight:700}.st-trust a.st-tme svg{color:#94a3b8}
 .st-live{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 0 rgba(16,185,129,.6);animation:stLive 1.8s infinite}
 @keyframes stLive{0%{box-shadow:0 0 0 0 rgba(16,185,129,.55)}70%{box-shadow:0 0 0 8px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
 @keyframes stProofIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -751,6 +778,41 @@ button.st-btn2{border:0;cursor:pointer;font-family:inherit}
 .st.m .st-btn{justify-content:center;width:100%;height:50px;font-size:15px}
 .st.m .st-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .st-links{display:flex;justify-content:center;align-items:center;gap:14px}
+.st-tbx{position:relative;z-index:3;align-self:center;display:flex;align-items:stretch;margin:12px auto 0;padding:0;list-style:none;border-radius:14px;background:rgba(255,255,255,.94);
+  box-shadow:0 0 0 1px #e2e8f0,0 12px 26px -18px rgba(15,23,42,.45);font-family:Inter,system-ui,sans-serif;animation:stProofIn .6s ease-out both;overflow:hidden}
+.st-tbx li{display:flex;align-items:center;gap:9px;padding:6px 14px;white-space:nowrap}
+.st-tbx li+li{border-left:1px solid #edf1f6}
+.st-tbx li.fam{background:linear-gradient(90deg,#ecfdf5,#f0fdf4);box-shadow:inset 0 0 0 1px #bbf7d0}
+.st-tbx li>a{display:flex;align-items:center;gap:9px;color:inherit;text-decoration:none}
+.st-tbx li>a:hover b{color:#047857}.st-tbx li>a:focus-visible{outline:2px solid #10b981;outline-offset:3px;border-radius:8px}
+.st-tbx b{display:block;font-size:13.5px;font-weight:700;color:#0b1120;line-height:1.25;letter-spacing:-.01em}
+.st-tbx li.fam b{font-size:15px;font-weight:800;color:#047857}
+.st-tbx small{display:block;font-size:11.5px;color:#64748b;line-height:1.3}
+.st-tbi{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#f1f5f9;color:#0b1120}.st-tbi.g{background:#ecfdf5;color:#047857}
+.st-tbx li.me img{width:28px;height:28px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #fff,0 0 0 3.5px #a7f3d0}
+.st-tbx .st-live{margin-left:2px}
+@media (max-width:1100px){.st-tbx li.gh{display:none}}
+.st-tbx.m{margin-top:10px;border-radius:12px}.st-tbx.m li{padding:5px 11px;gap:7px}.st-tbx.m b{font-size:12.5px}.st-tbx.m li.fam b{font-size:13.5px}.st-tbx.m small{font-size:11px}
+.st-tbx.m li.me img{width:24px;height:24px}
+.st-fp{position:relative;z-index:3;align-self:center;display:inline-flex;align-items:center;gap:10px;margin:-12px auto 22px;padding:6px 16px 6px 7px;border-radius:999px;background:#ecfdf5;box-shadow:inset 0 0 0 1.5px #a7f3d0,0 12px 26px -16px rgba(5,150,105,.6);font-family:Inter,system-ui,sans-serif;font-size:14.5px;color:#065f46;animation:stProofIn .6s ease-out both}
+.st-fp b{font-weight:800;color:#047857;font-size:16px}
+.st.m .st-fp{margin:4px auto 14px;font-size:13.5px;padding:5px 13px 5px 6px}.st.m .st-fp b{font-size:14.5px}
+.st-pl{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#ef4444;color:#fff;box-shadow:0 6px 14px -6px rgba(239,68,68,.7)}
+.st:not(.m) .st-dock{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;gap:14px;margin-bottom:6px}
+.st:not(.m) .st-btn{height:52px;font-size:15.5px;padding:0 7px 0 7px}
+.st-demo{display:inline-flex;align-items:center;gap:11px;height:52px;padding:0 22px 0 8px;border-radius:999px;background:#fff;color:#0b1120;text-decoration:none;font-family:Inter,system-ui,sans-serif;
+  box-shadow:inset 0 0 0 1.5px #e2e8f0,0 12px 26px -18px rgba(15,23,42,.45);transition:box-shadow .2s,transform .18s}
+.st-demo:hover{transform:translateY(-1px);box-shadow:inset 0 0 0 1.5px #fca5a5,0 16px 30px -18px rgba(15,23,42,.5)}
+.st-demo:focus-visible{outline:2px solid #ef4444;outline-offset:3px}
+.st-demo .st-pl{width:36px;height:36px}
+.st-dt{display:grid;line-height:1.2;text-align:left}.st-dt b{font-size:15px;font-weight:700}.st-dt small{font-size:11.5px;color:#64748b;font-weight:500}
+.st-down2{position:relative;z-index:3;align-self:center;display:grid;place-items:center;width:34px;height:34px;margin:4px 0 16px;border-radius:50%;color:#475569;background:rgba(255,255,255,.8);
+  box-shadow:0 0 0 1px #e2e8f0,0 8px 18px -12px rgba(15,23,42,.45);animation:stBob 2.2s ease-in-out infinite}
+.st-down2:hover{color:#0b1120}.st-down2:focus-visible{outline:2px solid #10b981;outline-offset:3px}
+@keyframes stBob{50%{transform:translateY(4px)}}
+.st.m .st-demo{justify-content:center;width:100%;height:46px;padding:0 16px 0 6px;box-sizing:border-box}.st.m .st-demo .st-pl{width:30px;height:30px}
+.st.m .st-dt{display:flex;align-items:baseline;gap:8px}.st.m .st-down2{display:none}
+.st:not(.m) .st-links{gap:18px}.st:not(.m) .st-lk{font-size:14.5px;height:40px}
 .st-lk{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 4px;color:#475569;font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:14px;text-decoration:none}
 .st-lk svg{flex:none}
 .st-lk:hover,.st-lk:focus-visible{color:#0f172a}
@@ -758,7 +820,7 @@ button.st-btn2{border:0;cursor:pointer;font-family:inherit}
 .st-trust{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 2px;font-family:Inter,system-ui,sans-serif;font-size:14px;color:#334155}
 .st-trust b{font-weight:800;color:#047857}
 .st-trust .st-live{position:static;flex:none}
-.st.m .st-trust-top{position:relative;z-index:3;margin:8px 0 0;font-size:13.5px}
+.st.m .st-trust-top{position:relative;z-index:3;margin:8px 0 0;font-size:13px;gap:10px;flex-wrap:wrap}
 .st.m .st-row2 .st-btn2{justify-content:center;height:44px;padding:0 12px 0 5px;gap:8px;font-size:13.5px;background:#fff;box-shadow:inset 0 0 0 1.5px #e2e8f0}
 .st.m .st-row2 .st-play,.st.m .st-row2 .st-down{width:30px;height:30px}
 .st.m .st-glow{left:-30%;top:20%;width:160%;height:60%}
@@ -766,5 +828,5 @@ button.st-btn2{border:0;cursor:pointer;font-family:inherit}
    of the window while it scrolls past (clip, not hidden, so the button can stick) */
 .st.m.app{height:auto;min-height:calc(100svh - 54px);overflow:hidden;overflow:clip}
 .st.m.app .st-mid{flex:none}.st.m.app .st-r{flex:none;overflow:visible}.st.m.app .st-scene.st-scene-app{height:auto}
-@media (prefers-reduced-motion:reduce){.st-flow,.st-scan,.st-car,.st-env,.st-play::after,.st-am,.st-spark,.st-live,.st-proof{animation:none!important}.st-flow,.st-env,.st-spark{display:none}}
+@media (prefers-reduced-motion:reduce){.st-flow,.st-scan,.st-car,.st-env,.st-play::after,.st-am,.st-spark,.st-live,.st-proof,.st-tb,.st-tbx,.st-down2{animation:none!important}.st-flow,.st-env,.st-spark{display:none}}
 `

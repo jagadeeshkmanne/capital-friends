@@ -3,8 +3,10 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Users, LockKeyhole, Target } from 'lucide-react'
 import LandingHeader from './landing/LandingHeader'
-import StoryHero from './landing/StoryHero'
+import StoryHero, { STORY_CSS } from './landing/StoryHero'
+import HeroOne from './landing/HeroOne'
 import AppFeatures from './landing/AppFeatures'
+import { Steps, MadeBy, HV_CSS } from './landing/HomeV2'
 import SiteFooter from './landing/SiteFooter'
 
 const LOGO_ICON = `${import.meta.env.BASE_URL}logo-new.png`
@@ -529,7 +531,7 @@ const HERO_G = <GI s={20} />   // made once, so the hero isn't re-rendered by th
 function MobileSignInBar({ signIn }) {
   const [show, setShow] = useState(true)
   useEffect(() => {
-    const btns = [...document.querySelectorAll('.st-dock .st-btn, .af-cta')]
+    const btns = [...document.querySelectorAll('.st-dock .st-btn, .af-cta, .sf-btn, .hv-btn, .ho-btn')]
     if (!btns.length || typeof IntersectionObserver === 'undefined') return undefined
     const seen = new Set()
     const io = new IntersectionObserver((es) => { es.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target))); setShow(!seen.size) }, { threshold: 0.4 })
@@ -549,7 +551,9 @@ background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(10px);backdrop-fil
   )
 }
 
-export default function LandingPage() {
+// v2: the home page: the app's screens and features in the hero, then three steps and who makes it (v1, the old one, is kept
+// for going back). preview (/new-home): stays open when signed in, so it can be checked.
+export default function LandingPage({ v2 = false, preview = false }) {
   const { isAuthenticated, loading, signIn } = useAuth()
   const families = useFamiliesCount()
   const navigate = useNavigate()
@@ -571,28 +575,35 @@ export default function LandingPage() {
   }, [])
 
   useEffect(() => {
-    if (!isAuthenticated) return
+    if (!isAuthenticated || preview) return
     // back to the page you were on when the sign-in ran out, else Home
     let to = '/dashboard'
     try { const back = sessionStorage.getItem('cf_return_to'); sessionStorage.removeItem('cf_return_to'); if (back && back.startsWith('/') && !back.startsWith('//')) to = back } catch { /* Home */ }
     navigate(to, { replace: true })
-  }, [isAuthenticated, navigate])
+  }, [isAuthenticated, navigate, preview])
 
   return (
-    <div style={{ fontFamily: "'Inter', sans-serif", background: '#f8fafc', color: '#0f172a', WebkitFontSmoothing: 'antialiased', overflowX: 'clip', paddingBottom: isMobile ? 72 : 0 }}>
+    <div style={{ fontFamily: "'Inter', sans-serif", background: '#f8fafc', color: '#0f172a', WebkitFontSmoothing: 'antialiased', overflowX: 'clip' }}>
       {/* ─── HEADER + HERO: logo, socials, sign in; then the animated story of what the app does, with the families count ─── */}
       <LandingHeader signIn={signIn} isMobile={isMobile} youtube={YOUTUBE_URL} linkedin={LINKEDIN_URL} />
-      <StoryHero signIn={signIn} isMobile={isMobile} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} />
+      {v2
+        ? <HeroOne signIn={signIn} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} />
+        : <StoryHero signIn={signIn} isMobile={isMobile} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} trust="top" />}
 
       {/* ─── EVERYTHING IN ONE APP: the features, module by module ─── */}
-      <AppFeatures isMobile={isMobile} signIn={signIn} GoogleIcon={HERO_G} />
+      {v2 ? (<>
+        <style>{STORY_CSS + HV_CSS}</style>
+        <Steps isMobile={isMobile} signIn={signIn} GoogleIcon={HERO_G} />
+        <MadeBy isMobile={isMobile} linkedin={LINKEDIN_URL} />
+      </>) : <AppFeatures isMobile={isMobile} signIn={signIn} GoogleIcon={HERO_G} />}
 
       {/* ─── ABOUT (collapsed): purpose of the app + how it uses Google data.
            Kept on the home page for Google OAuth verification, but folded away so the page stays clean. ─── */}
-      <section id="about" style={{ background: '#fff', borderBottom: '1px solid #e2e8f0', padding: isMobile ? '10px 16px' : '10px 24px' }}>
+      <section id="about" style={{ background: '#f8fafc', padding: isMobile ? '6px 16px 26px' : '6px 24px 30px' }}>
         <details style={{ maxWidth: 960, margin: '0 auto' }}>
-          <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#475569', textAlign: 'center', padding: '6px 0', listStyle: 'none' }}>
-            What is Capital Friends and how it uses your Google account <span style={{ color: '#16a34a' }}>▾</span>
+          <summary style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, width: 'fit-content', maxWidth: '100%', margin: '0 auto', padding: '8px 16px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 600, color: '#334155', listStyle: 'none' }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+            <span>What Capital Friends is, and how it uses your Google account</span> <span style={{ color: '#16a34a' }}>▾</span>
           </summary>
           <div style={{ paddingTop: 14 }}>
           <h2 style={{ fontFamily: "'Poppins',sans-serif", fontSize: 20, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>What is Capital Friends?</h2>
@@ -624,7 +635,7 @@ export default function LandingPage() {
       </section>
 
       {/* ─── FOOTER ─── */}
-      <SiteFooter isMobile={isMobile} />
+      <SiteFooter isMobile={isMobile} signIn={signIn} GoogleIcon={HERO_G} />
       {/* phones: Sign in fixed at the bottom */}
       {isMobile && <MobileSignInBar signIn={signIn} />}
     </div>

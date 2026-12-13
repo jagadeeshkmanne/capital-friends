@@ -14,5 +14,5 @@ export default function HomePage() {
     return <Navigate to="/dashboard" replace />
   }
 
-  return <LandingPage />
+  return <LandingPage v2 />
 }

@@ -14,7 +14,7 @@ import { useCanTakeOut } from '../hooks/useBudget'
 // Plain icons, one green highlight for the page you are on. A page can ask for a thin icon strip or no menu
 // (present mode): useSideNavOverride('rail' | 'hidden').
 
-const LOGO_ICON = `${import.meta.env.BASE_URL}logo-new.png`
+const LOGO_ICON = `${import.meta.env.BASE_URL}logo-mark.png`   // trimmed, the same mark as the home page
 
 // [path, name, icon, colour (phone menu tiles), other paths that light it, 'soon']
 const GROUPS = [

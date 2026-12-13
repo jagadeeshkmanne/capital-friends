@@ -41,7 +41,8 @@ export default function App() {
     <Routes>
       {/* Home: Landing if not logged in, Dashboard if logged in */}
       <Route index element={<HomePage />} />
-      <Route path="login" element={<LandingPage />} />
+      <Route path="login" element={<LandingPage v2 />} />
+      <Route path="new-home" element={<LandingPage v2 preview />} />
       <Route path="donate" element={<DonatePage />} />
       <Route path="privacy" element={<PrivacyPolicy />} />
       <Route path="terms" element={<TermsAndConditions />} />

@@ -40,7 +40,7 @@ const pageKey = (path) => (under(path, '/accounts') ? '/accounts' : path)
 const tabOf = (path) => TABS.find((t) => [t.root, ...(t.also || [])].some((p) => under(path, p)))?.key || 'more'
 const tabTop = (path) => TABS.find((t) => t.key === tabOf(path))?.root || '/more'   // a page opened from More goes back to More
 
-const LOGO = `${import.meta.env.BASE_URL}logo-new.png`
+const LOGO = `${import.meta.env.BASE_URL}logo-mark.png`
 // step-by-step screens keep the whole height: no bottom tab bar there
 const FOCUS = /^\/(health-check|import|investments\/stocks\/import-trades)/
 // admin / research pages: a row of chips to hop between them (replaces the page, so Back still goes to More)
@@ -125,7 +125,7 @@ export default function PhoneLayout() {
             <IonButtons slot="start">
               {sub
                 ? <IonButton onClick={back} aria-label="Back" className="cf-icon-btn"><ChevronLeft size={26} /></IonButton>
-                : pathname === '/dashboard' ? <img src={LOGO} alt="" className="h-7 w-auto ml-3" /> : <span className="w-2" />}
+                : pathname === '/dashboard' ? <img src={LOGO} alt="" className="h-6 w-auto ml-3" /> : <span className="w-2" />}
             </IonButtons>
             <IonTitle className={sub ? 'cf-title cf-title-sub' : pathname === '/dashboard' ? 'cf-title cf-title-home' : 'cf-title'}>
               <div className="truncate">{title}</div>

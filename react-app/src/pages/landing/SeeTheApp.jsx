@@ -17,10 +17,11 @@ import { createPortal } from 'react-dom'
 
 const SRC = (k) => `/landing/app/${k}.webp`
 // [image, feature, the family's question, how the app answers it (2 lines at most on a small phone), the headline's red words]
-const SCREENS = [
+export const SCREENS = [
   ['home', 'Family net worth', 'How much is our family worth today?', 'Every member and every asset added up, with loans taken off.', 'in one number'],
   ['cas-import', 'CAS import', 'Tired of typing every SIP?', 'Upload your CAMS statement: every SIP, switch and sale comes in, in a minute.', 'imported from CAMS'],
   ['insights', 'Insights', "What's really inside your funds?", 'Your real equity, debt, gold and cash split, looking inside fund of funds too.', 'down to every stock'],
+  ['performance', 'Performance', 'Are your funds beating the index?', 'Your own NAV against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250.', 'against the index'],
   ['rebalance', 'Rebalance', 'Have your funds drifted from your plan?', 'See which funds drifted and fix it: change SIPs, add a lump sum, or sell and buy.', 'back on target'],
   ['goal-money', 'Money for goals', 'Which money is for our goals?', 'Tick the funds, stocks, FDs and cash that count. EPF, PPF and NPS stay for retirement.', 'set aside for goals'],
   ['goals', 'Goals', 'Will we reach every goal?', 'Each goal shows On track, or how much more SIP or lump sum it needs.', 'on track for every goal'],
@@ -155,7 +156,7 @@ export default function SeeTheApp({ isMobile, onHold, onScreen }) {
 /** One screen full size, to read every line. Laptop: as tall as the window, with arrows at its sides. Phone: as wide as
  *  the screen (the size it is in the app), scrolling down, with ‹ › at the bottom. Swipes and the arrow keys move;
  *  Esc, ✕ or a tap outside closes. */
-function FullSize({ i, onMove, onClose }) {
+export function FullSize({ i, onMove, onClose }) {
   const [k, title, , desc] = SCREENS[i]
   const root = useRef(null), shut = useRef(null), sw = useRef(null), swiped = useRef(0)
   useEffect(() => {

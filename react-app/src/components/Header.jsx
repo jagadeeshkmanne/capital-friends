@@ -18,7 +18,7 @@ import MFRebalanceDialog from './forms/MFRebalanceDialog'
 import HeaderSocial from './HeaderSocial'
 import * as api from '../services/api'
 
-const LOGO_ICON = `${import.meta.env.BASE_URL}logo-new.png`
+const LOGO_ICON = `${import.meta.env.BASE_URL}logo-mark.png`
 
 const SECTION_META = {
   mf: { label: 'Mutual Funds', color: 'bg-violet-500', order: 1, route: '/investments/mutual-funds' },
