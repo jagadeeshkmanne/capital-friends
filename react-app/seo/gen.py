@@ -66,6 +66,18 @@ a.go::after{content:"";position:absolute;top:0;bottom:0;left:0;width:60%;backgro
 }
 @media(max-width:520px){.hr .ic{display:none}.fam{gap:6px;margin-right:0;padding:3px 10px 3px 3px}.fam svg{width:46px;height:22px}.live{display:none}.famt b{font-size:14px}}
 @media(max-width:380px){.fam{display:none!important}}
+.mbar{display:none}
+@media(max-width:760px){
+ header.top .hr > a.go{display:none}
+ .mbar{display:block;position:fixed;left:0;right:0;bottom:0;z-index:60;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid #e2e8f0;box-shadow:0 -10px 24px -18px rgba(15,23,42,.45)}
+ .mbar a.go{display:flex;justify-content:center;width:100%;height:48px;margin:0;padding:0 16px 0 6px;box-sizing:border-box;font-size:15px;font-weight:700;gap:10px;border-radius:14px;
+  background:#0f172a;color:#fff;box-shadow:0 10px 22px -12px rgba(15,23,42,.6)}
+ .mbar a.go:hover{background:#1e293b}.mbar a.go::after{display:none}
+ .mbar a.go .gg{width:30px;height:30px}
+ .mbar a.go .fr{margin-left:6px;padding:2px 8px;border-radius:999px;background:#10b981;color:#04231a;font-style:normal;font-size:11.5px;font-weight:800;letter-spacing:.04em}
+ body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+}
 main{max-width:1180px;margin:0 auto;padding:18px 16px 56px}
 .crumbs{font-size:12.5px;font-weight:500;color:#64748b;margin-bottom:12px}.crumbs a{color:#64748b}
 h1{font-family:'Poppins',sans-serif;font-weight:700;font-size:clamp(24px,2.8vw,32px);line-height:1.2;letter-spacing:-.02em;margin-bottom:8px;max-width:860px;text-wrap:balance}
@@ -315,6 +327,9 @@ G_SVG = '<svg class="g" width="16" height="16" viewBox="0 0 48 48" aria-hidden="
 AR_SVG = '<svg class="ar" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
 # Sign-in button (header, menu): "Sign in free" with Google's G; a visitor already signed in sees "Open my app" (see SIGNED)
 GO_BTN = '<a class="go" data-app="header" href="/#signin"><span class="gg">' + G_SVG + AR_SVG + '</span><span class="t-out">Sign in free</span><span class="t-in">Open my app</span></a>'
+# phones: the same button in a bar fixed at the bottom, where a thumb reaches it (the header one is hidden there)
+MBAR = ('<div class="mbar"><a class="go" data-app="bar" href="/#signin"><span class="gg">' + G_SVG + AR_SVG + '</span>'
+        '<span class="t-out">Sign in with Google <i class="fr">FREE</i></span><span class="t-in">Open my app</span></a></div>')
 CHEV = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
 def header(cur=''):
     here = f'/{cur}/' if cur else ''
@@ -523,7 +538,7 @@ def page(slug, p, tools, feats):
         f'<div class="cta"><div><h2>{t}</h2><p>{d}</p></div><a data-app="cta" href="{APP_CTA}">{b} →</a></div>' + \
         faq_html(p['faq']) + related(p['related'], 'Read next' if is_g else 'More free tools') + \
         '<p class="disc">Calculators use the inputs you enter and standard formulas; results are estimates, not guarantees. Returns from mutual funds, stocks and other investments are not fixed and can be lower than assumed. Capital Friends is a tracking tool and is not a SEBI-registered investment adviser; nothing here is a recommendation to buy or sell any security.</p>' + \
-        '</article>' + rtoc + '</main>' + footer(tools, feats) + ('<script src="/seo/calc.js" defer></script>' if is_c else '') + '<script src="/seo/signin.js" defer></script>' + SPY + APPJS + (GPJS if is_a else '') + '</body></html>'
+        '</article>' + rtoc + '</main>' + footer(tools, feats) + MBAR + ('<script src="/seo/calc.js" defer></script>' if is_c else '') + '<script src="/seo/signin.js" defer></script>' + SPY + APPJS + (GPJS if is_a else '') + '</body></html>'
     return html
 
 # ─────────────────────────── pages ───────────────────────────

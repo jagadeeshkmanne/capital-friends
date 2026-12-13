@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildFundsModel, resolvePortfolioOwners, returnsReason, weightedInflowDate } from './fundsDashboard.js'
+import { buildFundsModel, resolvePortfolioOwners, returnsReason, weightedInflowDate, netMoneyDate } from './fundsDashboard.js'
+import { computeCAGR, computeXIRR } from './mfMetrics.js'
 import { mfPortfolios, mfHoldings, mfTransactions, investmentAccounts, familyMembers } from '../data/familyData.js'
 
 const today = new Date(2026, 8, 10)
@@ -151,6 +152,27 @@ test('later buys add to total invested and CAGR uses the amount-weighted start d
   assert.ok(w > new Date(2023, 8, 10) && w < new Date(2023, 11, 1))
   assert.ok(m.totals.cagr > 0.14 && m.totals.cagr < 0.17, `cagr ${m.totals.cagr}`)
   assert.ok(m.totals.xirr > 0.14 && m.totals.xirr < 0.17, `xirr ${m.totals.xirr}`)
+})
+
+test('money moved from one fund to another keeps its first date, so CAGR stays in line with XIRR', () => {
+  const today = new Date(2026, 11, 13)
+  const lump = { date: new Date(2022, 3, 15), amount: -4500000 }
+  // sold one fund and bought another with the money 3 days later: same money, not new money
+  const moved = [lump, { date: new Date(2024, 9, 1), amount: 6500000 }, { date: new Date(2024, 9, 4), amount: -6500000 }]
+  assert.equal(netMoneyDate(moved).getTime(), lump.date.getTime())
+  const cagr = computeCAGR(4500000, 8000000, netMoneyDate(moved), today)
+  const xirr = computeXIRR([...moved, { date: today, amount: 8000000 }])
+  assert.ok(Math.abs(cagr - xirr) < 0.005, `cagr ${cagr} xirr ${xirr}`)
+  // the same on one day, whichever order the two are listed in
+  const sameDay = [lump, { date: new Date(2024, 9, 1), amount: -6500000 }, { date: new Date(2024, 9, 1), amount: 6500000 }]
+  assert.equal(netMoneyDate(sameDay).getTime(), lump.date.getTime())
+  // money taken out and put back months later is new money then
+  const later = [lump, { date: new Date(2024, 9, 1), amount: 1000000 }, { date: new Date(2025, 3, 1), amount: -1000000 }]
+  assert.ok(netMoneyDate(later) > lump.date)
+  // money taken out for good does not move the start date
+  assert.equal(netMoneyDate([lump, { date: new Date(2024, 5, 1), amount: 1000000 }]).getTime(), lump.date.getTime())
+  // a switch is never new money either way
+  assert.equal(netMoneyDate([lump, { date: new Date(2024, 9, 1), amount: -6500000, switch: true }]).getTime(), lump.date.getTime())
 })
 
 test('portfolio initial investment overrides opening-balance amounts, matching the sheet', () => {

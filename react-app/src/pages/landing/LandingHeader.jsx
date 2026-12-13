@@ -107,6 +107,7 @@ const CSS = `
 /* below 1000px: logo, the sign-in button (always) and the menu */
 @media (max-width:999px){.lh-nav{display:none}.lh-ic.lh-wide{display:none}.lh-burger{display:grid}.lh .lh-go{opacity:1;width:auto;padding:0 14px 0 5px;margin-left:4px;pointer-events:auto}}
 @media (max-width:360px){.lh .lh-go{font-size:12.5px;padding:0 11px 0 4px}}
+@media (max-width:767px){.lh .lh-go{display:none}}   /* phones: Sign in is in the bar at the bottom (MobileSignInBar) */
 .lh-line{display:none;background:linear-gradient(90deg,#14b8a6,#7c3aed,#0ea5e9,#f59e0b,#10b981,#14b8a6);background-size:200% 100%;animation:lhLine 12s linear infinite;opacity:.9}
 @keyframes lhLine{to{background-position:200% 0}}
 .lh.m .lh-in{height:54px;padding:0 12px}.lh.m .lh-ic{width:34px;height:34px}.lh.m .lh-r{gap:6px}.lh.m .lh-fam{margin-right:2px}.lh.m .lh-wm{font-size:15.5px}

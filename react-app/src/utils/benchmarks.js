@@ -67,12 +67,14 @@ export const hAt = (h, t) => lastOnOrBefore(h.times.length, (i) => h.times[i], t
 export const yearly = (p, yrs) => (yrs >= 1.9 && p != null ? Math.pow(1 + p, 1 / yrs) - 1 : null)
 
 /** The NAV line (series: [{ t, nav }]) and one index over the same dates: from `from` (or the index's first NAV, when its
- *  index fund began later) to `to`. { start, late, yrs, idx, you, idxYr, youYr } or null. */
+ *  index fund began later) to `to` (or the index's newest NAV, when it is a day behind). { start, late, yrs, idx, you,
+ *  idxYr, youYr } or null. */
 export function against(h, series, from, to) {
   if (!h?.times?.length || series.length < 2) return null
   const start = Math.max(from, h.times[0])
-  if (to - start < 5 * DAY) return null
-  const i0 = hAt(h, start), i1 = hAt(h, to), s0 = atT(series, start), s1 = atT(series, to)
+  const end = Math.min(to, h.times[h.times.length - 1])
+  if (end - start < 5 * DAY) return null
+  const i0 = hAt(h, start), i1 = hAt(h, end), s0 = atT(series, start), s1 = atT(series, end)
   if (i0 < 0 || i1 < 0 || s0 < 0 || s1 < 0) return null
   const yrs = (series[s1].t - series[s0].t) / (365.25 * DAY)
   const idx = h.navs[i1] / h.navs[i0] - 1, you = series[s1].nav / series[s0].nav - 1

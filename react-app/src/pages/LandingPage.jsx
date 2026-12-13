@@ -524,6 +524,31 @@ function useFamiliesCount() {
 }
 const HERO_G = <GI s={20} />   // made once, so the hero isn't re-rendered by the page's own timers
 
+/** Phones: Sign in in a bar fixed at the bottom, where a thumb reaches it (instead of the header). It steps aside while
+ *  one of the page's own Sign in buttons is on screen (under the hero, under the features), so there is one at a time. */
+function MobileSignInBar({ signIn }) {
+  const [show, setShow] = useState(true)
+  useEffect(() => {
+    const btns = [...document.querySelectorAll('.st-dock .st-btn, .af-cta')]
+    if (!btns.length || typeof IntersectionObserver === 'undefined') return undefined
+    const seen = new Set()
+    const io = new IntersectionObserver((es) => { es.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target))); setShow(!seen.size) }, { threshold: 0.4 })
+    btns.forEach((b) => io.observe(b))
+    return () => io.disconnect()
+  }, [])
+  return (
+    <div className={`lp-mbar${show ? '' : ' off'}`}>
+      <style>{`.lp-mbar{position:fixed;left:0;right:0;bottom:0;z-index:60;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid #e2e8f0;box-shadow:0 -10px 24px -18px rgba(15,23,42,.45);transition:transform .28s ease}
+.lp-mbar.off{transform:translateY(110%)}
+.lp-mbar button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:48px;border:0;border-radius:14px;background:#0f172a;color:#fff;font-family:Inter,system-ui,sans-serif;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 10px 22px -12px rgba(15,23,42,.6)}
+.lp-mbar .g{width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.lp-mbar .f{padding:2px 8px;border-radius:999px;background:#10b981;color:#04231a;font-size:11.5px;font-weight:800;letter-spacing:.04em}`}</style>
+      <button type="button" onClick={signIn}><span className="g">{HERO_G}</span>Sign in with Google<span className="f">FREE</span></button>
+    </div>
+  )
+}
+
 export default function LandingPage() {
   const { isAuthenticated, loading, signIn } = useAuth()
   const families = useFamiliesCount()
@@ -554,7 +579,7 @@ export default function LandingPage() {
   }, [isAuthenticated, navigate])
 
   return (
-    <div style={{ fontFamily: "'Inter', sans-serif", background: '#f8fafc', color: '#0f172a', WebkitFontSmoothing: 'antialiased', overflowX: 'clip' }}>
+    <div style={{ fontFamily: "'Inter', sans-serif", background: '#f8fafc', color: '#0f172a', WebkitFontSmoothing: 'antialiased', overflowX: 'clip', paddingBottom: isMobile ? 72 : 0 }}>
       {/* ─── HEADER + HERO: logo, socials, sign in; then the animated story of what the app does, with the families count ─── */}
       <LandingHeader signIn={signIn} isMobile={isMobile} youtube={YOUTUBE_URL} linkedin={LINKEDIN_URL} />
       <StoryHero signIn={signIn} isMobile={isMobile} GoogleIcon={HERO_G} families={families?.families} videoUrl={YOUTUBE_URL} videoId={DEMO_VIDEO_ID} videoLabel={DEMO_VIDEO_LABEL} />
@@ -600,6 +625,8 @@ export default function LandingPage() {
 
       {/* ─── FOOTER ─── */}
       <SiteFooter isMobile={isMobile} />
+      {/* phones: Sign in fixed at the bottom */}
+      {isMobile && <MobileSignInBar signIn={signIn} />}
     </div>
   )
 }

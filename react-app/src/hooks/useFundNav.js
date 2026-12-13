@@ -10,7 +10,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useData } from '../context/DataContext'
 import { getNavHistories } from '../utils/navHistory'
-import { buildFamilyNav } from '../utils/familyNav'
+import { buildFamilyNav, daySec } from '../utils/familyNav'
 import * as idb from '../services/idb'
 
 try { localStorage.removeItem('cf_family_nav') } catch { /* the old header figure: no longer shown */ }
@@ -38,11 +38,33 @@ const today = () => new Date().toISOString().slice(0, 10)
 const saved = (key) => idb.get('fundNav:' + key).catch(() => null)
 const save = (key, rec) => { try { idb.put('fundNav:' + key, rec) } catch { /* not kept: worked out again next time */ } }
 
+/** Each fund's newest NAV in the family's own sheet ({ code: { t, nav } }): it comes from AMFI's daily file through the
+ *  daily update, often a day before the history service has it (Friday's NAV on Saturday morning). */
+function sheetNavs(mfHoldings) {
+  const out = {}
+  ;(mfHoldings || []).forEach((h) => {
+    const code = String(h.schemeCode || h.fundCode || '').trim(), nav = Number(h.currentNav), t = daySec(h.navDate)
+    if (code && nav > 0 && t && (!out[code] || t > out[code].t)) out[code] = { t, nav }
+  })
+  return out
+}
+/** The daily NAVs with the sheet's newer NAV added at the end, where the history stops before it (a copy: the shared
+ *  histories stay as they came). */
+function withSheetNavs(map, latest) {
+  const out = new Map(map)
+  Object.entries(latest).forEach(([code, x]) => {
+    const h = map.get(code)
+    if (!h?.times?.length || x.t <= h.times[h.times.length - 1] || x.t > Date.now() / 1000 + 86400) return
+    out.set(code, { ...h, times: [...h.times, x.t], navs: [...h.navs, x.nav] })
+  })
+  return out
+}
+
 const running = {}
 const lastArgs = {}   // what each scope was last worked out from: the quiet retry works them all out again
 let retried = false   // one quiet retry a session when some funds' prices did not download
-function load(key, mfTransactions, pid, sig, force = false) {
-  lastArgs[key] = { mfTransactions, pid, sig }
+function load(key, mfTransactions, pid, sig, force = false, mfHoldings = null) {
+  lastArgs[key] = { mfTransactions, pid, sig, mfHoldings }
   if (running[key]) return running[key]
   const cur = scopes[key]
   if (!force && cur && cur.sig === sig && cur.data && Date.now() - cur.at < FRESH) return Promise.resolve()
@@ -60,8 +82,18 @@ function load(key, mfTransactions, pid, sig, force = false) {
         }
       }
       const codes = [...new Set((mfTransactions || []).map((t) => String(t.fundCode || '').trim()).filter(Boolean))].sort()
-      const map = await loadNavs(codes, force)
       const tx = pid ? (mfTransactions || []).filter((t) => t.portfolioId === pid) : mfTransactions
+      const latest = sheetNavs(mfHoldings)
+      // nothing to show yet (first open after signing in, or the transactions changed): work it out at once from the daily
+      // NAVs this browser already keeps, even yesterday's, and show it; then quietly again with today's prices
+      if (!scopes[key]?.data && !navs.map) {
+        const quick = await getNavHistories(codes, 0, { cachedOnly: true }).catch(() => null)
+        if (quick?.size) {
+          const first = buildFamilyNav({ mfTransactions: tx, navMap: withSheetNavs(quick, latest), rows: [] })
+          if (first) put(key, { data: first, at: Date.now(), sig, loading: true })
+        }
+      }
+      const map = withSheetNavs(await loadNavs(codes, force), latest)
       const data = buildFamilyNav({ mfTransactions: tx, navMap: map, rows: [] })
       put(key, { data, loading: false, at: Date.now(), sig })
       if (data) save(key, { sig, day: today(), at: Date.now(), data })
@@ -70,7 +102,7 @@ function load(key, mfTransactions, pid, sig, force = false) {
         retried = true
         setTimeout(() => {
           navs.at = 0
-          Object.entries(lastArgs).forEach(([k, a]) => { delete running[k]; load(k, a.mfTransactions, a.pid, a.sig, true) })
+          Object.entries(lastArgs).forEach(([k, a]) => { delete running[k]; load(k, a.mfTransactions, a.pid, a.sig, true, a.mfHoldings) })
         }, 60000)
       }
     } catch (e) {
@@ -82,10 +114,12 @@ function load(key, mfTransactions, pid, sig, force = false) {
 
 /** { data, loading, error, at, reload }: the family's mutual funds, or one portfolio's (pid). */
 export function useFundNav(pid = null) {
-  const { mfTransactions } = useData()
+  const { mfTransactions, mfHoldings } = useData()
   const key = pid || 'all'
   const snap = useSyncExternalStore(subscribe, () => scopes[key] || EMPTY)
-  const sig = mfTransactions ? `${mfTransactions.length}:${mfTransactions[mfTransactions.length - 1]?.transactionId || ''}` : ''
-  useEffect(() => { if (mfTransactions) load(key, mfTransactions, pid, sig) }, [mfTransactions, sig, key, pid])
-  return { ...snap, reload: () => load(key, mfTransactions, pid, sig, true) }
+  // worked out again when the transactions change, or the sheet gets a newer NAV
+  const newest = (mfHoldings || []).reduce((m, h) => Math.max(m, daySec(h.navDate) || 0), 0)
+  const sig = mfTransactions ? `${mfTransactions.length}:${mfTransactions[mfTransactions.length - 1]?.transactionId || ''}:${newest}` : ''
+  useEffect(() => { if (mfTransactions) load(key, mfTransactions, pid, sig, false, mfHoldings) }, [mfTransactions, mfHoldings, sig, key, pid])
+  return { ...snap, reload: () => load(key, mfTransactions, pid, sig, true, mfHoldings) }
 }

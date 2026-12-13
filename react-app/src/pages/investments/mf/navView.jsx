@@ -22,6 +22,8 @@ import './nav.css'
 
 const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const dayText = (t) => { const d = new Date(t * 1000); return `${d.getUTCDate()} ${M[d.getUTCMonth()]} ${d.getUTCFullYear()}` }
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const dayShort = (t) => { const d = new Date(t * 1000); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${M[d.getUTCMonth()]}` }
 const monthText = (t) => { const d = new Date(t * 1000); return `${M[d.getUTCMonth()]} ${d.getUTCFullYear()}` }
 const navText = (n) => (n >= 1000 ? n.toLocaleString('en-IN', { maximumFractionDigits: 0 }) : n.toFixed(2))
 const pct = (p, d = 1) => (p == null || !Number.isFinite(p) ? '—' : `${p >= 0 ? '+' : '−'}${Math.abs(p * 100).toFixed(d)}%`)
@@ -141,7 +143,7 @@ export default function FundNav({ pid = null, o = null }) {
             <b className="fn-nav n">₹{navText(shown.nav)}</b>
             {hover ? <span className="fn-sub">on {dayText(hover.t)}{ch?.from ? <> · <b className={tone(hover.nav / ch.from.nav - 1)}>{pct(hover.nav / ch.from.nav - 1)}</b> since {dayText(ch.from.t)}</> : null}</span>
               : d1 != null && (
-                <span className={`fn-chip ${tone(d1)}`}>{d1 >= 0 ? <TrendingUp /> : <TrendingDown />}{pct(d1, 2)}{gain1 != null && !masked ? <i>{inr(gain1, true)}</i> : null}<small>on {dayText(last.t)}</small></span>
+                <span className={`fn-chip ${tone(d1)}`}>{d1 >= 0 ? <TrendingUp /> : <TrendingDown />}{pct(d1, 2)}{gain1 != null && !masked ? <i>{inr(gain1, true)}</i> : null}<small>on {dayShort(last.t)}<span className="fn-nn">, the newest NAV</span></small></span>
               )}
           </div>
           {!hover && <span className="fn-sub">{rangeLine}</span>}

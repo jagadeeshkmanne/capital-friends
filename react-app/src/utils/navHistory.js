@@ -111,10 +111,11 @@ export async function getNavHistories(codes, ...more) {
   await Promise.all(list.map(async (c) => {
     const h = await idbGet(c)
     if (h) cached.set(c, h)
-    if (isFresh(h, opts.fresh)) out.set(c, h)
+    if (isFresh(h, opts.fresh) || (opts.cachedOnly && h)) out.set(c, h)
     else need.push(c)
   }))
-  if (need.length) {
+  // cachedOnly: this browser's copies only, even yesterday's, without downloading (to show something at once)
+  if (need.length && !opts.cachedOnly) {
     const got = await download(need, !!opts.fresh)
     need.forEach((c, k) => { const h = got[k] || cached.get(c); if (h) out.set(c, h) })   // yesterday's copy is better than nothing
   }

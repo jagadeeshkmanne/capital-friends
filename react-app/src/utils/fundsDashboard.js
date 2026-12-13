@@ -113,7 +113,7 @@ function applyInitialInvestment(flows, portfolios) {
 
 // Amount-weighted average date of the money put in. This is the start date a single CAGR figure
 // can honestly use when purchases happened on several dates. Falls back to switch-in buys for a
-// fund that only ever received money via a switch.
+// fund that only ever received money via a switch. (Per fund, where CAGR is on the cost of the units held.)
 export function weightedInflowDate(flows) {
   let inflows = flows.filter((cf) => cf.amount < 0 && !cf.switch)
   if (!inflows.length) inflows = flows.filter((cf) => cf.amount < 0)
@@ -121,6 +121,29 @@ export function weightedInflowDate(flows) {
   if (!(total > 0)) return null
   const ms = inflows.reduce((s, cf) => s + (-cf.amount / total) * cf.date.getTime(), 0)
   return new Date(ms)
+}
+
+// The same date for a portfolio, a member or the family, where CAGR is on the NET money put in. It
+// counts new money only, the way net invested does: money taken out and put back within REINVEST_DAYS
+// (selling one fund to buy another) is the same money, so it keeps the date it first went in.
+// Counting that buy as fresh money made the money look younger than it is, and the CAGR far too high
+// (a lumpsum from 2022 moved to another fund in 2024 showed about 20% a year where XIRR said 13%).
+// Money taken out for good leaves the average date as it was.
+const REINVEST_DAYS = 31
+export function netMoneyDate(flows) {
+  // by date; on one day the money going out comes first, so the buy it pays for finds it
+  const cash = flows.filter((cf) => !cf.switch).sort((x, y) => (x.date - y.date) || ((y.amount > 0) - (x.amount > 0)))
+  let total = 0, ms = 0
+  let out = []   // money taken out lately and not yet put back
+  for (const cf of cash) {
+    if (cf.amount > 0) { out.push({ amount: cf.amount, date: cf.date }); continue }
+    let put = -cf.amount
+    out = out.filter((o) => (cf.date - o.date) / DAY <= REINVEST_DAYS)
+    for (const o of out) { const r = Math.min(put, o.amount); o.amount -= r; put -= r; if (put <= 0) break }
+    out = out.filter((o) => o.amount > 0)
+    if (put > 0) { total += put; ms += (put / 1e5) * cf.date.getTime() }
+  }
+  return total > 0 ? new Date(ms / (total / 1e5)) : weightedInflowDate(flows)
 }
 
 function earliest(flows) {
@@ -259,7 +282,7 @@ export function buildFundsModel({ portfolios, holdings, transactions, today = ne
   }, 0)
   const hasCashFlows = netInvested > 0
   const totalGain = hasCashFlows ? totalValue - netInvested : null
-  const cagrSince = weightedInflowDate(allFlows)
+  const cagrSince = netMoneyDate(allFlows)
   const totals = {
     invested: totalInvested,           // cost basis of what is held now
     netInvested: hasCashFlows ? netInvested : null,
