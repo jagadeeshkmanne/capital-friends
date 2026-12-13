@@ -1,28 +1,34 @@
 User-agent: *
 Allow: /
-Disallow: /dashboard
-Disallow: /settings
-Disallow: /import
-Disallow: /investments
-Disallow: /goals
-Disallow: /family
-Disallow: /accounts
-Disallow: /insurance
-Disallow: /liabilities
-Disallow: /reports
-Disallow: /reminders
-Disallow: /health-check
-Disallow: /more
+# The app's own screens, useful only when signed in. Each is blocked exactly, or with what comes after its "/",
+# so the guide pages that start with the same word (like /family-net-worth-tracker/ or /insurance-tracker/) stay open.
+Disallow: /dashboard$
+Disallow: /action-items$
+Disallow: /accounts$
+Disallow: /accounts/
+Disallow: /family$
+Disallow: /family-nav$
+Disallow: /insurance$
+Disallow: /liabilities$
+Disallow: /investments$
+Disallow: /investments/
+Disallow: /goals$
+Disallow: /goals/
+Disallow: /retirement-buckets$
+Disallow: /reports$
+Disallow: /need-money$
+Disallow: /reminders$
+Disallow: /health-check$
+Disallow: /settings$
+Disallow: /import$
+Disallow: /admin/
+Disallow: /more$
+Disallow: /sif$
+Disallow: /sif/
 Disallow: /gviz/
-Disallow: /donate
-Disallow: /login
-Disallow: /action-items
-Disallow: /need-money
-Disallow: /family-nav
-Disallow: /retirement-buckets
-Disallow: /sif
-Disallow: /admin
-Disallow: /new-home
+Disallow: /donate$
+Disallow: /login$
+Disallow: /new-home$
 
 Sitemap: https://capitalfriends.in/sitemap.xml
 
