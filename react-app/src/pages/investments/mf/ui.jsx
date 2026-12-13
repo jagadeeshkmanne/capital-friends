@@ -2,6 +2,7 @@
 // and the portfolio / fund cards. Styles are in mf.css (class names start with mf-).
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams, useLocation } from 'react-router-dom'
+import { benchLayout } from './benchLayout'
 import { keepScroll } from '../../../utils/scrollKeep'
 import { afterClose } from '../../../utils/backClose'
 import { createPortal } from 'react-dom'
@@ -98,8 +99,17 @@ const fr = (p) => (p == null || !Number.isFinite(p) ? '—' : `${p < 0 ? '−' :
 /** Where the funds stand among the indexes, drawn on one line from the lowest to the highest return: a dot for each index
  *  (green: you did better than it, rose: it did better than you) and You marked on the line, with "Beat 2 of 4" beside
  *  it. All of it over the same dates: % a year since the first purchase (the total % when that is under 2 years).
- *  Tap for Performance. Labels that would touch move to a second line under it. */
-const CH = 6.4   // about one character of the 11px labels, to keep them apart
+ *  Tap for Performance. Names whose dots are close share one label, side by side or one under the other (benchLayout). */
+const CH = 6.4   // about one character of the 11px labels, when the browser cannot measure text
+let textCv = null
+/** How wide a piece of text is in the given font, measured by the browser (or guessed from its length) */
+const textW = (str, font) => {
+  try {
+    textCv = textCv || document.createElement('canvas')
+    const c = textCv.getContext('2d'); c.font = font
+    return c.measureText(str).width
+  } catch { return str.length * CH }
+}
 export function BenchRow({ pid = null, onOpen }) {
   const { data } = useFundNav(pid)
   const [hs] = useBenchHistories()
@@ -130,39 +140,43 @@ export function BenchRow({ pid = null, onOpen }) {
   lo = mid - span * 0.56; hi = mid + span * 0.56
   const x = (v) => ((v - lo) / (hi - lo)) * 100
   const beat = pts.filter((p) => p.y > p.v).length
-  // labels under the line: centred on their dot, kept inside, a second line when two would touch
-  const rows = [[], []]
-  const labs = pts.slice().sort((a, b) => a.v - b.v).map((p) => {
-    const txt = `${p.name} ${fr(p.v)}`
-    if (!w) return { ...p, row: 0, style: { left: `${x(p.v)}%`, transform: 'translateX(-50%)' } }
-    const lw = txt.length * CH + 6
-    const want = Math.min(Math.max(0, (x(p.v) / 100) * w - lw / 2), Math.max(0, w - lw))
-    // on each of the two lines, the nearest free spot at or right of where it wants to be; the line that moves it least
-    const spot = (r) => { const last = rows[r][rows[r].length - 1]; const at = last ? Math.max(want, last + 8) : want; return { r, at, cost: at - want + Math.max(0, at + lw - w) * 10 } }
-    const best = [spot(0), spot(1)].sort((m, n) => m.cost - n.cost)[0]
-    const left = Math.min(best.at, Math.max(0, w - lw))
-    rows[best.r].push(left + lw)
-    return { ...p, row: best.r, style: { left } }
-  })
+  // names under the line, measured in the bar's own font: each under its dot; close ones share one label
+  const labs = pts.slice().sort((a, b) => a.v - b.v)
+  const ff = el ? getComputedStyle(el).fontFamily : 'sans-serif'
+  const groups = w
+    ? benchLayout(labs.map((p) => ({ px: (x(p.v) / 100) * w,
+      lw: Math.ceil(textW(`${p.name} `, `400 11px ${ff}`) + textW(fr(p.v), `600 11px ${ff}`)) + 2 })), w,
+      { gap: 12, sep: Math.ceil(textW('·', `400 11px ${ff}`)) + 12 })
+    : labs.map((_, i) => ({ m: [i], stack: false, left: null }))
+  const lines = Math.max(1, ...groups.map((g) => (g.stack ? g.m.length : 1)))
   const pillW = (who.length + 7) * 7 + 16
   const pill = w ? { left: Math.min(Math.max(0, (x(you) / 100) * w - pillW / 2), Math.max(0, w - pillW)) } : { left: `${x(you)}%`, transform: 'translateX(-50%)' }
-  const two = labs.some((l) => l.row === 1)
   const when = byYear ? `a year since ${monOf(from)}` : `since ${monOf(from)}`
   const say = `${who} ${fr(you)} ${when}` + pts.map((p) => `, ${p.name} ${fr(p.v)}`).join('') + (pts.length ? `. Beat ${beat} of ${pts.length}.` : '')
   return (
     <button type="button" className="mf-bench v" onClick={onOpen} aria-label={`Against the index: ${say} Open Performance`}>
       <span className="mf-bh"><b>vs index</b><small>{when}</small></span>
-      <span className={`mf-bt${two ? ' two' : ''}`} ref={setEl}>
+      <span className="mf-bt" ref={setEl} style={lines > 1 ? { height: 52 + (lines - 1) * 13 } : undefined}>
         <i className="ln" />
         <i className="ln up" style={{ width: `${x(you)}%` }} />
         <i className="ln down" style={{ left: `${x(you)}%` }} />
         {pts.map((p) => <i key={p.key} className={`dot ${p.y > p.v ? 'up' : 'down'}`} style={{ left: `${x(p.v)}%` }} />)}
         <i className="me" style={{ left: `${x(you)}%` }} />
         <span className="pl" style={pill}>{who} <b>{fr(you)}</b></span>
-        {labs.map((l) => (
-          <span key={l.key} className={`lb${l.row ? ' r2' : ''}`} style={l.style}
-            title={`${l.name}: ${fr(l.v)}${byYear ? ' a year' : ''} · ${who.toLowerCase()} ${l.y >= l.v ? '+' : '−'}${Math.abs((l.y - l.v) * 100).toFixed(1)}%`}>
-            {l.name} <b>{fr(l.v)}</b></span>
+        {groups.map((g) => (
+          <span key={g.m.map((i) => labs[i].key).join('-')} className={`lb${g.stack ? ' st' : ''}`}
+            style={g.left == null ? { left: `${x(labs[g.m[0]].v)}%`, transform: 'translateX(-50%)' }
+              : { left: g.left, ...(g.stack ? { width: g.width, textAlign: g.align } : {}) }}>
+            {g.m.map((i, k) => {
+              const l = labs[i]
+              return (
+                <span key={l.key} className="it"
+                  title={`${l.name}: ${fr(l.v)}${byYear ? ' a year' : ''} · ${who.toLowerCase()} ${l.y >= l.v ? '+' : '−'}${Math.abs((l.y - l.v) * 100).toFixed(1)}%`}>
+                  {k > 0 && !g.stack && <span className="sp" aria-hidden="true">·</span>}{l.name} <b>{fr(l.v)}</b>
+                </span>
+              )
+            })}
+          </span>
         ))}
       </span>
       <span className="mf-bv">{hs ? <>Beat <b>{beat} of {pts.length}</b></> : <span className="dim">…</span>}<ChevronRight size={14} /></span>
@@ -176,10 +190,12 @@ export function NavStat({ pid = null, onOpen }) {
   const { data, loading, at } = useFundNav(pid)
   const last = data?.last, prev = data?.prev
   const d1 = last && prev ? last.nav / prev.nav - 1 : null
+  const who = pid ? 'Portfolio NAV' : 'Your NAV'
   return (
-    <button type="button" className="mf-kvb" onClick={onOpen} title="The funds followed like one fund: it started at ₹10 on the first purchase. Tap for Performance">
-      <span>NAV<ChevronRight size={12} /></span>
-      <b>{last ? <>₹{last.nav >= 1000 ? Math.round(last.nav).toLocaleString('en-IN') : last.nav.toFixed(2)}{d1 != null && <small className={tone(d1)}>{d1 >= 0 ? '▲' : '▼'}{Math.abs(d1 * 100).toFixed(2)}%</small>}</>
+    <button type="button" className="mf-kvb mf-nav" onClick={onOpen}
+      title={`${who}: your funds followed like one fund that started at ₹10 on your first purchase. Tap for Performance`}>
+      <span><em>{who}<ChevronRight size={12} /></em></span>
+      <b>{last ? <><small className="fr" aria-label="started at ₹10, now">₹10 →</small>₹{last.nav >= 1000 ? Math.round(last.nav).toLocaleString('en-IN') : last.nav.toFixed(2)}{d1 != null && <small className={tone(d1)}>{d1 >= 0 ? '▲' : '▼'}{Math.abs(d1 * 100).toFixed(2)}%</small>}</>
         : <span className="dim">{loading || !at ? '…' : '—'}</span>}</b>
     </button>
   )

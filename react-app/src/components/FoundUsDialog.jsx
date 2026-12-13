@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { Search, Youtube, Users, MessageCircle, Instagram, Linkedin, Newspaper, MoreHorizontal, CircleAlert, Lightbulb } from 'lucide-react'
+import { Search, Youtube, Users, MessageCircle, Instagram, Linkedin, Newspaper, MoreHorizontal, CircleAlert, Lightbulb, FileSpreadsheet, ExternalLink } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import * as api from '../services/api'
 import Mascot from './Mascot'
@@ -27,6 +27,11 @@ const CONFETTI = ['#8b5cf6', '#34d399', '#fbbf24', '#f472b6', '#60a5fa', '#f8717
 // pages where someone is in the middle of a task: ask on the next page instead
 const BUSY = /^\/(import|investments\/stocks\/import-trades)/
 const LATER_KEY = 'cf_foundus_later'
+// the family's sheet, made a moment ago at their first sign-in (AuthContext): said once, at the top of this dialog
+const SHEET_READY_KEY = 'cf_sheet_ready'
+function sheetReady() {
+  try { const n = JSON.parse(localStorage.getItem(SHEET_READY_KEY) || 'null'); return n && n.id && Date.now() - n.at < 3 * 864e5 ? n : null } catch { return null }
+}
 let answered = false   // answered in this page load: never ask again, even before the settings come back
 
 export default function FoundUsDialog() {
@@ -66,10 +71,11 @@ export function popupOpen() {
 
 function Dialog({ onDone }) {
   const { updateSettings } = useData()
+  const [sheet] = useState(sheetReady)
   const [pick, setPick] = useState('')
   const [detail, setDetail] = useState('')
   const [mood, setMood] = useState('idle')
-  const [line, setLine] = useState(HELLO)
+  const [line, setLine] = useState(sheet ? 'All set! One quick question.' : HELLO)
   const [lineKey, setLineKey] = useState(0)
   const [done, setDone] = useState(false)
   const [confetti, setConfetti] = useState([])
@@ -121,6 +127,7 @@ function Dialog({ onDone }) {
     })))
     const closeAt = Date.now() + 2400
     answered = true
+    try { localStorage.removeItem(SHEET_READY_KEY) } catch { /* ignore */ }
     try {
       try { await api.saveFoundUs(data) }
       catch { await updateSettings({ FoundUsVia: data.via, FoundUsDetail: data.detail, FoundUsAt: new Date().toISOString() }) }   // server not updated yet
@@ -144,6 +151,13 @@ function Dialog({ onDone }) {
           <div className="cfq-done"><h3>Thank you!</h3><p>Your family is all set. Enjoy Capital Friends.</p></div>
         ) : (<>
           <div className="cfq-in">
+            {sheet && (
+              <a className="cfq-sheet" href={`https://docs.google.com/spreadsheets/d/${sheet.id}/edit`} target="_blank" rel="noopener noreferrer">
+                <FileSpreadsheet size={18} />
+                <span><b>Your sheet is ready</b><small>{sheet.title}, in your Google Drive</small></span>
+                <em>Open <ExternalLink size={12} /></em>
+              </a>
+            )}
             <h2 id="cfq-title">How did you hear about Capital Friends?</h2>
             <p className="cfq-sub">Asked once for your family.</p>
             <div className="cfq-opts">
@@ -188,6 +202,13 @@ const CSS = `
 
 
 .cfq-in { padding:16px 26px 22px }
+.cfq-sheet { display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:10px 12px; border-radius:12px; border:1px solid rgba(52,211,153,.35); background:rgba(52,211,153,.08); color:var(--text-primary); text-decoration:none; transition:border-color .15s }
+.cfq-sheet:hover { border-color:rgba(52,211,153,.65) }
+.cfq-sheet > svg { flex:none; color:#34d399 }
+.cfq-sheet span { display:grid; gap:1px; min-width:0 }
+.cfq-sheet b { font-size:13px; font-weight:600 }
+.cfq-sheet small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--text-muted) }
+.cfq-sheet em { margin-left:auto; display:inline-flex; align-items:center; gap:3px; font-style:normal; font-size:12.5px; font-weight:600; color:#34d399; white-space:nowrap }
 .cfq-in h2 { margin:0 0 4px; font-size:20px; font-weight:700; letter-spacing:-.015em; text-align:center; text-wrap:balance; color:var(--text-primary) }
 .cfq-sub { margin:0; font-size:13px; color:var(--text-dim); text-align:center }
 .cfq-opts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px }

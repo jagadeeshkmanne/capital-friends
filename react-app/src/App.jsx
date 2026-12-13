@@ -88,6 +88,7 @@ export default function App() {
 
           {/* Settings */}
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="settings/:tab" element={<SettingsPage />} />
           <Route path="import" element={<Suspense fallback={<PageLoading />}><ImportStatementPage /></Suspense>} />
           <Route path="admin/paper" element={<Suspense fallback={<PageLoading />}><PaperBookPage /></Suspense>} />
           <Route path="admin/found-us" element={<Suspense fallback={<PageLoading />}><FoundUsAdminPage /></Suspense>} />

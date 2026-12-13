@@ -37,12 +37,17 @@
 .mf-kvb > b small { font-size: 12px; font-weight: 600 }
 .mf-kvb:hover > span { color: var(--text-primary) }
 .mf-kvb:focus-visible { outline: 2px solid var(--mf-btn); outline-offset: 4px; border-radius: 6px }
+/* Your NAV: the label is a pill, like the You pill on the index line; where it started (₹10) sits before the value */
+.mf-nav > span em { display: inline-flex; align-items: center; gap: 1px; margin-left: -7px; padding: 0 3px 0 7px; border-radius: 999px;
+  font-style: normal; line-height: 17px; color: var(--text-secondary); background: color-mix(in srgb, var(--mf-accent) 16%, transparent) }
+.mf-nav:hover > span em { color: var(--text-primary) }
+.mf-nav > b .fr { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-right: -1px }
+@container mfp (max-width: 560px) { .mf-nav > b .fr { display: none } }
 /* under the summary: where the funds stand among the indexes (BenchRow), one line with a dot per index and You on it */
 .mf-bench { flex: 1 1 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 18px; width: 100%; margin: 0;
   padding: 10px 0 0; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
 .mf-bh { display: grid; gap: 1px; line-height: 1.25 } .mf-bh b { font-size: 12.5px; font-weight: 600 } .mf-bh small { font-size: 11.5px; color: var(--text-muted) }
 .mf-bt { position: relative; height: 52px; min-width: 0 }
-.mf-bt.two { height: 66px }
 .mf-bt i { position: absolute; display: block }
 .mf-bt .ln { left: 0; right: 0; top: 27px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--text-muted) 28%, transparent) }
 .mf-bt .ln.up { right: auto; background: color-mix(in srgb, var(--mf-up) 38%, transparent); border-radius: 4px 0 0 4px }
@@ -54,7 +59,8 @@
   background: color-mix(in srgb, var(--mf-accent) 16%, transparent) }
 .mf-bt .pl b { font-weight: 700; color: var(--text-primary) }
 .mf-bt .lb { position: absolute; top: 39px; white-space: nowrap; font-size: 11px; line-height: 13px; color: var(--text-muted) }
-.mf-bt .lb.r2 { top: 53px } .mf-bt .lb b { font-weight: 600; color: var(--text-secondary) }
+.mf-bt .lb b { font-weight: 600; color: var(--text-secondary) }
+.mf-bt .lb.st .it { display: block } .mf-bt .lb .sp { margin: 0 6px; color: var(--text-dim) }
 .mf-bv { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12.5px; color: var(--text-muted) }
 .mf-bv b { font-weight: 600; color: var(--text-primary) } .mf-bv svg { color: var(--text-dim) }
 .mf-bench:hover .mf-bv svg, .mf-bench:hover .mf-bv { color: var(--text-primary) }

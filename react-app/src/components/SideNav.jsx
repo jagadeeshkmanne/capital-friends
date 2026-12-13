@@ -10,7 +10,7 @@ import './shell.css'
 import { useCanTakeOut } from '../hooks/useBudget'
 
 // Web side menu (1024px and wider; phones have the bottom bar and the Menu page). Always open:
-// Home, then Investments, Planning and Family & accounts, with Settings and Help & Feedback at the foot.
+// Home and Family & accounts, then Investments and Planning, then Settings; Help & Feedback at the foot.
 // Plain icons, one green highlight for the page you are on. A page can ask for a thin icon strip or no menu
 // (present mode): useSideNavOverride('rail' | 'hidden').
 
@@ -98,13 +98,13 @@ export default function SideNav() {
             {g.items.filter(([to]) => canTake || to !== '/need-money').map(row)}
           </div>
         ))}
+        <div className="sm-grp sm-set">{row(['/settings', 'Settings', Settings])}</div>
       </nav>
       {more.down && ov !== 'rail' && (
         <button type="button" className="sm-more" onClick={() => navRef.current?.scrollBy({ top: 220, behavior: 'smooth' })} aria-label="More pages below">More pages <ChevronDown size={14} /></button>
       )}
       <div className="sm-foot">
         {admin.length > 0 && <div className="sm-adm">{row([admin[0][0], isAdmin ? 'Admin · only you' : 'Research', Wrench, '', ['/admin']])}</div>}
-        {row(['/settings', 'Settings', Settings])}
         <button type="button" id="cf-feedback-btn" className="sm-it" onClick={() => openFeedback('rate')} title="Help & Feedback: report a problem, share an idea or rate the app">
           <MessageSquareText size={18} /><span className="sm-t">Help &amp; Feedback</span>
         </button>

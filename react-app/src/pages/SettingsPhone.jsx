@@ -1,10 +1,12 @@
-// Settings on phones: an Android-style settings screen (Ionic lists, switches, pickers). Changes save at once,
-// like a phone's own settings. Same settings keys and API calls as the desktop Settings page.
+// Settings on phones: an Android-style settings screen (Ionic lists, switches, pickers) in the same four tabs as the
+// laptop (SettingsTabs). Changes save at once, like a phone's own settings. Same settings keys and API calls as the
+// desktop Settings page.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../phone/ionic-setup'
 import { IonList, IonListHeader, IonItem, IonLabel, IonToggle, IonSelect, IonSelectOption, IonNote, IonSpinner, IonBadge } from '@ionic/react'
-import { Moon, Eye, CloudDownload, RefreshCw, Clock, FileUp, Mail, Send, BellRing, Target, CalendarDays, Users, Zap, Heart, LogOut } from 'lucide-react'
+import { Moon, Eye, CloudDownload, RefreshCw, Clock, FileUp, Mail, Send, BellRing, Target, CalendarDays, Users, Zap, Heart, LogOut, FileSpreadsheet } from 'lucide-react'
+import SettingsTabs from './SettingsTabs'
 import { useTheme } from '../context/ThemeContext'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
@@ -29,7 +31,7 @@ function ago(ts) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
 
-export default function SettingsPhone() {
+export default function SettingsPhone({ tab = 'account' }) {
   const navigate = useNavigate()
   const { theme, toggle } = useTheme()
   const { members = [], settings, updateSettings, updateMember, healthCheckCompleted, healthCheckSkipped, refreshData, isRefreshing, refreshSettings, mfTransactions } = useData()
@@ -79,7 +81,7 @@ export default function SettingsPhone() {
     setSending(true)
     try { await api.sendDashboardEmail(); showToast('Report sent') } catch { showToast('Could not send the report', 'error') } finally { setSending(false) }
   }
-  const active = members.filter((m) => m.status === 'Active')
+  const active = (members || []).filter((m) => m.status === 'Active')   // members is null until the family's data has loaded
   const sel = (label, value, options, onChange, icon) => (
     <IonItem>
       {icon}
@@ -90,13 +92,21 @@ export default function SettingsPhone() {
   )
 
   return (
-    <div className="-mx-4 pb-8">
+    <>
+      <SettingsTabs tab={tab} />
+      <div className="-mx-4 pb-8">
+      {tab === 'account' && <>
       <Head>Account</Head>
       <IonList inset lines="none" className="cf-inset">
         <IonItem>
           <span slot="start" className="flex h-11 w-11 items-center justify-center rounded-full bg-violet-500 text-[17px] font-bold text-white">{String(user?.name || user?.email || 'U').charAt(0).toUpperCase()}</span>
           <IonLabel><h2 className="!text-[16px] !font-semibold">{user?.name || 'Signed in'}</h2><p>{mv(user?.email, 'email')}</p></IonLabel>
         </IonItem>
+        {user?.sheetId && (
+          <IonItem button detail href={`https://docs.google.com/spreadsheets/d/${user.sheetId}/edit`} target="_blank" rel="noopener noreferrer">
+            <Ico I={FileSpreadsheet} c="#34d399" /><IonLabel><h3 className="!text-[15px] !font-semibold">Your Google Sheet</h3><p>Open it in Google Sheets</p></IonLabel>
+          </IonItem>
+        )}
       </IonList>
 
       <Head>Preferences</Head>
@@ -104,6 +114,17 @@ export default function SettingsPhone() {
         <IonItem><Ico I={Eye} c="#f59e0b" /><IonToggle checked={masked} onIonChange={toggleMask}><span>Mask sensitive data</span><span className="block text-[12px] text-[var(--ion-color-medium)]">Hides PAN, Aadhaar, mobile, email and account numbers</span></IonToggle></IonItem>
       </IonList>
 
+      <IonList inset lines="inset" className="cf-inset">
+        <IonItem button detail onClick={() => navigate('/health-check')}><Ico I={Zap} c="#fbbf24" /><IonLabel><h3 className="!text-[15px] !font-semibold">Financial Health Check</h3><p>{healthCheckCompleted && !healthCheckSkipped ? 'Update your answers any time' : 'Take the health check questionnaire'}</p></IonLabel>{healthCheckCompleted && !healthCheckSkipped && <IonNote slot="end" color="success">Done</IonNote>}</IonItem>
+        <IonItem button detail onClick={() => setDonate(true)}><Ico I={Heart} c="#f59e0b" /><IonLabel><h3 className="!text-[15px] !font-semibold">Support the Developer</h3><p className="!whitespace-normal">Capital Friends is free. If it helps your family, consider a small donation!</p></IonLabel></IonItem>
+      </IonList>
+      <IonList inset lines="none" className="cf-inset">
+        <IonItem button detail={false} onClick={async () => { if (await confirm('Sign out of Capital Friends? Your data stays in your Google Drive.', { title: 'Sign out', confirmLabel: 'Sign out' })) signOut() }}>
+          <Ico I={LogOut} c="#fb7185" /><IonLabel color="danger">Sign out</IonLabel>
+        </IonItem>
+      </IonList>
+      </>}
+      {tab === 'data' && <>
       <Head>Data & Sync</Head>
       <IonList inset lines="inset" className="cf-inset">
         <IonItem button detail={false} disabled={isRefreshing} onClick={() => refreshData(true)}>
@@ -139,6 +160,8 @@ export default function SettingsPhone() {
         {importBeta && <IonItem button detail onClick={() => navigate('/import')}><Ico I={FileUp} /><IonLabel><h3 className="!text-[15px] !font-semibold">Import statement</h3><p>All mutual fund transactions from a CAMS PDF</p></IonLabel></IonItem>}
       </IonList>
 
+      </>}
+      {tab === 'email' && <>
       <Head>Email Reports</Head>
       <IonList inset lines="inset" className="cf-inset">
         {sel('Send', freq, [['Daily', 'Every day'], ['Weekly', 'Every week'], ['Monthly', 'Every month'], ['None', 'Never']], (v) => saveEmail(v, hour, day), <Ico I={Mail} c="#38bdf8" />)}
@@ -169,6 +192,8 @@ export default function SettingsPhone() {
         </>
       )}
 
+      </>}
+      {tab === 'alerts' && <>
       <Head>Alerts & Reminders</Head>
       <IonList inset lines="inset" className="cf-inset">
         <IonItem><Ico I={BellRing} c="#34d399" /><IonToggle checked={on('AlertsBuckets')} onIonChange={(e) => save({ AlertsBuckets: e.detail.checked ? 'ON' : 'OFF' })}><span>Retirement & income alerts</span><span className="block whitespace-normal text-[12px] text-[var(--ion-color-medium)]">Bucket refill due, Income running low or short, FD matured, EPF, check your savings balance. Reminders until it's done.</span></IonToggle></IonItem>
@@ -179,16 +204,9 @@ export default function SettingsPhone() {
       </IonList>
       <p className="px-5 pt-2 text-[12px] text-[var(--ion-color-medium)]">Separate short emails, only when something needs doing. The family report above is not changed. They need Daily updates ON.</p>
 
-      <IonList inset lines="inset" className="cf-inset">
-        <IonItem button detail onClick={() => navigate('/health-check')}><Ico I={Zap} c="#fbbf24" /><IonLabel><h3 className="!text-[15px] !font-semibold">Financial Health Check</h3><p>{healthCheckCompleted && !healthCheckSkipped ? 'Update your answers any time' : 'Take the health check questionnaire'}</p></IonLabel>{healthCheckCompleted && !healthCheckSkipped && <IonNote slot="end" color="success">Done</IonNote>}</IonItem>
-        <IonItem button detail onClick={() => setDonate(true)}><Ico I={Heart} c="#f59e0b" /><IonLabel><h3 className="!text-[15px] !font-semibold">Support the Developer</h3><p className="!whitespace-normal">Capital Friends is free. If it helps your family, consider a small donation!</p></IonLabel></IonItem>
-      </IonList>
-      <IonList inset lines="none" className="cf-inset">
-        <IonItem button detail={false} onClick={async () => { if (await confirm('Sign out of Capital Friends? Your data stays in your Google Drive.', { title: 'Sign out', confirmLabel: 'Sign out' })) signOut() }}>
-          <Ico I={LogOut} c="#fb7185" /><IonLabel color="danger">Sign out</IonLabel>
-        </IonItem>
-      </IonList>
+      </>}
       <DonateDialog open={donate} onClose={() => setDonate(false)} />
-    </div>
+      </div>
+    </>
   )
 }

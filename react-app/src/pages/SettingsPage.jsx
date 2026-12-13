@@ -1,8 +1,9 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { useIsPhone } from '../components/native'
 const SettingsPhone = lazy(() => import('./SettingsPhone'))
-import { useNavigate } from 'react-router-dom'
-import { Moon, Sun, Mail, BellRing, ChevronDown, ChevronRight, RefreshCw, Database, User, LogOut, Zap, EyeOff, Eye, CloudDownload, Heart, Send, Palette, FileUp } from 'lucide-react'
+import { useNavigate, useParams, Navigate } from 'react-router-dom'
+import { Moon, Sun, Mail, BellRing, ChevronDown, ChevronRight, RefreshCw, Database, User, LogOut, Zap, EyeOff, Eye, CloudDownload, Heart, Send, Palette, FileUp, ExternalLink } from 'lucide-react'
+import SettingsTabs, { SETTINGS_TABS } from './SettingsTabs'
 import DonateDialog from '../components/DonateDialog'
 import { useTheme } from '../context/ThemeContext'
 import { useData } from '../context/DataContext'
@@ -15,13 +16,16 @@ import { suggestCasDay } from '../utils/incomePlan'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
+// Settings, in four tabs (SettingsTabs): Account, Data & sync, Email reports, Alerts. /settings opens Account.
 export default function SettingsPage() {
   // phones: Android-style settings screen
   const phone = useIsPhone()
-  return phone ? <Suspense fallback={null}><SettingsPhone /></Suspense> : <SettingsDesktop />
+  const { tab = 'account' } = useParams()
+  if (!SETTINGS_TABS.some(([k]) => k === tab)) return <Navigate to="/settings/account" replace />
+  return phone ? <Suspense fallback={null}><SettingsPhone tab={tab} /></Suspense> : <SettingsDesktop tab={tab} />
 }
 
-function SettingsDesktop() {
+function SettingsDesktop({ tab }) {
   const navigate = useNavigate()
   const { theme, toggle } = useTheme()
   const { members, settings, updateSettings, updateMember, healthCheckCompleted, healthCheckSkipped, refreshData, isRefreshing, refreshSettings } = useData()
@@ -41,7 +45,7 @@ function SettingsDesktop() {
   const { showToast } = useToast()
   const [showDonate, setShowDonate] = useState(false)
 
-  const activeMembers = members.filter((m) => m.status === 'Active')
+  const activeMembers = (members || []).filter((m) => m.status === 'Active')   // members is null until the family's data has loaded
 
   // Local form state (synced from backend settings)
   const [emailFreq, setEmailFreq] = useState('Daily')
@@ -129,8 +133,9 @@ function SettingsDesktop() {
   }
 
   return (
-    <div className="space-y-4 max-w-xl mx-auto">
-
+    <div className="ac-page" style={{ maxWidth: 720 }}>
+      <SettingsTabs tab={tab} />
+      {tab === 'account' && <div className="space-y-4">
       {/* Account */}
       <Card>
         <CardHeader icon={<User size={14} />} title="Account" />
@@ -141,6 +146,12 @@ function SettingsDesktop() {
           <Row label="Name">
             <p className="text-xs font-semibold text-[var(--text-primary)]">{user?.name || '—'}</p>
           </Row>
+          {user?.sheetId && (
+            <Row label="Your Google Sheet">
+              <a href={`https://docs.google.com/spreadsheets/d/${user.sheetId}/edit`} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:underline">Open in Google Sheets <ExternalLink size={11} /></a>
+            </Row>
+          )}
           <div className="pt-1">
             <button
               onClick={signOut}
@@ -177,6 +188,43 @@ function SettingsDesktop() {
         </div>
       </Card>
 
+      {/* Financial Health Check */}
+      <button onClick={() => navigate('/health-check')}
+              className="w-full text-left bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden hover:bg-[var(--bg-hover)] transition-colors">
+        <div className="flex items-center gap-3 px-4 py-3.5">
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/15">
+            <Zap size={15} className="text-amber-400" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-[var(--text-primary)]">Financial Health Check</p>
+            <p className="text-xs text-[var(--text-dim)]">
+              {healthCheckCompleted && !healthCheckSkipped ? 'Update your answers any time' : 'Take the health check questionnaire'}
+            </p>
+          </div>
+          {healthCheckCompleted && !healthCheckSkipped && <span className="text-xs font-bold text-emerald-400 px-1.5 py-0.5 rounded bg-emerald-500/10 shrink-0">Done</span>}
+          <ChevronRight size={14} className="text-[var(--text-dim)] shrink-0" />
+        </div>
+      </button>
+
+      {/* Support Developer */}
+      <button
+        onClick={() => setShowDonate(true)}
+        className="w-full text-left rounded-xl border border-amber-500/25 p-4 hover:border-amber-500/40 transition-colors"
+        style={{ background: 'linear-gradient(135deg, rgba(245,158,11,0.06) 0%, rgba(139,92,246,0.04) 100%)' }}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/15">
+            <Heart size={20} className="text-amber-400" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-amber-400">Support the Developer</p>
+            <p className="text-xs text-[var(--text-dim)] mt-0.5">Capital Friends is free. If it helps your family, consider a small donation!</p>
+          </div>
+        </div>
+      </button>
+
+      </div>}
+      {tab === 'data' && <div className="space-y-4">
       {/* Data & Sync */}
       <Card>
         <CardHeader icon={<Database size={14} />} title="Data & Sync" />
@@ -318,6 +366,8 @@ function SettingsDesktop() {
         </div>
       </Card>
 
+      </div>}
+      {tab === 'email' && <div className="space-y-4">
       {/* Email Reports */}
       <Card>
         <CardHeader icon={<Mail size={14} />} title="Email Reports" />
@@ -401,43 +451,12 @@ function SettingsDesktop() {
         </div>
       </Card>
 
+      </div>}
+      {tab === 'alerts' && <div className="space-y-4">
       {/* Alerts & reminders: separate from the family report email */}
       <AlertsCard />
 
-      {/* Financial Health Check */}
-      <button onClick={() => navigate('/health-check')}
-              className="w-full text-left bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden hover:bg-[var(--bg-hover)] transition-colors">
-        <div className="flex items-center gap-3 px-4 py-3.5">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/15">
-            <Zap size={15} className="text-amber-400" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-[var(--text-primary)]">Financial Health Check</p>
-            <p className="text-xs text-[var(--text-dim)]">
-              {healthCheckCompleted && !healthCheckSkipped ? 'Update your answers any time' : 'Take the health check questionnaire'}
-            </p>
-          </div>
-          {healthCheckCompleted && !healthCheckSkipped && <span className="text-xs font-bold text-emerald-400 px-1.5 py-0.5 rounded bg-emerald-500/10 shrink-0">Done</span>}
-          <ChevronRight size={14} className="text-[var(--text-dim)] shrink-0" />
-        </div>
-      </button>
-
-      {/* Support Developer */}
-      <button
-        onClick={() => setShowDonate(true)}
-        className="w-full text-left rounded-xl border border-amber-500/25 p-4 hover:border-amber-500/40 transition-colors"
-        style={{ background: 'linear-gradient(135deg, rgba(245,158,11,0.06) 0%, rgba(139,92,246,0.04) 100%)' }}
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/15">
-            <Heart size={20} className="text-amber-400" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-amber-400">Support the Developer</p>
-            <p className="text-xs text-[var(--text-dim)] mt-0.5">Capital Friends is free. If it helps your family, consider a small donation!</p>
-          </div>
-        </div>
-      </button>
+      </div>}
 
       <DonateDialog open={showDonate} onClose={() => setShowDonate(false)} />
     </div>

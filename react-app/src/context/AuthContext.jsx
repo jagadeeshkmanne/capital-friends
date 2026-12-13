@@ -40,6 +40,13 @@ function missingScopes(tokenResponse) {
 }
 
 const USER_PROFILE_KEY = 'cf_user_profile'
+// a family's first sign-in: the server has just made their sheet. The "How did you hear about us" dialog (FoundUsDialog)
+// then says it is ready, with its name and a link, and forgets it.
+const SHEET_READY_KEY = 'cf_sheet_ready'
+function noteSheetReady(id, name) {
+  if (!id) return
+  try { localStorage.setItem(SHEET_READY_KEY, JSON.stringify({ id, title: `Capital Friends - ${name || ''}`.trim(), at: Date.now() })) } catch { /* storage blocked: no note */ }
+}
 
 function getCachedUser() {
   try {
@@ -150,7 +157,8 @@ export function AuthProvider({ children }) {
       // Call our backend to register/login
       const me = await api.getMe()
       api.setMeIsNew(!!me.isNew)
-      
+      if (me.isNew) noteSheetReady(me.spreadsheetId, profile.name)
+
       // New accounts: the DailyUpdatesBanner asks to switch on the daily jobs with a click (a timed popup is blocked)
       // Analytics: a new account (the server just created the user's sheet) vs a returning sign-in
       track(me.isNew ? 'sign_up' : 'login', { method: 'Google' })
@@ -164,6 +172,7 @@ export function AuthProvider({ children }) {
         askRating: !!me.askRating,
         askCheckin: !!me.askCheckin,
         picture: profile.picture || '',
+        sheetId: me.spreadsheetId || '',   // the family's Google Sheet (Settings → Account opens it)
       })
     } catch (err) {
       setError(err.message)
@@ -195,6 +204,7 @@ export function AuthProvider({ children }) {
 
       const me = await api.getMe()
       api.setMeIsNew(!!me.isNew)
+      if (me.isNew) noteSheetReady(me.spreadsheetId, profile.name)
       // signed in just now with the "Sign in free" button on a guide or calculator page (public/seo/signin.js): count it
       // like a sign-in here (a new account vs a returning one), with the page it came from
       try {
@@ -210,6 +220,7 @@ export function AuthProvider({ children }) {
         askRating: !!me.askRating,
         askCheckin: !!me.askCheckin,
         picture: profile.picture || '',
+        sheetId: me.spreadsheetId || '',   // the family's Google Sheet (Settings → Account opens it)
       })
     } catch {
       // Token expired or invalid — clear and show login

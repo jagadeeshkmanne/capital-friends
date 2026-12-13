@@ -52,15 +52,15 @@ def register_more(add):
      lead='A hospital bill, a job loss, a down payment. When you need money quickly, selling the wrong thing can cost tax, an exit load, or a loss you never get back. Need money in Capital Friends works out which of your family\'s investments to take out, in what order and at what cost, using fixed rules on your own data.',
      body="""<h2 id="how">How it works</h2>
 """ + steps(['Open <strong>Planning → Need money</strong> and type how much you need.',
-             'Say when you need it: <strong>today</strong>, <strong>in a week</strong> or <strong>in a month</strong>. An FD that matures before then counts as ready money.',
-             'The <strong>Plan</strong> tab shows where to take it from and how much from each. <strong>Not used</strong> shows what was left out, and why.',
-             'Compare it with <strong>Borrow against your investments</strong>: a loan against your funds or FDs, so your money stays invested.']) + shot(
-        'need-money', 'Need money in Capital Friends: ₹5 lakh from a liquid fund and a hybrid fund, with the tax and a loan option',
-        'A sample family that needs ₹5 lakh: two places, the gain that is taxed, and the loan option next to it.') + """
+             'The <strong>Plan</strong> tab shows only the places to take it from, in order: how much from each, what it costs and when it reaches your bank. Tap an amount to change it, and the rest comes from the next places.',
+             '<strong>Not used, and why</strong> gives one line for each kind of investment the plan did not use (mutual funds, stocks, FDs, EPF and PPF, gold) with its reason. For example, in a good market FDs come last, because breaking one early cuts its interest.',
+             'Switch to <strong>Borrow against it</strong> to see a loan against your funds or FDs instead, so your money stays invested.']) + shot(
+        'need-money', 'Need money in Capital Friends: ₹5 lakh from a liquid fund and a hybrid fund, with the tax and the borrow option',
+        'A sample family that needs ₹5 lakh: two places in order, when the money reaches the bank, and the gain that is taxed.') + """
 <h2 id="order">The order it follows</h2>
 <p>Safe money always comes first. After that it depends on the market, judged by how far your own equity funds are below their all-time highs. Within 10% on average counts as a good market.</p>
 """ + table(['Step', 'Good market', 'Market down'], [
-        ['1', 'Cash in savings, and FDs that mature in time', 'Cash in savings, and FDs that mature in time'],
+        ['1', 'Cash in savings, and FDs that mature in the next few days', 'Cash in savings, and FDs that mature in the next few days'],
         ['2', 'Liquid, overnight and money market funds', 'Liquid, overnight and money market funds'],
         ['3', 'Arbitrage funds', 'Arbitrage funds'],
         ['4', 'Equity funds and stocks in profit: first the part above your target, held over a year', 'Hybrid, multi-asset and debt funds'],
@@ -68,12 +68,12 @@ def register_more(add):
         ['6', 'Breaking an FD early', 'Equity funds and stocks in profit, the ones that fell least first']]) + """
 <p>In a good market growth pays, and the steady money is kept for bad times, the same idea as the <a href="/retirement-bucket-strategy/">retirement bucket refill</a>. In a fall the steady money pays, so equity gets time to recover.</p>
 <h2 id="never">What it never uses</h2>
-<ul><li><strong>Equity in a loss.</strong> Selling now would make the loss real, so it shows under Not used with the reason.</li>
+<ul><li><strong>Equity in a loss.</strong> Selling now would make the loss real, so it shows under Not used, and why.</li>
 <li><strong>Lock-ins:</strong> EPF, PPF, NPS, VPF, Sukanya Samriddhi, tax-saver FDs, sovereign gold bonds, and ELSS units bought in the last 3 years.</li>
 <li><strong>Property, gold and silver.</strong> Property can take months to sell, and gold moves with its own market.</li>
 <li><strong>Money kept for a goal whose date is near</strong>, and money already used for a goal you closed.</li></ul>
 <h2 id="cost">What it costs</h2>
-<p>For each place the plan shows the gain that will be taxed and roughly when the money reaches your bank (a liquid fund the next day, most funds in 2–3 working days). Long-term gains on equity funds are tax-free up to ₹1.25 lakh a year for each person. After you take money out, import your next CAMS statement and the app updates itself.</p>
+<p>For each place the plan shows the gain that will be taxed and roughly when the money reaches your bank (a liquid fund the next day, most funds in 2–3 working days). If an FD that the plan does not use matures within a month, the page names it, because waiting for it costs nothing. Long-term gains on equity funds are tax-free up to ₹1.25 lakh a year for each person. After you take money out, import your next CAMS statement and the app updates itself.</p>
 <h2 id="borrow">Or borrow instead</h2>
 <p>Next to the plan the app shows how much you could borrow against your mutual funds and FDs, and the EMI over 12 months. Your investments stay invested and keep growing, which helps when the market is down or when you can repay soon. If you have added your <a href="/family-income-expense-tracker/">income and expenses</a>, it also says whether that EMI fits: your SIPs keep going and all EMIs stay within 40% of take-home.</p>
 """ + NOTE('Need money is a plan, not an order. Nothing is sold and nothing changes in your sheet until you act on it yourself. The menu shows it only when your family has money that can be taken out quickly.'),

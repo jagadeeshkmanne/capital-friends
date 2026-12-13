@@ -74,7 +74,9 @@ demo = 'https://www.youtube.com/watch?v=' + re.search(r"DEMO_VIDEO_ID = '([^']+)
 
 old = read('index.html') if INDEX == os.path.join(APP, 'index.html') else open(INDEX, encoding='utf-8').read()
 about = re.search(r'(<section id="about".*?</section>)', old, re.S).group(1)
-about_inner = re.search(r'<div style="max-width:960px;margin:0 auto">(.*)</div>\s*</section>', about, re.S).group(1)
+# the About text: from the original page, or from a copy this script already wrote (inside <details>), so it can run again
+about_inner = (re.search(r'<div style="max-width:960px;margin:0 auto">(.*)</div>\s*</section>', about, re.S)
+               or re.search(r'<details>\s*<summary>.*?</summary>\s*<div>(.*)</div>\s*</details>', about, re.S)).group(1)
 guides_nav = re.search(r'(<nav aria-label="Guides and calculators".*?</nav>)', old, re.S).group(1)
 
 G = ('<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 '
