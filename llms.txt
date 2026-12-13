@@ -7,7 +7,7 @@
 - Stocks: holdings from a broker Excel file or a CDSL/NSDL statement, per demat account. US and other foreign stocks are valued in rupees at the day's exchange rate.
 - Automatic prices: mutual fund NAVs (from AMFI), Indian and foreign stock prices, and gold and silver prices update by themselves several times a day. FDs, PPF, EPF and NPS are updated by the user, and the app reminds them when a value is getting old.
 - Everything else: fixed deposits, PPF, EPF, NPS, bonds, gold and silver by weight at today's rate, property, loans with EMI and months left, bank accounts (including NRE and NRO), and insurance policies with nominees and a coverage check.
-- Family NAV: the family's net worth tracked like a mutual fund's NAV, so new money and withdrawals don't count as returns; shows the change over a day, week, month and years, and a year-by-year history.
+- Mutual fund NAV: all the family's mutual funds tracked like one fund's NAV, worked out from the CAMS statement, so SIPs and withdrawals don't count as returns; shows the change over a week, months and years, and a year-by-year history.
 - Goals: one plan for all goals from the money set aside for them, with inflation-adjusted targets and a glide path. Each month it lists the exact switches (which fund, how many units) that keep every goal on track (de-risk alerts), and the extra SIP or lump sum needed when goals fall short. Goals paid over several years, like college fees over 4 years, keep the later years' money invested longer.
 - Retirement: the three-bucket strategy (Income: 2 years of expenses, Stability: the next 5 years, Growth: the rest) with refills based on how the market is doing; EPF, PPF and NPS count toward retirement.
 - Need money: when cash is needed suddenly, it shows which investments to withdraw from today based on the market (safer money first in a fall, skipping lock-ins), or borrowing against funds and FDs instead.
@@ -31,7 +31,7 @@
 - [FDs, PPF, EPF, gold, property and loans](https://capitalfriends.in/track-fd-ppf-epf-gold-property/): Everything that is not a fund: gold by weight at today's rate, the house with its loan.
 - [Insurance tracker with coverage check](https://capitalfriends.in/insurance-tracker/): Every policy with its nominee, and whether the cover is enough.
 - [Income & expenses](https://capitalfriends.in/family-income-expense-tracker/): Your monthly money in and out, so the emergency fund, retirement and EMIs use real numbers.
-- [Family NAV](https://capitalfriends.in/family-nav/): Your family's money tracked like one mutual fund, so new money never looks like returns.
+- [Mutual fund NAV](https://capitalfriends.in/mutual-fund-nav/): All your mutual funds followed like one fund, so a SIP never looks like returns.
 - [Goal-based investing with a glide path](https://capitalfriends.in/goal-based-investing/): Goals on a road, funded from the money you already have, moved to safety on time.
 - [Need money: what to take out first](https://capitalfriends.in/which-investment-to-sell-first/): A sudden expense? Which investments to take out, in what order, and what it costs.
 - [Financial health check](https://capitalfriends.in/financial-health-check/): Seven yes/no questions most families miss, turned into action items.
