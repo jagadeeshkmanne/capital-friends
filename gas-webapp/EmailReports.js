@@ -1147,8 +1147,8 @@ function buildDashboardReportData() {
         type: 'warning',
         title: 'Your goals need more money',
         description: goalAdd.lump > 0
-          ? addWho + 'All goals together: ' + formatEmailCurrency(goalAdd.lump) + ' once' + (goalAdd.sip > 0 ? ', or ' + formatEmailCurrency(goalAdd.sip) + ' more a month in SIPs' : '')
-            + '. The funds to use are under Financial Goals below.'
+          ? addWho + 'All goals together: ' + formatEmailRupees(goalAdd.lump) + ' once' + (goalAdd.sip > 0 ? ', or ' + formatEmailRupees(goalAdd.sip) + ' more a month in SIPs' : '')
+            + '. The choices are under Financial Goals below.'
           : addWho + 'Open Goals → Action needed in Capital Friends: one amount once, or one SIP a month, covers all of them, with the funds to put it in.'
       });
     }
@@ -1723,9 +1723,9 @@ function goalAddForEmail_(mv, pInfo) {
  */
 function goalEfAlertText_(p, add) {
   var miss = Math.max(0, Math.round(p.target - p.has));
-  if (p.state === 'filling') return formatEmailCurrency(miss) + ' to go: your debt SIPs refill it within a year.';
+  if (p.state === 'filling') return formatEmailRupees(miss) + ' to go: your debt SIPs refill it within a year.';
   var efSip = add && add.efSip > 0 ? add.efSip : 0;
-  return formatEmailCurrency(miss) + ' to refill. It refills slowly from new money' + (efSip ? ' (about ' + formatEmailCurrency(efSip) + ' a month for a year)' : '')
+  return formatEmailRupees(miss) + ' to refill. It refills slowly from new money' + (efSip ? ' (about ' + formatEmailRupees(efSip) + ' a month for a year)' : '')
     + ', never by selling equity in a falling market.';
 }
 

@@ -961,75 +961,82 @@ function buildDashboardPDFHTML(data) {
     }
 
     // All goals together: one amount to add (the money and the SIPs are shared, so there is no SIP per goal), worked
-    // out on the whole plan by the app's goals code: once, a month, or by moving SIPs for a year, with the funds to use
-    // (the same choices as Goals → Action needed). Without the amounts, the email names the goals and sends to the app.
+    // out on the whole plan by the app's goals code. Three choices, pick one: once, every month, or move SIPs for a year,
+    // each with its amount and where it goes; the units and every SIP change are in the app (Goals → Action needed).
     if (goalAdd.any) {
-      h += '<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:8px;padding:12px 14px;margin-top:12px">';
-      h += '<div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:6px">All goals together need more money</div>';
-      h += '<div style="font-size:12px;color:#334155;line-height:1.6">' + goalAdd.goals.map(function (x) { return _escHtml(x.goalName) + ' <span style="color:#7c3aed;font-weight:700;white-space:nowrap">' + _fmtCur(x.gap) + (x.ef ? ' to refill' : ' short') + '</span>'; }).join(' &middot; ') + '</div>';
-      if (goalAdd.lump > 0 || goalAdd.sip > 0) {
-        var gaRow = function (left, right) {
-          return '<tr><td style="padding:3px 0;font-size:12px;color:#334155;line-height:1.45;vertical-align:top">' + left + '</td>'
-            + '<td style="padding:3px 0 3px 10px;font-size:12px;color:#1e293b;text-align:right;white-space:nowrap;vertical-align:top">' + right + '</td></tr>';
-        };
-        var gaHead = function (label, sub, amt) {
-          return '<tr><td style="padding:10px 0 2px;font-size:10px;font-weight:700;color:#7c3aed;letter-spacing:.6px;text-transform:uppercase">' + label
-            + (sub ? ' <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#64748b">' + sub + '</span>' : '') + '</td>'
-            + '<td style="padding:10px 0 2px 10px;font-size:13px;font-weight:700;color:#1e293b;text-align:right;white-space:nowrap">' + (amt || '') + '</td></tr>';
-        };
-        var gaNote = function (t) { return '<tr><td colspan="2" style="padding:1px 0 2px;font-size:11px;color:#64748b;line-height:1.45">' + t + '</td></tr>'; };
-        var gaTag = function (k) {
-          var c = k === 'debt' || k === 'raise' ? '#2563eb' : '#059669', bg = k === 'debt' || k === 'raise' ? '#eff6ff' : '#ecfdf5';
-          return '<span style="font-size:9px;font-weight:700;color:' + c + ';background:' + bg + ';padding:1px 5px;border-radius:3px;margin-right:5px;text-transform:uppercase;letter-spacing:.3px">' + k + '</span>';
-        };
-        var gaIn = function (fund, portfolio, none) {
-          return (fund ? _escHtml(fund) : none) + (portfolio ? ' <span style="color:#94a3b8">in ' + _escHtml(portfolio) + '</span>' : '');
-        };
-        var gaFromTo = function (from, to) { return from > 0 ? '<s style="color:#94a3b8">' + _fmtCur(from) + '</s> &rarr; <b>' + (to > 0 ? _fmtCur(to) : 'stop') + '</b>' : '<b>' + _fmtCur(to) + '</b>'; };
-        var t = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:4px">';
-        if (goalAdd.lump > 0) {
-          t += gaHead('Once', '', _fmtCur(goalAdd.lump));
-          (goalAdd.buys || []).forEach(function (b) {
-            t += gaRow(gaTag(b.kind) + (b.fund || b.kind === 'debt' ? gaIn(b.fund, b.portfolio, 'A debt or liquid fund of your choice') : (b.portfolio ? _escHtml(b.portfolio) + ' <span style="color:#94a3b8">portfolio</span>' : 'An equity fund of your choice')), _fmtCur(b.amount));
-          });
+      var gaAcc = '#7c3aed', gaInk = '#1e293b', gaSoft = '#94a3b8';
+      var gaFirst = function (name) { return String(name || '').split(' ')[0]; };
+      var gaCircle = function (n) { return '<span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + gaAcc + ';color:#ffffff;font-size:11px;font-weight:700;line-height:20px;text-align:center">' + n + '</span>'; };
+      var gaRows = [];
+      var gaRow = function (title, line, sub, amt, per) {
+        var top = gaRows.length ? 'border-top:1px solid #f1f5f9;' : '';
+        gaRows.push('<tr><td style="' + top + 'width:28px;padding:12px 0;vertical-align:top">' + gaCircle(gaRows.length + 1) + '</td>'
+          + '<td style="' + top + 'padding:12px 10px;vertical-align:top"><div style="font-size:13px;font-weight:600;color:' + gaInk + '">' + title + '</div>'
+          + (line ? '<div style="font-size:12px;color:#475569;margin-top:2px;line-height:1.45">' + line + '</div>' : '')
+          + (sub ? '<div style="font-size:11px;color:' + gaSoft + ';margin-top:1px;line-height:1.45">' + sub + '</div>' : '') + '</td>'
+          + '<td style="' + top + 'padding:12px 0;vertical-align:top;text-align:right;white-space:nowrap"><span style="font-size:15px;font-weight:700;color:' + gaInk + '">' + amt + '</span>'
+          + (per ? '<span style="font-size:11px;color:' + gaSoft + '">' + per + '</span>' : '') + '</td></tr>');
+      };
+      var gaFund = function (fund, kind) { return fund ? _escHtml(fund) : (kind === 'debt' ? 'a debt or liquid fund of your choice' : 'an equity fund of your choice'); };
+      if (goalAdd.lump > 0) {
+        var buys = goalAdd.buys || [];
+        if (buys.length === 1) gaRow('Add once', 'into ' + gaFund(buys[0].fund, buys[0].kind), _escHtml(buys[0].portfolio || ''), formatEmailRupees(goalAdd.lump));
+        else {
+          // one line for the debt part and one for the equity part, not a line per fund
+          var lumpLines = ['debt', 'equity'].map(function (k) {
+            var bs = buys.filter(function (b) { return b.kind === k; });
+            if (!bs.length) return '';
+            var amt = bs.reduce(function (t, b) { return t + b.amount; }, 0);
+            var ports = bs.map(function (b) { return b.portfolio; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+            var where = bs.length === 1 ? gaFund(bs[0].fund, k) : bs.length + ' ' + k + ' funds';
+            return formatEmailRupees(amt) + ' in ' + where + (ports.length === 1 ? ' <span style="color:' + gaSoft + '">&middot; ' + _escHtml(ports[0]) + '</span>' : '');
+          }).filter(Boolean);
+          gaRow('Add once', lumpLines.join('<br>'), '', formatEmailRupees(goalAdd.lump));
         }
-        if (goalAdd.sip > 0) {
-          t += gaHead(goalAdd.lump > 0 ? 'Or a month' : 'A month', 'more in SIPs', _fmtCur(goalAdd.sip));
-          (goalAdd.sipRows || []).forEach(function (r) {
-            t += gaRow(gaTag(r.kind) + (r.kind === 'debt' ? gaIn(r.fund, r.portfolio, 'A debt or liquid fund of your choice') : (r.portfolio ? _escHtml(r.portfolio) + ' <span style="color:#94a3b8">portfolio SIP</span>' : 'A new SIP in an equity fund')),
-              r.portfolio || (r.kind === 'debt' && r.fund) ? gaFromTo(r.from, r.from + r.add) : '<b>' + _fmtCur(r.add) + '</b>');
-          });
-          if (goalAdd.efSip > 0) t += gaNote(_fmtCur(goalAdd.efSip) + ' a month of it refills the emergency fund in about a year; then put that part in an equity fund.');
-        }
-        var mvo = goalAdd.move;
-        if (mvo) {
-          t += gaHead('Or move SIPs', 'for ' + mvo.months + ' months, then put them back', _fmtCur(mvo.total) + '<span style="font-size:11px;font-weight:400;color:#64748b">/mo</span>');
-          mvo.rows.forEach(function (r) {
-            if (mvo.rows.length > 1 && r.owner) t += gaNote('<b style="color:#334155">' + _escHtml(r.owner) + '\'s SIPs</b>');
-            r.cuts.forEach(function (c) { t += gaRow(gaTag('lower') + gaIn(c.fund, c.portfolio, ''), gaFromTo(c.from, c.to)); });
-            t += gaRow(gaTag('raise') + gaIn(r.fund, r.portfolio, 'A liquid fund of your choice'), r.fund && r.from > 0 ? gaFromTo(r.from, r.from + r.amount) : '<b>' + _fmtCur(r.amount) + '</b>');
-          });
-          t += gaNote(mvo.newSip > 0 ? 'Your other goals get these SIPs back after the year, but they still need <b style="color:#334155">' + _fmtCur(mvo.newSip) + '</b> a month more of new money.'
-            : 'No new money needed: with these SIPs moved for a year, all your goals still reach their amounts.');
-        }
-        t += '</table>';
-        h += t;
-        var rf = goalAdd.refill;
-        if (rf) {
-          h += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:8px 10px;margin-top:10px;font-size:11px;color:#065f46;line-height:1.5">'
-            + '<b>Optional: refill the emergency fund now.</b> The market is good (your equity funds are ' + rf.below + '% below their high), so you can move '
-            + _fmtCur(rf.total) + ' from equity: ' + rf.steps.map(function (st) {
-              return st.sells.map(function (x) { return _escHtml(x.fund) + ' ' + _fmtCur(x.value); }).join(', ') + ' &rarr; ' + _escHtml(st.buy || 'a liquid fund') + (st.portfolio ? ' in ' + _escHtml(st.portfolio) : '');
-            }).join('; ') + '. Then its monthly part above is not needed.</div>';
-        }
-        h += '<div style="font-size:11px;color:#64748b;margin-top:8px;line-height:1.5">Your money and SIPs are shared by all goals: safe money goes first to goals due in the next 5 years, then to the emergency fund, which refills slowly from new money, never by selling equity in a falling market. '
-          + 'The units to buy and sell are in the app: <strong>Goals → Action needed</strong>.'
-          + (goalAdd.running > 0 ? ' SIPs running now: ' + _fmtCur(goalAdd.running) + ' a month.' : '') + '</div>';
-      } else {
-        h += '<div style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Your money and SIPs are shared by all goals: safe money goes first to goals due in the next 5 years, then to the emergency fund. The emergency fund refills slowly from new money, never by selling equity. '
-          + 'Open <strong>Goals → Action needed</strong> in the app: it shows one amount once, or one SIP a month, after which no goal is short, and the funds to put it in.'
-          + (goalAdd.running > 0 ? ' SIPs running now: ' + _fmtCur(goalAdd.running) + ' a month.' : '') + '</div>';
       }
+      if (goalAdd.sip > 0) {
+        var sipLines = (goalAdd.sipRows || []).map(function (r) {
+          var change = ' ' + formatEmailRupees(r.from) + ' &rarr; ' + formatEmailRupees(r.from + r.add);
+          if (r.kind === 'debt') return r.fund && r.from > 0 ? 'SIP in ' + _escHtml(r.fund) + change : formatEmailRupees(r.add) + ' SIP in ' + gaFund(r.fund, 'debt');
+          return r.portfolio && r.from > 0 ? _escHtml(r.portfolio) + ' SIP' + change : formatEmailRupees(r.add) + ' SIP in ' + (r.portfolio ? _escHtml(r.portfolio) : 'an equity fund');
+        });
+        gaRow('Add every month', sipLines.join('<br>'), goalAdd.efSip > 0 ? formatEmailRupees(goalAdd.efSip) + ' of it refills the emergency fund in a year' : '', formatEmailRupees(goalAdd.sip), '/mo');
+      }
+      var mvo = goalAdd.move;
+      if (mvo) {
+        var mvLine = mvo.rows.map(function (r) {
+          var who = r.owner ? _escHtml(gaFirst(r.owner)) + '\'s ' : '';
+          var what = r.cuts.length === 1 ? who + _escHtml(r.cuts[0].fund) + ' SIP' : r.cuts.length + ' of ' + (who || 'your ') + 'equity SIPs';
+          return what + ' &rarr; ' + (r.fund ? _escHtml(r.fund) : 'a liquid fund');
+        }).join('<br>');
+        gaRow('Move SIPs for a year', mvLine, mvo.newSip > 0 ? '+ ' + formatEmailRupees(mvo.newSip) + '/mo new money for the other goals' : 'no new money needed', formatEmailRupees(mvo.total), '/mo');
+      }
+      h += '<div style="margin-top:14px;border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;padding:14px 14px 12px">';
+      h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
+        + '<td style="width:30px;vertical-align:top"><div style="width:30px;height:30px;border-radius:50%;background:#f5f3ff;color:' + gaAcc + ';font-size:15px;font-weight:700;line-height:30px;text-align:center">&#8377;</div></td>'
+        + '<td style="vertical-align:top;padding-left:10px"><div style="font-size:14px;font-weight:700;color:' + gaInk + '">Your goals need more money</div>'
+        + '<div style="font-size:12px;color:#64748b;margin-top:3px;line-height:1.5">' + goalAdd.goals.map(function (x) { return _escHtml(x.goalName) + ' <b style="color:#334155">' + formatEmailRupees(x.gap) + '</b>' + (x.ef ? ' to refill' : ' short'); }).join(' &middot; ') + '</div></td>'
+        + '</tr></tbody></table>';
+      if (gaRows.length) {
+        h += '<div style="font-size:10px;font-weight:700;letter-spacing:.8px;color:' + gaSoft + ';margin:14px 0 2px">' + (gaRows.length > 1 ? 'PICK ONE' : 'WHAT TO DO') + '</div>';
+        h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>' + gaRows.join('') + '</tbody></table>';
+      } else {
+        // the server's own copy of the rules ran (no amounts): the app has them
+        h += '<div style="font-size:12px;color:#475569;margin-top:10px;line-height:1.5">The app works out one amount for all of them: once, or a SIP a month, and the funds to put it in.</div>';
+      }
+      var rf = goalAdd.refill;
+      if (rf) {
+        var rfFrom = [], rfTo = [];
+        rf.steps.forEach(function (st) {
+          st.sells.forEach(function (x) { if (rfFrom.indexOf(x.fund) < 0) rfFrom.push(x.fund); });
+          var to = st.buy || 'a liquid fund'; if (rfTo.indexOf(to) < 0) rfTo.push(to);
+        });
+        h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f8fafc;border-radius:8px;margin-top:10px"><tbody><tr>'
+          + '<td style="width:14px;padding:11px 0 0 12px;vertical-align:top"><div style="width:8px;height:8px;border-radius:50%;background:#10b981"></div></td>'
+          + '<td style="padding:8px 12px 8px 8px;font-size:12px;color:#475569;line-height:1.5"><b style="color:' + gaInk + '">Optional &middot; the market is good:</b> refill the emergency fund now by moving '
+          + '<b style="color:' + gaInk + '">' + formatEmailRupees(rf.total) + '</b> from ' + rfFrom.map(_escHtml).join(', ') + ' to ' + rfTo.map(_escHtml).join(', ') + '.</td></tr></tbody></table>';
+      }
+      h += '<div style="margin-top:12px"><a href="https://capitalfriends.in/goals?tab=month" style="display:inline-block;background:' + gaAcc + ';color:#ffffff;font-size:12px;font-weight:600;text-decoration:none;padding:9px 16px;border-radius:6px">See the steps in Capital Friends &rarr;</a></div>';
       h += '</div>';
     } else if (anyPlan && !anyShort) {
       h += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12px;color:#065f46">&#10003; <strong>All goals together have what they need today.</strong> Nothing to add'
@@ -1293,6 +1300,15 @@ function formatEmailCurrency(amount) {
   else if (abs >= 100000) fmt = '\u20B9' + (abs / 100000).toFixed(2) + ' L';
   else if (abs >= 1000) fmt = '\u20B9' + (abs / 1000).toFixed(2) + ' K';
   else fmt = '\u20B9' + (abs === Math.floor(abs) ? abs.toFixed(0) : abs.toFixed(2));
+  return neg ? '-' + fmt : fmt;
+}
+
+/** Rupees the way the app writes them: ₹38,500 under a lakh (Indian grouping), ₹7.04 L and ₹1.20 Cr above. */
+function formatEmailRupees(amount) {
+  var n = Math.round(Number(amount) || 0), neg = n < 0, abs = Math.abs(n), fmt;
+  if (abs >= 10000000) fmt = '₹' + (abs / 10000000).toFixed(2) + ' Cr';
+  else if (abs >= 100000) fmt = '₹' + (abs / 100000).toFixed(2) + ' L';
+  else { var t = String(abs); fmt = '₹' + (t.length > 3 ? t.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + t.slice(-3) : t); }
   return neg ? '-' + fmt : fmt;
 }
 
