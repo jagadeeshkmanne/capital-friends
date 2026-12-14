@@ -45,7 +45,10 @@ export function goalStatus(p, now = new Date()) {
     if (retShort > 1000) { tone = 'warn'; badge = `Retired · ${L(retShort)} short`; gap = ['warn', `${L(retShort)} short`]; gapNote = 'of the goal amount'; short = retShort }
     else { badge = 'Retired · on track' }
   } else if (p.state === 'short') {
-    tone = 'warn'; short = -p.gap; badge = `${L(short)} short`; gap = ['warn', badge]; gapNote = 'today'
+    tone = 'warn'; short = -p.gap
+    // the emergency fund refills slowly from new money (Add money), never by selling equity
+    if (g.goalType === 'Emergency Fund') { badge = `Refill · ${L(short)} to go`; gap = ['warn', `${L(short)} to go`]; gapNote = 'refill it from new money, within a year' }
+    else { badge = `${L(short)} short`; gap = ['warn', badge]; gapNote = 'today' }
   } else if (p.state === 'filling') {
     // the emergency fund, filled by the SIPs already running into debt funds: nothing to add
     const m = Math.max(1, p.fillMonths || 12)

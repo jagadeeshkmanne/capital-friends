@@ -1,6 +1,6 @@
 // Building blocks of the Mutual Funds screens: the summary, the three profits, the action strip, tabs, search + sort,
 // and the portfolio / fund cards. Styles are in mf.css (class names start with mf-).
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams, useLocation } from 'react-router-dom'
 import { benchLayout } from './benchLayout'
 import { keepScroll } from '../../../utils/scrollKeep'
@@ -140,43 +140,56 @@ export function BenchRow({ pid = null, onOpen }) {
   lo = mid - span * 0.56; hi = mid + span * 0.56
   const x = (v) => ((v - lo) / (hi - lo)) * 100
   const beat = pts.filter((p) => p.y > p.v).length
-  // names under the line, measured in the bar's own font: each under its dot; close ones share one label
-  const labs = pts.slice().sort((a, b) => a.v - b.v)
+  // Laptop: You and the indexes on one line, each one's % above its dot and its name under it (You in the accent
+  // colour), measured in the line's own font. Dots so close that their labels would touch share one label (benchLayout):
+  // side by side, each % right above its own name, or one under the other. Phone: You, then a card per index.
+  const items = [...pts.map((p) => ({ key: p.key, name: p.name, v: p.v, y: p.y })), { key: 'you', name: who, v: you, me: true }].sort((a, b) => a.v - b.v)
   const ff = el ? getComputedStyle(el).fontFamily : 'sans-serif'
-  const groups = w
-    ? benchLayout(labs.map((p) => ({ px: (x(p.v) / 100) * w,
-      lw: Math.ceil(textW(`${p.name} `, `400 11px ${ff}`) + textW(fr(p.v), `600 11px ${ff}`)) + 2 })), w,
-      { gap: 12, sep: Math.ceil(textW('·', `400 11px ${ff}`)) + 12 })
-    : labs.map((_, i) => ({ m: [i], stack: false, left: null }))
+  const slot = items.map((it) => Math.ceil(Math.max(textW(it.name, `${it.me ? 700 : 400} 11px ${ff}`), textW(fr(it.v), `${it.me ? 700 : 600} 11px ${ff}`))) + 2)
+  const SEP = el ? Math.ceil(textW('·', `400 11px ${ff}`)) + 12 : 15
+  const groups = w ? benchLayout(items.map((it, i) => ({ px: (x(it.v) / 100) * w, lw: slot[i] })), w, { gap: 12, sep: SEP })
+    : items.map((_, i) => ({ m: [i], stack: false, left: null }))
   const lines = Math.max(1, ...groups.map((g) => (g.stack ? g.m.length : 1)))
-  const pillW = (who.length + 7) * 7 + 16
-  const pill = w ? { left: Math.min(Math.max(0, (x(you) / 100) * w - pillW / 2), Math.max(0, w - pillW)) } : { left: `${x(you)}%`, transform: 'translateX(-50%)' }
+  const ly = 13 * lines + 8   // the middle of the line: the % labels above it, the names under it
   const when = byYear ? `a year since ${monOf(from)}` : `since ${monOf(from)}`
+  const gapOf = (p) => `you ${p.y >= p.v ? '+' : '−'}${Math.abs((p.y - p.v) * 100).toFixed(1)}%`
   const say = `${who} ${fr(you)} ${when}` + pts.map((p) => `, ${p.name} ${fr(p.v)}`).join('') + (pts.length ? `. Beat ${beat} of ${pts.length}.` : '')
+  const label = (g, row) => {
+    const n = g.stack ? g.m.length : 1
+    // above the line a stacked label grows upwards, so each % stays next to the line in the same order as the names
+    const order = row === 'pc' && g.stack ? g.m.slice().reverse() : g.m
+    const pos = g.left == null ? { left: `${x(items[g.m[0]].v)}%`, transform: 'translateX(-50%)' } : { left: g.left, width: g.width, textAlign: g.align }
+    return (
+      <span key={row + g.m.map((i) => items[i].key).join('-')} className={`lb ${row}${g.stack ? ' st' : ''}`} style={{ top: row === 'pc' ? ly - 8 - 13 * n : ly + 7, ...pos }}>
+        {order.map((i, k) => {
+          const it = items[i]
+          return (
+            <Fragment key={it.key}>
+              {k > 0 && !g.stack && <span className="sp" style={{ width: SEP }} aria-hidden="true">·</span>}
+              <span className={`it${it.me ? ' you' : ''}`} style={g.stack || g.left == null ? undefined : { width: slot[i] }}
+                title={it.me ? undefined : `${it.name}: ${fr(it.v)}${byYear ? ' a year' : ''} · ${gapOf(it)}`}>{row === 'pc' ? fr(it.v) : it.name}</span>
+            </Fragment>
+          )
+        })}
+      </span>
+    )
+  }
   return (
     <button type="button" className="mf-bench v" onClick={onOpen} aria-label={`Against the index: ${say} Open Performance`}>
       <span className="mf-bh"><b>vs index</b><small>{when}</small></span>
-      <span className="mf-bt" ref={setEl} style={lines > 1 ? { height: 52 + (lines - 1) * 13 } : undefined}>
+      <span className="mf-bt" ref={setEl} style={{ '--ly': `${ly}px`, height: ly + 8 + 13 * lines }}>
         <i className="ln" />
         <i className="ln up" style={{ width: `${x(you)}%` }} />
         <i className="ln down" style={{ left: `${x(you)}%` }} />
         {pts.map((p) => <i key={p.key} className={`dot ${p.y > p.v ? 'up' : 'down'}`} style={{ left: `${x(p.v)}%` }} />)}
         <i className="me" style={{ left: `${x(you)}%` }} />
-        <span className="pl" style={pill}>{who} <b>{fr(you)}</b></span>
-        {groups.map((g) => (
-          <span key={g.m.map((i) => labs[i].key).join('-')} className={`lb${g.stack ? ' st' : ''}`}
-            style={g.left == null ? { left: `${x(labs[g.m[0]].v)}%`, transform: 'translateX(-50%)' }
-              : { left: g.left, ...(g.stack ? { width: g.width, textAlign: g.align } : {}) }}>
-            {g.m.map((i, k) => {
-              const l = labs[i]
-              return (
-                <span key={l.key} className="it"
-                  title={`${l.name}: ${fr(l.v)}${byYear ? ' a year' : ''} · ${who.toLowerCase()} ${l.y >= l.v ? '+' : '−'}${Math.abs((l.y - l.v) * 100).toFixed(1)}%`}>
-                  {k > 0 && !g.stack && <span className="sp" aria-hidden="true">·</span>}{l.name} <b>{fr(l.v)}</b>
-                </span>
-              )
-            })}
-          </span>
+        {groups.map((g) => label(g, 'pc'))}
+        {groups.map((g) => label(g, 'nm'))}
+      </span>
+      <span className="mf-bcs" aria-hidden="true">
+        <span className="mf-bme"><b>{fr(you)}</b><small>{pid ? 'this portfolio' : 'you'}{byYear ? ', a year' : ''}</small></span>
+        {pts.map((p) => (
+          <span key={p.key} className="mf-bc"><small>{p.name}</small><b>{fr(p.v)}</b><em className={p.y > p.v ? 'up' : 'down'}>{gapOf(p)}</em></span>
         ))}
       </span>
       <span className="mf-bv">{hs ? <>Beat <b>{beat} of {pts.length}</b></> : <span className="dim">…</span>}<ChevronRight size={14} /></span>

@@ -960,15 +960,76 @@ function buildDashboardPDFHTML(data) {
       h += '</div>'; // close goal card
     }
 
-    // All goals together: one amount to add (the money and the SIPs are shared, so there is no SIP per goal). The app
-    // works it out on the whole plan (new money fills the nearest goals first), so the email names the goals and sends there.
+    // All goals together: one amount to add (the money and the SIPs are shared, so there is no SIP per goal), worked
+    // out on the whole plan by the app's goals code: once, a month, or by moving SIPs for a year, with the funds to use
+    // (the same choices as Goals → Action needed). Without the amounts, the email names the goals and sends to the app.
     if (goalAdd.any) {
       h += '<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:8px;padding:12px 14px;margin-top:12px">';
       h += '<div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:6px">All goals together need more money</div>';
-      h += '<div style="font-size:12px;color:#334155;line-height:1.6">' + goalAdd.goals.map(function (x) { return _escHtml(x.goalName) + ' <span style="color:#7c3aed;font-weight:700;white-space:nowrap">' + _fmtCur(x.gap) + ' short</span>'; }).join(' &middot; ') + '</div>';
-      h += '<div style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Your money and SIPs are shared by all goals: they fill the emergency fund first, then the nearest goal. '
-        + 'Open <strong>Goals → Action needed</strong> in the app: it shows one amount once, or one SIP a month, after which no goal is short, and the funds to put it in.'
-        + (goalAdd.running > 0 ? ' SIPs running now: ' + _fmtCur(goalAdd.running) + ' a month.' : '') + '</div>';
+      h += '<div style="font-size:12px;color:#334155;line-height:1.6">' + goalAdd.goals.map(function (x) { return _escHtml(x.goalName) + ' <span style="color:#7c3aed;font-weight:700;white-space:nowrap">' + _fmtCur(x.gap) + (x.ef ? ' to refill' : ' short') + '</span>'; }).join(' &middot; ') + '</div>';
+      if (goalAdd.lump > 0 || goalAdd.sip > 0) {
+        var gaRow = function (left, right) {
+          return '<tr><td style="padding:3px 0;font-size:12px;color:#334155;line-height:1.45;vertical-align:top">' + left + '</td>'
+            + '<td style="padding:3px 0 3px 10px;font-size:12px;color:#1e293b;text-align:right;white-space:nowrap;vertical-align:top">' + right + '</td></tr>';
+        };
+        var gaHead = function (label, sub, amt) {
+          return '<tr><td style="padding:10px 0 2px;font-size:10px;font-weight:700;color:#7c3aed;letter-spacing:.6px;text-transform:uppercase">' + label
+            + (sub ? ' <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#64748b">' + sub + '</span>' : '') + '</td>'
+            + '<td style="padding:10px 0 2px 10px;font-size:13px;font-weight:700;color:#1e293b;text-align:right;white-space:nowrap">' + (amt || '') + '</td></tr>';
+        };
+        var gaNote = function (t) { return '<tr><td colspan="2" style="padding:1px 0 2px;font-size:11px;color:#64748b;line-height:1.45">' + t + '</td></tr>'; };
+        var gaTag = function (k) {
+          var c = k === 'debt' || k === 'raise' ? '#2563eb' : '#059669', bg = k === 'debt' || k === 'raise' ? '#eff6ff' : '#ecfdf5';
+          return '<span style="font-size:9px;font-weight:700;color:' + c + ';background:' + bg + ';padding:1px 5px;border-radius:3px;margin-right:5px;text-transform:uppercase;letter-spacing:.3px">' + k + '</span>';
+        };
+        var gaIn = function (fund, portfolio, none) {
+          return (fund ? _escHtml(fund) : none) + (portfolio ? ' <span style="color:#94a3b8">in ' + _escHtml(portfolio) + '</span>' : '');
+        };
+        var gaFromTo = function (from, to) { return from > 0 ? '<s style="color:#94a3b8">' + _fmtCur(from) + '</s> &rarr; <b>' + (to > 0 ? _fmtCur(to) : 'stop') + '</b>' : '<b>' + _fmtCur(to) + '</b>'; };
+        var t = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:4px">';
+        if (goalAdd.lump > 0) {
+          t += gaHead('Once', '', _fmtCur(goalAdd.lump));
+          (goalAdd.buys || []).forEach(function (b) {
+            t += gaRow(gaTag(b.kind) + (b.fund || b.kind === 'debt' ? gaIn(b.fund, b.portfolio, 'A debt or liquid fund of your choice') : (b.portfolio ? _escHtml(b.portfolio) + ' <span style="color:#94a3b8">portfolio</span>' : 'An equity fund of your choice')), _fmtCur(b.amount));
+          });
+        }
+        if (goalAdd.sip > 0) {
+          t += gaHead(goalAdd.lump > 0 ? 'Or a month' : 'A month', 'more in SIPs', _fmtCur(goalAdd.sip));
+          (goalAdd.sipRows || []).forEach(function (r) {
+            t += gaRow(gaTag(r.kind) + (r.kind === 'debt' ? gaIn(r.fund, r.portfolio, 'A debt or liquid fund of your choice') : (r.portfolio ? _escHtml(r.portfolio) + ' <span style="color:#94a3b8">portfolio SIP</span>' : 'A new SIP in an equity fund')),
+              r.portfolio || (r.kind === 'debt' && r.fund) ? gaFromTo(r.from, r.from + r.add) : '<b>' + _fmtCur(r.add) + '</b>');
+          });
+          if (goalAdd.efSip > 0) t += gaNote(_fmtCur(goalAdd.efSip) + ' a month of it refills the emergency fund in about a year; then put that part in an equity fund.');
+        }
+        var mvo = goalAdd.move;
+        if (mvo) {
+          t += gaHead('Or move SIPs', 'for ' + mvo.months + ' months, then put them back', _fmtCur(mvo.total) + '<span style="font-size:11px;font-weight:400;color:#64748b">/mo</span>');
+          mvo.rows.forEach(function (r) {
+            if (mvo.rows.length > 1 && r.owner) t += gaNote('<b style="color:#334155">' + _escHtml(r.owner) + '\'s SIPs</b>');
+            r.cuts.forEach(function (c) { t += gaRow(gaTag('lower') + gaIn(c.fund, c.portfolio, ''), gaFromTo(c.from, c.to)); });
+            t += gaRow(gaTag('raise') + gaIn(r.fund, r.portfolio, 'A liquid fund of your choice'), r.fund && r.from > 0 ? gaFromTo(r.from, r.from + r.amount) : '<b>' + _fmtCur(r.amount) + '</b>');
+          });
+          t += gaNote(mvo.newSip > 0 ? 'Your other goals get these SIPs back after the year, but they still need <b style="color:#334155">' + _fmtCur(mvo.newSip) + '</b> a month more of new money.'
+            : 'No new money needed: with these SIPs moved for a year, all your goals still reach their amounts.');
+        }
+        t += '</table>';
+        h += t;
+        var rf = goalAdd.refill;
+        if (rf) {
+          h += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:8px 10px;margin-top:10px;font-size:11px;color:#065f46;line-height:1.5">'
+            + '<b>Optional: refill the emergency fund now.</b> The market is good (your equity funds are ' + rf.below + '% below their high), so you can move '
+            + _fmtCur(rf.total) + ' from equity: ' + rf.steps.map(function (st) {
+              return st.sells.map(function (x) { return _escHtml(x.fund) + ' ' + _fmtCur(x.value); }).join(', ') + ' &rarr; ' + _escHtml(st.buy || 'a liquid fund') + (st.portfolio ? ' in ' + _escHtml(st.portfolio) : '');
+            }).join('; ') + '. Then its monthly part above is not needed.</div>';
+        }
+        h += '<div style="font-size:11px;color:#64748b;margin-top:8px;line-height:1.5">Your money and SIPs are shared by all goals: safe money goes first to goals due in the next 5 years, then to the emergency fund, which refills slowly from new money, never by selling equity in a falling market. '
+          + 'The units to buy and sell are in the app: <strong>Goals → Action needed</strong>.'
+          + (goalAdd.running > 0 ? ' SIPs running now: ' + _fmtCur(goalAdd.running) + ' a month.' : '') + '</div>';
+      } else {
+        h += '<div style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Your money and SIPs are shared by all goals: safe money goes first to goals due in the next 5 years, then to the emergency fund. The emergency fund refills slowly from new money, never by selling equity. '
+          + 'Open <strong>Goals → Action needed</strong> in the app: it shows one amount once, or one SIP a month, after which no goal is short, and the funds to put it in.'
+          + (goalAdd.running > 0 ? ' SIPs running now: ' + _fmtCur(goalAdd.running) + ' a month.' : '') + '</div>';
+      }
       h += '</div>';
     } else if (anyPlan && !anyShort) {
       h += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12px;color:#065f46">&#10003; <strong>All goals together have what they need today.</strong> Nothing to add'

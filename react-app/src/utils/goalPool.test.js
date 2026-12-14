@@ -271,9 +271,10 @@ describe('corner cases (ages, timelines, shortages)', () => {
     expect(p.eqTarget).toBeGreaterThan(0)
     expect(p.steps.some((s) => s.t === 'ready')).toBe(false)
   })
-  it('emergency fund with only equity available still gets money (the plan then moves it to safe)', () => {
+  it('the emergency fund never holds equity: with only equity there it is short (it refills from new money) and the equity stays free', () => {
     const r = sharePool({ goals: [g('EF', 'Emergency Fund', 0.5, 6e5)], items: [EQ(1e6)], now })
-    expect(r.byGoal.EF.got).toBeCloseTo(6e5, -2)
+    expect(r.byGoal.EF.got).toBe(0)
+    expect(r.extra).toBeCloseTo(1e6, -2)
   })
   it('no investments / no goals / bad data: no crash', () => {
     expect(sharePool({ goals: [g('RET', 'Retirement', 20, 5e7)], items: [], now }).byGoal.RET.got).toBe(0)
@@ -304,7 +305,7 @@ describe('corner cases (ages, timelines, shortages)', () => {
     expect(poolItems({ otherInvList: [rsu], eqOf, choice: { on: ['RSU'] } })[0].included).toBe(true)
   })
 
-  it('money short: the date decides who is filled first, not the Priority; the emergency fund always first', () => {
+  it('money short: the date decides who is filled first, not the Priority; the emergency fund takes safe money only', () => {
     const items = [EQ(3e6), SF(1e6)]
     const a = g('EDU', 'Education', 8, 6e6), b = g('HOUSE', 'House Purchase', 4, 8e6)
     for (const goals of [[a, b], [{ ...a, priority: 'High' }, { ...b, priority: 'Low' }]]) {
@@ -312,13 +313,22 @@ describe('corner cases (ages, timelines, shortages)', () => {
       expect(r.byGoal.HOUSE.got).toBeCloseTo(Math.min(r.byGoal.HOUSE.want, 4e6), -2) // the nearer goal first
       expect(r.byGoal.EDU.got).toBeCloseTo(4e6 - r.byGoal.HOUSE.got, -2)             // the farther one: what is left
     }
-    // the emergency fund comes first, in full, even when the only money left for it is equity
+    // the emergency fund takes the safe money (the education goal is 8 years away), but never equity: it is ₹1 L short,
+    // and refills from new money; the equity goes to the far goal
     const r3 = sharePool({ goals: [{ ...a, priority: 'High' }, g('EF', 'Emergency Fund', 0.5, 6e5)], items: [SF(5e5), EQ(1e6)], now })
-    expect(r3.byGoal.EF.got).toBeCloseTo(6e5, -2) // (the plan then moves its equity part to safe money)
-    // ... and with no safe money at all, while a far goal of the same person would like all the equity
+    expect(r3.byGoal.EF.got).toBeCloseTo(5e5, -2)
+    expect(r3.byGoal.EDU.got).toBeCloseTo(1e6, -2)
+    // ... and with no safe money at all: the emergency fund holds nothing, a far goal of the same person takes the equity
     const r4 = sharePool({ goals: [g('RET', 'Retirement', 20, 5e7, 'J'), g('EF', 'Emergency Fund', 0.5, 6e5, 'J')], items: [EQ(2e6, 'J')], now })
-    expect(r4.byGoal.EF.got).toBeCloseTo(6e5, -2)
-    expect(r4.byGoal.RET.got).toBeCloseTo(1.4e6, -2)
+    expect(r4.byGoal.EF.got).toBe(0)
+    expect(r4.byGoal.RET.got).toBeCloseTo(2e6, -2)
+    // a goal in its last 5 years keeps its safe money ahead of the emergency fund: after the emergency fund is used,
+    // the near goal is not made to sell equity; the emergency fund is short and refills slowly
+    const house = g('HOUSE', 'House Purchase', 1, 1e6)
+    const r5 = sharePool({ goals: [house, g('EF', 'Emergency Fund', 0.5, 6e5)], items: [SF(1e6), EQ(2e6)], now })
+    const hm = r5.byGoal.HOUSE
+    expect(hm.gotSafe).toBeGreaterThanOrEqual(hm.want * (1 - hm.eq) - 1)
+    expect(r5.byGoal.EF.got).toBeLessThan(1e6 - hm.gotSafe + 1)
   })
 })
 

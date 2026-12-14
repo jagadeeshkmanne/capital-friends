@@ -220,25 +220,31 @@ describe('one pot · debt and equity for all goals', () => {
     }
   })
 
-  it('all the money in equity, enough in total: one step moves what the goals need in debt, the emergency fund included', () => {
+  it('all the money in equity, enough in total: a step moves what the near goals need in debt; the emergency fund is refilled with new money, never by a sale', () => {
     const r = run({ mfHoldings: onlyEquity(6), otherInvList: [], stockHoldings: [] })
     const ef = r.plan.goals.find(isEF)
-    expect(ef.has).toBeGreaterThanOrEqual(ef.need * 0.995)                   // filled first, even with no debt money (shares are whole hundredths of a %)
-    expect(r.todo.steps.some((x) => x.t === 'short')).toBe(false)             // nothing to add
+    expect(ef.has).toBeLessThan(1)                                            // it never holds equity, and there is no safe money
+    expect(['short', 'filling']).toContain(ef.state)
+    const s = r.todo.steps.find((x) => x.t === 'short')
+    expect(s).toBeTruthy()                                                    // Add money refills it
+    expect(s.goals.some((g) => g.goalType === 'Emergency Fund')).toBe(true)
+    expect(s.efSip).toBeGreaterThan(0)                                        // a month at a time, within a year
+    expect(r.todo.steps.some((x) => (x.t === 'protect' || x.t === 'warn') && x.goal?.goalType === 'Emergency Fund')).toBe(false)
+    // the moves cover the other goals' debt; the emergency fund's part waits for new money (Add money counts the moves)
     const m = moved(r.todo)
-    expect(m).toBeGreaterThan(ef.need)                                        // at least the emergency fund moves to debt
-    expect(near(m, r.all.debtNeed - r.all.debtHave, Math.max(5000, r.all.debtNeed * 0.02)), `moved ${m} vs debt missing ${r.all.debtNeed - r.all.debtHave}`).toBe(true)
+    expect(near(m + s.toDebt, s.debtNeed - r.all.debtHave, Math.max(5000, s.debtNeed * 0.02)), `moved ${m} + new ${s.toDebt} vs debt missing ${s.debtNeed - r.all.debtHave}`).toBe(true)
     // no debt fund is held, so the buy names none (the app never picks a new fund for you)
     for (const st of r.todo.steps.filter((x) => x.t === 'switch')) for (const b of st.buys) expect(b.fund).toBeNull()
   })
 
-  it('all the money in equity and short: emergency fund first, then nearest; moves + new money give exactly the debt needed', () => {
+  it('all the money in equity and short: the emergency fund holds no equity, the others nearest first; moves + new money give exactly the debt needed', () => {
     const r = run({ mfHoldings: onlyEquity(1), otherInvList: [], stockHoldings: [] })
-    const byDate = r.plan.goals.slice().sort((a, b) => isEF(b) - isEF(a) || a.years - b.years)
-    expect(isEF(byDate[0]) && byDate[0].has >= byDate[0].need * 0.995).toBe(true)
+    const ef = r.plan.goals.find(isEF)
+    expect(ef.has).toBeLessThan(1)
+    const byDate = r.plan.goals.filter((p) => !isEF(p)).sort((a, b) => a.years - b.years)
     // nearest first: once a goal is short, every later goal holds nothing
     const firstShort = byDate.findIndex((p) => p.has < p.need - Math.max(1000, 0.02 * p.need))
-    expect(firstShort).toBeGreaterThan(0)
+    expect(firstShort).toBeGreaterThanOrEqual(0)
     for (const p of byDate.slice(firstShort + 1)) expect(p.has, p.goal.goalName).toBeLessThan(1)
     const s = r.todo.steps.find((x) => x.t === 'short')
     expect(s).toBeTruthy()

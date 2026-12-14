@@ -1,47 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
-import { riskFraction } from '../utils/goalAttribution'
-import { poolItems, sharePool, linksChanged } from '../utils/goalPool'
-import { resolvePortfolioOwners } from '../utils/fundsDashboard'
-import { withPortfolioSip } from '../utils/portfolioSip'
+import { linksChanged } from '../utils/goalPool'
 import { withGoalExtras } from '../utils/goalExtras'
-import { readSetAside, nextSetAside, lockStatus } from '../utils/goalSetAside'
+import { readSetAside, nextSetAside } from '../utils/goalSetAside'
+import { computeGoalPool } from '../utils/goalsCompute'
 
-/** The person's "Money for goals" switches, kept in the Settings tab as JSON { off: [ids], on: [ids] }. */
-export function readPoolChoice(settings) {
-  try { const c = JSON.parse(settings?.GoalsPool || '{}'); return { off: Array.isArray(c.off) ? c.off : [], on: Array.isArray(c.on) ? c.on : [] } } catch { return { off: [], on: [] } }
-}
-
-/** Pool + its share per goal, computed live from today's data (used by the goals page and the sync below). */
-/** The pool share for all goals, from plain data (no React): used by useGoalPool and by the validation tests. */
-export function computeGoalPool(d) {
-  const { goalList, mfPortfolios, mfHoldings: rawHoldings, stockPortfolios, stockHoldings, otherInvList, assetAllocations, settings, members, investmentAccounts, goalPortfolioMappings: savedLinks, mfTransactions, stockTransactions } = d
-  const mfHoldings = withPortfolioSip(rawHoldings, mfPortfolios, d.mfTransactions) // same SIPs as the goals page
-  const allocMap = {}; (assetAllocations || []).forEach((a) => { if (a.assetAllocation) allocMap[a.fundCode] = a.assetAllocation })
-  const eqOf = (h) => riskFraction(h, allocMap) // gold counts as growth, not safe
-  const choice = readPoolChoice(settings)
-  const goals = (withGoalExtras(goalList, settings) || []).filter((g) => g.isActive !== false)
-  // owners: MF portfolios get theirs from the investment account, stock portfolios from the member id
-  const people = members || []
-  const mfP = resolvePortfolioOwners(mfPortfolios, investmentAccounts, people)
-  const stP = (stockPortfolios || []).map((p) => ({ ...p, ownerName: p.ownerName || people.find((m) => m.memberId === p.ownerId)?.memberName || '' }))
-  const withGoal = new Set(goals.map((g) => String(g.familyMemberName || '').trim().toLowerCase()))
-  const kidNames = people.filter((m) => /^(son|daughter)$/i.test(String(m.relationship || '').trim()) && !withGoal.has(String(m.memberName || '').trim().toLowerCase())).map((m) => m.memberName)
-  const kidGoalNames = people.filter((m) => /^(son|daughter)$/i.test(String(m.relationship || '').trim()) && withGoal.has(String(m.memberName || '').trim().toLowerCase())).map((m) => m.memberName)
-  const items = poolItems({ mfPortfolios: mfP, mfHoldings, stockPortfolios: stP, stockHoldings, otherInvList, eqOf, choice, kidNames, kidGoalNames })
-  const reserved = savedLinks || [] // goals past their date keep the shares saved in the sheet
-  const setAside = readSetAside(settings) // ... or, once locked a month before their date, exactly those units
-  // what the statement shows since then: sold (withdrawn) or moved to another fund (still locked)
-  const ownerOf = (pid) => items.find((i) => i.id === pid)?.owner || ''
-  const lock = lockStatus({ setAside, mfTransactions, stockTransactions, ownerOf })
-  const otherKnown = Array.isArray(otherInvList) && otherInvList.length > 0 // a missing FD counts as closed only then
-  // one pass: each goal wants what it should hold today with no new money (its own path, utils/goalFlow.js), and the
-  // money fills that nearest goal first. The running SIPs are shared after this, as one stream for all goals
-  // (goalPlan.js), so which fund a SIP happens to run in no longer changes what a goal needs.
-  const shared = sharePool({ goals, items, reserved, setAside, lock, otherKnown })
-  return { items, choice, eqOf, allocMap, lock, ...shared }
-}
+export { readPoolChoice, computeGoalPool } from '../utils/goalsCompute'
 
 export function useGoalPool() {
   const d = useData()

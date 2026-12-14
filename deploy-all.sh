@@ -50,6 +50,10 @@ MASTER_DEPLOY_ID="AKfycbxdTWO2_k9sVKokJoHTqoEDGnqbW7Y0blVp3pe7ihlCP-h1KdhRlzTDkr
 
 deploy_webapp() {
   echo "🔧 Deploying gas-webapp..."
+  # the app's own goals code for the family email (gas-webapp/GoalsEngine.js), rebuilt from react-app
+  if ! (cd "$REPO_DIR/react-app" && npm run --silent build:gas); then
+    echo "⚠️  Could not rebuild gas-webapp/GoalsEngine.js; pushing the one already there"
+  fi
   cd "$REPO_DIR/gas-webapp"
   clasp push --force
   clasp deploy -i "$WEBAPP_DEPLOY_ID" -d "Deploy: $(date '+%Y-%m-%d %H:%M')"

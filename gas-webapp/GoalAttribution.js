@@ -579,7 +579,7 @@ function goalShortToday_(p) {
 }
 function goalAddMoney_(plans) {
   var goals = (plans || []).map(function (p) { return { p: p, gap: goalShortToday_(p) }; }).filter(function (x) { return x.gap >= 1000; })
-    .map(function (x) { return { goalId: x.p.goal.goalId, goalName: x.p.goal.goalName, gap: x.gap }; });
+    .map(function (x) { return { goalId: x.p.goal.goalId, goalName: x.p.goal.goalName, gap: x.gap, ef: !!x.p.ef }; });   // ef: the email says "to refill"
   return { any: goals.length > 0, goals: goals };
 }
 

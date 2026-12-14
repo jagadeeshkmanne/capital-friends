@@ -311,13 +311,15 @@ describe('a goal due now that is short', () => {
   const lowCar = { ...car, priority: 'Low', targetAmount: 600000 }
   const highHouse = { ...house, priority: 'High', targetAmount: 3000000 }
   const ef = { goalId: 'EF', goalName: 'EF', goalType: 'Emergency Fund', targetDate: day(200), targetAmount: 200000, isActive: true }
-  it('comes first after the emergency fund, even with a lower priority: it gets all it needs, in safe money', () => {
+  it('comes first, even with a lower priority: it gets all it needs, the safe money first', () => {
     const r = sharePool({ goals: [lowCar, highHouse, ef], items: small, now })
-    expect(r.byGoal.EF.got).toBeCloseTo(200000, -2)
     expect(r.byGoal.CAR.got).toBeCloseTo(600000, -2)
-    // the safe money first: all ₹3 L of liquid left after the emergency fund, the rest from equity
+    // the nearest goal takes the safe money first: all ₹5 L of liquid, the rest from equity
     const carSafe = r.bySub.CAR.reduce((t, x) => t + x.value * (1 - x.eq), 0)
-    expect(carSafe).toBeCloseTo(300000, -2)
+    expect(carSafe).toBeCloseTo(500000, -2)
+    // the emergency fund comes after the goals in their last 5 years for safe money and never holds equity: with no
+    // safe money left it is short and refills from new money (it is not filled by selling equity)
+    expect(r.byGoal.EF.got).toBe(0)
   })
   it('a lock that holds less than the goal takes what it misses from the money for goals, listed to withdraw too', () => {
     const shortLock = { CAR: { date: day(0), items: [{ id: 'PF::LIQ', units: 2000, value: 200000, eq: 0 }] } }
@@ -325,7 +327,7 @@ describe('a goal due now that is short', () => {
     expect(r.aside.CAR.now).toBeCloseTo(600000, -2)
     expect(r.aside.CAR.topUp).toBeCloseTo(400000, -2)
     expect(r.aside.CAR.rows.some((x) => x.topUp)).toBe(true)
-    expect(r.byGoal.EF.got).toBeCloseTo(200000, -2)       // the emergency fund is never touched
+    expect(r.byGoal.EF.got).toBe(0)                        // no safe money left after the car: it refills from new money
   })
   it('a lock already holding all it needs takes nothing more', () => {
     const fullLock = { CAR: { date: day(0), items: [{ id: 'PF::LIQ', units: 4000, value: 400000, eq: 0 }, { id: 'PF::EQ', units: 1000, value: 200000, eq: 1 }] } }

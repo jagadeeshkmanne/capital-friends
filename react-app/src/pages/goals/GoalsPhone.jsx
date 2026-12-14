@@ -18,7 +18,7 @@ import { GoalActionCards, useGoalActionCount } from './GoalActions'
 import PhoneTabs from '../../phone/PhoneTabs'
 
 const left = (p) => (p.goal?.goalType === 'Emergency Fund' ? 'needed any time' : p.isRet && p.years <= 0 ? 'retired' : p.years <= 0 ? 'date reached' : p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} mo left` : `${Math.round(p.years * 2) / 2} yrs left`)
-const tone = (p) => { const g = gapTxt(p); return p.state === 'due' && !p.isRet ? ['Ready', '#60a5fa'] : /short/.test(g[0]) ? [g[0], '#f59e0b'] : ['On track', '#34d399'] } // same words as the goal page
+const tone = (p) => { const g = gapTxt(p); return p.state === 'due' && !p.isRet ? ['Ready', '#60a5fa'] : p.state === 'short' || /short/.test(g[0]) ? [g[0], '#f59e0b'] : ['On track', '#34d399'] } // same words as the goal page (the emergency fund: Refill)
 
 /** One small number tile: a label, the value, a short note. */
 function Tile({ k, v, sub, cls = '', wrap, small }) {
@@ -95,7 +95,8 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
   const steps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect' || x.t === 'warn')
   const ready = todo.steps.filter((x) => x.t === 'ready')
   const shortStep = todo.steps.find((x) => x.t === 'short')
-  // in the order the money fills them: the emergency fund, then the nearest date first
+  const refill = todo.steps.filter((x) => x.t === 'refill')   // optional, good market only
+  // in the order the money fills them: near goals, the emergency fund, then the rest by date
   const sorted = [...live].sort((a, b) => ((b.goal.goalType === 'Emergency Fund') - (a.goal.goalType === 'Emergency Fund')) || (new Date(a.goal.targetDate) - new Date(b.goal.targetDate)))
   if (!live.length) {
     return (
@@ -103,7 +104,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
         <div className="flex flex-col items-center gap-2 text-center">
           <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-500/15 text-3xl">🎯</span>
           <p className="text-[17px] font-semibold">Plan your first goal</p>
-          <p className="text-[14px] text-[var(--ion-color-medium)]">Tell the app what the money is for and when. It works out how much is needed today, takes it from your investments (the emergency fund first, then the nearest goal), and shows the steps for each month.</p>
+          <p className="text-[14px] text-[var(--ion-color-medium)]">Tell the app what the money is for and when. It works out how much is needed today, takes it from your investments (goals due in the next 5 years first, then the emergency fund, then the rest), and shows the steps for each month.</p>
         </div>
         {/* one tap to start the usual ones (the same four as the laptop) */}
         <div className="mt-5 grid grid-cols-2 gap-2.5">
@@ -133,7 +134,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       {tab === 'steps' && (
         <div className="g2 pt-2"><style>{GOALS_HOME_CSS}</style>
           {/* the same numbered list as the laptop: each action opens to its exact funds */}
-          <ThisMonth steps={steps} shortStep={shortStep} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
+          <ThisMonth steps={steps} shortStep={shortStep} refill={refill} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
         </div>
       )}
       {tab === 'help' && <div className="gp g2 pt-2"><style>{GP_CSS + GOALS_HOME_CSS}</style><GoalsHelp live={live} fam={fam} mt={mt} /></div>}
@@ -212,7 +213,7 @@ function GoalCard({ p, mt, onOpen }) {
 // ── this month's steps (all goals) ──
 function StepsScreen({ todo, ctx, back }) {
   const { mt, pname, closeGoal, navigate } = ctx
-  const steps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect' || x.t === 'warn' || x.t === 'short')
+  const steps = todo.steps.filter((x) => x.t === 'cash' || x.t === 'switch' || x.t === 'protect' || x.t === 'warn' || x.t === 'short' || x.t === 'refill')
   return (
     <Screen k="steps" title="This month" subtitle={`${steps.length} step${steps.length === 1 ? '' : 's'} · do them in order`} onBack={back}>
       <div className="g2 pb-6"><style>{GOALS_HOME_CSS}</style>

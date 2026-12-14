@@ -33,7 +33,7 @@ export const STATUS = { off: ['Off your plan', 'var(--accent-rose)'], step: ['St
 export const gapTxt = (p) => {
   const gs = goalStatus(p)
   if (gs.due || gs.retired) return gs.short > 0 ? [gs.gap[1], 'var(--accent-rose)'] : [gs.due ? 'Due now' : 'On plan', gs.due ? 'var(--accent-amber)' : '#22c55e']
-  return p.state === 'short' ? [`${L(-p.gap)} short`, 'var(--accent-rose)'] : p.state === 'extra' ? [`${L(p.gap)} extra`, 'var(--accent-blue)'] : p.state === 'achieved' ? ['Fully funded', '#22c55e'] : p.state === 'filling' ? [gs.gap[1], '#22c55e'] : ['On plan', '#22c55e']
+  return p.state === 'short' ? [p.ef ? `Refill · ${L(-p.gap)}` : `${L(-p.gap)} short`, 'var(--accent-rose)'] : p.state === 'extra' ? [`${L(p.gap)} extra`, 'var(--accent-blue)'] : p.state === 'achieved' ? ['Fully funded', '#22c55e'] : p.state === 'filling' ? [gs.gap[1], '#22c55e'] : ['On plan', '#22c55e']
 }
 export const realSteps = (p) => p.steps.filter((s) => s.t !== 'buckets')
 

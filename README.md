@@ -68,7 +68,7 @@ Capital Friends tracks everything an Indian family owns and owes — mutual fund
 | Performance | Your own NAV for the family, each portfolio and fund, against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250 index funds over the same dates, plus rolling returns from 1 to 10 years. |
 | Family net worth | One dashboard: net worth, allocation, funds below their own all-time high, portfolios that need a rebalance, goals on track. |
 | Rebalancing | A target allocation per portfolio; fix drift by splitting the SIP, adding a lump sum, or buy-and-sell. |
-| Goals | Each goal shows its amount, what it needs today and what is allocated to it, so you see at a glance if it is on track. Your money and SIPs are one pot for all goals (the emergency fund first, then the nearest goal); when goals are short, one amount, once or as a SIP a month, covers all of them. A glide path moves equity to safety as the date comes near, with a de-risk alert in each person's own name; education can be paid over several years; every goal has a year-by-year plan. |
+| Goals | Each goal shows its amount, what it needs today and what is allocated to it, so you see at a glance if it is on track. Your money and SIPs are one pot for all goals (safe money to the goals due in the next 5 years, then the emergency fund, which refills slowly and never by selling equity); when goals are short, one amount, once or as a SIP a month, covers all of them. A glide path moves equity to safety as the date comes near, with a de-risk alert in each person's own name; education can be paid over several years; every goal has a year-by-year plan. |
 | Need money | Type an amount and see what to take out first: cash and liquid funds, then a share of each equity fund in profit, with the tax and when it reaches your bank. FDs and funds in a loss come last. |
 | Income and expenses | A monthly family budget: what comes in, where it goes, and the EMIs. |
 | Retirement buckets | Income (2 years of expenses), Stability (the next 5 years), Growth (the rest). Filled quarterly from five years before retirement, with refill rules for good, bad and recovery years, so you never have to sell equity in a crash. |
@@ -226,6 +226,7 @@ A standalone Google Apps Script project deployed as an API executable. `Code.js`
 | `Goals.js` | Goal planning, portfolio mapping, glide path, bucket plans and switch recording |
 | `DashboardData.js` | Aggregates the family-wide and per-member dashboard numbers |
 | `EmailReports.js`, `EmailTemplate.js` | Scheduled and on-demand dashboard e-mails (HTML / PDF) |
+| `GoalsEngine.js` | Generated (do not edit): `npm run build:gas` in `react-app` bundles the app's own goals code (`src/server/goalsForEmail.js`), so the family e-mail works out the goal split, statuses and the amounts to add exactly as the Goals page does, even when nobody has opened the app. `./deploy-all.sh webapp` rebuilds it before each push |
 | `Reminders.js`, `ReminderNotifications.js` | Reminder CRUD and the daily notification trigger |
 | `MFIntegration.js`, `MasterDataSync.js`, `FundCache.js` | Copy a snapshot of NAV / ATH / stock reference data from `master-mf-db` into the user sheet, refresh it when older than 24 h, and cache fund lists for fast search |
 | `Triggers.js` | Time-driven triggers (daily sync, scheduled e-mails, reminder checks) |
@@ -299,6 +300,7 @@ clasp push
 ```bash
 cd gas-webapp
 clasp create --type standalone --title "Capital Friends WebApp"
+(cd ../react-app && npm install && npm run build:gas)   # GoalsEngine.js: the app's goals code, for the e-mail
 clasp push
 # Set Script Properties: MASTER_DB_ADMIN_URL, MASTER_DB_ADMIN_SECRET (and the master sheet id).
 # Deploy → New deployment → API executable. Note the Script ID (dev) and Deployment ID (prod).
@@ -325,7 +327,7 @@ Two scripts at the repository root do everything. Deployment IDs are pinned, so 
 | Command | What it does |
 |---|---|
 | `./deploy-all.sh master` | `clasp push` + deploy `master-mf-db` |
-| `./deploy-all.sh webapp` | `clasp push` + deploy `gas-webapp` |
+| `./deploy-all.sh webapp` | `npm run build:gas` (the app's goals code for the e-mail), then `clasp push` + deploy `gas-webapp` |
 | `./deploy-all.sh gas` | Both Apps Script projects |
 | `./deploy-all.sh react` (or `./deploy.sh`) | `vite build`, then copy `dist/` (plus `CNAME`) onto the `gh-pages` branch and push |
 | `./deploy-all.sh` | Everything |

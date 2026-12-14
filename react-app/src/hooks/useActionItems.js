@@ -146,7 +146,12 @@ function useComputeActionItems() {
       if (!forMember(p.goal)) continue
       if (p.goal.goalType === 'Emergency Fund') {
         const pct = p.target > 0 ? (p.has / p.target) * 100 : 100
-        if (pct < 98) add('goals', 'alert', 3, `goal:ef:${p.goal.goalId}`, { title: `Emergency fund at ${Math.round(pct)}%`, description: `${formatINR(Math.round(p.target - p.has))} more reaches its target of ${formatINR(Math.round(p.target))}.`, action: 'View goal', to: '/goals' })
+        // it refills slowly, from new money or the debt SIPs already running (the family email says the same)
+        const miss = formatINR(Math.max(0, Math.round(p.target - p.has)))
+        const efSip = (goalsTodo?.steps || []).find((st) => st.t === 'short')?.efSip || 0
+        if (pct < 98) add('goals', 'alert', 3, `goal:ef:${p.goal.goalId}`, { title: `Emergency fund at ${Math.round(pct)}%`, description: p.state === 'filling'
+          ? `${miss} to go: your debt SIPs refill it within a year.`
+          : `${miss} to refill. It refills slowly from new money${efSip > 0 ? ` (about ${formatINR(efSip)} a month for a year)` : ''}, never by selling equity in a falling market.`, action: 'View goal', to: '/goals' })
       }
     }
     // the goals share one pot of money and SIPs, so what is missing is one amount for all of them (Goals → Add money),

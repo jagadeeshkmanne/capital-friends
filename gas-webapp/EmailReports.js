@@ -1029,26 +1029,46 @@ function buildDashboardReportData() {
     const actionItems = [];
     const now = new Date();
 
-    // ── 13a. Goals: the app's numbers (GoalAttribution.js; react-app/src/utils/serverGoals.test.js keeps them equal) ──
-    // The money and the SIPs are one pot for all goals. Each goal: what is allocated to it (the goal links the app
-    // saved), what it needs today with the family's SIPs counted, and its status. For all goals together: one amount
-    // to add (once, or a month), and this month's switches. All active goals take part, as in the app.
+    // ── 13a. Goals: the app's own goals code (GoalsEngine.js, made from react-app by `npm run build:gas`) ──
+    // The money and the SIPs are one pot for all goals. Each goal: what is allocated to it, what it needs today with
+    // the family's SIPs counted, and its status. For all goals together: one amount to add (once, or a month, or by
+    // moving SIPs for a year) with the funds to put it in, and this month's switches. Worked out here, so the email is
+    // complete even when nobody has opened the app. If the bundle is missing or fails, the server's own copy of the
+    // rules is used (GoalAttribution.js; react-app/src/utils/serverGoals.test.js keeps it equal).
     var goalSettings = {};
     try { goalSettings = getAllSettings() || {}; } catch (e) { goalSettings = {}; }
     var goalJson = function (v) { try { return JSON.parse(v || '{}') || {}; } catch (e) { return {}; } };
     var allWithExtras = goalsWithExtras_(activeGoals, goalJson(goalSettings.GoalExtras));
-    var goalPlansById = {}, goalMoves = { steps: [] }, goalAdd = { any: false, goals: [] };
+    var goalPlansById = {}, goalMoves = { steps: [] }, goalAdd = { any: false, goals: [] }, goalLinks = allGoalMappings;
+    // the SIPs from the statement, as in the app (a stopped SIP no longer counts for the goals)
+    var sipTxns = []; try { sipTxns = getAllMFTransactions() || []; } catch (e) { sipTxns = []; }
+    var pInfo = function(pid) { var p = activeMFPortfolios.filter(function(x) { return x.portfolioId === pid; })[0] || {}; return { name: String(p.portfolioName || '').replace(/^PFL-/, ''), owner: p.ownerName || '', platform: p.platformBroker || '' }; };
+    var mv = null;
     try {
-      // the SIPs from the statement, as in the app (a stopped SIP no longer counts for the goals)
-      var sipTxns = []; try { sipTxns = getAllMFTransactions() || []; } catch (e) { sipTxns = []; }
-      var goalMFHoldings = goalHoldingsWithSip_(activeMFHoldings, activeMFPortfolios, sipTxns);
-      var mv = goalMoves_(allWithExtras, allGoalMappings, goalMFHoldings, activeStockHoldings, activeOther, allocMap, now,
-        { mfPortfolios: activeMFPortfolios, members: allMembers, choice: goalJson(goalSettings.GoalsPool), mfTransactions: sipTxns });
+      var stockTxns = []; try { stockTxns = getAllStockTransactionsData() || []; } catch (e) { stockTxns = []; }
+      // the same lists the app gets (loadAllData + settings), in its names and as JSON, as the web app sends them
+      var eng = cfGoalsEngine_().forEmail(JSON.parse(JSON.stringify({
+        goalList: allGoals, mfPortfolios: allMFPortfolios, mfHoldings: allMFHoldings, mfTransactions: sipTxns,
+        stockPortfolios: allStockPortfolios, stockHoldings: allStockHoldings, stockTransactions: stockTxns,
+        otherInvList: allOtherInv, assetAllocations: allAssetAllocations, members: allMembers,
+        investmentAccounts: allInvestmentAccounts, goalPortfolioMappings: allGoalMappings, settings: goalSettings
+      })));
+      mv = eng ? { byId: eng.byId, steps: eng.steps, family: eng.family, add: eng.add, running: eng.add.running }
+        : { byId: {}, steps: [], family: null, add: { any: false, goals: [] }, running: 0 };   // no goals
+      if (eng && eng.mappings) goalLinks = eng.mappings;   // what the app would save when it opens
+      log('Goals: worked out by the app\'s goals code');
+    } catch (e) { mv = null; log('Goals engine: ' + e + ' - using the server copy (GoalAttribution.js)'); }
+    try {
+      if (!mv) {
+        var goalMFHoldings = goalHoldingsWithSip_(activeMFHoldings, activeMFPortfolios, sipTxns);
+        var old = goalMoves_(allWithExtras, allGoalMappings, goalMFHoldings, activeStockHoldings, activeOther, allocMap, now,
+          { mfPortfolios: activeMFPortfolios, members: allMembers, choice: goalJson(goalSettings.GoalsPool), mfTransactions: sipTxns });
+        mv = { byId: old.byId, steps: old.steps, family: old.family, add: old.add, running: Math.round(old.plans.stream || 0) };
+      }
       goalPlansById = mv.byId;
-      goalAdd = { any: mv.add.any, goals: mv.add.goals, running: Math.round(mv.plans.stream || 0) };
-      var pInfo = function(pid) { var p = activeMFPortfolios.filter(function(x) { return x.portfolioId === pid; })[0] || {}; return { name: String(p.portfolioName || '').replace(/^PFL-/, ''), owner: p.ownerName || '', platform: p.platformBroker || '' }; };
+      goalAdd = goalAddForEmail_(mv, pInfo);
       var fRow = function(r) { return { fundName: r.fund ? r.fund.fundName : '', portfolioName: pInfo(r.portfolioId || (r.fund && r.fund.portfolioId)).name, units: r.units, value: Math.round(r.value || 0), nav: r.fund ? goalNavOf_(r.fund) : 0, all: !!r.all }; };
-      goalMoves = { haveEq: Math.round(mv.family.haveEq), needEq: Math.round(mv.family.needEq), status: mv.family.status,
+      if (mv.family) goalMoves = { haveEq: Math.round(mv.family.haveEq), needEq: Math.round(mv.family.needEq), status: mv.family.status,
         steps: mv.steps.filter(function(st) { return st.t === 'protect' || st.toSafe; }).map(function(st) {
           var pi = pInfo(st.portfolioId);
           var buy = st.t === 'switch' ? st.buys[0] : null;
@@ -1100,7 +1120,7 @@ function buildDashboardReportData() {
         actionItems.push({
           type: 'warning',
           title: 'Emergency fund at ' + Math.round(pct) + '%',
-          description: formatEmailCurrency(Math.round(p.target - p.has)) + ' more reaches its target of ' + formatEmailCurrency(Math.round(p.target)) + '.'
+          description: goalEfAlertText_(p, goalAdd)
         });
       }
     });
@@ -1122,10 +1142,14 @@ function buildDashboardReportData() {
     // "Add money"), not a line per goal
     // (the app works the one amount out on the whole plan: new money fills the nearest goals first)
     if (goalAdd.any) {
+      var addWho = goalAdd.goals.map(function (x) { return x.goalName; }).join(', ') + (goalAdd.goals.length > 1 ? ' are' : ' is') + ' short. ';
       actionItems.push({
         type: 'warning',
         title: 'Your goals need more money',
-        description: goalAdd.goals.map(function (x) { return x.goalName; }).join(', ') + (goalAdd.goals.length > 1 ? ' are' : ' is') + ' short. Open Goals → Action needed in Capital Friends: one amount once, or one SIP a month, covers all of them, with the funds to put it in.'
+        description: goalAdd.lump > 0
+          ? addWho + 'All goals together: ' + formatEmailCurrency(goalAdd.lump) + ' once' + (goalAdd.sip > 0 ? ', or ' + formatEmailCurrency(goalAdd.sip) + ' more a month in SIPs' : '')
+            + '. The funds to use are under Financial Goals below.'
+          : addWho + 'Open Goals → Action needed in Capital Friends: one amount once, or one SIP a month, covers all of them, with the funds to put it in.'
       });
     }
 
@@ -1215,7 +1239,7 @@ function buildDashboardReportData() {
       if (!p) return;
       var toDate = Math.max(0, (new Date(g.targetDate) - now) / (365.25 * 24 * 60 * 60 * 1000));
       var rec = goalAllocation_(g, p.years);
-      var maps = allGoalMappings.filter(function(m) { return m.goalId === g.goalId; });
+      var maps = goalLinks.filter(function(m) { return m.goalId === g.goalId; });
       var retired = p.isRet && p.years <= 0, due = p.state === 'due' && !p.isRet;
       var actualEq = p.eqNow;
       var mismatch = !p.bucketMode && !due && actualEq !== null ? Math.round(actualEq - p.eqTarget) : null;
@@ -1226,7 +1250,7 @@ function buildDashboardReportData() {
       var status = due ? 'DUE' : short > 0 ? 'BEHIND' : p.state === 'achieved' ? 'ACHIEVED' : 'ON TRACK';
       var statusText = due ? (p.years > 0 ? 'Locked for its date' : 'Date reached')
         : retired ? (short > 0 ? 'Retired · ' + formatEmailCurrency(short) + ' short' : 'Retired · on track')
-        : short > 0 ? formatEmailCurrency(short) + ' short'
+        : short > 0 ? (p.ef ? 'Refill · ' + formatEmailCurrency(short) + ' to go' : formatEmailCurrency(short) + ' short')   // the emergency fund refills slowly from new money
         : p.state === 'filling' ? 'Filling · ' + formatEmailCurrency(Math.round(-p.gap)) + ' to go'   // the debt SIPs fill it within a year
         : p.state === 'achieved' ? 'Covered' : 'On track';
       goalHealth[g.goalId] = {
@@ -1652,6 +1676,57 @@ function _splitFundName(name) {
     return name.slice(0, match.index).trim();
   }
   return name;
+}
+
+/**
+ * All goals together, for the email: the goals short today and, when the app's goals code ran (GoalsEngine.js), the
+ * one amount to add with the funds to put it in - once, a month, or by moving equity SIPs into a debt fund for a
+ * year - and the optional refill of the emergency fund from equity when the market is good. The same choices as
+ * Goals → Action needed in the app. Without them (the server copy ran) the email names the goals and sends to the app.
+ */
+function goalAddForEmail_(mv, pInfo) {
+  var a = (mv && mv.add) || {};
+  var out = { any: !!a.any, goals: a.goals || [], running: Math.round((mv && mv.running) || 0) };
+  if (!out.any || !(a.lump > 0 || a.sip > 0)) return out;
+  var fname = function (f) { return f ? _splitFundName(f.fundName || '') : ''; };
+  out.lump = Math.round(a.lump || 0);
+  out.sip = Math.round(a.sip || 0);
+  out.efSip = Math.round(a.efSip || 0);
+  out.buys = (a.buys || []).map(function (b) {
+    return { kind: b.kind === 'debt' ? 'debt' : 'equity', fund: fname(b.fund), portfolio: b.portfolioId ? pInfo(b.portfolioId).name : '', amount: Math.round(b.amount || 0) };
+  });
+  out.sipRows = (a.sipRows || []).map(function (r) {
+    return { kind: r.kind === 'debt' ? 'debt' : 'equity', fund: fname(r.fund), portfolio: r.portfolioId ? pInfo(r.portfolioId).name : '', from: Math.round(r.sipFrom || 0), add: Math.round(r.sip || 0) };
+  });
+  var m = a.move;
+  if (m && m.total > 0 && m.rows && m.rows.length) {
+    out.move = { total: Math.round(m.total), months: m.months || 12, newSip: Math.round(m.newSip || 0),
+      rows: m.rows.map(function (r) {
+        return { owner: r.owner || '', fund: fname(r.debt), portfolio: pInfo(r.portfolioId).name, from: Math.round(r.from || 0), amount: Math.round(r.amount || 0),
+          cuts: (r.cuts || []).map(function (c) { return { fund: fname(c.fund), portfolio: pInfo(c.portfolioId).name, from: Math.round(c.from || 0), to: Math.round(c.to || 0) }; }) };
+      }) };
+  }
+  var rf = ((mv && mv.steps) || []).filter(function (st) { return st.t === 'refill'; });
+  if (rf.length) {
+    out.refill = { total: Math.round(rf.reduce(function (t, x) { return t + (Number(x.total) || 0); }, 0)), below: Math.max(0, Math.round(rf[0].below || 0)),
+      steps: rf.map(function (st) {
+        return { owner: st.owner || '', portfolio: pInfo(st.portfolioId).name, buy: fname(st.buy), total: Math.round(st.total || 0),
+          sells: (st.sells || []).map(function (r) { return { fund: fname(r.fund), value: Math.round(r.value || 0) }; }) };
+      }) };
+  }
+  return out;
+}
+
+/**
+ * The emergency fund alert's words (the app's alert says the same): what is missing and how it fills - slowly, from
+ * new money or from the debt SIPs already running, never by selling equity in a falling market.
+ */
+function goalEfAlertText_(p, add) {
+  var miss = Math.max(0, Math.round(p.target - p.has));
+  if (p.state === 'filling') return formatEmailCurrency(miss) + ' to go: your debt SIPs refill it within a year.';
+  var efSip = add && add.efSip > 0 ? add.efSip : 0;
+  return formatEmailCurrency(miss) + ' to refill. It refills slowly from new money' + (efSip ? ' (about ' + formatEmailCurrency(efSip) + ' a month for a year)' : '')
+    + ', never by selling equity in a falling market.';
 }
 
 /**

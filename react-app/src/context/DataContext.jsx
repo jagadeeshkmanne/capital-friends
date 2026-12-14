@@ -5,6 +5,7 @@ import { clearStocksCache } from '../components/forms/StockSearchInput'
 import { loadPublishedHoldings, mergeAllocations } from '../utils/publishedHoldings'
 import { useAuth } from './AuthContext'
 import { withGoalMembers } from '../utils/goalExtras'
+import { withPortfolioOwners } from '../utils/portfolioOwners'
 
 const DataContext = createContext()
 
@@ -860,18 +861,7 @@ export function DataProvider({ children }) {
   const goalListWithMember = useMemo(() => withGoalMembers(goalList, members), [goalList, members])
   // MF portfolios carry no owner of their own (the backend sends ownerId: ''): the owner is the investment account's
   // member. Resolved once here so "Viewing as <person>" works everywhere (dashboard, header pill, alerts, forms, reports).
-  const mfPortfoliosOwned = useMemo(() => {
-    if (!mfPortfolios) return mfPortfolios
-    const accounts = investmentAccounts || [], people = members || []
-    return mfPortfolios.map((p) => {
-      if (p.ownerId) return p
-      let a = accounts.find((x) => x.accountId === p.investmentAccountId)
-      if (!a && p.investmentAccountId) a = accounts.find((x) => `${x.accountName} - ${x.platformBroker}` === p.investmentAccountId)
-      if (!a) return p
-      const m = people.find((x) => x.memberId === a.memberId)
-      return { ...p, ownerId: a.memberId || '', ownerName: p.ownerName || m?.memberName || '' }
-    })
-  }, [mfPortfolios, investmentAccounts, members])
+  const mfPortfoliosOwned = useMemo(() => withPortfolioOwners(mfPortfolios, investmentAccounts, members), [mfPortfolios, investmentAccounts, members])
   const activeBanks = (banks || []).filter((b) => b.status === 'Active')
   const activeInvestmentAccounts = (investmentAccounts || []).filter((a) => a.status === 'Active')
 

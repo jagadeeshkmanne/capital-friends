@@ -8,7 +8,7 @@
 - Automatic prices: mutual fund NAVs (from AMFI), Indian and foreign stock prices, and gold and silver prices update by themselves several times a day. FDs, PPF, EPF and NPS are updated by the user, and the app reminds them when a value is getting old.
 - Everything else: fixed deposits, PPF, EPF, NPS, bonds, gold and silver by weight at today's rate, property, loans with EMI and months left, bank accounts (including NRE and NRO), and insurance policies with nominees and a coverage check.
 - Performance and mutual fund NAV: all the family's mutual funds (or one portfolio's) tracked like one fund's NAV, worked out from the CAMS statement, so SIPs and withdrawals don't count as returns. The Performance tab compares it over the same dates with Nifty 50, Nifty 500, Midcap 150 and Smallcap 250 index funds ("beat 2 of 4"), shows rolling 1 to 10 year returns against each index, the change over a week, months and years, and a year-by-year history.
-- Goals: one plan for all goals from the money and SIPs set aside for them (the emergency fund first, then the nearest goal), with inflation-adjusted targets and a glide path; what a goal needs today counts its equity at the goal's return, debt at 7% and EPF / PPF / NPS at 8%. Each month it lists the exact switches (which fund, how many units, in each person's own name) that keep the goals safe as dates near (de-risk alerts), and, when goals fall short, one amount to add for all of them, once or as a SIP a month, checked so that no goal is left short. Goals paid over several years, like college fees over 4 years, keep the later years' money invested longer.
+- Goals: one plan for all goals from the money and SIPs set aside for them (safe money to the goals due in the next 5 years, then the emergency fund, which refills slowly and is never filled by selling equity), with inflation-adjusted targets and a glide path; what a goal needs today counts its equity at the goal's return, debt at 7% and EPF / PPF / NPS at 8%. Each month it lists the exact switches (which fund, how many units, in each person's own name) that keep the goals safe as dates near (de-risk alerts), and, when goals fall short, one amount to add for all of them, once or as a SIP a month, checked so that no goal is left short. Goals paid over several years, like college fees over 4 years, keep the later years' money invested longer.
 - Retirement: the three-bucket strategy (Income: 2 years of expenses, Stability: the next 5 years, Growth: the rest) with refills based on how the market is doing; EPF, PPF and NPS count toward retirement.
 - Need money: when cash is needed suddenly, it shows which investments to withdraw from today based on the market (safer money first in a fall, skipping lock-ins), or borrowing against funds and FDs instead.
 - Income and expenses: monthly take-home income and expenses, with EMIs, insurance premiums and SIPs filled in; used for the emergency fund and retirement spending.
@@ -806,7 +806,7 @@ A goal is a date and an amount. Capital Friends works out what each goal costs b
 
 Creating a goal
 
-- Goals → Add Goal. Type (Retirement, Child Education, House, Car, Travel, Wedding, Emergency fund, or Custom), a name and who it is for. There is no priority to set: the emergency fund comes first, then the nearest date.
+- Goals → Add Goal. Type (Retirement, Child Education, House, Car, Travel, Wedding, Emergency fund, or Custom), a name and who it is for. There is no priority to set: the date decides (goals due in the next 5 years first, then the emergency fund, then the rest).
 
 - The numbers. For retirement: your age now, the age you want to retire, today's monthly expenses, inflation and expected return. For a child's education: the child's age and the course; the app sets the start date itself. For other goals: today's cost and the year.
 
@@ -829,7 +829,7 @@ Retire at 52 on ₹92,000 a month and the corpus is about ₹2.8 crore. The reti
 
 Which money is for which goal
 
-You do not link funds to goals one by one. Click Allocate Money for Goals, and you see every investment of the family. Tick the ones that are for goals in general: your funds, stocks, the FD, cash; leave out the kids' own portfolios and the house. The app then shares that pool across all goals by itself: the emergency fund first, then the nearest goal; the near goals get the safe money (the FD, the debt and hybrid funds), the far goals get the equity, and EPF, PPF and NPS go to retirement only. When there is not enough, the gap shows on the farthest goal, because it has the most time to catch up. Open Investments on any goal to see exactly which funds and how much of each it uses.
+You do not link funds to goals one by one. Click Allocate Money for Goals, and you see every investment of the family. Tick the ones that are for goals in general: your funds, stocks, the FD, cash; leave out the kids' own portfolios and the house. The app then shares that pool across all goals by itself: the safe money (the FD, the debt and hybrid funds) goes first to the goals due in the next 5 years, nearest first, then to the emergency fund; the far goals get the equity, and EPF, PPF and NPS go to retirement only. When there is not enough money, the gap shows on the farthest goal, because it has the most time to catch up. Open Investments on any goal to see exactly which funds and how much of each it uses.
 
 Your running SIPs are shared the same way: one stream for all goals, nearest goal first, each goal taking only what it needs until its own date, after which its part carries on for the next goal. A person's SIPs are counted until that person's retirement date, since there is no salary to run them from after that.
 
@@ -864,7 +864,7 @@ You do not manage each goal separately. One list covers them all: the switches t
 Action needed this month for a sample family: one Rebalance and one Add money, for all goals, with the exact funds.
 The emergency fund
 
-The emergency fund is needed in full any day, so it has no date to wait for: it is all in safe money and comes first. If its money sits in equity funds, Make it safer moves it to a liquid fund, whatever date was typed on it. If it is short, Add money fills it at once, or with a SIP into a liquid fund within a year; while that SIP runs it shows Filling · ₹X to go and is not asked for again.
+The emergency fund is needed in full any day, so it has no date to wait for, and it holds only safe money (liquid and debt funds, FDs, cash), never equity. Goals due in the next 5 years keep their own safe money first, so using the emergency fund never makes a near goal sell equity. When there is not enough safe money for it (you used some of it, or there never was enough), it shows Refill · ₹X to go, and Add money refills it slowly from new money: a SIP into a liquid fund within a year, or once if you have the money. A debt SIP you already run counts; while it fills the fund in time, it shows Filling · ₹X to go and nothing more is asked. Equity is never sold for it. Only when the market is good (your equity funds within 10% of their high) does the app also offer filling it now from equity, as a choice.
 
 Plan by year, and fees paid over several years
 
@@ -880,7 +880,7 @@ Try it without signing in
 The public goal planner runs the same calculations for a retirement, education or custom goal and shows the year-by-year plan. Sign in to run it on your real investments with the glide path and alerts.
 
 Q: Do I need to assign each fund to a goal?
-A: No. Tick which investments are for goals in general; the app shares them, the emergency fund first and then the nearest goal, giving near goals the safe money and far goals the equity. You can see the result on each goal.
+A: No. Tick which investments are for goals in general; the app shares them by date, giving near goals and the emergency fund the safe money and far goals the equity. You can see the result on each goal.
 
 Q: How is the retirement corpus calculated?
 A: Today's monthly expenses are inflated to the retirement year, then a safe withdrawal rate that depends on how long the money must last (3% if you retire before 45, 4% around 55, up to 6% after 68) sizes the corpus. What all goals together still need is shown as one amount to add, once or as a SIP a month.
@@ -892,7 +892,7 @@ Q: Why is there no SIP for each goal?
 A: Your money and your SIPs are one pot for all goals, so a SIP for one goal would be counted twice. When the goals together are short, Add money shows one amount once, or one SIP increase, that covers all of them.
 
 Q: Why is Add money more than the gaps added up?
-A: New money first fills the emergency fund and the nearest goals, which then need less of your SIPs, and those SIPs go on to the farther goals. The app checks the amount on the whole plan so that after adding it no goal is short.
+A: New money first fills the nearest goals and the emergency fund, which then need less of your SIPs, and those SIPs go on to the farther goals. The app checks the amount on the whole plan so that after adding it no goal is short.
 
 Q: Does the app move the money?
 A: No. It shows the step with fund names, units and amounts, in each person's own name; you place the switch where you invest, and your next statement shows it.
@@ -1041,7 +1041,7 @@ What is in it
  | Per member | Personal details (email, mobile; PAN and Aadhaar masked), bank accounts, investment accounts with the mapped bank, every mutual fund with units and value, stocks, other investments, insurance policies with nominee, loans.
  | Funds below their high | Which funds are 5% or 10% below their own all-time high. Information, not advice.
  | Rebalance required | Portfolios that have drifted from their targets.
- | Financial goals | Each goal's allocated today, needed today, goal amount and status, and which goals are short all together; the next step on the glide path or in the buckets.
+ | Financial goals | Each goal's allocated today, needed today, goal amount and status; the next step on the glide path or in the buckets. If goals are short: one amount for all of them (once, a month, or by moving SIPs into a debt fund for a year) and the funds to put it in.
  | Reminders | SIP dates, insurance premiums, FD maturities and loan EMIs coming up.
  | Performance | Top funds and portfolios, so the family also sees what is going well.
 
@@ -1081,6 +1081,9 @@ A: Yes. Tick Include in email reports on each member, and pick the recipients ag
 
 Q: Daily or monthly?
 A: Either, at a time you choose. Daily keeps it current; monthly keeps the inbox quiet. The alerts (funds below their high, rebalance, goal steps) also reach the recipients.
+
+Q: Does someone have to open the app first?
+A: No. Each time it is sent, the email runs the app's own goals code on your data, so the goal split, the statuses and the amounts to add are the same as on the Goals page, even if nobody has opened the app for weeks.
 
 Q: Are PAN and account numbers in the email?
 A: They are masked. The email tells the family which bank and which platform; it is not a document for identity theft.

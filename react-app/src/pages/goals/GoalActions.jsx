@@ -37,7 +37,9 @@ export function goalActions(p, todo) {
   const prot = mine.filter((x) => x.t === 'protect')
   const moves = [...(prot.length > 1 ? [{ ...prot[0], total: prot.reduce((t, x) => t + (x.total || 0), 0) }] : prot), ...mine.filter((x) => x.t === 'warn')]
   const cover = moves.length ? 0 : switchCovers(todo, p)
-  return { own, st, moves, cover }
+  // the emergency fund in a good market: it can also be filled now from equity (a choice; Add money refills it anyway)
+  const refill = (todo?.steps || []).filter((x) => x.t === 'refill' && x.goal?.goalId === p.goal.goalId)
+  return { own, st, moves, cover, refill }
 }
 
 /** All actions of one goal as cards, plus the window with the full steps. */
@@ -45,7 +47,7 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
   const { mt, navigate, pname } = ctx
   const g = p.goal
   const [detail, setDetail] = useState(null)
-  const { own, st, moves, cover } = goalActions(p, todo)
+  const { own, st, moves, cover, refill } = goalActions(p, todo)
   const refillDue = useRetirementDue(p.isRet ? g : null)
   const retired = p.isRet && p.years <= 0
   const yw = Math.round((p.years || 0) * 2) / 2
@@ -78,11 +80,15 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
         if (s.t === 'sip') {
           // the goals share one pot of money: extra money is added once, for all goals (this month's "Add money")
           const all = (todo?.steps || []).find((x) => x.t === 'short')
-          if (all) return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Add money for all goals: ${L(all.lump)} once${all.sip > 0 ? `, or ${L(all.sip)} a month more${all.sipStops ? ' until you retire' : ''}` : ''}`} why={`your goals share one pot of money and SIPs, so money is added once, for all of them. It fills the emergency fund first, then the nearest goal, so ${L(s.lump)} of what is missing shows on this goal.`} button="See options" onClick={() => setDetail(all)} />
+          if (all) return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Add money for all goals: ${L(all.lump)} once${all.sip > 0 ? `, or ${L(all.sip)} a month more${all.sipStops ? ' until you retire' : ''}` : ''}`} why={`your goals share one pot of money and SIPs, so money is added once, for all of them. ${p.ef ? `It refills this emergency fund slowly from new money (a SIP into a liquid fund within a year, or once); equity is never sold for it.` : `It fills the nearest goals and the emergency fund first, so ${L(s.lump)} of what is missing shows on this goal.`}`} button="See options" onClick={() => setDetail(all)} />
           return <ActionCard key={i} icon={TrendingUp} color="#10b981" title={`Add ${L(s.amount)} a month`} why={`at today's pace the goal is ${L(s.lump)} short. A bigger SIP (or ${L(s.lump)} once) closes the gap by ${due.getFullYear()}.`} button="See the steps" onClick={() => setDetail(s)} />
         }
         return <ActionCard key={i} icon={ListChecks} color="#34d399" title={s.t === 'switch' ? 'Rebalance this goal' : 'Step to do'} why="the goal's mix is off its plan." button="See the steps" onClick={() => setDetail(s)} />
       })}
+      {refill.length > 0 && (
+        <ActionCard icon={ShieldCheck} color="#38bdf8" title={`Optional: refill it now, move ${L(refill.reduce((t, x) => t + (Number(x.total) || 0), 0))} from equity`}
+          why="Add money refills it month by month anyway. The market is good now (your equity funds are near their high), so you can also fill it at once from equity; then its monthly part of Add money is not needed. The units to sell and the fund to buy are on the Goals page." button="See the steps" onClick={toSteps} />
+      )}
       <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.t === 'short' ? 'Add money for all goals' : 'How to do it'} wide maxHeight="max-h-[92vh]">
         {detail && (detail.t === 'short'
             ? <div className="g2"><style>{GOALS_HOME_CSS}</style><ShortStep s={detail} pname={pname} mt={mt} /></div>
