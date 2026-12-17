@@ -91,7 +91,7 @@ def register_more(add):
      h1='Income and expenses: your family\'s money in and out each month',
      lead='Plans built on guesses go wrong quietly. Add what the family takes home and what it spends each month, once. Capital Friends fills in your EMIs, insurance premiums and SIPs from the other pages, and then uses the real numbers for the emergency fund, retirement spending and whether a new loan fits.',
      body="""<h2 id="add">Adding it</h2>
-""" + steps(['Open <strong>Family &amp; accounts → Income &amp; expenses</strong>.',
+""" + steps(['Open <strong>Family → Income &amp; expenses</strong>.',
              '<strong>Add income</strong>: salary, business profit, freelance or consulting, rent received, pension, interest and dividends, support from family. Give what reaches the bank, after tax. If it changes month to month, give a year\'s total and the app spreads it over 12 months.',
              '<strong>Add expense</strong>: groceries, rent, power and water, phone, maid and help, maintenance, fees, travel, medical, parents, eating out and other.',
              'Give school and college fees the last year you expect to pay them. They stop counting after that year on their own.']) + shot(

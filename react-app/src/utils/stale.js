@@ -2,6 +2,7 @@
 // use these values, so the app shows when one is old. Gold and silver entered by weight are valued at today's rate, so
 // they never go stale.
 
+import { isHeld } from './held.js'
 const parse = (s) => {
   const v = String(s || '').trim()
   const dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(v)
@@ -30,7 +31,7 @@ export function agoText(m) {
 /** old enough to ask for an update: 3 months on the page, 6 for an Action Item */
 export const STALE_MONTHS = 3, NUDGE_MONTHS = 6
 export const isStale = (i, months = STALE_MONTHS, now = new Date()) => {
-  if (!i || i.status === 'Inactive' || valuedByWeight(i) || !(Number(i.currentValue) > 0)) return false
+  if (!isHeld(i) || valuedByWeight(i) || !(Number(i.currentValue) > 0)) return false
   const m = monthsOld(i, now)
   return m != null && m >= months
 }

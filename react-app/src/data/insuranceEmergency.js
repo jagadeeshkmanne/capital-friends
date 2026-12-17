@@ -10,6 +10,11 @@ export function emergencyOf(policy) {
   return Object.fromEntries(EMERGENCY_KEYS.map((k) => [k, String(d[k] ?? '').trim()]))
 }
 
+/** a cover from the office (the employer's group policy, ticked on the policy): it ends when the job ends */
+export const fromOffice = (policy) => String(((policy && policy.dynamicFields) || {}).employer || '') === 'yes'
+/** the policy types an employer's group cover comes as */
+export const OFFICE_TYPES = ['Health', 'Term Life', 'Life Insurance', 'Personal Accident']
+
 export const isHealth = (type) => ['health', 'health insurance'].includes(String(type || '').toLowerCase())
 export const isLife = (type) => ['term life', 'life insurance', 'term'].includes(String(type || '').toLowerCase())
 

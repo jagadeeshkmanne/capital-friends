@@ -1,6 +1,7 @@
 // Family & accounts: what its six tabs share. The records of each tab, the add / edit / deactivate steps, copy to the
 // clipboard, badge colours, and the sums the cards show (a policy's premium for a year, when a loan ends).
 import { useMemo, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useFamily } from '../../context/FamilyContext'
 import { useToast } from '../../context/ToastContext'
@@ -9,6 +10,8 @@ import { formatINR } from '../../data/familyData'
 
 // the tabs in menu order: [address, name]. /accounts/<address> opens a tab.
 export const ACCOUNT_TABS = [['family', 'Family'], ['bank', 'Bank Accounts'], ['investment', 'Investment Accounts'], ['insurance', 'Insurance'], ['loans', 'Loans'], ['budget', 'Income & expenses']]
+/** the tabs of Members & accounts; Insurance, Loans, Income & expenses and the Safety plan are pages of their own in the menu */
+export const MEMBER_TABS = [['family', 'Members'], ['bank', 'Bank accounts'], ['investment', 'Investment accounts']]
 
 /** Each tab's records: the active ones, and only that person's while "Viewing as" is one person (Family lists everyone).
     A list is null while it is still loading. */
@@ -31,6 +34,20 @@ export function useAccountLists() {
 /** Add, edit and deactivate one record with its form in a dialog: the same steps and messages on every tab.
     noun: 'bank account' gives "Bank account added", "Deactivate this bank account?"; short names the confirm dialog.
     addedToast(result) can return [message, type, ms] for a different message after adding. */
+/** "?edit=<id>" in the address ("Open" on one record in Keep your details up to date): opens that record's form, once a
+    visit (the page may already be open). list: every record (not the member filter's), idKey: its id field. */
+export function useEditLink(list, idKey, open) {
+  const [params] = useSearchParams()
+  const loc = useLocation()
+  const id = params.get('edit')
+  const [seen, setSeen] = useState(null)
+  if (id && list && seen !== loc.key) {
+    setSeen(loc.key)
+    const rec = list.find((x) => x && String(x[idKey]) === id)
+    if (rec) open(rec)
+  }
+}
+
 export function useEditor({ add, update, remove, id, noun, short, addedToast }) {
   const { showToast, showBlockUI, hideBlockUI } = useToast()
   const confirm = useConfirm()

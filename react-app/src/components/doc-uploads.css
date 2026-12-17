@@ -1,0 +1,43 @@
+/* A record's documents on its form (DocUploads.jsx): one compact row per paper, its status, and View or Upload */
+.du { display: grid; gap: 8px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--border-light, var(--border)) }
+.du-h b { display: block; font-size: 13.5px; font-weight: 700; color: var(--text-primary) }
+.du-h small { display: block; font-size: 12px; color: var(--text-muted) }
+.du-ask { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 11px; border: 1px solid rgba(251, 191, 36, .4); border-radius: 10px; background: #2a2413; font-size: 12.5px; font-weight: 600; color: #fcd34d }
+.du-ask svg { flex: none; width: 15px; height: 15px }
+[data-theme="light"] .du-ask { background: #fff6df; color: #92400e; border-color: rgba(217, 119, 6, .35) }
+.du-l { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden }
+.du-r { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--border) }
+.du-r:first-child { border-top: 0 }
+.du-r.hl { background: rgba(251, 191, 36, .08); box-shadow: inset 3px 0 0 #fbbf24 }
+.du-n { min-width: 0 }
+.du-n b { display: block; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--text-primary); overflow-wrap: anywhere }
+.du-n small { display: block; font-size: 11.5px; line-height: 1.35; color: var(--text-muted) }
+.du-pl { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; white-space: nowrap }
+.du-pl svg { width: 12px; height: 12px }
+.du-pl.y { background: rgba(52, 211, 153, .12); color: #34d399 } .du-pl.n { background: rgba(251, 191, 36, .13); color: #fbbf24 } .du-pl.o { background: rgba(148, 163, 184, .12); color: var(--text-muted) }
+.du-a { display: inline-flex; align-items: center; gap: 6px }
+.du-b { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px; border: 1px solid var(--border-input); border-radius: 99px; background: transparent;
+  color: var(--text-primary); font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer }
+.du-b:hover { background: var(--bg-hover) }
+.du-b svg { width: 13px; height: 13px }
+.du-b.up { border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .12); color: #fcd34d }
+[data-theme="light"] .du-b.up { color: #92400e; border-color: rgba(217, 119, 6, .4); background: rgba(217, 119, 6, .08) }
+.du-b:disabled { opacity: .5; cursor: default }
+.du-x { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-dim); cursor: pointer }
+.du-x:hover { background: var(--bg-hover); color: #fb7185 }
+.du-x svg { width: 15px; height: 15px }
+.du-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-muted) }
+.du-add > svg { width: 15px; height: 15px }
+.du-add .kd-in { flex: 1 1 220px; max-width: 360px; margin: 0 }
+.du-lk { padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 12.5px; text-decoration: underline; cursor: pointer }
+.du-note { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12.5px; color: var(--text-muted) }
+.du-note svg { flex: none; width: 14px; height: 14px; color: #34d399 }
+@media (max-width: 560px) {
+  .du-r { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'n a' 's a' }
+  .du-n { grid-area: n } .du-pl { grid-area: s; justify-self: start } .du-a { grid-area: a }
+  .du-b { height: 34px }
+}
+/* the plan's note at the top of a form: space under it like the form's own fields */
+.du-ask.fm-ask { margin-bottom: 16px; align-items: flex-start; line-height: 1.45 }
+.du-ask.fm-ask svg { margin-top: 2px }
+.du-ask.fm-ask span { font-weight: 500 } .du-ask.fm-ask b { font-weight: 700 }

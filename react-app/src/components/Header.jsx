@@ -145,7 +145,7 @@ const DIALOG_TITLES = { buyopp: 'Funds below their high', rebalance: 'Rebalance 
 const TAB_PATHS = ['/dashboard', '/investments/mutual-funds', '/investments/funds', '/investments/stocks', '/goals', '/more']
 const TITLES = [
   ['/dashboard', 'Home'], ['/action-items', 'Action Items'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
-  ['/accounts', 'Family & accounts'], ['/goals', 'Goals'], ['/more', 'More'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/need-money', 'Need money'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'],
+  ['/accounts', 'Members & accounts'], ['/accounts/insurance', 'Insurance'], ['/accounts/loans', 'Loans'], ['/accounts/budget', 'Income & expenses'], ['/accounts/safety', 'Safety plan'], ['/goals', 'Goals'], ['/more', 'More'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/need-money', 'Need money'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'],
   ['/health-check', 'Financial Checkup'], ['/about', 'About'],
 ]
 export function mobileTitle(pathname) {
@@ -255,7 +255,8 @@ export default function Header() {
     }
 
     // Classify each MF holding individually
-    const allMFHoldings = (mfHoldings || []).filter((h) => h.units > 0)
+    const liveP = new Set((mfPortfolios || []).filter((p) => p.status === 'Active').map((p) => p.portfolioId))   // as the net worth: active portfolios
+    const allMFHoldings = (mfHoldings || []).filter((h) => h.units > 0 && liveP.has(h.portfolioId))
     const filteredMFHoldings = selectedMember === 'all' ? allMFHoldings :
       allMFHoldings.filter((h) => {
         const port = (mfPortfolios || []).find((p) => p.portfolioId === h.portfolioId)

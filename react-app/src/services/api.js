@@ -105,6 +105,21 @@ function missingScopeIn(msg) {
 // a renewal that never answers (Google's window blocked) gives up after 30 s instead of keeping the call waiting
 const inTime = (p, ms = 30000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('Sign-in took too long')), ms))])
 
+/** A token for calling a Google API straight from the browser (Google Drive for the family documents): the stored one,
+ *  or a new one when it has run out, as callAPI does. Throws when nobody is signed in. */
+export async function freshToken() {
+  let token = getStoredToken()
+  if (!token && _refreshTokenFn) { try { await inTime(_refreshTokenFn()) } catch { /* still signed out */ } token = getStoredToken() }
+  if (!token && _sessionEndedHandler) { try { await _sessionEndedHandler() } catch { /* they signed out instead */ } token = getStoredToken() }
+  if (!token) throw new Error('Not authenticated. Please sign in.')
+  return token
+}
+/** a new token after Google said the old one ended (401) */
+export async function renewToken() {
+  if (_refreshTokenFn) { try { await inTime(_refreshTokenFn()) } catch { /* keep the old one */ } }
+  return getStoredToken()
+}
+
 export async function callAPI(action, params = {}, retry = true, pickerTried = false, consentTried = false) {
   let token = getStoredToken()
   // The sign-in lasts about an hour. When it has run out and this call comes from a tap or a pull to refresh, renew it

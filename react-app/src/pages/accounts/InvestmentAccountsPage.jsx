@@ -6,7 +6,7 @@ import Modal from '../../components/Modal'
 import InvestmentAccountForm from '../../components/forms/InvestmentAccountForm'
 import PageLoading from '../../components/PageLoading'
 import { AccountCard, AccountsEmpty, Count, Email, TabBar } from './AccountCard'
-import { platformBadge, useEditor } from './accountKit'
+import { platformBadge, useEditLink, useEditor } from './accountKit'
 
 // the account type's chip: [name, colour]
 const TYPES = { 'Mutual Fund': ['Mutual fund', '#8b5cf6'], 'Demat + Trading': ['Demat + Trading', '#fbbf24'], Demat: ['Demat', '#fbbf24'],
@@ -17,6 +17,7 @@ export default function InvestmentAccountsPage({ list, member }) {
   const { mv } = useMask()
   const ed = useEditor({ add: addInvestmentAccount, update: updateInvestmentAccount, remove: deleteInvestmentAccount, id: 'accountId', noun: 'investment account', short: 'Account' })
   const platforms = new Set((list || []).map((a) => a.platformBroker)).size
+  useEditLink(list, 'accountId', ed.edit)   // ?edit=<id>: that account's form (from the Safety plan's documents)
 
   return (<>
     <section id="ac-panel" className="ac-panel" role="tabpanel" aria-labelledby="ac-tab-investment">

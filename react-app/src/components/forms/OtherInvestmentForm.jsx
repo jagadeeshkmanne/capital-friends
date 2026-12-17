@@ -6,6 +6,8 @@ import { useMask } from '../../context/MaskContext'
 import { useMetalPrices, metalLiveValue } from '../../utils/metals'
 import { CONTRIB_TYPES_RE } from '../../utils/portfolioSip'
 import { OFFICIAL_RATES } from '../../utils/fixedIncome'
+import DocUploads from '../DocUploads'
+import AskNote from '../AskNote'
 
 // a date from the form (yyyy-mm-dd) or the sheet (dd/mm/yyyy) as yyyy-mm-dd, so two dates compare
 const dayKey = (v) => { const t = String(v || '').trim(), m = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : t.slice(0, 10) }
@@ -234,6 +236,7 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
 
   return (
     <div className="space-y-4">
+      <AskNote id={initial?.investmentId} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Investment Type" required error={errors.investmentType}>
           <FormSelect value={form.investmentType} onChange={setType} options={TYPE_OPTIONS} placeholder="Select type..." />
@@ -429,6 +432,7 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
         <FormTextarea value={form.notes} onChange={(v) => set('notes', v)} placeholder="Additional information..." />
       </FormField>
 
+      {isEdit && <DocUploads property={initial} />}
       <div className="flex items-center justify-between">
         {isEdit && onDelete ? <DeleteButton onClick={onDelete} /> : <div />}
         <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Investment'} loading={saving} />

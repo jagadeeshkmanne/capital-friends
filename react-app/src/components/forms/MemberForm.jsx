@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import FamilySafetyNote from './FamilySafetyNote'
+import DocUploads from '../DocUploads'
+import AskNote from '../AskNote'
 import { FormField, FormInput, FormDateInput, FormSelect, FormCheckbox, FormActions } from '../Modal'
 
 const RELATIONSHIPS = [
@@ -100,6 +102,7 @@ export default function MemberForm({ initial, onSave, onDelete, onCancel }) {
 
   return (
     <div className="space-y-4">
+      <AskNote id={initial?.memberId} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Member Name" required error={errors.memberName}>
           <FormInput sensitive value={form.memberName} onChange={(v) => set('memberName', v)} placeholder="e.g., Jagadeesh" />
@@ -175,6 +178,7 @@ export default function MemberForm({ initial, onSave, onDelete, onCancel }) {
         </div>
       </div>
 
+      <DocUploads member={initial || {}} />
       <FormActions bar onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Member'} loading={saving} onDelete={isEdit ? onDelete : undefined} />
     </div>
   )

@@ -9,16 +9,17 @@ import Modal from '../../components/Modal'
 import LiabilityForm from '../../components/forms/LiabilityForm'
 import PageLoading from '../../components/PageLoading'
 import { AccountCard, AccountsEmpty, Count, Stats, TabBar } from './AccountCard'
-import { exactINR, loanMonthsLeft, monthFromNow, rateText, spanText, useEditor } from './accountKit'
+import { exactINR, loanMonthsLeft, monthFromNow, rateText, spanText, useEditLink, useEditor } from './accountKit'
 
 const ICONS = { 'Home Loan': House, 'Car Loan': Car, 'Education Loan': GraduationCap, 'Gold Loan': Coins, 'Credit Card': CreditCard,
   'Personal Loan': Wallet, 'Business Loan': Briefcase, 'Loan Against Property': Building2 }
 const num = (v) => Number(v) || 0
 
 export default function LiabilitiesTab({ list, member }) {
-  const { addLiability, updateLiability, deleteLiability, otherInvList } = useData()
+  const { addLiability, updateLiability, deleteLiability, otherInvList, liabilityList } = useData()
   const { mv } = useMask()
   const ed = useEditor({ add: addLiability, update: updateLiability, remove: deleteLiability, id: 'liabilityId', noun: 'loan', short: 'Loan' })
+  useEditLink(liabilityList, 'liabilityId', ed.edit)
 
   // what a loan is for: the investment it is linked to (the link can be kept on either side)
   const linkedTo = useMemo(() => {

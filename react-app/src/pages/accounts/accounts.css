@@ -43,6 +43,13 @@
 .ac-stats > div { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card) }
 .ac-stats small { display: block; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .ac-stats b { display: block; margin-top: 2px; font-size: 16.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+/* a narrow phone: the figure keeps all its digits, and its "/mo" goes under it when the tile is too narrow for both */
+@media (max-width: 420px) {
+  .ac-stats { gap: 6px }
+  .ac-stats > div { padding: 9px 9px }
+  .ac-stats b.n { display: flex; flex-wrap: wrap; align-items: baseline; font-size: 15.5px; overflow: visible }
+  .ac-stats b.n em { margin-left: 1px; font-size: 11.5px }
+}
 .ac-stats b.rose { color: var(--ac-rose) }
 .ac-stats b em { margin-left: 2px; font-style: normal; font-size: 12px; font-weight: 400; color: var(--text-muted) }
 .ac-stats b.na { font-weight: 500; color: var(--text-dim) }
@@ -170,7 +177,7 @@
 .ie-g + .ie-g { border-top: 1px solid var(--border) }
 .ie-gh { min-height: 44px; padding-block: 6px }
 .ie-gh > span { display: flex; align-items: center; gap: 8px; min-width: 0 }
-.ie-gh > span b { font-size: 14.5px; font-weight: 600 }
+.ie-gh > span b { font-size: 14.5px; font-weight: 600; white-space: nowrap }
 .ie-gh > span b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 3px; vertical-align: 1px; background: var(--ie-c, var(--text-dim)) }
 .ie-g.in { --ie-c: #34d399 } .ie-g.out { --ie-c: #f08a9b } .ie-g.inv { --ie-c: #5fe0bd }
 .ie-gh > b { font-size: 14.5px; font-weight: 600 }
@@ -212,10 +219,38 @@
 .ie-seg.wide { display: flex } .ie-seg.wide button { flex: 1 }
 .ie-year { margin-top: 8px; max-width: 160px }
 .ie-hint { margin: 6px 0 0; font-size: 12px; color: var(--text-dim) }
+/* What for: pick from the list or type your own (components/forms/KindCombo.jsx) */
+.kc { position: relative }
+.kc-field { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 10px; border: 1px solid var(--border-input); border-radius: 10px; background: var(--bg-input) }
+.kc-field.open, .kc-field:focus-within { border-color: #00b386; box-shadow: 0 0 0 1px #00b386 }
+.kc-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: rgba(0, 179, 134, .14); color: #5fe0bd; flex: none }
+.kc-ic svg { width: 15px; height: 15px }
+.kc-field input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: 14px; outline: none }
+.kc-field input::placeholder { color: var(--text-dim) }
+/* the phone's full-page form pads and rounds every input (phone/ionic-theme.css): this one sits inside its own box */
+.cf-form-page .kc .kc-field input:not([type=checkbox]), .cf-sheet .kc .kc-field input:not([type=checkbox]) { min-height: 0; padding-left: 0 !important; border-radius: 0 !important }
+.kc-chev { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer }
+.kc-chev svg { width: 16px; height: 16px }
+.kc-list { margin: 6px 0 0; padding: 4px; list-style: none; max-height: 248px; overflow-y: auto;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 28px -14px rgba(0, 0, 0, .5) }
+.kc-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 8px; font-size: 14px; color: var(--text-secondary); cursor: pointer }
+.kc-list li[aria-selected="true"] { background: var(--bg-hover); color: var(--text-primary) }
+.kc-oi { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--bg-inset); color: var(--text-dim); flex: none }
+.kc-oi svg { width: 15px; height: 15px }
+.kc-on { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.kc-ok { width: 16px; height: 16px; color: #5fe0bd; flex: none }
+.kc-list li.custom { border-top: 1px solid var(--border-light); border-radius: 0 0 8px 8px; margin-top: 2px }
+.kc-list li.custom .kc-oi { background: rgba(0, 179, 134, .14); color: #5fe0bd }
+.kc-list li small { font-size: 12px; color: var(--text-dim); white-space: nowrap }
+.kc-as { margin: 6px 0 0; font-size: 12px; color: var(--text-dim) }
+.kc-as b { color: var(--text-secondary); font-weight: 600 }
+
 /* phones: the form fields are taller (ionic-theme.css), so the switches match them */
 @media (max-width: 1023.98px) {
   .ie-seg button { height: 40px; font-size: 14px }
   .ie-kinds button { height: 38px; font-size: 14px }
+  .kc-field { height: 46px }
+  .kc-list li { min-height: 46px }
 }
 
 /* a wide panel (laptop): the table on the left, what it means for your plans beside it, staying in view */
@@ -237,6 +272,9 @@
 .ac-sos b { flex: none; font-weight: 600 }
 .ac-sos span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; color: var(--text-muted) }
 .ac-sos span.add { color: #5fe0bd; font-weight: 600 }
+.ac-sos span.who { display: flex; justify-content: flex-end; gap: 5px }
+.ac-sos span.who i { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal }
+.ac-sos span.who em { flex: none; font-style: normal; color: var(--text-secondary); font-variant-numeric: tabular-nums }
 .ac-sos svg:last-child { color: var(--text-dim) }
 .ie { display: grid; gap: 18px; font-size: 14px; line-height: 1.5; color: var(--text-primary) }
 .ie h3 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-dim) }
@@ -263,3 +301,35 @@
   font-size: 12px; font-weight: 700; color: #fb7185; background: color-mix(in srgb, #f43f5e 15%, transparent) }
 .ie-edit { display: inline-flex; align-items: center; justify-self: start; gap: 8px; padding: 0; border: 0; background: none; color: #5fe0bd; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer }
 .ie-edit svg { width: 14px; height: 14px }
+
+/* ── Income & expenses: "Check your income and expenses" (lines not confirmed for 6 months, income without whose) ── */
+.ie-chk { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 1px solid rgba(251, 191, 36, .35); border-radius: 12px; background: linear-gradient(90deg, rgba(251, 191, 36, .08), transparent 75%), var(--bg-card) }
+.ie-chk > svg { width: 20px; height: 20px; color: #fcd34d }
+.ie-chk b { display: block; font-size: 14px; font-weight: 600 }
+.ie-chk small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted) }
+@container accp (max-width: 520px) {
+  .ie-chk { grid-template-columns: 22px minmax(0, 1fr); align-items: start }
+  .ie-chk > svg { margin-top: 1px }
+  .ie-chk .ac-add { grid-column: 2; justify-self: start }
+}
+.ie-ln small.warn { color: #fcd34d; font-weight: 600 }
+
+/* the list: each line with its amount to correct; income from work asks whose */
+.ie-rv { display: grid; gap: 14px }
+.ie-rv-in { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted) }
+.ie-rv-g { display: grid }
+.ie-rv-g h4 { margin: 0 0 2px; font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-dim) }
+.ie-rv-r { display: grid; grid-template-columns: minmax(0, 1fr) 132px; gap: 6px 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--border-light) }
+.ie-rv-n { min-width: 0; display: grid; gap: 3px; align-content: start }
+.ie-rv-n b { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere }
+.ie-rv-n small { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 12px; line-height: 1.45; color: var(--text-dim) }
+.ie-rv-stop { padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer }
+.ie-rv-stop:hover { color: var(--text-primary) }
+.ie-rv-who { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 5px; font-size: 12.5px; font-weight: 500; color: var(--text-muted) }
+.ie-rv-a { display: grid; gap: 3px; justify-items: end; min-width: 0 }
+.ie-rv-a input { text-align: right; font-variant-numeric: tabular-nums }
+.ie-rv-a small { font-size: 11.5px; color: var(--text-dim) }
+.ie-rv-r.off .ie-rv-n b { color: var(--text-dim); text-decoration: line-through }
+.ie-rv-r.off .ie-rv-a { opacity: .45 }
+@media (max-width: 1023.98px) { .ie-rv-r { grid-template-columns: minmax(0, 1fr) 120px } }

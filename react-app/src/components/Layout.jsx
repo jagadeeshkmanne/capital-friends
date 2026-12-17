@@ -22,6 +22,8 @@ import SideNav from './SideNav'
 import AdminTabs from './AdminTabs'
 import DailyUpdatesBanner from './DailyUpdatesBanner'
 import GoalsReachBanner from './GoalsReachBanner'
+import KeepUpToDate from './KeepUpToDate'
+import FolderShare from '../pages/accounts/safety/useFolderShare'
 import { useData } from '../context/DataContext'
 import { Heart, X } from 'lucide-react'
 
@@ -90,6 +92,8 @@ export default function Layout() {
           )}
           <DailyUpdatesBanner />
           <GoalsReachBanner />
+          <KeepUpToDate />
+          <FolderShare />
           {pathname.startsWith('/admin/') && <AdminTabs />}
           <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
         </div>

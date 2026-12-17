@@ -16,6 +16,8 @@ import Modal from '../../components/Modal'
 import OtherInvestmentForm from '../../components/forms/OtherInvestmentForm'
 import { useMetalPrices, metalLiveValue } from '../../utils/metals'
 import PageLoading from '../../components/PageLoading'
+import { isHeld, isPast } from '../../utils/held'
+import { useEditLink } from './accountKit'
 
 const catBadge = {
   Debt: 'bg-blue-500/15 text-[var(--accent-blue)]',
@@ -27,6 +29,9 @@ const catBadge = {
 
 import { isStale, monthsOld, agoText } from '../../utils/stale'
 
+/** an investment's extra fields (kept as JSON text in the sheet, sometimes twice over) */
+const dynOf = (i) => { try { let d = i.dynamicFields || {}; if (typeof d === 'string') d = JSON.parse(d); if (typeof d === 'string') d = JSON.parse(d); return d || {} } catch { return {} } }
+
 export default function OtherInvestmentsTab() {
   const { selectedMember, member } = useFamily()
   const { otherInvList, liabilityList, addOtherInvestment, updateOtherInvestment, deleteOtherInvestment } = useData()
@@ -37,8 +42,11 @@ export default function OtherInvestmentsTab() {
 
   const [modal, setModal] = useState(null)
   const [received, setReceived] = useState(null) // the EPF / PPF / NPS being marked as paid out
-  const cashList = (otherInvList || []).filter((x) => x.status !== 'Inactive' && /cash|saving/i.test(x.investmentType || ''))
-  const canReceive = (i) => otherKind(i) === 'retirement' && (Number(i.currentValue) || 0) > 0
+  useEditLink(otherInvList, 'investmentId', (i) => setModal({ edit: i }))
+  const cashList = (otherInvList || []).filter((x) => isHeld(x) && /cash|saving/i.test(x.investmentType || ''))
+  // an EPF / PPF / NPS paying out, or an FD or RD that has matured: "Received" moves its money to a savings entry
+  const matured = (i) => { const d = dynOf(i).maturityDate; return /fixed deposit|^fd$|recurring|^rd$/i.test(i.investmentType || '') && !!d && new Date(d) <= new Date() }
+  const canReceive = (i) => (otherKind(i) === 'retirement' || matured(i)) && (Number(i.currentValue) || 0) > 0
   async function saveReceived({ amount, dest, newName }) {
     const i = received
     showBlockUI('Saving...')
@@ -52,28 +60,30 @@ export default function OtherInvestmentsTab() {
         const c = cashList.find((x) => x.investmentId === dest)
         if (c) await updateOtherInvestment(c.investmentId, { ...c, familyMember: c.familyMemberId, investedAmount: (Number(c.investedAmount) || 0) + amount, currentValue: (Number(c.currentValue) || 0) + amount })
       }
-      await updateOtherInvestment(i.investmentId, { ...i, familyMember: i.familyMemberId, currentValue: rest, status: rest > 0 ? 'Active' : 'Inactive', notes: [i.notes, note].filter(Boolean).join(' · ') })
+      await updateOtherInvestment(i.investmentId, { ...i, familyMember: i.familyMemberId, currentValue: rest, status: rest > 0 ? 'Active' : matured(i) ? 'Matured' : 'Inactive', notes: [i.notes, note].filter(Boolean).join(' · ') })
       showToast(`${i.investmentType} marked received. Your goals plan now counts it as cash.`)
       setReceived(null)
     } catch (e) { showToast(e.message || 'Could not save', 'error') } finally { hideBlockUI() }
   }
   const metalPrices = useMetalPrices() // live gold / silver rate
 
-  const filtered = useMemo(() => {
-    if (!otherInvList) return []
-    const active = otherInvList.filter((i) => i.status !== 'Inactive').map((i) => {
+  const { filtered, past } = useMemo(() => {
+    if (!otherInvList) return { filtered: [], past: [] }
+    const mine = (i) => selectedMember === 'all' || i.familyMemberId === selectedMember
+    // still held: in the totals. Sold or matured: listed apart, not counted (as net worth, goals and buckets do)
+    const active = otherInvList.filter((i) => isHeld(i) && mine(i)).map((i) => {
       // gold / silver held by weight: today's value at the live rate
-      const df = (() => { try { let d = i.dynamicFields || {}; if (typeof d === 'string') d = JSON.parse(d); if (typeof d === 'string') d = JSON.parse(d); return d || {} } catch { return {} } })()
+      const df = dynOf(i)
       const live = metalLiveValue(i.investmentType, df, metalPrices)
       return live > 0 ? { ...i, currentValue: live, _live: true } : i
     })
-    return selectedMember === 'all' ? active : active.filter((i) => i.familyMemberId === selectedMember)
+    return { filtered: active, past: otherInvList.filter((i) => isPast(i) && mine(i)) }
   }, [otherInvList, selectedMember, metalPrices])
   const hasMetal = filtered.some((i) => i._live)
 
 
-  const totalInvested = filtered.reduce((s, i) => s + (Number(i.investedAmount) > 1 ? Number(i.investedAmount) : Number(i.currentValue || 0)), 0)
-  const totalCurrent = filtered.reduce((s, i) => s + (i.currentValue || 0), 0)
+  const totalInvested = filtered.reduce((s, i) => s + (Number(i.investedAmount) > 1 ? Number(i.investedAmount) : Number(i.currentValue) || 0), 0)
+  const totalCurrent = filtered.reduce((s, i) => s + (Number(i.currentValue) || 0), 0)
 
   // Lookup linked liabilities
   const liabilityMap = useMemo(() => {
@@ -155,7 +165,9 @@ export default function OtherInvestmentsTab() {
             chips: [...loans.map((l) => ({ text: `${l.liabilityType} ${formatINR(l.outstandingBalance)}`, color: '#fb7185' })), ...(isStale(i) ? [{ text: `Updated ${agoText(monthsOld(i))}`, color: '#fbbf24' }] : [])],
             value: formatINR(i.currentValue), note: i.investedAmount > 0 ? `${pl >= 0 ? '+' : ''}${formatINR(pl)}` : null, noteTone: pl >= 0 ? 'text-emerald-400' : 'text-rose-400', lead: { text: i.investmentType },
             ...(canReceive(i) ? { menu: [{ text: 'Edit', handler: () => setModal({ edit: i }) }, { text: 'Mark as received', handler: () => setReceived(i) }] } : { onClick: () => setModal({ edit: i }) }) }
-        }) }))} /></SuspenseP> : (<>
+        }) })).concat(past.length ? [{ title: 'Sold or matured · not counted', items: past.map((i) => ({ key: i.investmentId, title: mv(i.investmentName, 'name'),
+          sub: `${i.investmentType} · ${mv(i.familyMemberName, 'name')}`, chips: [{ text: i.status, color: '#94a3b8' }], lead: { text: i.investmentType, color: '#94a3b8' },
+          onClick: () => setModal({ edit: i }) })) }] : [])} /></SuspenseP> : (<>
       {filtered.length === 0 ? (
         <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-12 flex flex-col items-center gap-3">
           <Package size={32} className="text-[var(--text-dim)]" />
@@ -323,6 +335,23 @@ export default function OtherInvestmentsTab() {
             </div>
           </div>
         </>
+      )}
+      {past.length > 0 && (
+        <details className="oi-past rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
+          <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-2.5 text-xs text-[var(--text-muted)]">
+            <b className="font-semibold text-[var(--text-secondary)]">Sold or matured · {past.length}</b><span>not counted in the totals, net worth or goals</span>
+          </summary>
+          <div className="divide-y divide-[var(--border-light)] border-t border-[var(--border-light)]">
+            {past.map((i) => (
+              <button key={i.investmentId} type="button" onClick={() => setModal({ edit: i })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-hover)]">
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm text-[var(--text-secondary)]">{mv(i.investmentName, 'name')}</span>
+                  <span className="block truncate text-xs text-[var(--text-dim)]">{i.investmentType}{!member ? ` · ${mv(i.familyMemberName, 'name')}` : ''}</span></span>
+                <span className="shrink-0 rounded-full bg-slate-500/15 px-2 py-0.5 text-xs font-semibold text-[var(--text-muted)]">{i.status}</span>
+                <Pencil size={12} className="shrink-0 text-[var(--text-dim)]" />
+              </button>
+            ))}
+          </div>
+        </details>
       )}
 
       </>)}

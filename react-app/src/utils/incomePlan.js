@@ -13,6 +13,7 @@
 // Regular FDs are not sources: they sit in Stability and refill Income when they mature (Received).
 // The same rules run in the background job (gas-webapp/IncomePlan.js); keep them in step.
 
+import { isHeld } from './held.js'
 export const LOW_MONTHS = 3 // a source this close to empty gets a move suggestion
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -64,7 +65,7 @@ const isSale = (t) => String(t?.type || '').toUpperCase() === 'SELL'
 
 /** Everything that can pay the monthly income: savings / sweep-in FD entries, and liquid funds in the Income jar. */
 export function incomeSourceOptions({ otherInvestments = [], incomeFunds = [] }) {
-  const cash = otherInvestments.filter((i) => i.status !== 'Inactive' && isCashType(i))
+  const cash = otherInvestments.filter((i) => isHeld(i) && isCashType(i))
     .map((i) => ({ kind: 'cash', ref: i.investmentId, name: i.investmentName || i.investmentType, value: Number(i.currentValue) || 0 }))
   const swp = incomeFunds.filter((f) => !f.isOther)
     .map((f) => ({ kind: 'swp', ref: `${f.portfolioId}::${f.schemeCode || f.fundCode}`, name: f.fundName, value: Number(f.goalValue ?? f.currentValue) || 0, portfolioId: f.portfolioId, schemeCode: f.schemeCode || f.fundCode }))

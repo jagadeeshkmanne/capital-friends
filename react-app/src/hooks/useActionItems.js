@@ -10,6 +10,7 @@ import { useBucketActions } from '../pages/goals/useBucketActions'
 import { openPortfolios } from '../utils/mfClosed'
 import { shortFund } from '../utils/fundLabel'
 import { switchCovers } from '../utils/goalTodo'
+import { readBudget, retireYearOf, linesToCheck } from '../utils/budget'
 
 const DAY = 24 * 60 * 60 * 1000
 const SNOOZE_KEY = 'ActionSnooze'    // Settings: { itemKey: until (ms) }, so a snooze holds on every device and for the family
@@ -59,7 +60,7 @@ const stableText = (s) => String(s || '').replace(/₹?\s?\d[\d,.]*\s*(Cr|L|K)?\
  */
 function useComputeActionItems() {
   const { selectedMember } = useFamily()
-  const { mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers } = useData()
+  const { settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers } = useData()
   const { plan: goalsPlan, todo: goalsTodo } = useGoalsPlan()
   const bucketItems = useBucketActions()   // retirement bucket steps; it also keeps the daily email's copy up to date
   const mt = useMaskText()
@@ -178,6 +179,15 @@ function useComputeActionItems() {
       }
     })
 
+    // ── Income & expenses: an amount not confirmed for 6 months, or income from work that does not say whose ──
+    const chk = selectedMember === 'all' ? linesToCheck(readBudget(settings), retireYearOf(goalList), now) : { rows: [] }
+    if (chk.rows.length) add('checkup', 'todo', 4, 'budget:check', {
+      title: 'Check your income and expenses',
+      description: [chk.stale > 0 && (chk.stale === 1 ? '1 amount has not been checked for 6 months.' : `${chk.stale} amounts have not been checked for 6 months.`),
+        chk.whose > 0 && (chk.whose === 1 ? '1 income does not say whose it is.' : `${chk.whose} incomes do not say whose they are.`),
+        'Your emergency fund and retirement plans use them.'].filter(Boolean).join(' '),
+      action: 'Check', to: '/accounts/budget?check=1' })
+
     // ── Other Investments not updated for 6 months: net worth, goals and Need money use their values ──
     const old = (otherInvList || []).filter((i) => isStale(i, NUDGE_MONTHS))
     if (old.length) add('other', 'todo', 4, 'oi:stale', {
@@ -188,7 +198,7 @@ function useComputeActionItems() {
     return out
       .sort((a, b) => a.r - b.r || (a.kind === b.kind ? 0 : a.kind === 'todo' ? -1 : 1) || GROUP_AT[a.group] - GROUP_AT[b.group])
       .map((it) => ({ ...it, title: mt(it.title), description: mt(it.description || '') }))
-  }, [selectedMember, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt])
+  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt])
 }
 
 /** Snoozes, saved in Settings (one JSON value): a snoozed item leaves Home, the bell and the list until its date,

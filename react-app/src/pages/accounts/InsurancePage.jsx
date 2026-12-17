@@ -9,9 +9,9 @@ import Modal from '../../components/Modal'
 import InsuranceForm from '../../components/forms/InsuranceForm'
 import PageLoading from '../../components/PageLoading'
 import { AccountCard, AccountsEmpty, Count, Stats, TabBar } from './AccountCard'
-import { exactINR, premiumText, useEditor, yearlyPremium } from './accountKit'
+import { exactINR, premiumText, useEditLink, useEditor, yearlyPremium } from './accountKit'
 import InsuranceEmergency from './InsuranceEmergency'
-import { emergencyOf } from '../../data/insuranceEmergency'
+import { emergencyOf, fromOffice } from '../../data/insuranceEmergency'
 
 // each policy type's picture and colour
 const TYPES = { 'Term Life': [Shield, '#22d3ee'], 'Life Insurance': [Shield, '#22d3ee'], Health: [HeartPulse, '#f472b6'], Motor: [Car, '#fbbf24'],
@@ -19,13 +19,16 @@ const TYPES = { 'Term Life': [Shield, '#22d3ee'], 'Life Insurance': [Shield, '#2
 const LIFE = ['Term Life', 'Life Insurance']
 
 export default function InsurancePage({ list, member }) {
-  const { addInsurance, updateInsurance, deleteInsurance, members } = useData()
+  const { addInsurance, updateInsurance, deleteInsurance, members, insurancePolicies } = useData()
   const { mv } = useMask()
   const ed = useEditor({ add: addInsurance, update: updateInsurance, remove: deleteInsurance, id: 'policyId', noun: 'insurance policy', short: 'Policy' })
+  useEditLink(insurancePolicies, 'policyId', ed.edit)
   const rows = list || []
-  const cover = (types) => rows.filter((p) => types.includes(p.policyType)).reduce((s, p) => s + (Number(p.sumAssured) || 0), 0)
+  // the totals: cover in force only (a Lapsed or Expired policy is listed, with its status, but pays nothing)
+  const inForce = rows.filter((p) => (p.status || 'Active') === 'Active')
+  const cover = (types) => inForce.filter((p) => types.includes(p.policyType)).reduce((s, p) => s + (Number(p.sumAssured) || 0), 0)
   const life = cover(LIFE), health = cover(['Health'])
-  const premium = rows.reduce((s, p) => s + yearlyPremium(p), 0)
+  const premium = inForce.reduce((s, p) => s + yearlyPremium(p), 0)
   // the nominee is kept as a member's ID (older policies may have a name)
   const nameOf = (id) => (members || []).find((m) => m.memberId === id)?.memberName || id
   const holder = (members || []).find((m) => m.relationship === 'Self')?.memberName || ''
@@ -50,7 +53,7 @@ export default function InsurancePage({ list, member }) {
             const off = p.status && p.status !== 'Active'   // expired or lapsed: say so in place of the type
             return (
               <AccountCard key={p.policyId} badge={{ icon: Icon, color: colour }} title={p.policyName || p.policyType} onEdit={() => ed.edit(p)}
-                sub={[p.company, off && p.policyType].filter(Boolean).join(' · ')}
+                sub={[p.company, off && p.policyType, fromOffice(p) && 'From office'].filter(Boolean).join(' · ')}
                 chip={off ? { text: p.status, color: '#fbbf24' } : p.policyType ? { text: p.policyType, color: colour } : null}
                 fields={[
                   { label: 'Cover', value: Number(p.sumAssured) > 0 ? formatINR(Number(p.sumAssured)) : null, tone: 'big' },
@@ -81,12 +84,13 @@ export default function InsurancePage({ list, member }) {
 function SosBar({ p, onOpen }) {
   const { mv } = useMask()
   const e = emergencyOf(p)
-  const who = e.agentPhone ? `${e.agentName ? mv(e.agentName, 'name') : 'Agent'} · ${mv(e.agentPhone, 'mobile')}`
-    : e.helpline ? `Helpline · ${mv(e.helpline, 'mobile')}` : ''
+  // the number always shows in full; a long name gives way
+  const num = e.agentPhone ? mv(e.agentPhone, 'mobile') : e.helpline ? mv(e.helpline, 'mobile') : ''
+  const nm = e.agentPhone ? (e.agentName ? mv(e.agentName, 'name') : 'Agent') : 'Helpline'
   return (
     <button type="button" className="ac-sos" onClick={onOpen}>
       <LifeBuoy /><b>In an emergency</b>
-      <span className={who ? undefined : 'add'}>{who || 'Add who to call'}</span>
+      {num ? <span className="who"><i>{nm} ·</i><em>{num}</em></span> : <span className="add">Add who to call</span>}
       <ChevronRight />
     </button>
   )

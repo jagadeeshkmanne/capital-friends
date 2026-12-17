@@ -1,0 +1,355 @@
+/* Family › Safety plan (SafetyPlan.jsx): a header, five tabs of steps, the people to call and "Keep your details up to
+   date" beside them (above them on a phone). Colours follow the app's theme. */
+.sp { --em: #34d399; --emb: rgba(52, 211, 153, .12); --vi: #a78bfa; --vib: rgba(167, 139, 250, .14); --am: #fbbf24; --amb: rgba(251, 191, 36, .12);
+  --ro: #fb7185; --rob: rgba(251, 113, 133, .12); --bl: #60a5fa; --blb: rgba(96, 165, 250, .13); --cy: #22d3ee; --cyb: rgba(34, 211, 238, .12); --mub: rgba(148, 163, 184, .12);
+  display: grid; gap: 12px; min-width: 0 }
+[data-theme="light"] .sp { --em: #059669; --emb: rgba(5, 150, 105, .09); --vi: #7c3aed; --vib: rgba(124, 58, 237, .08); --am: #b45309; --amb: rgba(217, 119, 6, .1);
+  --ro: #e11d48; --rob: rgba(225, 29, 72, .08); --bl: #2563eb; --blb: rgba(37, 99, 235, .08); --cy: #0891b2; --cyb: rgba(8, 145, 178, .09); --mub: rgba(100, 116, 139, .1) }
+.sp svg { flex: none }
+.sp .em { color: var(--em) } .sp .am { color: var(--am) } .sp .ro { color: var(--ro) }
+
+/* header */
+.sp-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0 }
+.sp-tt { display: flex; align-items: center; gap: 10px; min-width: 0 }
+.sp-bd { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--emb); color: var(--em) }
+.sp-bd svg { width: 18px; height: 18px }
+.sp-tt h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap }
+.sp-tt p { margin: 0; font-size: 12.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.sp-hr { display: flex; align-items: center; gap: 8px; flex: none }
+.sp-pill, .sp-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 99px; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer }
+.sp-pill { background: var(--amb); color: var(--am) }
+.sp-btn { background: var(--bg-card); box-shadow: inset 0 0 0 1px var(--border-input); color: var(--text-secondary) }
+.sp-btn.on { background: var(--vib); color: var(--vi); box-shadow: inset 0 0 0 1px var(--vi) }
+.sp-pill svg, .sp-btn svg { width: 15px; height: 15px }
+.sp-ban { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--vib); color: var(--text-secondary); font-size: 12.5px }
+.sp-ban svg { width: 15px; height: 15px; color: var(--vi) } .sp-ban b { color: var(--vi) }
+
+/* layout: the tabs, and the side column */
+.sp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start }
+.sp-grid > * { min-width: 0 }
+.sp-card { background: var(--bg-card); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--border) }
+.sp-seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg-inset, var(--bg-input)); box-shadow: inset 0 0 0 1px var(--border); overflow-x: auto; scrollbar-width: none }
+.sp-seg::-webkit-scrollbar { display: none }
+.sp-seg button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 12px; border: 0; border-radius: 9px;
+  background: none; color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer }
+.sp-seg button svg { width: 16px; height: 16px }
+.sp-seg button.on { background: var(--bg-card); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, .2), inset 0 0 0 1px var(--border) }
+.sp-seg button.on svg { color: var(--em) }
+/* six tabs, each with its count: side by side on a laptop (the icons go where the row is short of room) */
+@media (min-width: 901px) { .sp-seg button { padding: 0 9px; gap: 5px; font-size: 12.5px } }
+@media (min-width: 901px) and (max-width: 1400px) { .sp-seg button svg { display: none } }
+.sp-pane { margin-top: 10px }
+.sp-ft { margin: 10px 2px 0; font-size: 11.5px; color: var(--text-dim) }
+
+/* a tab's head, where its numbers come from */
+.sp-sh { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--border) }
+.sp-ic { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px }
+.sp-ic svg { width: 16px; height: 16px }
+.sp-ic.lg { width: 40px; height: 40px } .sp-ic.lg svg { width: 18px; height: 18px }
+.sp-ic.em { background: var(--emb); color: var(--em) } .sp-ic.bl { background: var(--blb); color: var(--bl) } .sp-ic.vi { background: var(--vib); color: var(--vi) }
+.sp-ic.am { background: var(--amb); color: var(--am) } .sp-ic.ro { background: var(--rob); color: var(--ro) } .sp-ic.cy { background: var(--cyb); color: var(--cy) } .sp-ic.mu { background: var(--mub); color: var(--text-muted) }
+.sp-tx { min-width: 0 }
+.sp-tx b { display: block; font-size: 13.5px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere }
+.sp-tx small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere }
+.sp-sh .sp-tx b { font-size: 15px }
+.sp-call { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 0; border-radius: 99px; background: var(--em); color: #06281d;
+  font: inherit; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer }
+.sp-call svg { width: 15px; height: 15px }
+.sp-call.ghost { background: transparent; color: var(--em); box-shadow: inset 0 0 0 1px var(--em) }
+.sp-big { margin-left: auto; text-align: right; white-space: nowrap }
+.sp-big b { display: block; font-size: 19px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.sp-big small { font-size: 11.5px; color: var(--text-muted) }
+.sp-src { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--bg-inset, var(--bg-input)); font-size: 12px; color: var(--text-muted) }
+.sp-src .f { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; background: var(--bg-card); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-secondary); font-weight: 600 }
+.sp-src .a { display: inline-flex; padding: 2px 8px; border-radius: 99px; background: var(--vib); color: var(--vi); font-weight: 600 }
+.sp-src .ed { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--vi); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }
+.sp-src .ed svg { width: 13px; height: 13px }
+.sp-note { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--amb); font-size: 12.5px; color: var(--text-secondary) }
+.sp-note > svg { width: 16px; height: 16px; color: var(--am) }
+.sp-note span { flex: 1; min-width: 0 }
+.sp-note button, .sp-note a { flex: none; height: 28px; padding: 0 10px; border: 1px solid var(--am); border-radius: 8px; background: none; color: var(--am); font: inherit; font-size: 12.5px; font-weight: 600; line-height: 26px; text-decoration: none; cursor: pointer }
+
+/* the steps */
+.sp-rows { list-style: none; margin: 0; padding: 0 }
+.sp-row { border-top: 1px solid var(--border) }
+.sp-rows > .sp-row:first-child { border-top: 0 }
+.sp-row > details > summary, .sp-line { list-style: none; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 16px; gap: 12px; align-items: center; padding: 10px 14px; cursor: pointer }
+.sp-line { grid-template-columns: 34px minmax(0, 1fr) auto; cursor: default }
+.sp-row > details > summary::-webkit-details-marker { display: none }
+.sp-row > details > summary:hover { background: var(--bg-hover) }
+.sp-chev { width: 16px; height: 16px; color: var(--text-dim); transition: transform .15s }
+.sp-row > details[open] > summary .sp-chev { transform: rotate(90deg) }
+.sp-v { text-align: right; white-space: nowrap; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums }
+.sp-v small { display: block; font-size: 11.5px; font-weight: 600; color: var(--text-muted) }
+.sp-v.am, .sp-v.am small { color: var(--am) }
+.sp-tag { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; text-decoration: none }
+.sp-tag.em { background: var(--emb); color: var(--em) } .sp-tag.am { background: var(--amb); color: var(--am) } .sp-tag.mu { background: var(--mub); color: var(--text-muted) }
+.sp-tel { color: var(--em); text-decoration: none }
+.sp-low { margin-left: 6px; vertical-align: 1px }
+.sp-note b { color: var(--text-primary) }
+.sp-more { padding: 0 14px 12px 60px; font-size: 12.5px; line-height: 1.5; color: var(--text-muted) }
+.sp-more p { margin: 0 0 6px } .sp-more b { color: var(--text-secondary) } .sp-more a { color: var(--vi) }
+.sp-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 2px 0 8px }
+.sp-cmp div { padding: 8px 10px; border-radius: 9px; background: var(--bg-inset, var(--bg-input)) }
+.sp-cmp div.win { background: var(--emb); box-shadow: inset 0 0 0 1px var(--em) }
+.sp-cmp b { display: block; font-size: 13.5px; color: var(--text-primary) }
+
+/* numbers in a strip, the money split bar */
+.sp-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--border) }
+.sp-stats.n1 { grid-template-columns: 1fr } .sp-stats.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.sp-stats div { padding: 10px 14px; min-width: 0 } .sp-stats div + div { border-left: 1px solid var(--border) }
+.sp-stats small { display: block; font-size: 12px; color: var(--text-muted) }
+.sp-stats b { font-size: 16px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums }
+.sp-split { padding: 12px 14px; border-bottom: 1px solid var(--border) }
+.sp-split .lab { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted) }
+.sp-split .bar { display: flex; gap: 2px; height: 12px; border-radius: 99px; overflow: hidden; background: var(--bg-inset, var(--bg-input)) }
+.sp-split .bar i { display: block; height: 100% }
+.sp-split .leg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12.5px; color: var(--text-muted) }
+.sp-split .leg span { display: inline-flex; align-items: center; gap: 6px } .sp-split .leg b { color: var(--text-primary) }
+.sp-split .leg i { display: inline-block; width: 9px; height: 9px; border-radius: 3px }
+.sp-pick { display: flex; gap: 6px; padding: 10px 14px 0 }
+.sp-pick button { height: 30px; padding: 0 12px; border: 0; border-radius: 99px; background: var(--bg-inset, var(--bg-input)); color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; box-shadow: inset 0 0 0 1px var(--border) }
+.sp-pick button.on { background: var(--bg-card); color: var(--text-primary); box-shadow: inset 0 0 0 1.5px var(--em) }
+
+/* money */
+.sp-mg { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 14px 2px; border-top: 1px solid var(--border); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted) }
+.sp-mg b { font-size: 12.5px; letter-spacing: 0; color: var(--text-secondary); font-variant-numeric: tabular-nums }
+.sp-mg + .sp-rows > .sp-row:first-child { border-top: 0 }
+.sp .wh { font-weight: 500; color: var(--text-muted) }
+.sp-hint { display: flex; align-items: center; gap: 8px; padding: 2px 14px 10px 60px; font-size: 12px; color: var(--text-dim) }
+.sp-hint svg { width: 14px; height: 14px; color: var(--em) }
+.sp-hint button { margin-left: auto; padding: 0; border: 0; background: none; color: var(--vi); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }
+.sp-card > .sp-hint:last-child { padding: 10px 14px 12px; border-top: 1px solid var(--border) }
+
+/* a small "Edit" / "Add" beside a box's title */
+.sp-add { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--vi); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }
+.sp-add svg { width: 13px; height: 13px }
+.sp-privacy { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted) }
+.sp-privacy svg { width: 14px; height: 14px; margin-top: 1px; color: var(--em) }
+
+/* a document's sheet, sharing */
+.sp-ds { display: grid; gap: 12px }
+.sp-ds-st { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; font-weight: 600 }
+.sp-ds-st svg { width: 16px; height: 16px; color: var(--em) }
+.sp-ds-st small { flex-basis: 100%; font-size: 12px; font-weight: 500; color: var(--text-muted) }
+.sp-ds-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.sp-ds-b .ie-ghost { text-decoration: none; color: var(--text-primary) }
+.sp-ds-x { padding: 0; border: 0; background: none; color: var(--ac-rose, #f08a9b); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
+.sp-ds-x.mu { color: var(--text-muted) }
+.sp-ds-n { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted) }
+.sp-ds-c { display: flex; justify-content: flex-end }
+.sp-sh-r { align-items: flex-start }
+.sp-sh-r span b { display: block; font-size: 13.5px; color: var(--text-primary) } .sp-sh-r span small { display: block; font-size: 12px; color: var(--text-muted) }
+
+/* the side: people to call, and how far along the plan is */
+.sp-side { display: flex; flex-direction: column; gap: 12px }
+.sp-box .sp-bh { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted) }
+.sp-ppl { list-style: none; margin: 0; padding: 0 0 6px }
+.sp-ppl li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 14px }
+.sp-ppl .av { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; font-weight: 800 }
+.sp-ppl .av svg { width: 15px; height: 15px }
+.sp-ppl .av.em { background: var(--emb); color: var(--em) } .sp-ppl .av.bl { background: var(--blb); color: var(--bl) } .sp-ppl .av.ro { background: var(--rob); color: var(--ro) }
+.sp-ppl .av.vi { background: var(--vib); color: var(--vi) } .sp-ppl .av.am { background: var(--amb); color: var(--am) } .sp-ppl .av.cy { background: var(--cyb); color: var(--cy) }
+.sp-ppl .sp-tx b { font-size: 13px } .sp-ppl .sp-tx small { font-size: 12px }
+.sp-ppl a { font-size: 13px; font-weight: 700; color: var(--em); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums }
+.sp-ppl li.fold a { color: var(--bl) }
+.sp-empty { margin: 0; padding: 2px 14px 12px; font-size: 12.5px; line-height: 1.5; color: var(--text-muted) }
+
+/* the people editor */
+.sp-ce { display: grid; gap: 10px }
+.sp-ce-in { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted) }
+.sp-ce-r { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, .9fr) 28px; gap: 6px; align-items: center }
+.sp-ce-r input { min-width: 0; height: 36px; padding: 0 9px; border: 1px solid var(--border-input); border-radius: 8px; background: var(--bg-input); color: var(--text-primary); font: inherit; font-size: 13px }
+.sp-ce-r .x { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-dim); cursor: pointer }
+.sp-ce-r .x:hover { background: var(--bg-hover); color: var(--text-primary) }
+.sp-ce-r .x svg { width: 15px; height: 15px }
+.sp-ce-add { justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--vi); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
+.sp-ce-add svg { width: 15px; height: 15px }
+
+/* Family view: only what the family reads */
+.sp.fam .sp-src { display: none }
+
+/* tablet and phone: one column, the people to call first (as a row of cards), the list folded to one line */
+@media (max-width: 900px) {
+  .sp-grid { grid-template-columns: minmax(0, 1fr) }
+  .sp-side { order: -1 }
+  .sp-ppl { display: flex; gap: 8px; overflow-x: auto; padding: 0 14px 12px; scrollbar-width: none }
+  .sp-ppl::-webkit-scrollbar { display: none }
+  .sp-ppl li { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 140px; max-width: 200px; padding: 9px 11px; border-radius: 11px; background: var(--bg-inset, var(--bg-input)) }
+  .sp-ppl li .av { display: none }
+}
+@media (max-width: 1023.98px) {
+  .sp-ce-r { grid-template-columns: minmax(0, 1fr) 36px; grid-template-areas: 'n x' 'w w' 'p p'; padding-bottom: 8px; border-bottom: 1px solid var(--border-light) }
+  .sp-ce-r input:nth-child(1) { grid-area: n } .sp-ce-r input:nth-child(2) { grid-area: w } .sp-ce-r input:nth-child(3) { grid-area: p } .sp-ce-r .x { grid-area: x }
+  .sp-ce-r input { height: 42px; font-size: 15px }
+}
+/* a laptop with the side menu (about 1024 to 1200 px): the five tabs fit without their icons, the list column is narrower,
+   and the people's tabs in Documents wrap instead of hiding off the edge */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .sp-grid { grid-template-columns: minmax(0, 1fr) 264px }
+  .sp-seg button { padding: 0 8px; font-size: 12.5px }
+  .sp-seg button svg { display: none }
+}
+@media (max-width: 560px) {
+  .sp-tt p, .sp-bd { display: none }
+  .sp-tt h1 { font-size: 16.5px }
+  .sp-hd { flex-wrap: wrap }
+  .sp-sh { flex-wrap: wrap; row-gap: 8px }
+  .sp-sh .sp-tx { flex: 1 1 180px }
+  .sp-call, .sp-big { margin-left: 52px }
+  .sp-big { text-align: left }
+  .sp-row > details > summary, .sp-line { gap: 10px; padding: 10px 12px }
+  .sp-more { padding-left: 56px }
+  .sp-cmp { grid-template-columns: 1fr }
+  .sp-stats.n3 { grid-template-columns: 1fr }
+  .sp-stats.n3 div + div { border-left: 0; border-top: 1px solid var(--border) }
+}
+
+/* an answer given in Keep it up to date, changed where it shows */
+.sp-ans { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--text-muted) }
+.sp-ans .kd-in { width: auto; min-width: 180px; margin: 0 }
+.sp-wh { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--vi); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer }
+.sp-wh svg { width: 12px; height: 12px }
+.sp-whe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px }
+.sp-whe .kd-in { flex: 1 1 180px; min-width: 0; margin: 0 }
+.sp-lnk { padding: 0; border: 0; background: none; color: var(--vi); font: inherit; font-weight: 600; cursor: pointer }
+.sp-lnk { display: inline-flex; align-items: center; gap: 2px } .sp-lnk svg { width: 15px; height: 15px }
+
+/* numbered steps the family follows */
+.sp-steps { list-style: none; margin: 0; padding: 0 }
+.sp-st { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 14px; border-top: 1px solid var(--border) }
+.sp-steps > .sp-st:first-child { border-top: 0 }
+.sp-sh + .sp-steps > .sp-st:first-child, .sp-split + .sp-steps > .sp-st:first-child, .sp-stats + .sp-steps > .sp-st:first-child, .sp-note + .sp-steps > .sp-st:first-child { border-top: 0 }
+.sp-n { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--emb); color: var(--em); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums }
+.sp-n.vi { background: var(--vib); color: var(--vi) } .sp-n.bl { background: var(--blb); color: var(--bl) } .sp-n.ro { background: var(--rob); color: var(--ro) }
+.sp-n.am { background: var(--amb); color: var(--am) } .sp-n.cy { background: var(--cyb); color: var(--cy) } .sp-n.mu { background: var(--mub); color: var(--text-muted) }
+.sp-stx { min-width: 0; padding-top: 2px }
+.sp-stx > b { display: block; font-size: 13.5px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere }
+.sp-stx > p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere }
+.sp-stx > p b { color: var(--text-secondary) }
+.sp-sv { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 1px }
+.sp-sv .sp-v { line-height: 1.25 }
+.sp-why { margin-top: 4px }
+.sp-why > summary { list-style: none; display: inline-flex; align-items: center; gap: 1px; font-size: 12px; font-weight: 600; color: var(--vi); cursor: pointer }
+.sp-why > summary::-webkit-details-marker { display: none }
+.sp-why > summary svg { width: 14px; height: 14px; transition: transform .15s }
+.sp-why[open] > summary svg { transform: rotate(90deg) }
+.sp-why > div { margin-top: 6px; padding: 8px 10px; border-radius: 9px; background: var(--bg-inset, var(--bg-input)); font-size: 12.5px; line-height: 1.5; color: var(--text-muted) }
+.sp-why > div p { margin: 0 0 6px } .sp-why > div p:last-child { margin-bottom: 0 } .sp-why > div a { color: var(--vi) } .sp-why > div b { color: var(--text-secondary) }
+.sp-why .sp-ans { margin-top: 4px }
+/* a call: the number on a green button; a change for the owner: an amber outline */
+.sp-cb { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 99px; background: var(--em); color: #06281d; font-size: 13px; font-weight: 700;
+  text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums }
+.sp-cb svg { width: 14px; height: 14px }
+.sp-sh > .sp-cb { margin-left: auto }
+.sp-ob { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 1px solid rgba(251, 191, 36, .45); border-radius: 99px; background: rgba(251, 191, 36, .1);
+  color: #fcd34d; font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer }
+.sp-ob svg { width: 14px; height: 14px }
+[data-theme="light"] .sp-ob { color: #92400e; border-color: rgba(217, 119, 6, .4); background: rgba(217, 119, 6, .08) }
+.sp-shb { margin-left: auto }
+/* the documents' buttons on the right: Open folder (everyone) and Share (the owner) */
+.sp-hbs { margin-left: auto; display: flex; flex: none; gap: 8px }
+.sp-hbs .sp-shb { margin-left: 0 }
+/* the note under a tab's steps (the emergency fund to fill) */
+.sp-foot { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-top: 1px solid rgba(251, 191, 36, .3); border-radius: 0 0 14px 14px; background: #2a2413; font-size: 12.5px; color: var(--text-secondary) }
+.sp-foot > svg { flex: none; width: 16px; height: 16px; color: #fbbf24 }
+.sp-foot span { flex: 1; min-width: 0 } .sp-foot b { color: #fcd34d }
+.sp-foot button, .sp-foot em { flex: none; height: 30px; padding: 0 12px; border: 1px solid rgba(251, 191, 36, .45); border-radius: 99px; background: rgba(251, 191, 36, .12); color: #fcd34d;
+  font: inherit; font-size: 12.5px; font-weight: 700; font-style: normal; line-height: 28px; white-space: nowrap; cursor: pointer }
+.sp-foot em { cursor: default }
+[data-theme="light"] .sp-foot { background: #fff6df } [data-theme="light"] .sp-foot b, [data-theme="light"] .sp-foot button, [data-theme="light"] .sp-foot em { color: #92400e }
+
+/* "Finish your family's plan": how far along, beside the tabs (above them on a phone) */
+.sp-fc { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px 12px; align-items: center; width: 100%; padding: 12px 14px; border: 1px solid rgba(251, 191, 36, .4);
+  border-radius: 14px; background: #2a2413; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer }
+.sp-fc:hover { background: #352d17 }
+.sp-fc.ok { border-color: rgba(52, 211, 153, .4); background: rgba(52, 211, 153, .07) }
+.sp-fc.ok .fl-ring .t { stroke: rgba(52, 211, 153, .18) } .sp-fc.ok .fl-ring .v { stroke: #34d399 } .sp-fc.ok .fl-ring b { color: #6ee7b7 }
+.sp-fct { min-width: 0 }
+.sp-fct b { display: block; font-size: 14px; font-weight: 700; line-height: 1.3 }
+.sp-fct small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--text-muted) }
+.sp-fcb { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 2px; height: 34px; border: 1px solid rgba(251, 191, 36, .45); border-radius: 99px;
+  background: rgba(251, 191, 36, .12); color: #fcd34d; font-size: 13px; font-weight: 700 }
+.sp-fcb svg { width: 15px; height: 15px }
+.sp-fc.ok .sp-fcb { border-color: rgba(52, 211, 153, .45); background: rgba(52, 211, 153, .1); color: #6ee7b7 }
+[data-theme="light"] .sp-fc { background: #fff6df } [data-theme="light"] .sp-fcb { color: #92400e }
+
+/* documents: one compact list, person by person */
+.sp-dprog { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-muted) }
+.sp-dprog b { font-size: 13.5px; color: var(--text-primary); white-space: nowrap }
+.sp-dprog .bar { flex: 1; min-width: 60px; height: 8px; border-radius: 99px; background: var(--bg-inset, var(--bg-input)); overflow: hidden }
+.sp-dprog .bar i { display: block; height: 100%; border-radius: 99px; background: var(--em) }
+.sp-dprog small { font-size: 12px; white-space: nowrap }
+.sp-dth, .sp-dr { display: grid; grid-template-columns: minmax(0, 1fr) 120px 118px; gap: 10px; align-items: center; padding: 9px 14px }
+.sp-da { min-width: 0 }
+.sp-dth { padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim) }
+.sp-dr { border-bottom: 1px solid var(--border) }
+.sp-dgh { display: flex; align-items: baseline; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--bg-inset, var(--bg-input)) }
+.sp-dgh b { font-size: 13px; font-weight: 700 } .sp-dgh small { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums }
+.sp-dgw { border-top: 1px solid var(--border); margin-top: -1px }
+.sp-dn { min-width: 0 }
+.sp-dn b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere }
+.sp-dn small { display: block; font-size: 12px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere }
+.sp-pl { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 700; white-space: nowrap }
+.sp-pl svg { width: 12px; height: 12px }
+.sp-pl.y { background: var(--emb); color: var(--em) } .sp-pl.n { background: var(--amb); color: var(--am) } .sp-pl.o { background: var(--mub); color: var(--text-muted) }
+.sp-da { display: flex; justify-content: flex-end }
+.sp-db { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px; border: 1px solid var(--border-input); border-radius: 99px; background: transparent; color: var(--text-primary);
+  font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer }
+.sp-db:hover { background: var(--bg-hover) }
+.sp-db svg { width: 13px; height: 13px }
+.sp-db.up { border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .1); color: #fcd34d }
+[data-theme="light"] .sp-db.up { color: #92400e; border-color: rgba(217, 119, 6, .4); background: rgba(217, 119, 6, .08) }
+.sp-db:disabled { opacity: .5; cursor: default }
+.sp-dopt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-muted) }
+.sp-dopt > span:first-child { flex: 1 1 260px; min-width: 0 }
+.sp-dname { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100% }
+.sp-dname .kd-in { flex: 1 1 200px; max-width: 320px; margin: 0 }
+.sp-dempty { padding: 12px 14px }
+@media (max-width: 560px) {
+  .sp-st { grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 11px 12px }
+  .sp-sv { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px }
+  .sp-sv .sp-v { text-align: left }
+  .sp-sv .sp-v small { display: inline; margin-left: 4px }
+  .sp-sh > .sp-cb, .sp-sh > .sp-shb, .sp-sh > .sp-hbs { margin-left: 52px }
+  .sp-foot { flex-wrap: wrap; padding: 10px 12px }
+  .sp-foot span { flex-basis: calc(100% - 26px) }
+  .sp-foot button, .sp-foot em { margin-left: 26px }
+  .sp-dth { display: none }
+  .sp-dr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'n a' 's a'; row-gap: 4px; padding: 9px 12px }
+  .sp-dn { grid-area: n } .sp-dsc { grid-area: s } .sp-da { grid-area: a }
+  .sp-dgh, .sp-dprog, .sp-dopt { padding-left: 12px; padding-right: 12px }
+  .sp-dprog small { display: none }
+  .sp-db { height: 34px }
+}
+@media (max-width: 900px) {
+  .sp-fc { grid-template-columns: 44px minmax(0, 1fr) auto; padding: 10px 12px }
+  .sp-fc .fl-ring, .sp-fc .fl-ring svg { width: 44px; height: 44px }
+  .sp-fc .fl-ring b { font-size: 11.5px }
+  .sp-fcb { grid-column: auto; height: 32px; padding: 0 10px 0 12px }
+  .sp-fct small .x { display: none }
+}
+
+/* Action required: the first tab, with how many are left */
+.sp-seg button .sp-cnt { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: rgba(251, 191, 36, .16); color: #fcd34d;
+  font-size: 11px; font-weight: 800; font-style: normal; line-height: 18px; text-align: center }
+.sp-seg button.act svg { color: #fbbf24 }
+[data-theme="light"] .sp-seg button .sp-cnt { color: #92400e; background: rgba(217, 119, 6, .12) }
+
+/* documents: a tab for each person, with how many of their needed papers are in */
+.sp-dpk { display: flex; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none }
+.sp-dpk::-webkit-scrollbar { display: none }
+.sp-dpk button { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px 0 4px; border: 0; border-radius: 99px;
+  background: var(--bg-inset, var(--bg-input)); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
+.sp-dpk button.on { background: var(--bg-card); color: var(--text-primary); box-shadow: inset 0 0 0 1.5px var(--em) }
+.sp-dpk .av { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 11.5px; font-weight: 800 }
+.sp-dpk .av svg { width: 14px; height: 14px }
+.sp-dpk .av.t0 { background: var(--emb); color: var(--em) } .sp-dpk .av.t1 { background: var(--vib); color: var(--vi) } .sp-dpk .av.t2 { background: var(--cyb); color: var(--cy) }
+.sp-dpk .av.t3 { background: var(--amb); color: var(--am) } .sp-dpk .av.t4 { background: var(--rob); color: var(--ro) } .sp-dpk .av.fam { background: var(--blb); color: var(--bl) }
+.sp-dpk small { font-size: 11.5px; font-weight: 700; color: var(--am); font-variant-numeric: tabular-nums }
+.sp-dpk small.ok { color: var(--em) }
+.sp-da { gap: 6px; flex-wrap: wrap }
+.sp-nl { padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer }
+.sp-nl:hover { color: var(--text-primary) }
+.sp-dopt .du-add { flex: 1 1 280px }
+.sp-dopt .du-add .kd-in { max-width: 340px }

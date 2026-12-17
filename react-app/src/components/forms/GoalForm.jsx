@@ -109,7 +109,7 @@ function BudgetHint({ budget, type, value, onUse }) {
   const n = budgetFor(budget, type)
   const what = type === 'Retirement' ? 'what carries on after you retire' : 'what you spend a month, EMIs and premiums included'
   const text = (v) => (v < 100000 ? `₹${v.toLocaleString('en-IN')}` : formatINR(v))
-  if (!n) return <p className="text-xs text-[var(--text-dim)] mt-1">Tip: add your income and expenses (Family & accounts) and this fills in by itself.</p>
+  if (!n) return <p className="text-xs text-[var(--text-dim)] mt-1">Tip: add your income and expenses (Family → Income & expenses) and this fills in by itself.</p>
   if (String(n) === String(value)) return <p className="text-xs text-[var(--text-muted)] mt-1">From your Income & expenses: {what}. Change it if you like.</p>
   return (
     <p className="text-xs text-[var(--text-muted)] mt-1">Your Income & expenses says {text(n)} ({what}).{' '}

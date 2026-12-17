@@ -1,3 +1,4 @@
+import { isHeld } from './held.js'
 const EQUITY_CATEGORY_WORDS = [
   'equity', 'elss', 'index', 'large cap', 'mid cap', 'small cap', 'flexi cap',
   'multi cap', 'focused', 'value', 'contra', 'dividend yield', 'sectoral',
@@ -400,7 +401,7 @@ export function buildRetirementBucketPlan({
   for (const mapping of goalMappings) {
     const portfolio = (portfolios || []).find(item => item.portfolioId === mapping.portfolioId)
     if (!portfolio) {
-      const investment = (otherInvestments || []).find(item => item.investmentId === mapping.portfolioId && item.status !== 'Inactive')
+      const investment = (otherInvestments || []).find(item => item.investmentId === mapping.portfolioId && isHeld(item))
       if (!investment) continue
       const share = goalPart(attribution, `${mapping.portfolioId}::other`, Math.max(0, Number(mapping.allocationPct) || 0) / 100)
       const value = (Number(investment.currentValue) || 0) * share

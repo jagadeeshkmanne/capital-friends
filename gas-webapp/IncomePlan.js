@@ -83,7 +83,7 @@ function applyMonthlyIncomeLocked_(params) {
         var amount = Number(s.amount);
         var inv = getInvestmentById(s.ref);
         var entry = { m: m, ref: s.ref, at: Utilities.formatDate(today, Session.getScriptTimeZone(), 'yyyy-MM-dd') };
-        if (!inv || inv.status === 'Inactive') {
+        if (!inv || (inv.status && inv.status !== 'Active')) {   // Inactive, Sold or Matured: not held any more
           entry.amt = 0; entry.short = amount; entry.skip = (s.name || 'The savings account') + ' is no longer in your investments';
         } else {
           if (balances[s.ref] === undefined) noteTypedBalance_(s.ref, inv, entries, settings);
@@ -129,7 +129,7 @@ function markRefillDone(params) {
   params.ops.forEach(function (op) {
     if (!op.toRef || !(Number(op.amount) > 0)) return;
     var inv = getInvestmentById(op.toRef);
-    if (!inv || inv.status === 'Inactive') return;
+    if (!inv || (inv.status && inv.status !== 'Active')) return;
     var cv = parseFloat(inv.currentValue) || 0;
     processEditInvestment({
       investmentId: inv.investmentId, investmentType: inv.investmentType, investmentCategory: inv.investmentCategory,
@@ -296,7 +296,8 @@ function bucketActionItems_(today) {
   // 4. FDs that matured but are still open
   try {
     (getAllInvestments() || []).forEach(function (inv) {
-      if (inv.status === 'Inactive' || !/fixed deposit|^fd$/i.test(inv.investmentType || '')) return;
+      // marked Matured (or Received in full) is done: no more reminders
+      if ((inv.status && inv.status !== 'Active') || !/fixed deposit|^fd$/i.test(inv.investmentType || '')) return;
       var dyn = incomeJson_(inv.dynamicFields, {});
       var md = dyn && dyn.maturityDate ? new Date(dyn.maturityDate) : null;
       if (!md || isNaN(md) || md > today) return;

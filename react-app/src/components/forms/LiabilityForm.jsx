@@ -1,8 +1,11 @@
+import { isHeld } from '../../utils/held'
 import { useState } from 'react'
 import { useData } from '../../context/DataContext'
 import { formatINR } from '../../data/familyData'
 import { FormField, FormInput, FormSelect, FormTextarea, FormActions } from '../Modal'
 import { useMask } from '../../context/MaskContext'
+import DocUploads from '../DocUploads'
+import AskNote from '../AskNote'
 
 const LIABILITY_TYPES = [
   'Home Loan', 'Car Loan', 'Personal Loan', 'Education Loan', 'Gold Loan',
@@ -63,7 +66,7 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
 
   const memberOptions = activeMembers.map((m) => ({ value: m.memberId, label: `${mv(m.memberName, 'name')} (${m.relationship})` }))
 
-  const activeInvestments = (otherInvList || []).filter(i => i.status !== 'Inactive')
+  const activeInvestments = (otherInvList || []).filter(isHeld)
   const investmentOptions = [
     { value: '', label: 'None' },
     ...activeInvestments.map(i => ({
@@ -74,6 +77,7 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
 
   return (
     <div className="space-y-4">
+      <AskNote id={initial?.liabilityId} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Liability Type" required error={errors.liabilityType}>
           <FormSelect value={form.liabilityType} onChange={(v) => set('liabilityType', v)} options={LIABILITY_TYPES} placeholder="Select type..." />
@@ -115,6 +119,7 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
         <FormTextarea value={form.notes} onChange={(v) => set('notes', v)} placeholder="e.g., Flat in Kondapur" />
       </FormField>
 
+      <DocUploads loan={initial || {}} />
       <FormActions bar onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Loan'} loading={saving} onDelete={isEdit ? onDelete : undefined} />
     </div>
   )

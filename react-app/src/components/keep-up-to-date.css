@@ -1,0 +1,107 @@
+/* "Finish your family's plan": the slim line on top of every page (the app's layout shows it), and its list on the Safety plan */
+/* highlighted like Home's "Need money now": amber, so it is seen */
+.kd { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; margin: 0 0 12px; padding: 8px 10px 8px 12px;
+  border: 1px solid rgba(251, 191, 36, .4); border-radius: 12px; background: #2a2413; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer }
+.kd:hover { background: #352d17 }
+.kd:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px }
+.kd-t { min-width: 0 }
+.kd-t b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.3 }
+.kd-t small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.4; color: var(--text-muted) }
+.kd-t small em { font-style: normal; font-weight: 600; color: #fcd34d }
+.kd-see { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 10px 0 14px; border: 1px solid rgba(251, 191, 36, .45); border-radius: 999px;
+  background: rgba(251, 191, 36, .12); font-size: 13px; font-weight: 600; color: #fcd34d; white-space: nowrap }
+.kd-see svg { width: 15px; height: 15px }
+[data-theme="light"] .kd { background: #fff6df; border-color: rgba(217, 119, 6, .35) }
+[data-theme="light"] .kd:hover { background: #ffefc7 }
+[data-theme="light"] .kd-t small em, [data-theme="light"] .kd-see { color: #92400e }
+[data-theme="light"] .kd-see { background: rgba(217, 119, 6, .1); border-color: rgba(217, 119, 6, .4) }
+/* a phone: one line each, the whole bar opens the list (the pill keeps only its arrow) */
+@media (max-width: 520px) { .kd { padding: 7px 8px 7px 10px } .kd-see { padding: 0 7px } .kd-see-t, .kd-more { display: none } }
+
+/* an answer typed into the list (or where it shows on the Safety plan) */
+.kd-in { display: block; width: 100%; max-width: 300px; height: 34px; margin-top: 6px; padding: 0 9px; border: 1px solid var(--border-input); border-radius: 8px;
+  background: var(--bg-input); color: var(--text-primary); font: inherit; font-size: 13px }
+.kd-in:focus { outline: 2px solid var(--sidebar-active-text); outline-offset: 0 }
+.kd-ck { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 12.5px; color: var(--text-secondary); cursor: pointer }
+
+/* the list: how far along, then one card per hard day, each item with its reason and its answer */
+.fl { display: grid; gap: 12px; --fl-am: #fcd34d; --fl-amb: rgba(251, 191, 36, .12); --fl-aml: rgba(251, 191, 36, .45); --fl-em: #6ee7b7; --fl-emb: rgba(52, 211, 153, .1); --fl-eml: rgba(52, 211, 153, .45) }
+[data-theme="light"] .fl { --fl-am: #92400e; --fl-amb: rgba(217, 119, 6, .1); --fl-aml: rgba(217, 119, 6, .4); --fl-em: #047857; --fl-emb: rgba(5, 150, 105, .08); --fl-eml: rgba(5, 150, 105, .4) }
+.fl-top { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid rgba(251, 191, 36, .4); border-radius: 14px; background: #2a2413 }
+.fl-top.ok { border-color: rgba(52, 211, 153, .4); background: rgba(52, 211, 153, .08) }
+[data-theme="light"] .fl-top { background: #fff6df; border-color: rgba(217, 119, 6, .35) }
+[data-theme="light"] .fl-top.ok { background: rgba(5, 150, 105, .07); border-color: rgba(5, 150, 105, .35) }
+.fl-ring { position: relative; flex: none; width: 52px; height: 52px; display: grid; place-items: center }
+.fl-ring svg { position: absolute; inset: 0; width: 52px; height: 52px; transform: rotate(-90deg) }
+.fl-ring circle { fill: none; stroke-width: 5 }
+.fl-ring .t { stroke: rgba(251, 191, 36, .18) } .fl-ring .v { stroke: #fbbf24; stroke-linecap: round }
+.fl-top.ok .fl-ring .t { stroke: rgba(52, 211, 153, .18) } .fl-top.ok .fl-ring .v { stroke: #34d399 }
+.fl-ring b { position: relative; font-size: 12.5px; font-weight: 800; color: var(--fl-am); font-variant-numeric: tabular-nums }
+/* the small ring in the bar on every page */
+.fl-ring.sm, .fl-ring.sm svg { width: 36px; height: 36px }
+.fl-ring.sm b { font-size: 9.5px; color: #fcd34d }
+[data-theme="light"] .fl-ring.sm b { color: #92400e }
+.fl-top.ok .fl-ring b { color: var(--fl-em) }
+.fl-tt { min-width: 0 }
+.fl-tt b { display: block; font-size: 15.5px; font-weight: 700; line-height: 1.3 }
+.fl-tt small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted) }
+/* the table, like the Documents tab: three columns (what is needed with why under it, the page it is saved on, one
+   button). What is answered right here opens under its row: the choices, or a box and Save. A row per hard day heads its items. */
+.fl-t { border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card); overflow: hidden }
+/* a Safety plan tab's own items, on top of it */
+.fl-here { margin: 0 0 12px }
+.fl-here .fl-t { border-color: rgba(251, 191, 36, .35) }
+/* fixed widths for the last two columns, so the pages and the buttons line up row under row */
+.fl-th, .fl-it { display: grid; grid-template-columns: minmax(0, 1fr) 170px 118px; gap: 6px 12px; align-items: center; padding: 9px 14px }
+.fl-th { padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim) }
+.fl-gh { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--bg-inset, var(--bg-input)) }
+.fl-gh b { flex: 1; min-width: 0; font-size: 13px; font-weight: 700 }
+.fl-gh em { flex: none; font-style: normal; font-size: 12px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums }
+.fl-gi { width: 16px; height: 16px; flex: none; display: grid; place-items: center }
+.fl-gi svg { width: 15px; height: 15px }
+.fl-gi.ro { color: #fb7185 } .fl-gi.am { color: #fbbf24 } .fl-gi.em { color: #34d399 } .fl-gi.bl { color: #60a5fa } .fl-gi.vi { color: #a78bfa }
+.fl-it { border-bottom: 1px solid var(--border) }
+.fl-g:last-child .fl-it:last-child { border-bottom: 0 }
+.fl-tx { min-width: 0 }
+.fl-tx b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere }
+.fl-tx small { display: block; font-size: 12px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere }
+.fl-pg { min-width: 0 }
+.fl-pl { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 9px; border-radius: 99px; background: var(--mub, rgba(148, 163, 184, .12));
+  font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.fl-pl svg { width: 12px; height: 12px; flex: none }
+.fl-act { display: flex; justify-content: flex-end }
+.fl-b { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; padding: 0 12px; border: 1px solid var(--border-input); border-radius: 99px;
+  background: transparent; color: var(--text-primary); font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1; text-decoration: none; white-space: nowrap; cursor: pointer }
+.fl-b:hover:not(:disabled) { background: var(--bg-hover) }
+.fl-b svg { width: 13px; height: 13px; flex: none }
+.fl-b.pri { border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .1); color: #fcd34d }
+.fl-b.pri:hover:not(:disabled) { background: rgba(251, 191, 36, .18) }
+[data-theme="light"] .fl-b.pri { color: #92400e; border-color: rgba(217, 119, 6, .4); background: rgba(217, 119, 6, .08) }
+.fl-b:disabled { opacity: .5; cursor: default }
+/* what is answered right here: under its row */
+.fl-pn { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 3px }
+.fl-pn .kd-in { flex: 1 1 220px; max-width: 340px; height: 30px; margin: 0 }
+.fl-pn .fl-sel { flex: 0 1 auto; width: auto; min-width: 150px }
+.fl-seg { display: inline-flex; border: 1px solid var(--border-input); border-radius: 99px; overflow: hidden }
+.fl-seg .fl-b { border: 0; border-radius: 0; padding: 0 14px }
+.fl-seg .fl-b + .fl-b { border-left: 1px solid var(--border-input) }
+.fl-amt { position: relative; flex: 1 1 150px; max-width: 200px; display: flex }
+.fl-amt i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 13px; color: var(--text-muted) }
+.fl-amt .kd-in { padding-left: 22px; max-width: none }
+.fl-done { display: flex; gap: 7px; align-items: flex-start; margin: 0; padding: 2px 2px 0; font-size: 12.5px; line-height: 1.45; color: var(--text-muted) }
+.fl-done svg { flex: none; width: 15px; height: 15px; margin-top: 1px; color: #34d399 }
+.fl-ft { margin: 0; font-size: 12px; color: var(--text-dim); text-align: center }
+@media (max-width: 1023.98px) {
+  .kd-in { height: 42px; max-width: none; font-size: 15px }
+  .fl-pn .kd-in { height: 34px; font-size: 14px }
+}
+/* a phone: like Documents, what is needed with its page under it, and the button beside them */
+@media (max-width: 560px) {
+  .fl-th { display: none }
+  .fl-it { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'n a' 'p a' 'x x'; row-gap: 5px; padding: 10px 12px }
+  .fl-tx { grid-area: n } .fl-pg { grid-area: p } .fl-act { grid-area: a } .fl-pn { grid-area: x }
+  .fl-pn .kd-in, .fl-amt { flex: 1 1 100%; max-width: none }
+  .fl-b { height: 34px }
+  .fl-gh { padding-left: 12px; padding-right: 12px }
+  .fl-top { padding: 11px 12px; gap: 12px }
+}

@@ -5,10 +5,14 @@
 //   (after tax) and expenses added here, and what the app fills in from the other pages (EMIs, premiums, SIPs,
 //   PPF/NPS/RD contributions), which is changed on those pages. Left over at the bottom.
 // Saved in the Settings tab (utils/budget.js), so it needs no new set-up and works for every existing user.
+// Keeping it right: income from work must say whose it is (the plans need to know whose income would stop), and each
+//   line remembers the day it was last confirmed. A line not confirmed for 6 months shows in "Check your income and
+//   expenses": one list to correct the amounts that changed and confirm the rest (Home's Action Items links to it).
+import { isHeld } from '../../utils/held'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Briefcase, Building2, House, Palmtree, Percent, Wallet, Store, Laptop, HeartHandshake, BookOpen, ShoppingCart, Zap, Wifi, HandHeart, School, GraduationCap, Fuel, HeartPulse,
-  Users, CreditCard, Utensils, Receipt, Landmark, PiggyBank, LifeBuoy, Plus } from 'lucide-react'
+  Users, CreditCard, Utensils, Receipt, Landmark, PiggyBank, LifeBuoy, Plus, CalendarCheck } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useMask } from '../../context/MaskContext'
 import { useToast } from '../../context/ToastContext'
@@ -18,7 +22,10 @@ import PageLoading from '../../components/PageLoading'
 import { Stats } from './AccountCard'
 import { exactINR } from './accountKit'
 import { formatINR } from '../../data/familyData'
-import { budgetValue, newId, perMonth, INCOME_KINDS, EXPENSE_KINDS, IRREGULAR, EDU, EMI_COMFORT, kindName, BUDGET_KEY } from '../../utils/budget'
+import { budgetValue, newId, perMonth, INCOME_KINDS, EXPENSE_KINDS, IRREGULAR, EDU, EMI_COMFORT, kindName, BUDGET_KEY, KIND_WORDS,
+  EARNED, needsWhose, guessMember, monthsSinceCheck, ymd } from '../../utils/budget'
+import { agoText } from '../../utils/stale'
+import KindCombo from '../../components/forms/KindCombo'
 import { useBudget } from '../../hooks/useBudget'
 
 const ICON = {
@@ -38,8 +45,17 @@ export default function BudgetTab() {
   const confirm = useConfirm()
   const [form, setForm] = useState(null)   // null | { type: 'income' | 'expense', row, kind }
 
-  const { b, auto, t, retireYear, live } = useBudget()
+  const { b, auto, t, retireYear, retireFor, live, gone, check } = useBudget()
+  // a line's "ended …": the year its own "until I retire" ran to (its person's retirement), or its last year
+  const endedText = (r) => `ended ${r.till === 'retire' ? retireFor(r) || '' : r.till}`
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const loc = useLocation()
+  const asked = params.get('check') === '1'   // Home's Action Items and the up-to-date list open it ("?check=1")
+  const [reviewing, setReviewing] = useState(asked)
+  // asked again while this page is already open (a new visit to ?check=1): open it again
+  const [askedAt, setAskedAt] = useState(asked ? loc.key : null)
+  if (asked && askedAt !== loc.key) { setAskedAt(loc.key); setReviewing(true) }
   if (!settings) return <section id="ac-panel" className="ac-panel" role="tabpanel"><PageLoading title="Loading income & expenses" /></section>
 
   const who = (id) => { const m = (members || []).find((x) => x.memberId === id); return m ? mv(m.memberName, 'name') : '' }
@@ -50,7 +66,8 @@ export default function BudgetTab() {
 
   async function save(type, row) {
     const key = type === 'income' ? 'income' : 'expenses', list = b[key]
-    const next = { ...b, [key]: row.id ? list.map((r) => (r.id === row.id ? row : r)) : [...list, { ...row, id: newId(type[0]) }] }
+    const line = { ...row, checked: ymd() }   // saved now, so confirmed today
+    const next = { ...b, [key]: row.id ? list.map((r) => (r.id === row.id ? line : r)) : [...list, { ...line, id: newId(type[0]) }] }
     showBlockUI('Saving...')
     try {
       await updateSettings({ [BUDGET_KEY]: budgetValue(next) })
@@ -73,6 +90,24 @@ export default function BudgetTab() {
     } finally { hideBlockUI() }
   }
 
+  /** the check: new amounts and whose, the lines that stopped taken out; every line looked at is confirmed today */
+  async function saveCheck(edits) {
+    const today = ymd()
+    const fix = (list) => list.filter((r) => !edits[r.id]?.removed).map((r) => {
+      const e = edits[r.id]
+      return e ? { ...r, amount: e.amount, ...(e.member ? { member: e.member } : {}), checked: today } : r
+    })
+    const changed = Object.keys(edits).filter((id) => edits[id].changed).length
+    showBlockUI('Saving...')
+    try {
+      await updateSettings({ [BUDGET_KEY]: budgetValue({ income: fix(b.income), expenses: fix(b.expenses) }) })
+      showToast(changed ? `Saved ${changed} change${changed === 1 ? '' : 's'}` : 'Checked: all still right')
+      setReviewing(false)
+    } catch (err) {
+      showToast(err.message || 'Could not save', 'error')
+    } finally { hideBlockUI() }
+  }
+
   // loans still running after retiring are part of what carries on: say which
   const lateEmi = auto.filter((r) => r.group === 'emi' && r.after > 0).map((r) => `${r.name} EMI (${r.endText})`)
 
@@ -85,6 +120,16 @@ export default function BudgetTab() {
       ]} />
 
       {t.income > 0 && <Flow t={t} />}
+
+      {check.rows.length > 0 && (
+        <div className="ie-chk">
+          <CalendarCheck aria-hidden="true" />
+          <span><b>Check your income and expenses</b>
+            <small>{[check.stale > 0 && `${check.stale} ${check.stale === 1 ? 'amount' : 'amounts'} not checked in 6 months`,
+              check.whose > 0 && `${check.whose === 1 ? '1 income doesn\'t' : `${check.whose} incomes don't`} say whose`].filter(Boolean).join(' · ')}</small></span>
+          <button type="button" className="ac-add" onClick={() => setReviewing(true)}>Check now</button>
+        </div>
+      )}
 
       <div className="ie-main">
       {!started ? (
@@ -132,7 +177,8 @@ export default function BudgetTab() {
           empty="Salary, business or freelance earnings, rent, pension: what reaches the bank, after tax and PF.">
           {[...b.income.filter(live), ...b.income.filter((r) => !live(r))].map((r) => (
             <Line key={r.id} name={r.name || kindName(INCOME_KINDS, r.kind)} ended={!live(r)} month={perMonth(r)}
-              note={[who(r.member), live(r) ? tillShort(r.till, retireYear) : `ended ${r.till === 'retire' ? retireYear || '' : r.till}`].filter(Boolean).join(' · ')}
+              warn={gone(r) ? 'Whose now? Not counted' : live(r) && needsWhose(r) ? 'Whose?' : ''}
+              note={[gone(r) ? `${who(r.member) || 'Someone'} is no longer in Members` : who(r.member), gone(r) ? '' : live(r) ? tillShort(r.till, retireFor(r)) : endedText(r)].filter(Boolean).join(' · ')}
               onClick={() => setForm({ type: 'income', row: r })} />
           ))}
         </Group>
@@ -140,7 +186,7 @@ export default function BudgetTab() {
         <Group title="Expenses" total={t.out} onAdd={() => setForm({ type: 'expense' })} tone="out" empty="Groceries, rent, school fees… Add what the family spends.">
           {[['Household', b.expenses.filter((r) => live(r) && !EDU.has(r.kind))], ["Kids' education", b.expenses.filter((r) => live(r) && EDU.has(r.kind))]].map(([label, rows]) => rows.length > 0 && (
             <Sub key={label} title={label} total={rows.reduce((x, r) => x + perMonth(r), 0)}>
-              {rows.map((r) => <Line key={r.id} name={r.name || kindName(EXPENSE_KINDS, r.kind)} month={perMonth(r)} note={tillShort(r.till, retireYear)} onClick={() => setForm({ type: 'expense', row: r })} />)}
+              {rows.map((r) => <Line key={r.id} name={r.name || kindName(EXPENSE_KINDS, r.kind)} month={perMonth(r)} note={tillShort(r.till, retireFor(r))} onClick={() => setForm({ type: 'expense', row: r })} />)}
             </Sub>
           ))}
           {[['emi', 'EMIs', '/accounts/loans'], ['premium', 'Insurance premiums', '/accounts/insurance']].map(([g, label, to]) => {
@@ -154,12 +200,12 @@ export default function BudgetTab() {
           })}
           {b.expenses.some((r) => !live(r)) && (
             <Sub title="Ended" note="not counted">
-              {b.expenses.filter((r) => !live(r)).map((r) => <Line key={r.id} ended name={r.name || kindName(EXPENSE_KINDS, r.kind)} month={perMonth(r)} note={`ended ${r.till === 'retire' ? retireYear || '' : r.till}`} onClick={() => setForm({ type: 'expense', row: r })} />)}
+              {b.expenses.filter((r) => !live(r)).map((r) => <Line key={r.id} ended name={r.name || kindName(EXPENSE_KINDS, r.kind)} month={perMonth(r)} note={gone(r) ? `${who(r.member) || 'Someone'} is no longer in Members` : endedText(r)} onClick={() => setForm({ type: 'expense', row: r })} />)}
             </Sub>
           )}
         </Group>
 
-        <Group title="Investing" total={t.invest} tone="inv" empty="No SIPs or monthly contributions yet: SIPs come from your CAMS statement, PPF, NPS and RD from Other Investments.">
+        <Group title="Investing" total={t.invest} tone="inv" empty="No SIPs or monthly contributions yet: SIPs come from Mutual Funds (your CAMS statement, or the SIP on a fund), PPF, NPS and RD from Other Investments.">
           {auto.filter((r) => r.group === 'invest').map((r) => (
             <Line key={r.key} name={r.name} note={r.key === 'sip' ? r.sub.replace(', from your statement', '') : String(r.name).toLowerCase().includes(String(r.sub || '').toLowerCase()) ? '' : r.sub} month={r.month}
               onClick={() => navigate(r.key === 'sip' ? '/investments/mutual-funds' : '/investments/other')} />
@@ -174,10 +220,14 @@ export default function BudgetTab() {
           </div>
         )}
       </div>
-      <p className="ie-foot">EMIs and premiums come from Loans and Insurance, SIPs from your CAMS statement: tap one to change it there.
-        {(otherInvList || []).some((i) => /^(epf|vpf)\b/i.test(i.investmentType || '') && i.status !== 'Inactive') ? ' EPF is taken from the salary before it reaches the bank, so it is not counted.' : ''}</p>
+      <p className="ie-foot">EMIs and premiums come from Loans and Insurance, SIPs from Mutual Funds: tap one to change it there.
+        {(otherInvList || []).some((i) => /^(epf|vpf)\b/i.test(i.investmentType || '') && isHeld(i)) ? ' EPF is taken from the salary before it reaches the bank, so it is not counted.' : ''}</p>
       </div>
     </section>
+
+    <Modal open={reviewing && check.rows.length > 0} onClose={() => setReviewing(false)} title="Check your income and expenses">
+      {reviewing && check.rows.length > 0 && <CheckLines rows={check.rows} members={members || []} mv={mv} retireYear={retireYear} onSave={saveCheck} onCancel={() => setReviewing(false)} />}
+    </Modal>
 
     <Modal open={!!form} onClose={() => setForm(null)} title={form ? `${form.row ? 'Edit' : 'Add'} ${form.type === 'income' ? 'income' : 'expense'}` : ''}>
       {form && <RowForm key={form.row?.id || `${form.type}:${form.kind || ''}`} type={form.type} initial={form.row} kind={form.kind} members={members || []} mv={mv} retireYear={retireYear}
@@ -239,10 +289,10 @@ function Sub({ title, note, total, children }) {
   )
 }
 /** one line: name with a short note beside it, the month's amount, the year's */
-function Line({ name, note, month, onClick, ended }) {
+function Line({ name, note, month, onClick, ended, warn }) {
   return (
     <button type="button" className={`ie-ln${ended ? ' ended' : ''}`} onClick={onClick} role="row">
-      <span role="cell" className="nm"><span className="t">{name}</span>{note && <small>{note}</small>}</span>
+      <span role="cell" className="nm"><span className="t">{name}</span>{warn && <small className="warn">{warn}</small>}{note && <small>{note}</small>}</span>
       <span role="cell" className="n">{rs(month)}</span>
       <span role="cell" className="n y">{rs(month * 12)}</span>
     </button>
@@ -256,23 +306,32 @@ function RowForm({ type, initial, kind: startKind, members, mv, retireYear, eduG
     const d = kinds.find((x) => x[0] === k) || kinds[kinds.length - 1]
     return type === 'income' ? { per: d[3] || 'month', till: d[2] } : { per: d[2], till: d[3] }
   }
-  const first = initial || (() => { const k = startKind || kinds[0][0], d = defaults(k); return { kind: k, name: kindName(kinds, k), member: '', amount: '', per: d.per, till: d.till } })()
+  const active = members.filter((m) => m.status !== 'Inactive')
+  const first = initial || (() => { const k = startKind || 'other', d = defaults(k); return { kind: k, name: startKind ? kindName(kinds, k) : '', member: active.length === 1 ? active[0].memberId : '', amount: '', per: d.per, till: d.till } })()
   const [f, setF] = useState({ ...first, amount: first.amount === '' ? '' : String(first.amount), year: /^\d{4}$/.test(String(first.till || '')) ? String(first.till) : '',
     tillKind: /^\d{4}$/.test(String(first.till || '')) || first.till === '' ? 'year' : first.till })
   const [errors, setErrors] = useState({})
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }))
-  const pickKind = (k) => {
+  const [touched, setTouched] = useState({})   // per / until changed by hand: a new kind no longer resets them
+  const set = (k, v) => { setF((p) => ({ ...p, [k]: v })); if (k === 'per' || k === 'tillKind') setTouched((t) => ({ ...t, [k]: true })) }
+  // a kind's usual "a month / a year" and "until when", for a new line the person has not set by hand
+  const withDefaults = (p, k) => {
+    if (initial || k === p.kind) return { ...p, kind: k }
     const d = defaults(k)
-    setF((p) => ({ ...p, kind: k, name: !p.name || p.name === kindName(kinds, p.kind) ? kindName(kinds, k) : p.name, per: initial ? p.per : d.per,
-      tillKind: initial ? p.tillKind : (d.till === '' ? 'year' : d.till) }))
+    return { ...p, kind: k, per: touched.per ? p.per : d.per, tillKind: touched.tillKind ? p.tillKind : (d.till === '' ? 'year' : d.till) }
   }
+  const pickKind = (k) => setF((p) => ({ ...withDefaults(p, k), name: kindName(kinds, k) }))
+  // typed: the name as typed, counted under the kind its words point to (none: Other); "Salary Ananya" also says whose
+  const typeName = (v, k) => setF((p) => ({ ...withDefaults(p, k), name: v, member: p.member || (type === 'income' ? guessMember(v, active) : '') }))
+  const earned = type === 'income' && EARNED.has(f.kind)   // income from work: whose it is must be known
   const now = new Date().getFullYear()
   const tills = type === 'income' ? [['retire', 'Until I retire'], ['always', 'Always'], ['year', 'Until a year']] : [['always', 'Always'], ['retire', 'Until I retire'], ['year', 'Until a year']]
 
   function submit() {
     const e = {}
     const amount = Number(String(f.amount).replace(/[,₹\s]/g, ''))
+    if (!String(f.name || '').trim()) e.name = type === 'income' ? 'Pick one, or type what it is' : 'Pick one, or type what it is for'
     if (!(amount > 0)) e.amount = 'Enter the amount'
+    if (earned && !f.member) e.member = 'Pick whose income this is'
     if (f.tillKind === 'year' && !(/^\d{4}$/.test(f.year) && +f.year >= now && +f.year <= now + 80)) e.year = `A year from ${now}`
     setErrors(e)
     if (Object.keys(e).length) return
@@ -282,21 +341,16 @@ function RowForm({ type, initial, kind: startKind, members, mv, retireYear, eduG
 
   return (
     <div className="space-y-4 ie-form">
-      <FormField label={type === 'income' ? 'What is it' : 'What for'}>
-        <div className="ie-kinds">
-          {kinds.map(([k, name]) => {
-            const I = ICON[type][k] || Receipt
-            return <button key={k} type="button" aria-pressed={f.kind === k} onClick={() => pickKind(k)}><I />{name}</button>
-          })}
-        </div>
-      </FormField>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormField label="Name">
-          <FormInput value={f.name} onChange={(v) => set('name', v)} placeholder={kindName(kinds, f.kind)} />
+      <div className={type === 'income' ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : ''}>
+        <FormField label={type === 'income' ? 'What is it' : 'What for'} required error={errors.name}>
+          <KindCombo kinds={kinds} words={KIND_WORDS[type]} icons={ICON[type]} fallbackIcon={Receipt} name={f.name} kind={f.kind}
+            placeholder={type === 'income' ? 'Salary, rent, pension…' : 'Groceries, school fees, petrol…'}
+            groupOf={type === 'expense' ? (k) => (EDU.has(k) ? "Kids' education" : 'Household') : null}
+            onPick={pickKind} onType={typeName} />
         </FormField>
         {type === 'income' && (
-          <FormField label="Whose (optional)">
-            <FormSelect value={f.member} onChange={(v) => set('member', v)} placeholder="The family" options={members.filter((m) => m.status !== 'Inactive').map((m) => ({ value: m.memberId, label: mv(m.memberName, 'name') }))} />
+          <FormField label={earned ? 'Whose' : 'Whose (optional)'} required={earned} error={errors.member}>
+            <FormSelect value={f.member} onChange={(v) => set('member', v)} placeholder={earned ? 'Pick one' : 'The family'} options={active.map((m) => ({ value: m.memberId, label: mv(m.memberName, 'name') }))} />
           </FormField>
         )}
       </div>
@@ -321,6 +375,79 @@ function RowForm({ type, initial, kind: startKind, members, mv, retireYear, eduG
         {f.kind === 'college' && eduGoal && <p className="ie-hint">Saving now for college later? That is your Child Education goal. Add college fees here only while you are paying them.</p>}
       </FormField>
       <FormActions bar onCancel={onCancel} onSubmit={submit} submitLabel={initial ? 'Save' : 'Add'} onDelete={onDelete} deleteLabel="Remove" />
+    </div>
+  )
+}
+
+/**
+ * "Check your income and expenses": the lines not confirmed for 6 months (or never), and income from work that does not
+ * say whose it is. Each shows its amount, ready to correct; income from work asks whose (guessed from its name when it
+ * names one person). "Stopped?" takes a line out. Saving confirms every line here today, changed or not.
+ */
+function CheckLines({ rows, members, mv, onSave, onCancel }) {
+  const active = members.filter((m) => m.status !== 'Inactive')
+  const [v, setV] = useState(() => Object.fromEntries(rows.map(({ r, whose }) => [r.id, {
+    amount: String(r.amount),
+    member: whose ? guessMember(r.name, active) || (active.length === 1 ? active[0].memberId : '') : '',
+    removed: false,
+  }])))
+  const [errors, setErrors] = useState({})
+  const set = (id, k, val) => setV((p) => ({ ...p, [id]: { ...p[id], [k]: val } }))
+  const amountOf = (id) => Number(String(v[id].amount).replace(/[,₹\s]/g, ''))
+  const isChanged = ({ r }) => v[r.id].removed || amountOf(r.id) !== Number(r.amount)   // whose is saved too, but is not counted
+  const changed = rows.filter(isChanged).length
+  const who = (id) => { const m = members.find((x) => x.memberId === id); return m ? mv(m.memberName, 'name').split(' ')[0] : '' }
+  const when = (r) => {
+    const m = monthsSinceCheck(r)
+    return m == null ? 'not checked yet' : `${r.checked ? 'checked' : 'added'} ${agoText(m)}`
+  }
+
+  function submit() {
+    const e = {}
+    rows.forEach(({ r, whose }) => {
+      if (v[r.id].removed) return
+      if (!(amountOf(r.id) > 0)) e[`${r.id}:a`] = 'Enter the amount'
+      if (whose && !v[r.id].member) e[`${r.id}:m`] = 'Pick whose income this is'
+    })
+    setErrors(e)
+    if (Object.keys(e).length) return
+    onSave(Object.fromEntries(rows.map((x) => [x.r.id, { amount: amountOf(x.r.id), member: x.whose ? v[x.r.id].member : '', removed: v[x.r.id].removed, changed: isChanged(x) }])))
+  }
+
+  const groups = [['income', 'Income'], ['expense', 'Expenses']].map(([k, label]) => [label, rows.filter((x) => x.type === k)]).filter(([, l]) => l.length)
+  return (
+    <div className="ie-rv">
+      <p className="ie-rv-in">Pay and prices change. Correct any amount that is different now. The rest are saved as still right.</p>
+      {groups.map(([label, list]) => (
+        <div key={label} className="ie-rv-g">
+          <h4>{label}</h4>
+          {list.map(({ r, type, stale, whose }) => {
+            const x = v[r.id]
+            const name = r.name || kindName(type === 'income' ? INCOME_KINDS : EXPENSE_KINDS, r.kind)
+            return (
+              <div key={r.id} className={`ie-rv-r${x.removed ? ' off' : ''}`}>
+                <div className="ie-rv-n">
+                  <b>{name}</b>
+                  <small>{x.removed ? 'Taken out when you save' : [!whose && who(r.member), stale ? when(r) : ''].filter(Boolean).join(' · ')}
+                    <button type="button" className="ie-rv-stop" onClick={() => set(r.id, 'removed', !x.removed)}>{x.removed ? 'Undo' : 'Stopped?'}</button></small>
+                  {whose && !x.removed && (
+                    <label className="ie-rv-who"><span>Whose</span>
+                      <FormSelect value={x.member} onChange={(val) => set(r.id, 'member', val)} placeholder="Pick one" options={active.map((m) => ({ value: m.memberId, label: mv(m.memberName, 'name') }))} />
+                    </label>
+                  )}
+                  {errors[`${r.id}:m`] && <p className="cf-field-error text-xs text-rose-500">{errors[`${r.id}:m`]}</p>}
+                </div>
+                <div className="ie-rv-a">
+                  <FormInput type="number" inputMode="numeric" value={x.amount} onChange={(val) => set(r.id, 'amount', val)} disabled={x.removed} aria-label={`${name}, ${r.per === 'year' ? 'a year' : 'a month'}`} />
+                  <small>{amountOf(r.id) > 0 ? `${rs(amountOf(r.id))} ` : ''}{r.per === 'year' ? 'a year' : 'a month'}</small>
+                  {errors[`${r.id}:a`] && <p className="cf-field-error text-xs text-rose-500">{errors[`${r.id}:a`]}</p>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ))}
+      <FormActions bar onCancel={onCancel} onSubmit={submit} submitLabel={changed ? `Save ${changed} change${changed === 1 ? '' : 's'}` : 'All still right'} />
     </div>
   )
 }

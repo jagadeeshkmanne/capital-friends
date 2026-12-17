@@ -2,6 +2,8 @@ import { useState, useMemo } from 'react'
 import { useData } from '../../context/DataContext'
 import { FormField, FormInput, FormSelect, FormActions } from '../Modal'
 import { useMask } from '../../context/MaskContext'
+import DocUploads from '../DocUploads'
+import AskNote from '../AskNote'
 
 const ACCOUNT_TYPES = [
   'Demat + Trading', 'Mutual Fund', 'Trading', 'Direct AMC', 'Broker',
@@ -70,6 +72,7 @@ export default function InvestmentAccountForm({ initial, onSave, onDelete, onCan
 
   return (
     <div className="space-y-4">
+      <AskNote id={initial?.accountId} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Nickname for this account" required error={errors.accountName}>
           <FormInput sensitive value={form.accountName} onChange={(v) => set('accountName', v)} placeholder="e.g., Zerodha - Rupa" />
@@ -117,6 +120,7 @@ export default function InvestmentAccountForm({ initial, onSave, onDelete, onCan
         </FormField>
       )}
 
+      <DocUploads account={initial || {}} />
       <FormActions bar onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Account'} loading={saving} onDelete={isEdit ? onDelete : undefined} />
     </div>
   )

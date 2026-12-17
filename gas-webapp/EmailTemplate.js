@@ -264,6 +264,13 @@ function buildDashboardPDFHTML(data) {
     totalFamilyNW += mtNW;
     memberTotals.push({ memberId: mtm.memberId, name: mtm.memberName, assets: mtMF + mtStk + mtOth, liabilities: mtLiab, netWorth: mtNW });
   }
+  // money the net worth counts that is not linked to anyone in Members now (e.g. someone removed): its own row, so the
+  // breakdown adds up to the net worth at the top
+  var restNW = netWorth - totalFamilyNW;
+  if (memberTotals.length && Math.abs(restNW) >= 1) {
+    memberTotals.push({ memberId: '_others', name: 'Others', assets: restNW, liabilities: 0, netWorth: restNW });
+    totalFamilyNW += restNW;
+  }
 
 
   // ══════════════════════════════════════════════════════════════════

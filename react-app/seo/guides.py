@@ -81,8 +81,8 @@ def register(add, feat):
      body="""<h2 id="why">Why start with people, not money</h2>
 <p>A mutual fund is not just a fund; it is your mother's fund, in her Groww account, linked to her Axis bank account, with your father as nominee. When the app knows the people first, every later entry (a fund, a policy, a loan) is tied to the right person, the family net worth splits correctly, and the daily email can say <em>where everything is</em> for each member.</p>
 <h2 id="members">Family members</h2>
-""" + shot('family', 'Family & accounts in Capital Friends: four family members with their accounts', 'Family & accounts for a sample family: one card per member.') + """
-""" + steps(['Open <strong>Family &amp; accounts → Family → Add Member</strong>. Name, relationship (Self, Spouse, Son, Daughter, Father, Mother…), date of birth and email are the main fields.',
+""" + shot('family', 'Members & accounts in Capital Friends: four family members with their accounts', 'Members & accounts for a sample family: one card per member.') + """
+""" + steps(['Open <strong>Family → Members &amp; accounts → Add member</strong>. Name, relationship (Self, Spouse, Son, Daughter, Father, Mother…), date of birth and email are the main fields.',
             'PAN, Aadhaar and mobile are optional. If something happens to you, these are the first things a bank or AMC asks your family for, so adding them saves a search; they are stored only in your sheet and masked on screen.',
             'Tick <strong>Include in email reports</strong> for the members who should receive the daily family email.',
             'Repeat for everyone. Kids are added as members too; their minor mutual fund accounts become their own portfolios when you import your CAMS statement.']) + """
@@ -332,7 +332,7 @@ def register(add, feat):
      h1='Insurance tracker', lead='At claim time the first question is "which policy, with whom, and who is the nominee?". The Insurance page answers it for every member: term and health policies, sum assured, premium and renewal date, the nominee on each, and a coverage check that tells you in red when the family is under-insured.',
      body="""<h2 id="add">Adding a policy</h2>
 """ + shot('insurance', 'Insurance in Capital Friends: life and health cover, two policies with the In an emergency note', 'Insurance for a sample family: total cover, each policy, and its In an emergency note.') + """
-""" + steps(['<strong>Family &amp; accounts → Insurance → Add Policy</strong>. Type (term life, health, endowment, ULIP, vehicle, other), the insurer and a policy name the family will recognise.',
+""" + steps(['<strong>Family → Insurance → Add policy</strong>. Type (term life, health, endowment, ULIP, vehicle, other), the insurer and a policy name the family will recognise.',
             'Whose life or health it covers (the insured member) and the <strong>nominee</strong>. The nominee field is on every policy on purpose.',
             'Sum assured, premium and frequency; the policy number is optional (even the last few digits make a claim faster).',
             'Add. Renewal reminders are created from the frequency; the premium date reaches you by email before it is due.']) + """

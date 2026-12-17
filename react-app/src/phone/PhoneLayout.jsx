@@ -22,6 +22,8 @@ import { useInstall } from '../components/InstallApp'
 import './phone-shell.css'
 import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
 import GoalsReachBanner from '../components/GoalsReachBanner'
+import KeepUpToDate from '../components/KeepUpToDate'
+import FolderShare from '../pages/accounts/safety/useFolderShare'
 import PhoneProfile from './PhoneProfile'
 
 
@@ -117,9 +119,19 @@ export default function PhoneLayout() {
   const [me, setMe] = useState(false)   // your avatar: the profile sheet
   const initial = String(user?.name || user?.email || 'Y').charAt(0).toUpperCase()
   const adminTabs = pathname.startsWith('/admin/') ? (isAdmin ? ADMIN_TABS : isResearch ? ADMIN_TABS.slice(0, 2) : []) : []
+  // the floating + sits just above whatever the bottom holds (the tab bar, the install strip, a page's own buttons)
+  const footRef = useRef(null)
+  const [footH, setFootH] = useState(0)
+  useEffect(() => {
+    const el = footRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(() => setFootH(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   return (
-    <IonApp className="cf-phone" style={{ '--cf-fab-bottom': showTabs ? '84px' : '20px' }}>
+    <IonApp className="cf-phone" style={{ '--cf-fab-bottom': footH > 0 ? `calc(${footH + 14}px - env(safe-area-inset-bottom))` : showTabs ? '84px' : '20px' }}>
       <div className="ion-page">
         <IonHeader id="cf-phone-header" className="ion-no-border cf-phone-header">
           <IonToolbar>
@@ -164,6 +176,8 @@ export default function PhoneLayout() {
             )}
             <DailyUpdatesBanner />
             <GoalsReachBanner />
+            <KeepUpToDate />
+            <FolderShare />
             {adminTabs.length > 0 && (
               <div className="-mx-4 px-4 pb-2 flex gap-1.5 overflow-x-auto no-scrollbar">
                 {adminTabs.map(([to, label]) => {
@@ -182,7 +196,7 @@ export default function PhoneLayout() {
           </div>
         </IonContent>
 
-        <IonFooter className="ion-no-border cf-phone-footer">
+        <IonFooter ref={footRef} className="ion-no-border cf-phone-footer">
           {bar?.footer && <div className="cf-footer-actions">{bar.footer}</div>}
           {showTabs && <InstallStrip />}
           {showTabs && <IonTabBar selectedTab={active} className="cf-tabbar">

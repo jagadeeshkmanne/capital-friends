@@ -235,9 +235,9 @@ A mutual fund is not just a fund; it is your mother's fund, in her Groww account
 
 Family members
 
-Family & accounts for a sample family: one card per member.
+Members & accounts for a sample family: one card per member.
 
-- Open Family & accounts → Family → Add Member. Name, relationship (Self, Spouse, Son, Daughter, Father, Mother…), date of birth and email are the main fields.
+- Open Family → Members & accounts → Add member. Name, relationship (Self, Spouse, Son, Daughter, Father, Mother…), date of birth and email are the main fields.
 
 - PAN, Aadhaar and mobile are optional. If something happens to you, these are the first things a bank or AMC asks your family for, so adding them saves a search; they are stored only in your sheet and masked on screen.
 
@@ -625,7 +625,7 @@ Adding a policy
 
 Insurance for a sample family: total cover, each policy, and its In an emergency note.
 
-- Family & accounts → Insurance → Add Policy. Type (term life, health, endowment, ULIP, vehicle, other), the insurer and a policy name the family will recognise.
+- Family → Insurance → Add policy. Type (term life, health, endowment, ULIP, vehicle, other), the insurer and a policy name the family will recognise.
 
 - Whose life or health it covers (the insured member) and the nominee. The nominee field is on every policy on purpose.
 
@@ -684,7 +684,7 @@ Plans built on guesses go wrong quietly. Add what the family takes home and what
 
 Adding it
 
-- Open Family & accounts → Income & expenses.
+- Open Family → Income & expenses.
 
 - Add income: salary, business profit, freelance or consulting, rent received, pension, interest and dividends, support from family. Give what reaches the bank, after tax. If it changes month to month, give a year's total and the app spreads it over 12 months.
 

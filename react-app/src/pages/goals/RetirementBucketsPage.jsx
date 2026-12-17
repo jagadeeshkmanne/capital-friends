@@ -1,3 +1,4 @@
+import { isHeld } from '../../utils/held'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { createPortal } from 'react-dom'
@@ -373,7 +374,7 @@ export function useGoalAttribution() {
     const allocMap = {}
     for (const a of (assetAllocations || [])) if (a.assetAllocation) allocMap[a.fundCode] = a.assetAllocation
     return attributeFamilyGoals({ goals: (goalList || []).filter(g => g.isActive !== false), mappings: goalPortfolioMappings,
-      mfHoldings, stockHoldings, otherInvList: (otherInvList || []).filter(i => i.status !== 'Inactive'), allocMap })
+      mfHoldings, stockHoldings, otherInvList: (otherInvList || []).filter(isHeld), allocMap })
   }, [goalList, goalPortfolioMappings, mfHoldings, stockHoldings, otherInvList, assetAllocations])
 }
 

@@ -26,6 +26,9 @@
 .sm-it.on { background: rgba(0, 179, 134, .2); color: var(--text-primary); font-weight: 600 }
 .sm-it.on svg { color: #5fe0bd }
 .sm-it.soon { color: var(--text-dim); cursor: default }
+.sm-it { position: relative }
+.sm-dot { flex: none; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 2px var(--bg-sidebar) }
+.sm.rail .sm-dot { position: absolute; top: 7px; right: 9px; margin: 0 }
 .sm-it.soon:hover { background: transparent; color: var(--text-dim) }
 .sm-it em { margin-left: auto; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; font-style: normal; font-size: 10px; font-weight: 600;
   letter-spacing: .4px; text-transform: uppercase; color: var(--text-dim) }

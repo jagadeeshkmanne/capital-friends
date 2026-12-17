@@ -644,7 +644,8 @@ function buildDashboardReportData() {
 
     const activeOther = allOtherInv.filter(function(i) { return i.status === 'Active'; });
     const activeLiabilities = allLiabilities.filter(function(l) { return l.status === 'Active'; });
-    const activeInsurance = allInsurance.filter(function(p) { return p.status && p.status.trim().toLowerCase() !== 'inactive'; });
+    // only cover in force: a Lapsed, Expired or Surrendered policy pays nothing (the server reads a blank status as Active)
+    const activeInsurance = allInsurance.filter(function(p) { return String(p.status || 'Active').trim().toLowerCase() === 'active'; });
     const activeGoals = allGoals.filter(function(g) { return g.isActive !== false; }).map(function(g) {
       const gTarget = parseFloat(g.targetAmount) || 0;
       

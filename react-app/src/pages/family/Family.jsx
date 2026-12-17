@@ -6,7 +6,7 @@ import Modal from '../../components/Modal'
 import MemberForm from '../../components/forms/MemberForm'
 import PageLoading from '../../components/PageLoading'
 import { AccountCard, AccountsEmpty, Count, Email, TabBar } from '../accounts/AccountCard'
-import { dateText, personColour, useEditor } from '../accounts/accountKit'
+import { dateText, personColour, useEditLink, useEditor } from '../accounts/accountKit'
 
 // the member form keeps the date of birth among the extra details under one of these names
 const DOB_KEYS = ['dob', 'date of birth', 'dateofbirth', 'birthday', 'birth date', 'date_of_birth']
@@ -19,12 +19,13 @@ const aadhaarCopy = (a) => (/^[\d\s]+$/.test(a || '') ? String(a).replace(/\s+/g
 const emailOn = (v) => v === true || /^(yes|true)$/i.test(String(v ?? '').trim())
 
 export default function Family({ list }) {
-  const { addMember, updateMember, deleteMember } = useData()
+  const { addMember, updateMember, deleteMember, members } = useData()
   const { mv, masked } = useMask()
   const ed = useEditor({
     add: addMember, update: updateMember, remove: deleteMember, id: 'memberId', noun: 'member', short: 'Member',
     addedToast: (res) => (res?.inviteWarning ? [`Member added. The sheet was not shared with this email: ${res.inviteWarning}`, 'warning', 6000] : null),
   })
+  useEditLink(members, 'memberId', ed.edit)
 
   return (<>
     <section id="ac-panel" className="ac-panel" role="tabpanel" aria-labelledby="ac-tab-family">

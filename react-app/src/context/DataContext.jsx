@@ -82,6 +82,11 @@ export function DataProvider({ children }) {
 
   // ── Hydrate state from a data object (IDB or API response) ──
   // Uses 'key' in data to set even empty arrays (transitions null → [])
+  // settings changes shown already but not saved yet (updateSettings), and the saves in order
+  const pendingSettings = useRef([])
+  const settingsChain = useRef(Promise.resolve())
+  const withPending = (st) => Object.assign({}, st || {}, ...pendingSettings.current)
+
   const hydrateState = useCallback((data) => {
     if (!data) return
     Object.keys(data).forEach((k) => { if (k !== '_errors') hasData.current[k] = true })
@@ -101,7 +106,7 @@ export function DataProvider({ children }) {
     if ('reminders' in data) setReminders(data.reminders || [])
     if ('goalPortfolioMappings' in data) setGoalPortfolioMappings(data.goalPortfolioMappings || [])
     if ('assetAllocations' in data) setAssetAllocations(data.assetAllocations || [])
-    if ('settings' in data) setSettings(data.settings || {})
+    if ('settings' in data) setSettings(withPending(data.settings || {}))
   }, [])
 
   // Lists a save sent back: show them now, cache them, and mark them so the follow-up reload is skipped
@@ -111,7 +116,7 @@ export function DataProvider({ children }) {
       hydrateState(lists)
       const keys = Object.keys(lists)
       if (keys.length) { idb.putMany(Object.fromEntries(keys.map((k) => [k, lists[k] || []]))); touch(...keys) }
-      if (st && typeof st === 'object') { settingsSeq.current++; setSettings(st); setSettingsAt(Date.now()); idb.put('settings', st); keys.push('settings') }
+      if (st && typeof st === 'object') { settingsSeq.current++; setSettings(withPending(st)); setSettingsAt(Date.now()); idb.put('settings', st); keys.push('settings') }
       const t = Date.now(); keys.forEach((k) => { freshAt.current[k] = t })
     })
     return () => api.setFreshHandler(null)
@@ -288,20 +293,35 @@ export function DataProvider({ children }) {
   const settingsSeq = useRef(0)
   const refreshSettings = useCallback(async () => {
     if (justFresh('settings')) return // the save already sent the settings back
+    if (pendingSettings.current.length) return // a save is still on its way: it sends the settings back
     const seq = ++settingsSeq.current
     const data = await api.getSettings()
     if (seq !== settingsSeq.current) return
-    setSettings(data || {})
+    setSettings(withPending(data || {}))
     setSettingsAt(Date.now())
     if (data) idb.put('settings', data)
     idb.put('settings', data || {})
   }, [])
 
+  // A change shows at once, so the next change (a second tick a moment later) builds on it instead of an older copy; the
+  // saves go to the sheet one after another, so an older one never lands last. Settings read back from the sheet while a
+  // save is still on its way keep that save's change. A save that fails puts the sheet's own values back.
   const updateSettings = useCallback(async (data) => {
-    await api.saveSettings(data)
-    // show the saved values at once (and keep them if an older read is still on its way)
+    const patch = { ...data }
+    pendingSettings.current = [...pendingSettings.current, patch]
     settingsSeq.current++
-    setSettings((prev) => ({ ...(prev || {}), ...data }))
+    setSettings((prev) => ({ ...(prev || {}), ...patch }))
+    const run = settingsChain.current.then(() => api.saveSettings(patch))
+    settingsChain.current = run.then(() => {}, () => {})
+    try {
+      await run
+    } catch (err) {
+      pendingSettings.current = pendingSettings.current.filter((x) => x !== patch)
+      settingsSeq.current++
+      try { const back = await api.getSettings(); setSettings(withPending(back || {})) } catch { /* shown as saved until the next load */ }
+      throw err
+    }
+    pendingSettings.current = pendingSettings.current.filter((x) => x !== patch)
     await refreshSettings()
   }, [refreshSettings])
 

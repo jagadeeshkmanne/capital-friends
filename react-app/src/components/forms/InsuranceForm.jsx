@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useData } from '../../context/DataContext'
-import { FormField, FormInput, FormSelect, FormTextarea, FormActions } from '../Modal'
+import { FormField, FormInput, FormSelect, FormTextarea, FormCheckbox, FormActions } from '../Modal'
 import { useMask } from '../../context/MaskContext'
-import { emergencyOf, isHealth } from '../../data/insuranceEmergency'
+import { emergencyOf, isHealth, fromOffice, OFFICE_TYPES } from '../../data/insuranceEmergency'
+import DocUploads from '../DocUploads'
+import AskNote from '../AskNote'
 
 // a short line under a field, saying what to write there
 const Hint = ({ children }) => <p className="mt-1 text-[11px] leading-snug text-[var(--text-dim)]">{children}</p>
@@ -37,6 +39,7 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     status: initial?.status || 'Active',
     notes: initial?.notes || '',
     ...emergencyOf(initial),   // agentName, agentPhone, helpline, papersAt, familyNote
+    employer: fromOffice(initial),   // the employer's group cover (kept in Dynamic Fields)
   })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -67,8 +70,10 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     if (!validate()) return
     setSaving(true)
     // the emergency details go in the policy's Dynamic Fields, next to what is already kept there
-    const { agentName, agentPhone, helpline, papersAt, familyNote, ...rest } = form
-    const dynamicFields = { ...(initial?.dynamicFields || {}), agentName: agentName.trim(), agentPhone: agentPhone.trim(), helpline: helpline.trim(), papersAt: papersAt.trim(), familyNote: familyNote.trim() }
+    const { agentName, agentPhone, helpline, papersAt, familyNote, employer, ...rest } = form
+    const had = initial?.dynamicFields && typeof initial.dynamicFields === 'object' && Object.prototype.hasOwnProperty.call(initial.dynamicFields, 'employer')
+    const dynamicFields = { ...(initial?.dynamicFields || {}), agentName: agentName.trim(), agentPhone: agentPhone.trim(), helpline: helpline.trim(), papersAt: papersAt.trim(), familyNote: familyNote.trim(),
+      ...(employer || had ? { employer: employer ? 'yes' : '' } : {}) }
     try { await onSave({ ...rest, sumAssured: Number(form.sumAssured), premium: Number(form.premium) || 0, dynamicFields }) } finally { setSaving(false) }
   }
 
@@ -76,6 +81,7 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
 
   return (
     <div className="space-y-4">
+      <AskNote id={initial?.policyId} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Policy Type" required error={errors.policyType}>
           <FormSelect value={form.policyType} onChange={(v) => set('policyType', v)} options={POLICY_TYPES} placeholder="Select type..." />
@@ -84,6 +90,12 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
           <FormInput value={form.company} onChange={(v) => set('company', v)} placeholder="e.g., HDFC Life" />
         </FormField>
       </div>
+      {OFFICE_TYPES.includes(form.policyType) && (
+        <div className="-mt-1">
+          <FormCheckbox checked={form.employer} onChange={(v) => set('employer', v)} label="From my office (my employer’s group cover)" />
+          <p className="mt-1 pl-6 text-[11px] text-[var(--text-dim)]">It ends when the job ends, so the plan also asks for a policy of your own.</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Policy Number (optional)" error={errors.policyNumber}>
@@ -156,6 +168,7 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
         </FormField>
       </section>
 
+      <DocUploads policy={initial || {}} />
       <FormActions bar onCancel={onCancel} onSubmit={handleSubmit} submitLabel={isEdit ? 'Update' : 'Add Policy'} loading={saving} onDelete={isEdit ? onDelete : undefined} />
     </div>
   )

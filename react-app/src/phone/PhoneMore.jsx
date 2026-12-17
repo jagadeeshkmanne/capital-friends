@@ -10,21 +10,22 @@ import { useAuth } from '../context/AuthContext'
 import DonateDialog from '../components/DonateDialog'
 import { openFeedback } from '../components/FeedbackForm'
 import { YOUTUBE_URL, LINKEDIN_URL } from '../components/FollowCard'
-import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES } from '../components/SideNav'
+import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES, AREA_OF } from '../components/SideNav'
 import { useCanTakeOut } from '../hooks/useBudget'
+import { usePlanChecks } from '../hooks/usePlanChecks'
 
 // on the bottom bar already
 const ON_BAR = ['/dashboard', '/investments/mutual-funds', '/investments/stocks', '/goals']
 // one or two short words, so every tile is the same height
 const SHORT = {
-  '/investments/other': 'Others', '/health-check': 'Checkup', '/accounts/family': 'Family', '/accounts/bank': 'Bank',
-  '/accounts/investment': 'Investment', '/accounts/insurance': 'Insurance', '/accounts/loans': 'Loans', '/admin/feedback': 'Feedback',
+  '/investments/other': 'Others', '/health-check': 'Checkup', '/accounts/family': 'Members', '/accounts/budget': 'Income & expenses',
+  '/accounts/insurance': 'Insurance', '/accounts/loans': 'Loans', '/accounts/safety': 'Safety plan', '/admin/feedback': 'Feedback',
 }
 
-const Tile = ({ label, I, c, onClick, soon, href }) => {
+const Tile = ({ label, I, c, onClick, soon, href, dot }) => {
   const inner = (
     <>
-      <span className="cf-menu-ic" style={{ background: `${c}22`, color: c }}><I size={18} strokeWidth={1.9} /></span>
+      <span className="cf-menu-ic" style={{ background: `${c}22`, color: c }}><I size={18} strokeWidth={1.9} />{dot > 0 && <i className="cf-menu-dot" aria-label={`${dot} to update`} />}</span>
       <span className="cf-menu-lb">{label}{soon && <em>Soon</em>}</span>
     </>
   )
@@ -39,9 +40,10 @@ export default function PhoneMore() {
   const [donate, setDonate] = useState(false)
   const { isAdmin, isResearch } = useAuth()
   const canTake = useCanTakeOut()          // Need money: only with money that can be taken out quickly
+  const { counts } = usePlanChecks()      // a dot on the pages with details the plans still need
   const admin = isAdmin ? ADMIN_PAGES : isResearch ? RESEARCH_PAGES : []
   const tiles = (items) => items.filter(([to]) => !ON_BAR.includes(to) && (canTake || to !== '/need-money')).map(([to, label, I, c, , soon]) => (
-    <Tile key={to} label={SHORT[to] || label} I={I} c={c || '#94a3b8'} soon={soon === 'soon'} onClick={() => navigate(to)} />
+    <Tile key={to} label={SHORT[to] || label} I={I} c={c || '#94a3b8'} soon={soon === 'soon'} onClick={() => navigate(to)} dot={counts[AREA_OF[to]] || 0} />
   ))
   const group = (key) => NAV_GROUPS.find((g) => g.key === key)?.items || []
   return (
@@ -50,6 +52,8 @@ export default function PhoneMore() {
         <Head>{isAdmin ? 'Admin · only you' : 'Research · shared with you'}</Head>
         <div className="cf-menu-grid">{tiles(admin)}</div>
       </>)}
+      <Head>Family</Head>
+      <div className="cf-menu-grid">{tiles(group('family'))}</div>
       <Head>Investments</Head>
       <div className="cf-menu-grid">
         {tiles(group('invest'))}
@@ -58,8 +62,6 @@ export default function PhoneMore() {
       </div>
       <Head>Planning</Head>
       <div className="cf-menu-grid">{tiles(group('plan'))}</div>
-      <Head>Family &amp; accounts</Head>
-      <div className="cf-menu-grid">{tiles(group('family'))}</div>
 
       <Head>App</Head>
       <div className="cf-menu-grid">

@@ -18,7 +18,8 @@
 .cf-menu-tile:active { background: var(--ion-color-step-150, var(--bg-hover)) }
 .cf-menu-tile.soon { opacity: .55; cursor: default }
 a.cf-menu-tile { text-decoration: none; color: inherit }
-.cf-menu-ic { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 11px }
+.cf-menu-ic { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 11px; position: relative }
+.cf-menu-dot { position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 2px var(--bg-base) }
 .cf-menu-ic-sm { width: 32px; height: 32px; border-radius: 10px; margin-inline-end: 12px }
 .cf-menu-lb { font-size: 12px; font-weight: 400; line-height: 1.25; text-align: center; color: var(--ion-text-color, var(--text-primary)) }
 .cf-menu-lb em { display: block; font-style: normal; font-size: 10px; color: var(--ion-color-medium) }

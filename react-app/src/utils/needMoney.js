@@ -12,6 +12,7 @@
 //   market down: 4. hybrid, multi-asset and debt funds   5. breaking an FD early
 //     6. equity funds and stocks in profit, the ones that fell least first
 //   equity in a loss is never picked: it shows under "Not used" with the reason.
+import { isHeld } from './held.js'
 import { classifyRetirementHolding } from './retirementBuckets'
 
 const DAY = 864e5
@@ -24,7 +25,7 @@ export function canTakeOut({ mfHoldings, stockHoldings, otherInvList }) {
   if ((mfHoldings || []).some((h) => num(h.units) > 0 && num(h.currentValue) > 0 && !/\b(elss|tax ?saver)\b|gold|silver|commodit/i.test(`${h.fundName || ''} ${h.category || ''}`))) return true
   if ((stockHoldings || []).some((s) => num(s.quantity) > 0)) return true
   return (otherInvList || []).some((i) => {
-    if (i.status === 'Inactive' || !(num(i.currentValue) > 0)) return false
+    if (!isHeld(i) || !(num(i.currentValue) > 0)) return false
     const type = String(i.investmentType || ''), name = String(i.investmentName || '')
     if (/cash|saving|sweep/i.test(type)) return true
     return /fixed deposit|^fd$/i.test(type) && !/tax/i.test(`${type} ${name}`)
@@ -134,7 +135,8 @@ export function moneySources({ mfHoldings, mfPortfolios, mfTransactions, stockHo
   }
 
   for (const i of otherInvList || []) {
-    if (i.status === 'Inactive' || !mine(i.familyMemberId)) continue
+    // only what is still held: a Sold or Matured one (like an Inactive one) has no money left in it
+    if ((i.status && i.status !== 'Active') || !mine(i.familyMemberId)) continue
     const type = String(i.investmentType || ''), name = i.investmentName || type
     const key = `oi:${i.investmentId}`
     const value = num(i.currentValue) - keep(i.investmentId, key, name, type, num(i.currentValue))

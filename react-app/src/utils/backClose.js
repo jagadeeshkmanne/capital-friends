@@ -30,11 +30,21 @@ export function useBackClose(open, onClose, enabled = true) {
   useEffect(() => {
     if (!open || !enabled || typeof window === 'undefined') return undefined
     const tag = `cfs-${Math.random().toString(36).slice(2)}`
-    try { window.history.pushState({ ...(window.history.state || {}), cfSheet: tag }, '') } catch { return undefined }
+    let live = true, added = false
     // our entry came off (Back): close. A sheet opened over this one coming off leaves ours on top: stay open.
     const onPop = () => { if (window.history.state?.cfSheet !== tag) closeRef.current?.() }
-    window.addEventListener('popstate', onPop)
+    const add = () => {
+      if (!live) return
+      try { window.history.pushState({ ...(window.history.state || {}), cfSheet: tag }, '') } catch { return }
+      added = true
+      window.addEventListener('popstate', onPop)
+    }
+    // A sheet that closed in the same tap (e.g. "Edit" on a details sheet opening the form) is still taking its entry
+    // off. Ours goes on after that: added now, that history.back() would take ours off instead and close this one.
+    if (pending > 0) afterClose(add); else add()
     return () => {
+      live = false
+      if (!added) return
       window.removeEventListener('popstate', onPop)
       if (window.history.state?.cfSheet === tag) { pending++; window.history.back() }
     }
