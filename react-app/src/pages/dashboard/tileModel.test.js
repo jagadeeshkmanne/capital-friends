@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTiles, tileOfAction, compactINR, vsIndexOf } from './homeTiles'
+import { buildTiles, tileOfAction, compactINR, vsIndexOf } from './tileModel'
 
 const byKey = (groups) => Object.fromEntries(groups.flatMap((g) => g.tiles).map((t) => [t.key, t]))
 const isoIn = (years) => { const d = new Date(); d.setFullYear(d.getFullYear() + years); return d.toISOString().slice(0, 10) }

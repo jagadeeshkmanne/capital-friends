@@ -1,4 +1,4 @@
-// Home's tiles (homeTiles.js works them out): four groups of four, each tile its page's key number, one line, and an
+// Home's tiles (tileModel.js works them out): four groups of four, each tile its page's key number, one line, and an
 // orange count of what waits there. A tap opens that page. On a phone they sit four to a row like the More menu
 // (name and number); wider, two and then four to a row with the line under the number.
 import { useEffect, useMemo, useState } from 'react'
@@ -10,7 +10,7 @@ import { progressOf } from '../../utils/planChecks'
 import { useFundNav } from '../../hooks/useFundNav'
 import { useBenchHistories } from '../../utils/benchmarks'
 import { checkupAuto, checkupAnswers, checkupScore } from '../../utils/checkupScore'
-import { buildTiles, vsIndexOf } from './homeTiles'
+import { buildTiles, vsIndexOf } from './tileModel'
 import './home-tiles.css'
 
 const ICONS = { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, CandlestickChart, Gem, TrendingDown, Target, LifeBuoy, TreePalm, Scale, ChartColumn, Banknote, Bell, ClipboardCheck }

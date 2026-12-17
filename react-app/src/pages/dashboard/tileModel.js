@@ -1,6 +1,7 @@
 // Home's tiles: one for each place in the app, each with its key number, one line under it, and an orange count of the
 // things waiting there (the Action Items for that page and the details only you can add there). Tap a tile: its page.
-// Pure: the numbers come in, the tiles go out (HomeTiles.jsx draws them, homeTiles.test.js checks them).
+// Pure: the numbers come in, the tiles go out (HomeTiles.jsx draws them, tileModel.test.js checks them). Not named
+// homeTiles.js: a Mac does not tell that name from HomeTiles.jsx, and the build would take the wrong one.
 import { formatINR } from '../../data/familyData'
 import { allGoalsToday } from '../../utils/familyRoad'
 import { goalStatus } from '../../utils/goalStatus'
