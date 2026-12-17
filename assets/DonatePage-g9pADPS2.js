@@ -1,0 +1,1 @@
+import{j as o}from"./bucketCheck-CZCurr2A.js";import{bg as a}from"./main-CXqViCsK.js";import{b as e}from"./react-2ofTjFv3.js";function s(){const t=e();return o.jsx("div",{style:{minHeight:"100vh",background:"var(--bg-main)"},children:o.jsx(a,{open:!0,onClose:()=>t("/")})})}export{s as default};
