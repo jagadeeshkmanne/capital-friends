@@ -7,16 +7,9 @@ import Modal from '../components/Modal'
 import InsuranceForm from '../components/forms/InsuranceForm'
 import * as api from '../services/api'
 import * as idb from '../services/idb'
+import { CHECKUP_QUESTIONS, checkupAuto } from '../utils/checkupScore'
 
-const QUESTIONS = [
-  { id: 'healthIns', question: 'Does your family have Health Insurance?', tip: '₹50L to ₹1Cr family floater recommended (considering inflation & future expenses)', category: 'Insurance', autoFromPolicies: true },
-  { id: 'termLife', question: 'Do you have adequate Term Life Insurance?', tip: 'Recommended: 10-15x annual income', category: 'Insurance', autoFromPolicies: true },
-  { id: 'emergencyFund', question: 'Do you have an Emergency Fund?', tip: '6-12 months of monthly expenses in liquid assets', category: 'Savings' },
-  { id: 'familyAware', question: 'Is your family aware of all investments?', tip: 'Ensure nominees and family know about all assets', category: 'Planning' },
-  { id: 'hasWill', question: 'Do you have a Will?', tip: 'Legal document for asset distribution', category: 'Planning' },
-  { id: 'nominees', question: 'Have you updated Nominees on all accounts?', tip: 'Bank, demat, insurance, MF — all should have nominees', category: 'Planning' },
-  { id: 'goals', question: 'Do you have clearly defined Financial Goals?', tip: 'Retirement, education, home — with target amounts and dates', category: 'Goals' },
-]
+const QUESTIONS = CHECKUP_QUESTIONS
 
 export default function HealthCheckPage() {
   const navigate = useNavigate()
@@ -30,18 +23,7 @@ export default function HealthCheckPage() {
   const [previousAnswers, setPreviousAnswers] = useState(null)
 
   // Auto-detect answers from existing data
-  const autoDetected = useMemo(() => {
-    const hints = {}
-    const healthPolicies = (insurancePolicies || []).filter((p) => p.policyType === 'Health' && p.status === 'Active')
-    hints.healthIns = healthPolicies.length > 0
-    const termPolicies = (insurancePolicies || []).filter((p) => p.policyType === 'Term Life' && p.status === 'Active')
-    hints.termLife = termPolicies.length > 0
-    const emergencyGoals = (goalList || []).filter((g) => g.goalType === 'Emergency Fund' && g.isActive)
-    const emergencyInv = (otherInvList || []).filter((i) => i.investmentType === 'FD' || i.investmentType === 'PPF')
-    hints.emergencyFund = emergencyGoals.length > 0 || emergencyInv.length > 0
-    hints.goals = (goalList || []).filter((g) => g.isActive).length >= 2
-    return hints
-  }, [insurancePolicies, goalList, otherInvList])
+  const autoDetected = useMemo(() => checkupAuto({ insurancePolicies, goalList, otherInvList }), [insurancePolicies, goalList, otherInvList])
 
   // Load previous answers: IDB first (instant), then background API refresh
   useEffect(() => {

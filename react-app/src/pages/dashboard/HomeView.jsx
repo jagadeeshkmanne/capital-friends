@@ -1,17 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Wallet, Bell, ChartColumn, ChartNoAxesColumnIncreasing, Target, HandCoins, Banknote } from 'lucide-react'
+import { Wallet, HandCoins } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { readBudget } from '../../utils/budget'
-import { useHasInvestments, useCanTakeOut } from '../../hooks/useBudget'
+import { useHasInvestments } from '../../hooks/useBudget'
 import { formatINR } from '../../data/familyData'
-import { splitHouse, fundTitle, houseBadge } from '../../utils/fundLabel'
-import { goalIcon, goalStatus } from '../../utils/goalStatus'
-import ActionRow from '../../components/ActionRow'
+import HomeTiles from './HomeTiles'
 import './home.css'
 
-// Home, as in the live app but compact: Net Worth and Action Items across the top, then All-time high, Performance,
-// Upcoming reminders and Goals (two to a row on a wide screen). Facts only: nothing here tells you to buy or sell.
-// Each card sizes itself from its own width (container queries in home.css), so phone, tablet and laptop share one layout.
+// Home: the Net Worth card (the donut and every holding, as before), then a tile for each place in the app with its
+// key number and what waits there (HomeTiles.jsx).
 
 // a holding keeps the same colour for every family, by its kind
 const KIND_HEX = [
@@ -25,10 +22,6 @@ const pageFor = (name) => (/^mutual funds$/i.test(name) ? '/investments/mutual-f
 const pctText = (p) => `${p > 0 && p < 1 ? p.toFixed(1) : Math.round(p)}%`
 const money = (v) => `${v < 0 ? '−' : ''}${formatINR(Math.abs(v))}`
 const signed = (v) => `${v >= 0 ? '+' : '−'}${formatINR(Math.abs(v))}`
-const signedPct = (p) => `${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%`
-// each family member keeps one colour (in the family's own order), for their initial on a portfolio
-const PEOPLE = ['#60a5fa', '#a78bfa', '#34d399', '#fb923c', '#f472b6', '#2dd4bf', '#facc15', '#94a3b8']
-
 // small pictures for a new family: a statement to import, a chart, a house and gold, a target
 const THUMB = {
   mf: (
@@ -165,177 +158,6 @@ function NetWorthCard({ data, mfXirr, navigate }) {
   )
 }
 
-// Action Items: a lightly tinted card with the first three (most important first) and "View all".
-// Each row opens where it is done. Hidden when nothing needs you (and for a new family, which has nothing yet).
-function ActionCard({ items, navigate, onOpen }) {
-  if (!items.length) return null
-  const title = items.some((it) => it.kind !== 'alert') ? 'Action Items' : 'Alerts'
-  return (
-    <div className="hm-actbox">
-      <section className="hm-acts" aria-label={title}>
-        <div className="hm-ahead">
-          <span className="hm-abell"><Bell /></span>
-          <b className="hm-atitle">{title}<i className="hm-acnt n">{items.length}</i></b>
-          <button type="button" className="hm-aall" onClick={() => navigate('/action-items')}>{items.length > 3 ? `View all ${items.length}` : 'View all'} ›</button>
-        </div>
-        <div className="ai-rows">
-          {items.slice(0, 3).map((it) => <ActionRow key={it.key} item={it} onOpen={onOpen} />)}
-        </div>
-      </section>
-    </div>
-  )
-}
-
-// a row on the cards below: a round badge (a fund house's letters, or a person's initial), a name and one line,
-// a value and a chip
-function Row({ badge, square, title, sub, value, chip, tone, onClick }) {
-  return (
-    <button type="button" className={`hm-hr${value ? '' : ' nov'}`} onClick={onClick}>
-      <span className={`hm-lg${square ? ' sq' : ''}`} style={{ '--c': badge.color }} aria-hidden="true">{badge.icon || badge.ab}</span>
-      <span className="hm-ht"><b>{title}</b>{sub && <small className="n">{sub}</small>}</span>
-      {value && <span className="hm-hv n">{value}</span>}
-      <em className={`hm-ch n ${tone}`}>{chip}</em>
-    </button>
-  )
-}
-const fundBadge = (fundName) => houseBadge(splitHouse(fundName).house, fundTitle(fundName))
-
-// All-time high: Below (funds 5% or more below their high) or Near (within 1.5% of it, debt funds left out), like
-// Performance's switch: the first three, and "View all" when there are more
-function AthCard({ below, near, onBelow, navigate }) {
-  const [pick, setPick] = useState(null)
-  const tab = pick || (below.length ? 'below' : 'near')
-  const list = tab === 'below' ? below : near
-  const sub = (f) => [splitHouse(f.fundName).house, f.portfolios > 1 ? `in ${f.portfolios} portfolios` : ''].filter(Boolean).join(' · ')
-  const all = tab === 'below' ? onBelow : () => navigate('/investments/funds')
-  return (
-    <Card icon={ChartColumn} title="All-time high"
-      right={(
-        <div className="hm-seg" role="group" aria-label="Show funds">
-          <button type="button" aria-pressed={tab === 'below'} onClick={() => setPick('below')}>Below<em className="n">{below.length}</em></button>
-          <button type="button" aria-pressed={tab === 'near'} onClick={() => setPick('near')}>Near<em className="n">{near.length}</em></button>
-        </div>
-      )}>
-      <div className="hm-hcb">
-        {list.slice(0, 3).map((f) => (
-          <Row key={f.fundName} badge={fundBadge(f.fundName)} title={fundTitle(f.fundName)} sub={sub(f)}
-            chip={tab === 'near' && f.isAtATH ? 'At high' : `−${f.belowATHPct.toFixed(1)}%`} tone={tab === 'below' ? 'dn' : 'up'} onClick={all} />
-        ))}
-        {list.length === 0 && <p className="hm-none">{tab === 'below' ? 'No fund is 5% or more below its high.' : 'No fund is within 1.5% of its high.'}</p>}
-        {list.length > 3 && <button type="button" className="hm-more" onClick={all}>View all {list.length} ›</button>}
-      </div>
-    </Card>
-  )
-}
-
-// Performance: funds (5% or more up or down) or portfolios (in profit or in loss): the best three, and any in loss
-function PerfCard({ funds, ports, navigate }) {
-  const hasFunds = funds.up.length + funds.down.length > 0
-  const [pick, setPick] = useState(null)
-  const tab = pick || (hasFunds ? 'funds' : 'ports')
-  const open = () => navigate('/investments/mutual-funds')
-  const fundRow = (f, tone) => (
-    <Row key={f.fundName} badge={fundBadge(f.fundName)} title={fundTitle(f.fundName)}
-      sub={splitHouse(f.fundName).house || (f.portfolios || []).join(', ')}
-      value={formatINR(f.currentValue)} chip={signedPct(f.plPct)} tone={tone} onClick={open} />
-  )
-  const portRow = (p, tone) => (
-    <Row key={p.portfolioId} badge={{ ab: String(p.ownerName || p.portfolioName || '?').trim().charAt(0).toUpperCase(), color: PEOPLE[(p.ownerAt ?? 0) % PEOPLE.length] }}
-      title={p.portfolioName} sub={[String(p.ownerName || '').trim().split(/\s+/)[0], p.platform].filter(Boolean).join(' · ')}
-      value={formatINR(p.current)} chip={signedPct(p.plPct)} tone={tone} onClick={open} />
-  )
-  const list = tab === 'funds' ? funds : ports
-  const row = tab === 'funds' ? fundRow : portRow
-  return (
-    <Card icon={ChartNoAxesColumnIncreasing} title="Performance"
-      right={(
-        <div className="hm-seg" role="group" aria-label="Show">
-          <button type="button" aria-pressed={tab === 'funds'} onClick={() => setPick('funds')}>Funds</button>
-          <button type="button" aria-pressed={tab === 'ports'} onClick={() => setPick('ports')}>Portfolios</button>
-        </div>
-      )}>
-      <div className="hm-hcb">
-        {list.up.length > 0 && <p className="hm-lab">Best returns</p>}
-        {list.up.map((x) => row(x, 'up'))}
-        {list.down.length > 0 && <p className="hm-lab">In loss</p>}
-        {list.down.map((x) => row(x, 'dn'))}
-        {list.down.length === 0 && <p className="hm-none">{tab === 'funds' ? 'No fund is down 5% or more.' : 'No portfolio is in loss.'}</p>}
-      </div>
-    </Card>
-  )
-}
-
-// Upcoming reminders: the next 30 days (overdue ones are in Action Items)
-function RemindersCard({ list, navigate }) {
-  const day = (r) => new Date(r.dueDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
-  return (
-    <Card icon={Bell} title="Upcoming reminders" right={<button type="button" className="hm-link" onClick={() => navigate('/reminders')}>View all ›</button>}>
-      <div className="hm-hcb">
-        {list.map((r) => (
-          <Row key={r.reminderId || `${r.title}-${r.dueDate}`} square badge={{ color: '#fbbf24', icon: <Bell /> }} title={r.title}
-            sub={[day(r), r.description || r.familyMemberName].filter(Boolean).join(' · ')}
-            chip={r.days <= 0 ? 'Today' : r.days === 1 ? 'Tomorrow' : `in ${r.days} days`} tone={r.days <= 7 ? 'soon' : 'later'}
-            onClick={() => navigate('/reminders')} />
-        ))}
-      </div>
-    </Card>
-  )
-}
-
-// Goals: kept of target, the date, and a % chip (no bars). A goal that needs a step says which in a few words
-// (the step itself is in Action Items); those come first. No goals yet: one line and "Add a goal".
-function GoalsCard({ goals, steps, navigate }) {
-  const stepOf = {}
-  for (const s of steps || []) if (s.goal && (s.t === 'ready' || s.t === 'protect') && !stepOf[s.goal.goalId]) stepOf[s.goal.goalId] = s.t
-  const rows = goals.map((p) => {
-    const st = goalStatus(p)
-    const tag = stepOf[p.goal.goalId] === 'ready' || st.due ? 'Date reached'
-      : stepOf[p.goal.goalId] === 'protect' ? 'Make it safer'
-        : st.tone === 'warn' && st.short > 0 ? `${formatINR(Math.round(st.short))} short` : ''
-    const d = new Date(p.goal.targetDate)
-    const ok = !Number.isNaN(d.getTime())
-    return {
-      p, tag, warn: st.tone === 'warn',
-      pct: p.target > 0 ? Math.min(100, Math.round((p.has / p.target) * 100)) : 0,
-      year: ok ? String(d.getFullYear()) : '',
-      when: ok ? d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '',
-      left: st.retired ? 'retired' : p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} months left` : `${Math.round(p.years * 2) / 2} yrs left`,
-    }
-  })
-  const need = rows.filter((r) => r.tag).length
-  const shown = [...rows.filter((r) => r.tag), ...rows.filter((r) => !r.tag)].slice(0, 4)
-  const kept = goals.reduce((s, p) => s + (p.has || 0), 0)
-  return (
-    <Card icon={Target} title="Goals" className={goals.length ? '' : 'is-empty'}
-      sum={goals.length > 0 && <small className="hm-sum n">{formatINR(Math.round(kept))} kept · {need ? <b className="warn">{need} {need === 1 ? 'needs' : 'need'} a step</b> : <b>all on track</b>}</small>}
-      right={goals.length > 0 && <button type="button" className="hm-link" onClick={() => navigate('/goals')}>{goals.length > 4 ? `View all ${goals.length}` : 'View'} ›</button>}>
-      {goals.length > 0 ? (
-        <div className="hm-glist">
-          {shown.map(({ p, tag, warn, pct, year, when, left }) => {
-            const t = tag && <em className="hm-gtag">{tag}</em>
-            return (
-              <button type="button" key={p.goal.goalId} className="hm-goal" onClick={() => navigate('/goals')}>
-                <span className="hm-ge" aria-hidden="true">{goalIcon(p.goal)}</span>
-                <span className="hm-gn">{p.goal.goalName}</span>
-                <span className="hm-gs n">{t || `${formatINR(Math.round(p.has))} of ${formatINR(Math.round(p.target))}`}{year && ` · ${year}`}</span>
-                <span className="hm-gd n">{when}{when && ' · '}{t || left}</span>
-                <span className="hm-ga n">{formatINR(Math.round(p.has))}<small>of {formatINR(Math.round(p.target))}</small></span>
-                <span className={`hm-chip n ${warn ? 'warn' : 'up'}`}>{pct}%</span>
-              </button>
-            )
-          })}
-        </div>
-      ) : (
-        <div className="hm-gempty">
-          <span className="hm-thumb">{THUMB.goal}</span>
-          <p><b>No goals yet</b>Set a goal for education, retirement or a home, and see if you are on track.</p>
-          <button type="button" className="hm-gbtn" onClick={() => navigate('/goals')}>+ Add a goal</button>
-        </div>
-      )}
-    </Card>
-  )
-}
-
 // last on Home: the date of the fund prices, and Refresh on a laptop (a phone pulls the page down instead)
 function AsOf({ asOf, onRefresh, refreshing }) {
   if (!asOf) return null
@@ -362,47 +184,17 @@ function BudgetCard({ navigate }) {
   )
 }
 
-/** Need money: a slim row once there are investments (the page lists what to take out first and what it costs) */
-function NeedMoneyCard({ navigate }) {
-  return (
-    <section className="hm-budget hm-need" aria-label="Need money">
-      <span className="hm-bi"><Banknote /></span>
-      <span className="hm-bt"><b>Need money urgently?</b><small>See what to take out first, what it costs and when it reaches your bank. Or borrow against your funds instead.</small></span>
-      <span className="hm-ba"><button type="button" className="cf-hl" onClick={() => navigate('/need-money')}>Need money now</button></span>
-    </section>
-  )
-}
-
-export default function HomeView({ data, mfXirr, actions, goals, steps, reminders, navigate, onDialog, asOf, onRefresh, refreshing }) {
+export default function HomeView({ data, mfXirr, actions, goals, todo, reminders, navigate, asOf, onRefresh, refreshing }) {
   const { settings } = useData()
   const hasMoney = useHasInvestments()
-  const canTake = useCanTakeOut()   // Need money: only when something can be taken out quickly
   const budget = readBudget(settings)
   const askBudget = !!settings && hasMoney && !budget.income.length && !budget.expenses.length
-  const open = (it) => (it.dialog ? onDialog?.(it.dialog) : it.to && navigate(it.to))
-  const below = data.buyOpportunities || []
-  const near = data.nearATHFunds || []
-  const funds = { up: data.topGainers || [], down: data.topLosers || [] }
-  const board = data.portfolioLeaderboard || []
-  const ports = { up: board.filter((p) => p.plPct > 0).slice(0, 3), down: board.filter((p) => p.plPct < 0).sort((a, b) => a.plPct - b.plPct).slice(0, 3) }
-  // the cards under Net Worth and Action Items: only those with something to show (Goals always: it has its own start)
-  const cards = [
-    below.length + near.length > 0 && { key: 'ath', el: <AthCard below={below} near={near} onBelow={() => onDialog?.('below')} navigate={navigate} /> },
-    funds.up.length + funds.down.length + ports.up.length + ports.down.length > 0 && { key: 'perf', el: <PerfCard funds={funds} ports={ports} navigate={navigate} /> },
-    (reminders || []).length > 0 && { key: 'rem', el: <RemindersCard list={reminders} navigate={navigate} /> },
-    { key: 'goals', el: <GoalsCard goals={goals || []} steps={steps} navigate={navigate} /> },
-  ].filter(Boolean)
   return (
     <div className="hm-wrap">
       <div className="hm-home">
         <NetWorthCard data={data} mfXirr={mfXirr} navigate={navigate} />
-        {canTake && <NeedMoneyCard navigate={navigate} />}
         {askBudget && <BudgetCard navigate={navigate} />}
-        <ActionCard items={actions || []} navigate={navigate} onOpen={open} />
-        {cards.map((c, i) => (
-          // two to a row on a wide screen; an odd one out takes the whole row
-          <div key={c.key} className={`hm-half${c.key === 'goals' ? ' hm-goalbox' : ''}${cards.length % 2 && i === cards.length - 1 ? ' hm-span2' : ''}`}>{c.el}</div>
-        ))}
+        <HomeTiles data={data} xirr={mfXirr} actions={actions} goals={goals} todo={todo} upcoming={reminders} navigate={navigate} />
         <AsOf asOf={asOf} onRefresh={onRefresh} refreshing={refreshing} />
       </div>
     </div>

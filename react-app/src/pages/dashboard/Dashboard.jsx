@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react'
-import MFBuyOpportunities from '../../components/forms/MFBuyOpportunities'
+import { useMemo } from 'react'
 import HomeView from './HomeView'
 import useActionItems, { daysUntil } from '../../hooks/useActionItems'
 import { useGoalsPlan } from '../../hooks/useGoalsPlan'
@@ -7,23 +6,11 @@ import { useNavigate } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useIsPhone } from '../../components/native'
 import PageLoading from '../../components/PageLoading'
-import Modal from '../../components/Modal'
-import MFRebalanceDialog from '../../components/forms/MFRebalanceDialog'
 import { useFamily } from '../../context/FamilyContext'
 import { splitFundName } from '../../data/familyData'
-import { getGoalAllocation, followsBucketPlan } from '../../data/glidePath'
-import { attributeFamilyGoals } from '../../utils/goalAttribution'
-import { withGoalExtras } from '../../utils/goalExtras'
 import { buildFundsModel } from '../../utils/fundsDashboard'
 import { openPortfolios, isClosedPortfolio } from '../../utils/mfClosed'
 import { isBuyOpportunity, isStrongBuyOpportunity } from '../../utils/buyOpportunities'
-
-const STEADY_CATS = new Set(['Debt', 'Liquid', 'Gilt', 'Cash', 'Money Market', 'Overnight', 'Arbitrage'])
-const isSteadyFund = (h) => {
-  const n = h.fundName || ''
-  if (/equity/i.test(n)) return false // equity & debt (aggressive hybrid) still moves with the market
-  return STEADY_CATS.has(h.category) || STEADY_CATS.has(inferCategory(n)) || /arbitrage|overnight|money market|liquid|duration|debt|bond|gilt/i.test(n)
-}
 
 // Infer asset category from fund name (client-side fallback)
 function inferCategory(name) {
@@ -68,31 +55,14 @@ export default function Dashboard() {
   const {
     mfPortfolios, mfHoldings, mfTransactions,
     stockPortfolios, stockHoldings,
-    otherInvList, liabilityList,
-    banks, investmentAccounts, insurancePolicies,
-    reminderList, goalList: rawGoalList, goalPortfolioMappings, settings,
-    assetAllocations,
-    activeMembers, refreshData, isRefreshing
+    otherInvList, liabilityList, insurancePolicies, reminderList,
+    assetAllocations, refreshData, isRefreshing
   } = useData()
   const phone = useIsPhone()
-  // goals with their paid-over-years / repeat settings (the glide path of a goal paid over years follows each year's part)
-  const goalList = useMemo(() => withGoalExtras(rawGoalList, settings), [rawGoalList, settings])
-
-  const [showRebalanceDialog, setShowRebalanceDialog] = useState(false)
-  const [showBuyOpp, setShowBuyOpp] = useState(false)
 
   // ── Filter helper ──
   const filterOwner = (items, ownerKey) =>
     selectedMember === 'all' ? items : items.filter((i) => i[ownerKey] === selectedMember)
-
-  // Which part of each shared investment belongs to which goal (whole family: links cross members).
-  // Near goals get the debt first, so a shared portfolio never gets a false "de-risk" alert.
-  const goalAttribution = useMemo(() => {
-    const allocMap = {}
-    for (const a of (assetAllocations || [])) if (a.assetAllocation) allocMap[a.fundCode] = a.assetAllocation
-    return attributeFamilyGoals({ goals: (goalList || []).filter(g => g.isActive !== false), mappings: goalPortfolioMappings,
-      mfHoldings, stockHoldings, otherInvList, allocMap })
-  }, [goalList, goalPortfolioMappings, mfHoldings, stockHoldings, otherInvList, assetAllocations])
 
   // ── Core data computation ──
   const data = useMemo(() => {
@@ -131,33 +101,13 @@ export default function Dashboard() {
 
     // Insurance
     const activeInsurance = filterOwner((insurancePolicies || []).filter((p) => p.status === 'Active'), 'memberId')
-    const lifeCover = activeInsurance.filter((p) => p.policyType === 'Term Life').reduce((s, p) => s + p.sumAssured, 0)
-    const healthCover = activeInsurance.filter((p) => p.policyType === 'Health').reduce((s, p) => s + p.sumAssured, 0)
-    const totalPremium = activeInsurance.reduce((s, p) => s + (p.premium || 0), 0)
-
-    // Bank accounts
-    const filteredBanks = filterOwner((banks || []).filter((b) => b.status === 'Active'), 'memberId')
-
-    // Investment accounts
-    const filteredInvAccounts = filterOwner((investmentAccounts || []).filter((a) => a.status === 'Active'), 'memberId')
-
-    // Goals
-    const activeGoals = filterOwner((goalList || []).filter((g) => g.isActive !== false), 'familyMemberId')
 
     // Reminders
     const activeReminders = filterOwner((reminderList || []).filter((r) => r.isActive !== false && r.status !== 'Completed'), 'familyMemberId')
 
-    // Members
-    const filteredMembers = selectedMember === 'all'
-      ? (activeMembers || [])
-      : (activeMembers || []).filter((m) => m.memberId === selectedMember)
-
     // Totals
     const totalAssets = mfCurrentValue + stkCurrentValue + otherCurrentValue
     const netWorth = totalAssets - totalLiabilities
-    const totalInvested = mfInvested + stkInvested + otherInvested
-    const totalPL = totalAssets - totalInvested
-    const plPct = totalInvested > 0 ? (totalPL / totalInvested) * 100 : 0
 
     // Asset class breakdown (Equity/Debt/Gold/Hybrid/etc.)
     const allocMap = {}
@@ -238,215 +188,18 @@ export default function Dashboard() {
     })
     const buyOpportunities = Object.values(buyOppMap).map(({ held, ...f }) => ({ ...f, portfolios: held.size })).sort((a, b) => b.belowATHPct - a.belowATHPct)
 
-    // Rebalance needed (MF holdings with allocation drift beyond threshold)
-    // Skip portfolios where user has opted out of rebalance alerts
-    const rebalanceItems = []
-    activeMFPortfolios.filter(p => !p.skipRebalance).forEach((p) => {
-      const pHoldings = (mfHoldings || []).filter((h) => h.portfolioId === p.portfolioId && h.units > 0)
-      const pValue = pHoldings.reduce((s, h) => s + h.currentValue, 0)
-      const threshold = (p.rebalanceThreshold || 0.05) * 100
-      pHoldings.forEach((h) => {
-        if (h.targetAllocationPct > 0 && pValue > 0) {
-          const currentPct = (h.currentValue / pValue) * 100
-          const drift = currentPct - h.targetAllocationPct
-          if (Math.abs(drift) > threshold) {
-            const { main } = splitFundName(h.fundName)
-            rebalanceItems.push({
-              fundName: main,
-              portfolioName: p.portfolioName,
-              ownerName: p.ownerName,
-              currentPct: Math.round(currentPct),
-              targetPct: Math.round(h.targetAllocationPct),
-              drift: Math.round(drift),
-            })
-          }
-        }
-      })
-    })
-    rebalanceItems.sort((a, b) => Math.abs(b.drift) - Math.abs(a.drift))
-
-    // Group rebalance items by portfolio for tabbed display
-    const rebalanceByPortfolio = {}
-    rebalanceItems.forEach(item => {
-      const key = `${item.ownerName}'s ${item.portfolioName}`
-      if (!rebalanceByPortfolio[key]) rebalanceByPortfolio[key] = { label: key, ownerName: item.ownerName, portfolioName: item.portfolioName, items: [] }
-      rebalanceByPortfolio[key].items.push(item)
-    })
-    const rebalancePortfolios = Object.values(rebalanceByPortfolio)
-
-    // Investments table rows (grouped by type)
-    const investmentRows = []
-
-    // MF row
-    if (mfCurrentValue > 0) {
-      const mfOwners = [...new Set(activeMFPortfolios.map((p) => p.ownerName))].join(', ')
-      const mfPlatforms = [...new Set(activeMFPortfolios.map((p) => {
-        const ia = (investmentAccounts || []).find((a) => a.accountId === p.investmentAccountId)
-        return ia ? ia.platformBroker : p.investmentAccountName || ''
-      }).filter(Boolean))].join(', ')
-      investmentRows.push({ type: 'Mutual Funds', platform: mfPlatforms, owner: mfOwners, invested: mfInvested, current: mfCurrentValue, pl: mfPL })
-    }
-
-    // Stocks row
-    if (stkCurrentValue > 0) {
-      const stkOwners = [...new Set(activeStockPortfolios.map((p) => p.ownerName))].join(', ')
-      const stkPlatforms = [...new Set(activeStockPortfolios.map((p) => {
-        const ia = (investmentAccounts || []).find((a) => a.accountId === p.investmentAccountId)
-        return ia ? ia.platformBroker : p.investmentAccountName || ''
-      }).filter(Boolean))].join(', ')
-      investmentRows.push({ type: 'Stocks', platform: stkPlatforms, owner: stkOwners, invested: stkInvested, current: stkCurrentValue, pl: stkPL })
-    }
-
-    // Other investments (grouped by type)
-    const otherByType = {}
-    activeOther.forEach((inv) => {
-      const t = inv.investmentType || 'Other'
-      if (!otherByType[t]) otherByType[t] = { invested: 0, current: 0, owners: new Set(), platforms: new Set() }
-      otherByType[t].invested += inv.investedAmount
-      otherByType[t].current += inv.currentValue
-      otherByType[t].owners.add(inv.familyMemberName)
-      // Use investment name as platform placeholder for other investments
-      if (inv.investmentName) otherByType[t].platforms.add(inv.investmentName)
-    })
-    Object.entries(otherByType).forEach(([type, d]) => {
-      const pl = d.current - d.invested
-      investmentRows.push({
-        type,
-        platform: d.platforms.size <= 2 ? [...d.platforms].join(', ') : `${d.platforms.size} investments`,
-        owner: [...d.owners].join(', '),
-        invested: d.invested,
-        current: d.current,
-        pl: d.invested > 0 ? pl : null,
-      })
-    })
-
-    // Per-member net worth computation
-    const memberNetWorth = {}
-    // MF by owner
-    activeMFPortfolios.forEach((p) => {
-      const ph = activeMFHoldings.filter((h) => h.portfolioId === p.portfolioId)
-      const val = ph.reduce((s, h) => s + h.currentValue, 0)
-      memberNetWorth[p.ownerId] = (memberNetWorth[p.ownerId] || 0) + val
-    })
-    // Stocks by owner
-    activeStockPortfolios.forEach((p) => {
-      const ph = activeStockHoldings.filter((h) => h.portfolioId === p.portfolioId)
-      const val = ph.reduce((s, h) => s + h.currentValue, 0)
-      memberNetWorth[p.ownerId] = (memberNetWorth[p.ownerId] || 0) + val
-    })
-    // Other investments by member
-    activeOther.forEach((inv) => {
-      memberNetWorth[inv.familyMemberId] = (memberNetWorth[inv.familyMemberId] || 0) + inv.currentValue
-    })
-    // Subtract liabilities
-    activeLiabilities.forEach((l) => {
-      memberNetWorth[l.familyMemberId] = (memberNetWorth[l.familyMemberId] || 0) - l.outstandingBalance
-    })
-
-    // ── Top Performing Funds (Gainers & Losers) — deduplicated by schemeCode ──
-    const fundMap = {}
-    activeMFHoldings.filter(h => h.investment > 0).forEach(h => {
-      const key = h.schemeCode || splitFundName(h.fundName).main
-      const pName = (activeMFPortfolios.find(p => p.portfolioId === h.portfolioId)?.portfolioName || '').replace(/^PFL-/, '')
-      if (!fundMap[key]) fundMap[key] = { fundName: splitFundName(h.fundName).main, investment: 0, currentValue: 0, portfolios: [] }
-      fundMap[key].investment += h.investment
-      fundMap[key].currentValue += h.currentValue
-      if (pName && !fundMap[key].portfolios.includes(pName)) fundMap[key].portfolios.push(pName)
-    })
-    const fundPerformance = Object.values(fundMap)
-      .map(f => ({ ...f, pl: f.currentValue - f.investment, plPct: ((f.currentValue - f.investment) / f.investment) * 100 }))
-      .sort((a, b) => b.plPct - a.plPct)
-    const topGainers = fundPerformance.filter(f => f.plPct >= 5).slice(0, 3)
-    const topLosers = fundPerformance.filter(f => f.plPct <= -5).sort((a, b) => a.plPct - b.plPct).slice(0, 3)
-
-    // ── Portfolio Leaderboard ──
-    const memberAt = Object.fromEntries((activeMembers || []).map((m, i) => [m.memberId, i]))
-    const portfolioLeaderboard = activeMFPortfolios
-      .map(p => {
-        const invested = p.totalInvestment || p.invested || 0
-        const current = p.currentValue || p.current || 0
-        const pl = p.totalPL || p.pl || (current - invested)
-        const plPct = p.totalPLPct || p.plPct || (invested > 0 ? (pl / invested) * 100 : 0)
-        const ia = (investmentAccounts || []).find((a) => a.accountId === p.investmentAccountId)
-        return { portfolioId: p.portfolioId, portfolioName: p.portfolioName?.replace(/^PFL-/, '') || p.portfolioName,
-          ownerName: p.ownerName, ownerAt: memberAt[p.ownerId], platform: ia ? ia.platformBroker : p.investmentAccountName || '', invested, current,
-          pl, plPct }
-      })
-      .filter(p => p.invested > 0)
-      .sort((a, b) => b.plPct - a.plPct)
-
-    // ── SIP Tracker ──
-    const totalMonthlySIP = activeMFHoldings.reduce((s, h) => s + (h.ongoingSIP || 0), 0)
-    const activeSIPCount = activeMFHoldings.filter(h => h.ongoingSIP > 0).length
-
-    const nearATHMap = {}
-    activeMFPortfolios.forEach(p => {
-      activeMFHoldings.filter(h => h.portfolioId === p.portfolioId).forEach(h => {
-        // debt / liquid funds sit at their high almost every day, so "near high" says nothing useful for them
-        if (isSteadyFund(h)) return
-        if (h.athNav > 0 && h.belowATHPct >= 0 && h.belowATHPct < 1.5) {
-          const name = splitFundName(h.fundName).main
-          if (!nearATHMap[name] || h.belowATHPct < nearATHMap[name].belowATHPct) {
-            const roundedPct = Math.round(h.belowATHPct * 10) / 10
-            nearATHMap[name] = { fundName: name, belowATHPct: roundedPct, isAtATH: roundedPct === 0, held: nearATHMap[name]?.held || new Set() }
-          }
-          nearATHMap[name].held.add(p.portfolioId)
-        }
-      })
-    })
-    const nearATHFunds = Object.values(nearATHMap)
-      .map(({ held, ...f }) => ({ ...f, portfolios: held.size }))
-      .sort((a, b) => a.belowATHPct - b.belowATHPct)   // Home shows the first three
-
-    // ── Goal Allocation Health (for dashboard goals section) ──
-    const nowGH = new Date()
-    const dashGoalHealth = {}
-    activeGoals.forEach(g => {
-      if (g.status === 'Achieved') return
-      const yearsLeft = (new Date(g.targetDate) - nowGH) / (365.25 * 24 * 60 * 60 * 1000)
-      if (yearsLeft <= 0) return
-      const rec = g.goalType === 'Emergency Fund'
-        ? { equity: 0, debt: 100, label: 'Safety' }
-        : getGoalAllocation(g, yearsLeft)
-      const maps = (goalPortfolioMappings || []).filter(m => m.goalId === g.goalId)
-      const att = goalAttribution[g.goalId] || { total: 0, equity: 0 }
-      const totalVal = att.total, eqVal = att.equity
-      const actualEq = totalVal > 0 ? Math.round((eqVal / totalVal) * 100) : null
-      const mismatch = maps.length > 0 && actualEq !== null ? Math.round(actualEq - rec.equity) : null
-      // Live SIP/lumpsum
-      const cagr = g.expectedCAGR || 0.12, mr = Math.pow(1 + cagr, 1 / 12) - 1
-      const months = Math.max(0, Math.round(yearsLeft * 12))
-      const fvCur = (g.currentValue || 0) * (months > 0 ? Math.pow(1 + mr, months) : 1)
-      const gap = Math.max(0, (g.targetAmount || 0) - fvCur)
-      const liveSIP = gap > 0 && months > 0 ? (mr > 0 ? Math.ceil(gap / ((Math.pow(1 + mr, months) - 1) / mr)) : Math.ceil(gap / months)) : 0
-      const liveLS = gap > 0 && months > 0 ? Math.round(gap / Math.pow(1 + mr, months)) : 0
-      dashGoalHealth[g.goalId] = {
-        yearsLeft, label: rec.label, recommendedEquity: rec.equity, recommendedDebt: rec.debt,
-        actualEquity: actualEq, isMapped: maps.length > 0,
-        mismatch, needsAttention: mismatch !== null && Math.abs(mismatch) > 15 && !followsBucketPlan(g.goalType, yearsLeft),
-        liveSIP, liveLumpsum: liveLS,
-      }
-    })
-
     return {
       mfCurrentValue, mfInvested, mfPL,
       stkCurrentValue, stkInvested, stkPL,
       otherCurrentValue, otherInvested, otherPL,
       totalLiabilities, totalEMI,
-      lifeCover, healthCover, totalPremium,
-      totalAssets, totalInvested, totalPL, plPct, netWorth,
+      totalAssets, netWorth,
       assetClassList, allocByType,
-      buyOpportunities, rebalanceItems, rebalancePortfolios,
-      investmentRows,
-      activeLiabilities, activeInsurance, activeGoals, activeReminders,
-      filteredBanks, filteredInvAccounts, filteredMembers,
-      memberNetWorth,
-      activeMFPortfolios, activeStockPortfolios,
-      topGainers, topLosers, portfolioLeaderboard,
-      totalMonthlySIP, activeSIPCount,
-      nearATHFunds, dashGoalHealth,
+      buyOpportunities,
+      activeLiabilities, activeInsurance, activeReminders,
+      activeMFPortfolios,
     }
-  }, [selectedMember, mfPortfolios, mfHoldings, stockPortfolios, stockHoldings, otherInvList, liabilityList, banks, investmentAccounts, insurancePolicies, goalList, goalPortfolioMappings, reminderList, assetAllocations, activeMembers, goalAttribution])
+  }, [selectedMember, mfPortfolios, mfHoldings, stockPortfolios, stockHoldings, otherInvList, liabilityList, insurancePolicies, reminderList, assetAllocations])
 
 
   // Home: the family's XIRR on mutual funds (the same number as the Mutual Funds page)
@@ -485,12 +238,7 @@ export default function Dashboard() {
   if (mfPortfolios === null || mfHoldings === null) return <PageLoading title="Loading dashboard" cards={4} />
 
   return (
-    <>
-      <HomeView data={data} mfXirr={mfXirr} actions={actionList} goals={goalCards} steps={goalsTodo?.steps} reminders={upcomingReminders} navigate={navigate}
-        onDialog={(d) => { if (d === 'rebalance') setShowRebalanceDialog(true); else if (d === 'below') setShowBuyOpp(true) }}
-        asOf={pricesAsOf} onRefresh={!phone && refreshData ? () => refreshData(true) : null} refreshing={isRefreshing} />
-      <Modal open={showRebalanceDialog} onClose={() => setShowRebalanceDialog(false)} title="Target split" wide>{showRebalanceDialog && <MFRebalanceDialog />}</Modal>
-      <Modal open={showBuyOpp} onClose={() => setShowBuyOpp(false)} title="Funds below their high" wide>{showBuyOpp && <MFBuyOpportunities />}</Modal>
-    </>
+    <HomeView data={data} mfXirr={mfXirr} actions={actionList} goals={goalCards} todo={goalsTodo} reminders={upcomingReminders} navigate={navigate}
+      asOf={pricesAsOf} onRefresh={!phone && refreshData ? () => refreshData(true) : null} refreshing={isRefreshing} />
   )
 }

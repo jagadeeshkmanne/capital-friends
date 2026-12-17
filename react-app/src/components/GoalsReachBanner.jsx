@@ -13,7 +13,8 @@ export default function GoalsReachBanner() {
   const { pathname } = useLocation()
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('cf-goals-banner') === today() } catch { return false } })
   const b = todo?.banner
-  if (!b || hidden || pathname === '/goals' || pathname.startsWith('/goals/')) return null   // the Goals page and each goal's page say what to do themselves
+  // the Goals page and each goal's page say what to do themselves; Home says it on its All goals tile
+  if (!b || hidden || pathname === '/goals' || pathname.startsWith('/goals/') || pathname === '/dashboard') return null
   const hide = () => { setHidden(true); try { localStorage.setItem('cf-goals-banner', today()) } catch { /* ignore */ } }
   return (
     <div className="mb-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px]"

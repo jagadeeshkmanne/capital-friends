@@ -1,0 +1,52 @@
+/* Home's tiles, in four groups under the Net Worth card. The width of Home itself decides the layout (hmhome, set
+   in home.css): a phone has four tiles to a row with the name and number (like the More menu); from 560px a tile lays
+   out sideways with its line under the number, two to a row, and four to a row from 900px. */
+
+/* ── the tiles ── */
+.ht { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+.ht-g { display: flex; flex-direction: column; gap: 7px; min-width: 0 }
+.ht-gt { margin: 0; padding-left: 2px; font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim) }
+.ht-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+.hm-home .ht-t { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 10px 3px 9px;
+  border: 1px solid var(--border); border-radius: 13px; background: var(--bg-card); text-align: center; transition: border-color .15s, background .15s }
+.hm-home .ht-t:hover { border-color: var(--border-light); background: var(--bg-hover) }
+.hm-home .ht-t.act { border-color: color-mix(in srgb, #fcd34d 45%, var(--border)) }
+.ht-ic { position: relative; display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 11px; color: var(--c);
+  background: color-mix(in srgb, var(--c) 15%, transparent) }
+.ht-ic svg { width: 19px; height: 19px }
+.ht-bd { position: absolute; top: -7px; right: -11px; display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 999px; border: 2px solid var(--bg-card); background: #f59e0b; color: #1a1300; font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1 }
+.ht-b { display: flex; flex-direction: column; align-items: center; min-width: 0; width: 100% }
+.ht-n { max-width: 100%; font-size: 11.5px; line-height: 1.2; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ht-x { max-width: 100%; margin-top: 2px; font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ht-x.neg { color: var(--hm-rose) }
+.ht-t.mute .ht-x { color: var(--text-muted); font-weight: 600 }
+.ht-y { display: none; max-width: 100%; margin-top: 2px; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ht-y.up { color: var(--hm-green) }
+.ht-y.down { color: var(--hm-rose) }
+.ht-y.warn { color: var(--hm-amber) }
+.ht-lg { display: none }
+.ht-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+
+/* a small phone (360px): the names a little smaller, so "Mutual Funds" fits */
+@container hmhome (max-width: 339.98px) { .ht-n { font-size: 10.5px } }
+
+@container hmhome (min-width: 560px) {
+  .ht { gap: 16px }
+  .ht-g { gap: 8px }
+  .ht-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+  .hm-home .ht-t { flex-direction: row; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; text-align: left }
+  .ht-ic { width: 44px; height: 44px; border-radius: 12px }
+  .ht-ic svg { width: 21px; height: 21px }
+  .ht-bd { top: -7px; right: -9px; min-width: 20px; height: 20px; font-size: 11px }
+  .ht-b { align-items: flex-start; flex: 1 }
+  .ht-n { font-size: 12.5px; color: var(--text-muted) }
+  .ht-x { font-size: 17px }
+  .ht-y { display: block }
+  .ht-lg { display: inline }
+  .ht-sm { display: none }
+}
+@container hmhome (min-width: 900px) {
+  .ht-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px }
+}
+
