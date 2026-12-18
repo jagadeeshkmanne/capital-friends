@@ -132,14 +132,14 @@ function _secH(label, accent, badge) {
 // in the app's policy form (the policy's Dynamic Fields: agentName, agentPhone, helpline, papersAt, familyNote).
 var _SOS_STEPS = {
   health: [
-    'Get treatment first. At a network hospital (one on the insurer\'s list) the covered bill can be settled directly with the insurer (cashless).',
-    'At the hospital\'s insurance (TPA) desk, show the health card or e-card and a photo ID, and ask for cashless. Call the claim helpline early and write down the claim number.',
-    'If cashless is not possible, pay and keep every original (bills, receipts, test reports, discharge summary), then file a reimbursement claim within the time the policy allows.'
+    ['Ask for cashless', 'At a network hospital, show the health card or e-card and a photo ID at the insurance (TPA) desk.'],
+    ['Call the claim helpline', 'Call early, and write down the claim number.'],
+    ['Not cashless?', 'Pay, keep every original bill and report, and claim within the time the policy allows.']
   ],
   life: [
-    'Tell the insurer as soon as you can: on the claim helpline, at a branch or on their website. Anyone in the family can do this, and the agent can help.',
-    'Keep ready: the death certificate, the policy document or its number, the nominee\'s photo ID, address proof and a cancelled cheque. After an illness, the hospital records; after an accident, the FIR and post-mortem report.',
-    'Submit the insurer\'s claim form with copies of these and keep the claim number. If it is delayed, write to the insurer\'s grievance team; after that, the Insurance Ombudsman can help.'
+    ['Tell the insurer', 'On the claim helpline, at a branch or on their website. The agent can help.'],
+    ['Keep the papers ready', 'Death certificate, the policy, the nominee\'s photo ID and address proof, a cancelled cheque. After an accident: the FIR too.'],
+    ['Submit the claim', 'On the insurer\'s claim form, and keep the claim number. Delayed? Their grievance team, then the Ombudsman.']
   ]
 };
 function _sosKind(t) {
@@ -149,6 +149,115 @@ function _sosKind(t) {
   return '';
 }
 function _telHref(n) { return 'tel:' + String(n || '').replace(/(?!^\+)[^\d]/g, ''); }
+
+// one look for the whole section: small-capital labels, rows with a thin line between them, equal columns
+var _SOS_LAB = 'font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px';
+function _sosLabel(t, top) { return '<div style="' + _SOS_LAB + ';margin:' + (top == null ? 20 : top) + 'px 0 8px">' + t + '</div>'; }
+function _sosInitials(n) {
+  var w = String(n || '').replace(/^(mr|mrs|ms|dr)\.?\s+/i, '').trim().split(/\s+/);
+  return (((w[0] || '')[0] || '') + (w.length > 1 ? (w[w.length - 1][0] || '') : '')).toUpperCase();
+}
+var _SOS_NONE = '<span style="color:#94a3b8;font-weight:500">Not added</span>';
+
+/** Whom to call first: a tile each, two to a row, the same height side by side. */
+function _sosContacts(contacts) {
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
+  for (var i = 0; i < contacts.length; i += 2) {
+    if (i) h += '<tr><td colspan="3" style="height:10px;line-height:10px;font-size:0">&nbsp;</td></tr>';
+    h += '<tr>';
+    for (var j = i; j < i + 2; j++) {
+      if (j > i) h += '<td style="width:4%;font-size:0">&nbsp;</td>';
+      var c = contacts[j];
+      if (!c) { h += '<td style="width:48%"></td>'; continue; }
+      var ph = String(c.phone || '').trim();
+      h += '<td style="width:48%;vertical-align:top;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px">'
+        + '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
+        + '<td style="width:46px;vertical-align:top"><div style="width:36px;height:36px;line-height:36px;border-radius:50%;background:#ffe4e6;color:#e11d48;font-size:13px;font-weight:700;text-align:center">' + _escHtml(_sosInitials(c.name)) + '</div></td>'
+        + '<td style="vertical-align:top"><div style="font-size:14px;font-weight:700;color:#1e293b">' + _escHtml(String(c.name).trim()) + '</div>'
+        + '<div style="font-size:12px;color:#64748b;line-height:1.45;margin-top:1px">' + (c.who ? _escHtml(String(c.who).trim()) : '&nbsp;') + '</div>'
+        + (ph ? '<a href="' + _telHref(ph) + '" style="display:inline-block;margin-top:6px;font-size:15px;font-weight:700;color:#059669;text-decoration:none;white-space:nowrap">&#128222; ' + _escHtml(ph) + '</a>'
+          : '<div style="margin-top:6px;font-size:12px;color:#94a3b8">No phone number added</div>')
+        + '</td></tr></tbody></table></td>';
+    }
+    h += '</tr>';
+  }
+  return h + '</tbody></table>';
+}
+
+/** Rows of icon | label | what it is, with a thin line between them. */
+function _sosRows(rows) {
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate"><tbody>';
+  for (var i = 0; i < rows.length; i++) {
+    var bt = i ? 'border-top:1px solid #f1f5f9;' : '';
+    h += '<tr><td style="' + bt + 'width:24px;padding:10px 0 10px 14px;vertical-align:top;font-size:15px;line-height:20px">' + rows[i][0] + '</td>'
+      + '<td style="' + bt + 'width:160px;padding:10px 12px 10px 10px;vertical-align:top;font-size:13px;font-weight:700;color:#1e293b;line-height:20px">' + rows[i][1] + '</td>'
+      + '<td style="' + bt + 'padding:10px 14px 10px 0;vertical-align:top;font-size:13px;color:#475569;line-height:20px">' + rows[i][2] + '</td></tr>';
+  }
+  return h + '</tbody></table>';
+}
+
+/** The three steps: a number, what to do, and one line on how. */
+function _sosSteps(kind) {
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
+  for (var i = 0; i < _SOS_STEPS[kind].length; i++) {
+    var s = _SOS_STEPS[kind][i], bt = i ? 'border-top:1px solid #f1f5f9;' : '';
+    h += '<tr><td style="' + bt + 'width:32px;padding:9px 0;vertical-align:top"><div style="width:22px;height:22px;line-height:22px;border-radius:50%;background:#e11d48;color:#ffffff;font-size:12px;font-weight:700;text-align:center">' + (i + 1) + '</div></td>'
+      + '<td style="' + bt + 'width:160px;padding:9px 12px 9px 0;vertical-align:top;font-size:13px;font-weight:700;color:#1e293b;line-height:22px">' + _escHtml(s[0]) + '</td>'
+      + '<td style="' + bt + 'padding:10px 0 9px;vertical-align:top;font-size:13px;color:#475569;line-height:20px">' + _escHtml(s[1]) + '</td></tr>';
+  }
+  return h + '</tbody></table>';
+}
+
+/** One health or term policy: its facts in a row, whom to call and where the papers are side by side, the holder's note, the steps. */
+function _sosPolicy(p, memNames, kind, holder, withNote) {
+  var df = p.dynamicFields || {};
+  var str = function (v) { return String(v == null ? '' : v).trim(); };
+  var agentName = str(df.agentName), agentPhone = str(df.agentPhone), helpline = str(df.helpline), papers = str(df.papersAt), note = str(df.familyNote);
+  var nominee = memNames[p.nominee] || p.nominee || '';
+  var cover = parseFloat(p.sumAssured) || 0;
+  var health = kind === 'health', col = health ? '#059669' : '#7c3aed';
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;margin-bottom:12px"><tbody><tr><td style="padding:14px 16px">';
+  // the policy, its kind and its cover
+  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
+    + '<td style="vertical-align:middle"><span style="font-size:15px;font-weight:700;color:#1e293b">' + (health ? '&#127973;' : '&#128737;&#65039;') + ' ' + _escHtml(p.policyName || p.policyType) + '</span>'
+    + ' <span style="background:' + _hexBg(col, 0.1) + ';color:' + col + ';font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;white-space:nowrap">' + (health ? 'Health' : 'Term life') + '</span></td>'
+    + (cover ? '<td align="right" style="vertical-align:middle;white-space:nowrap;padding-left:10px"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.5px">Cover&nbsp;</span><span style="font-size:15px;font-weight:700;color:#1e293b">' + _fmtCur(cover) + '</span></td>' : '')
+    + '</tr></tbody></table>';
+  // what the claim desk asks first: the insurer, the policy number, who is insured, the nominee
+  var facts = [['Insurer', _escHtml(p.company || '')], ['Policy no.', p.policyNumber ? '<span style="font-family:monospace">' + _escHtml(String(p.policyNumber)) + '</span>' : ''],
+    ['Insured', _escHtml(p.insuredMember || '')], ['Nominee', _escHtml(nominee)]];
+  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:12px;background:#f8fafc;border-radius:8px"><tbody><tr>';
+  for (var f = 0; f < facts.length; f++) {
+    h += '<td style="width:25%;vertical-align:top;padding:9px 12px;' + (f ? 'border-left:1px solid #e2e8f0;' : '') + '">'
+      + '<div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px">' + facts[f][0] + '</div>'
+      + '<div style="font-size:13px;font-weight:600;color:#1e293b;line-height:1.4">' + (facts[f][1] || _SOS_NONE) + '</div></td>';
+  }
+  h += '</tr></tbody></table>';
+  // whom to call | where the papers are
+  var calls = [];
+  if (agentPhone) calls.push([agentPhone, _escHtml(agentName || 'The agent') + ' &middot; agent']);
+  if (helpline) calls.push([helpline, _escHtml(p.company || 'Insurer') + ' claim helpline']);
+  var callH = '';
+  for (var c = 0; c < calls.length; c++) {
+    callH += '<div style="' + (c ? 'margin-top:8px' : '') + '"><a href="' + _telHref(calls[c][0]) + '" style="font-size:14px;font-weight:700;color:#059669;text-decoration:none;white-space:nowrap">&#128222; ' + _escHtml(calls[c][0]) + '</a>'
+      + '<div style="font-size:12px;color:#64748b;margin-top:1px">' + calls[c][1] + '</div></div>';
+  }
+  if (!callH) callH = '<div style="font-size:12.5px;color:#475569;line-height:1.5">The number on the ' + (health ? 'health card or the policy' : 'policy') + ', or on ' + _escHtml(p.company || 'the insurer') + '\'s own website. Fake helplines are common in search results.</div>';
+  var papersH = /^https?:\/\/\S+$/i.test(papers) ? '<a href="' + _escHtml(papers) + '" style="font-size:13px;font-weight:700;color:#059669;text-decoration:none">Open the policy papers &rsaquo;</a>'
+    : papers ? '<div style="font-size:13px;color:#1e293b;line-height:1.5;white-space:pre-wrap">' + _maskSecrets(_escHtml(papers)) + '</div>'
+    : '<div style="font-size:13px">' + _SOS_NONE + '</div>';
+  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:14px"><tbody><tr>'
+    + '<td style="width:50%;vertical-align:top;padding-right:14px"><div style="' + _SOS_LAB + ';margin-bottom:8px">Call to claim</div>' + callH + '</td>'
+    + '<td style="width:50%;vertical-align:top;padding-left:14px;border-left:1px solid #e2e8f0"><div style="' + _SOS_LAB + ';margin-bottom:8px">Where the papers are</div>' + papersH + '</td>'
+    + '</tr></tbody></table>';
+  if (note) {
+    h += '<div style="margin-top:14px;background:#f0fdf4;border-left:3px solid #059669;border-radius:0 8px 8px 0;padding:9px 12px;font-size:13px;color:#1e293b;line-height:1.5;white-space:pre-wrap">'
+      + '<b style="color:#047857">' + (!withNote && holder ? _escHtml(holder) + '&rsquo;s note: ' : 'Note: ') + '</b>' + _maskSecrets(_escHtml(note)) + '</div>';
+  }
+  h += _sosLabel(health ? 'If someone is in hospital' : 'To claim the term cover', 16) + _sosSteps(kind);
+  return h + '</td></tr></tbody></table>';
+}
+
 // The family's safety plan (Capital Friends > Safety plan) opens "In an emergency": whom to call first, the family
 // documents folder in Google Drive, the notes the family wrote (where the original Will is), and a link to the plan
 // itself (what to do if someone is in hospital or an income stops). Passwords and PINs never belong in it; long numbers
@@ -157,34 +266,26 @@ var _SOS_CARD_STYLE = 'background:#ffffff;border:1px solid #e2e8f0;border-top:4p
 var CF_SAFETY_URL_ = 'https://capitalfriends.in/accounts/safety';
 function _safetyBlock(sp, holder) {
   sp = sp || {};
-  var lab = 'font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px';
   var contacts = (sp.contacts || []).filter(function (c) { return c && String(c.name || '').trim(); });
-  var h = '<div style="' + lab + '">Call first</div>';
-  if (contacts.length) {
-    h += '<div style="margin-bottom:14px">';
-    contacts.forEach(function (c) {
-      var ph = String(c.phone || '').trim();
-      h += '<div style="font-size:14px;color:#1e293b;line-height:1.6">' + (ph ? '<a href="' + _telHref(ph) + '" style="color:#059669;font-weight:700;text-decoration:none">' + _escHtml(ph) + '</a> &middot; ' : '')
-        + _escHtml(String(c.name).trim()) + (c.who ? ' <span style="color:#64748b">(' + _escHtml(String(c.who).trim()) + ')</span>' : '') + '</div>';
-    });
-    h += '</div>';
-  } else {
-    h += '<div style="font-size:13px;color:#475569;background:#f8fafc;border:1px dashed #cbd5e1;padding:10px 14px;line-height:1.55;margin-bottom:14px">Not added yet. '
+  var h = _sosLabel('Call first', 0);
+  if (contacts.length) h += _sosContacts(contacts);
+  else {
+    h += '<div style="font-size:13px;color:#475569;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:12px 14px;line-height:1.55">Not added yet. '
       + (holder ? _escHtml(holder) + ', add' : 'Add') + ' the people your family should call first in Capital Friends &rsaquo; Safety plan.</div>';
   }
-  var notes = [], pl = sp.places || {};
-  if (String(pl.will || '').trim()) notes.push(['The original Will', String(pl.will).trim()]);
-  if (String(pl.devices || '').trim()) notes.push(['The phone and email', String(pl.devices).trim()]);
-  notes.forEach(function (n) {
-    h += '<div style="' + lab + '">' + n[0] + '</div><div style="font-size:14px;color:#1e293b;background:#f8fafc;border-left:3px solid #e11d48;padding:8px 12px;line-height:1.6;margin-bottom:14px">' + _maskSecrets(_escHtml(n[1])) + '</div>';
-  });
+  var rows = [], pl = sp.places || {};
+  if (String(pl.will || '').trim()) rows.push(['&#128220;', 'The original Will', _maskSecrets(_escHtml(String(pl.will).trim()))]);
+  if (String(pl.devices || '').trim()) rows.push(['&#128241;', 'Phone and email', _maskSecrets(_escHtml(String(pl.devices).trim()))]);
   if (sp.folder && sp.folder.id) {
-    h += '<div style="' + lab + '">Family documents</div><div style="font-size:14px;line-height:1.6;margin-bottom:14px"><a href="https://drive.google.com/drive/folders/' + encodeURIComponent(sp.folder.id)
-      + '" style="color:#059669;font-weight:700">Open the family documents folder</a> <span style="color:#64748b">in Google Drive: PAN, Aadhaar, policies, property papers</span></div>';
+    rows.push(['&#128193;', 'Family documents', '<a href="https://drive.google.com/drive/folders/' + encodeURIComponent(sp.folder.id) + '" style="color:#059669;font-weight:700;text-decoration:none;white-space:nowrap">Open the folder &rsaquo;</a>'
+      + ' <span style="color:#64748b">PAN, Aadhaar, policies, property papers</span>']);
   }
-  h += '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:2px 0 18px"><tbody><tr><td style="background:#e11d48;border-radius:8px">'
-    + '<a href="' + CF_SAFETY_URL_ + '" style="display:inline-block;padding:10px 16px;font-size:13px;font-weight:700;color:#ffffff;text-decoration:none">Open the family safety plan &rsaquo;</a></td></tr></tbody></table>'
-    + '<div style="font-size:12px;color:#64748b;line-height:1.5;margin:-10px 0 18px">Step by step: a hospital stay, an income that stops, the term cover, where the money is. Passwords, PINs and full account numbers are never in this email.</div>';
+  if (rows.length) h += _sosLabel('Where things are') + _sosRows(rows);
+  // the whole plan, step by step, in the app
+  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:14px;background:#fff1f2;border-radius:10px"><tbody><tr>'
+    + '<td style="padding:12px 14px;vertical-align:middle;font-size:12.5px;color:#475569;line-height:1.5"><b style="font-size:13px;color:#1e293b">The family safety plan</b><br>Step by step: a hospital stay, an income that stops, the term cover, where the money is.</td>'
+    + '<td align="right" style="padding:12px 14px 12px 0;vertical-align:middle;white-space:nowrap"><a href="' + CF_SAFETY_URL_ + '" style="display:inline-block;background:#e11d48;color:#ffffff;padding:9px 14px;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none">Open the plan &rsaquo;</a></td>'
+    + '</tr></tbody></table>';
   return h;
 }
 
@@ -200,42 +301,15 @@ function _emergencySection(policies, memNames, holder, cardStyle, opts) {
   for (var i = 0; i < (policies || []).length; i++) if (_sosKind(policies[i].policyType)) list.push(policies[i]);
   var withNote = !!(opts && opts.show);
   if (!list.length && !withNote) return '';
-  var lab = 'font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin:12px 0 6px';
   var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + cardStyle + '"><tbody><tr><td style="padding:20px">';
   h += _secH('In an emergency', '#e11d48', withNote ? '<span style="background:rgba(225,29,72,0.08);color:#e11d48;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px">IMPORTANT</span>' : '');
-  h += '<div style="font-size:13px;color:#475569;line-height:1.5;margin:-6px 0 14px">If ' + (holder ? _escHtml(holder) : 'the policy holder') + ' is in hospital or cannot speak, this is whom to call and what to do.</div>';
+  h += '<div style="font-size:13px;color:#475569;line-height:1.5;margin:-6px 0 16px">If ' + (holder ? _escHtml(holder) : 'the policy holder') + ' is in hospital or can&rsquo;t be reached, start here.</div>';
   if (withNote) h += _safetyBlock(opts.safety, holder);
-  for (var k = 0; k < list.length; k++) {
-    var p = list[k], df = p.dynamicFields || {}, kind = _sosKind(p.policyType);
-    var str = function (v) { return String(v == null ? '' : v).trim(); };
-    var agentName = str(df.agentName), agentPhone = str(df.agentPhone), helpline = str(df.helpline), papers = str(df.papersAt), note = str(df.familyNote);
-    var nominee = memNames[p.nominee] || p.nominee || '';
-    h += '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin-bottom:12px">';
-    h += '<div style="font-size:15px;font-weight:700;color:#1e293b">' + _escHtml(p.policyName || p.policyType) + '</div>';
-    h += '<div style="font-size:13px;color:#64748b;margin-top:2px">' + _escHtml([p.company, p.policyType, p.insuredMember ? 'Insured: ' + p.insuredMember : '', p.policyNumber ? 'Policy no. ' + p.policyNumber : '', nominee ? 'Nominee: ' + nominee : ''].filter(function (x) { return x; }).join(' \u00b7 ')) + '</div>';
-    h += '<div style="' + lab + '">Call first</div>';
-    var calls = [];
-    if (agentPhone) calls.push([(agentName || 'Agent') + ' (agent)', agentPhone]);
-    if (helpline) calls.push([(p.company || 'Insurer') + ' claim helpline', helpline]);
-    if (calls.length) {
-      for (var c = 0; c < calls.length; c++) {
-        h += '<div style="font-size:14px;color:#1e293b;margin:2px 0"><a href="' + _telHref(calls[c][1]) + '" style="color:#047857;font-weight:700;text-decoration:none">' + _escHtml(calls[c][1]) + '</a> &middot; ' + _escHtml(calls[c][0]) + '</div>';
-      }
-    } else {
-      h += '<div style="font-size:13px;color:#475569">Use the number on the ' + (kind === 'health' ? 'health card or the policy' : 'policy') + ', or the one on ' + _escHtml(p.company || 'the insurer') + '\'s own website. Be careful with numbers from search results: fake helplines are common.</div>';
-    }
-    h += '<div style="' + lab + '">Where the papers are</div>';
-    if (/^https?:\/\/\S+$/i.test(papers)) h += '<a href="' + _escHtml(papers) + '" style="font-size:14px;color:#047857;font-weight:600">Open the policy papers</a>';
-    else h += '<div style="font-size:14px;color:' + (papers ? '#1e293b' : '#94a3b8') + ';white-space:pre-wrap">' + (papers ? _escHtml(papers) : 'Not added yet.') + '</div>';
-    if (note) {
-      h += '<div style="' + lab + '">' + (withNote ? 'Note on this policy' : holder ? 'A note from ' + _escHtml(holder) : 'A note for the family') + '</div>';
-      h += '<div style="font-size:14px;color:#1e293b;background:#f8fafc;border-left:3px solid #059669;padding:8px 12px;white-space:pre-wrap">' + _escHtml(note) + '</div>';
-    }
-    h += '<div style="' + lab + '">' + (kind === 'health' ? 'If someone is in hospital' : 'If the insured person passes away') + '</div>';
-    h += '<ol style="margin:0;padding-left:20px;font-size:13px;color:#334155;line-height:1.55">';
-    for (var s2 = 0; s2 < _SOS_STEPS[kind].length; s2++) h += '<li style="margin-bottom:4px">' + _escHtml(_SOS_STEPS[kind][s2]) + '</li>';
-    h += '</ol></div>';
+  if (list.length) {
+    h += _sosLabel('Insurance: how to claim', withNote ? 22 : 0);
+    for (var k = 0; k < list.length; k++) h += _sosPolicy(list[k], memNames, _sosKind(list[k].policyType), holder, withNote);
   }
+  if (withNote) h += '<div style="font-size:11.5px;color:#94a3b8;margin-top:4px">Passwords, PINs and full account numbers are never in this email.</div>';
   h += '</td></tr></tbody></table>';
   return h;
 }
