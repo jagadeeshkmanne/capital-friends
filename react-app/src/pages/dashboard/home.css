@@ -239,3 +239,44 @@
 
 /* Need money: plain card, the amber is only on its button */
 .hm-home .hm-need { border-color: var(--border); background: var(--bg-card) }
+
+/* ── Home's compact net worth (NetCompact): a phone has the small donut beside the amount and the holdings' chips
+      under them (name and share); from 600px the chips carry the value too and sit beside the amount ── */
+.hm-nc { position: relative; display: grid; grid-template-columns: 76px minmax(0, 1fr); grid-template-areas: 'r t' 'l l'; align-items: center; gap: 10px 12px;
+  padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card) }
+.hm-nc .hm-dn { --d: 76px; --ring: 13px; grid-area: r }
+.hm-nc .hm-mid { display: none }
+.hm-nct { grid-area: t; min-width: 0 }
+.hm-nck { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 500; color: var(--text-muted) }
+.hm-nck svg { width: 15px; height: 15px; color: #a78bfa }
+.hm-ncv { display: block; margin-top: 2px; font-size: 24px; font-weight: 700; line-height: 1.15; letter-spacing: -.3px; color: var(--text-primary) }
+.hm-ncs { display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hm-ncs em { font-style: normal; font-weight: 600; color: var(--hm-rose) }
+.hm-ncl { grid-area: l; display: flex; flex-wrap: wrap; gap: 5px; min-width: 0 }
+.hm-home .hm-ncc { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--hm-row);
+  font-size: 11.5px; white-space: nowrap }
+.hm-home .hm-ncc:hover { background: var(--hm-row-hover) }
+.hm-ncc > i { width: 7px; height: 7px; border-radius: 999px; background: var(--c); flex: none }
+.hm-ncc > span { color: var(--text-secondary); font-weight: 500 }
+.hm-ncc > b { display: none; font-weight: 600 }
+.hm-ncc > em { font-style: normal; font-weight: 600; color: var(--text-muted) }
+.hm-ncc.loan > span, .hm-ncc.loan > b { color: var(--hm-rose) }
+.hm-ncc .nc-lg { display: none }
+.hm-home .hm-ncm { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--hm-accent) }
+.hm-ncm svg { width: 15px; height: 15px }
+.hm-home .hm-ncm:hover, .hm-home .hm-less:hover { text-decoration: underline }
+.hm-home .hm-less { justify-self: center; display: inline-flex; align-items: center; gap: 3px; margin-top: -4px; font-size: 13px; font-weight: 600; color: var(--hm-accent) }
+.hm-less svg { width: 16px; height: 16px }
+/* a phone: the income prompt after the tiles, so the tiles come first (the Income tile also says Add) */
+@container hmhome (max-width: 559.98px) { .hm-home > .hm-budget { order: 1 } .hm-home > .hm-asof { order: 2 } }
+@container hmhome (min-width: 600px) {
+  .hm-nc { grid-template-columns: 112px auto minmax(0, 1fr); grid-template-areas: 'r t l'; gap: 22px; padding: 16px 20px }
+  .hm-nc .hm-dn { --d: 112px; --ring: 18px }
+  .hm-ncv { font-size: 30px }
+  .hm-ncl { padding-right: 84px; gap: 8px }
+  .hm-home .hm-ncc { height: 30px; padding: 0 11px; font-size: 12.5px }
+  .hm-ncc > b { display: inline }
+  .hm-ncc .nc-lg { display: inline }
+  .hm-ncc .nc-sm { display: none }
+  .hm-home .hm-ncm { top: 14px; right: 16px }
+}

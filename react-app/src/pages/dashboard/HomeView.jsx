@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Wallet, HandCoins } from 'lucide-react'
+import { Wallet, HandCoins, ChevronDown, ChevronUp } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { readBudget } from '../../utils/budget'
 import { useHasInvestments } from '../../hooks/useBudget'
@@ -158,6 +158,39 @@ function NetWorthCard({ data, mfXirr, navigate }) {
   )
 }
 
+// Home's net worth, compact so every tile shows under it: a small donut, the amount (assets and loans under it) and each
+// holding as a chip with its value and share (a phone: its share only), each opening its page. "Full view" opens the
+// Net Worth card with the big donut, every row and Asset class, in place.
+const SHORT = [[/physical gold|gold jewel/i, 'Gold'], [/fixed deposit/i, 'FD'], [/recurring deposit/i, 'RD'], [/real estate/i, 'Property']]
+const shortKind = (name) => (SHORT.find(([re]) => re.test(name)) || [null, name])[1]
+function NetCompact({ data, navigate, onMore }) {
+  const rows = (data.allocByType || []).map((r, i) => ({ name: r.name, value: r.value, pct: r.pct, color: kindColor(r.name, i), page: pageFor(r.name) }))
+  const loans = data.totalLiabilities || 0, assets = data.totalAssets || 0
+  return (
+    <section className="hm-nc" aria-label="Net worth">
+      <Ring rows={rows} label="" />
+      <div className="hm-nct">
+        <span className="hm-nck"><Wallet aria-hidden="true" />Net worth</span>
+        <b className="hm-ncv n">{money(data.netWorth || 0)}</b>
+        <small className="hm-ncs n">Assets {formatINR(assets)}{loans > 0 && <> · Loans <em>−{formatINR(loans)}</em></>}</small>
+      </div>
+      <div className="hm-ncl">
+        {rows.map((r) => (
+          <button type="button" key={r.name} className="hm-ncc" style={{ '--c': r.color }} onClick={() => navigate(r.page)}>
+            <i /><span className="nc-lg">{r.name}</span><span className="nc-sm">{shortKind(r.name)}</span><b className="n">{formatINR(r.value)}</b><em className="n">{pctText(r.pct)}</em>
+          </button>
+        ))}
+        {loans > 0 && (
+          <button type="button" className="hm-ncc loan" style={{ '--c': 'var(--hm-rose)' }} onClick={() => navigate('/accounts/loans')}>
+            <i /><span className="nc-lg">Loans</span><span className="nc-sm">Loans</span><b className="n">−{formatINR(loans)}</b><em className="n">{pctText(assets > 0 ? (loans / assets) * 100 : 0)}</em>
+          </button>
+        )}
+      </div>
+      <button type="button" className="hm-ncm" onClick={onMore}>Full view <ChevronDown aria-hidden="true" /></button>
+    </section>
+  )
+}
+
 // last on Home: the date of the fund prices, and Refresh on a laptop (a phone pulls the page down instead)
 function AsOf({ asOf, onRefresh, refreshing }) {
   if (!asOf) return null
@@ -189,10 +222,13 @@ export default function HomeView({ data, mfXirr, actions, goals, todo, reminders
   const hasMoney = useHasInvestments()
   const budget = readBudget(settings)
   const askBudget = !!settings && hasMoney && !budget.income.length && !budget.expenses.length
+  const [full, setFull] = useState(false)   // the big Net Worth card, opened from the compact one
+  const empty = !(data.allocByType || []).length   // a new family: the big card shows what to import or add
   return (
     <div className="hm-wrap">
       <div className="hm-home">
-        <NetWorthCard data={data} mfXirr={mfXirr} navigate={navigate} />
+        {empty || full ? <NetWorthCard data={data} mfXirr={mfXirr} navigate={navigate} /> : <NetCompact data={data} navigate={navigate} onMore={() => setFull(true)} />}
+        {full && !empty && <button type="button" className="hm-less" onClick={() => setFull(false)}>Show less <ChevronUp aria-hidden="true" /></button>}
         {askBudget && <BudgetCard navigate={navigate} />}
         <HomeTiles data={data} xirr={mfXirr} actions={actions} goals={goals} todo={todo} upcoming={reminders} navigate={navigate} />
         <AsOf asOf={asOf} onRefresh={onRefresh} refreshing={refreshing} />
