@@ -175,8 +175,8 @@ function BudgetCard({ navigate }) {
   return (
     <section className="hm-budget" aria-label="Add income and expenses">
       <span className="hm-bi"><HandCoins /></span>
-      <span className="hm-bt"><b>Add your monthly income & expenses</b>
-        <small>See your emergency fund, what you will spend after retiring and what is left each month, from your real numbers. EMIs, premiums and SIPs are already filled in.</small></span>
+      <span className="hm-bt"><b>Add income & expenses</b>
+        <small>For your emergency fund, retirement and what is left each month. EMIs, premiums and SIPs are already in.</small></span>
       <span className="hm-ba">
         <button type="button" className="cf-hl" onClick={() => navigate('/accounts/budget')}>Add now</button>
       </span>
