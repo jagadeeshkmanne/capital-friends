@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 
-// The first screen while the app connects to Google and loads the family's sheet: our logo floating over three
-// money jars that fill as coins drop in, a growth line drawing itself, and short messages that change as it works.
-// No libraries, works in light and dark, and stays still for people who turn off motion.
+// The first screen while the app connects to Google and loads the family's sheet: our logo in the middle, breathing
+// softly in its glow, with a ring turning around it (while setting up a new sheet, the ring fills as the steps go by),
+// and short messages that change as it works. No libraries, works in light and dark, still for people who turn off motion.
 
 const LOGO_ICON = `${import.meta.env.BASE_URL}logo-mark.png`   // 74 KB; the C and F are white, so it sits on the dark page
 
@@ -27,50 +27,27 @@ const TIPS = ['Your data stays in your own Google Drive.', 'Free and open source
 const CSS = `
 .cfl{min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#080d1a;color:#94a3b8}
 [data-theme="light"] .cfl{background:#f6f7fb;color:#475569}
-.cfl-in{display:flex;flex-direction:column;align-items:center;gap:20px;padding:0 24px;text-align:center;max-width:340px;width:100%}
-.cfl-scene{width:260px;height:170px;overflow:visible}
-.cfl-float{animation:cfl-float 3.2s ease-in-out infinite}
-.cfl-coin{animation:cfl-drop 2.4s cubic-bezier(.5,0,.75,0) infinite;opacity:0}
-.cfl-c2{animation-delay:.8s}.cfl-c3{animation-delay:1.6s}
-.cfl-fill{animation:cfl-fill 4.8s ease-in-out infinite;transform-box:fill-box;transform-origin:bottom}
-.cfl-f2{animation-delay:.8s}.cfl-f3{animation-delay:1.6s}
-.cfl-line{stroke-dasharray:240;stroke-dashoffset:240;animation:cfl-draw 4.8s ease-in-out infinite}
-.cfl-bar{height:4px;border-radius:4px;background:rgba(148,163,184,.18);overflow:hidden;width:220px}
-.cfl-bar>i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#7c3aed,#14b8a6)}
-.cfl-run{width:40%;animation:cfl-run 1.4s ease-in-out infinite}
+.cfl-in{display:flex;flex-direction:column;align-items:center;gap:18px;padding:0 24px;text-align:center;max-width:340px;width:100%}
+.cfl-mark{position:relative;width:168px;height:168px;display:grid;place-items:center}
+.cfl-mark>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cfl-glow{position:absolute;inset:22px;border-radius:50%;background:radial-gradient(circle,rgba(16,185,129,.26),rgba(124,58,237,.10) 55%,transparent 72%);animation:cfl-glow 3s ease-in-out infinite}
+.cfl-logo{position:relative;width:96px;height:auto;animation:cfl-breathe 3s ease-in-out infinite;filter:drop-shadow(0 6px 18px rgba(0,0,0,.35))}
+.cfl-arc{transform-origin:84px 84px;animation:cfl-spin 1.6s linear infinite}
+.cfl-fillarc{transform:rotate(-90deg);transform-origin:84px 84px;transition:stroke-dashoffset 1.2s ease}
+.cfl-pct{position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:700;color:#5fe0bd;font-variant-numeric:tabular-nums}
 .cfl-msg{font-size:14px;line-height:1.5;margin:0;min-height:21px;animation:cfl-fade .45s ease}
 .cfl-tip{font-size:12px;line-height:1.5;margin:6px 0 0;opacity:.7}
 .cfl-name{font-size:21px;margin:0;letter-spacing:.01em}
 .cfl-name b{color:#fff;font-weight:800}[data-theme="light"] .cfl-name b{color:#0f172a}
 .cfl-name em{color:#10b981;font-weight:800;font-style:normal}
-@keyframes cfl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-@keyframes cfl-drop{0%{opacity:0;transform:translateY(-8px)}15%{opacity:1}70%{opacity:1;transform:translateY(58px)}80%,100%{opacity:0;transform:translateY(62px)}}
-@keyframes cfl-fill{0%{transform:scaleY(.25)}50%{transform:scaleY(.92)}100%{transform:scaleY(.25)}}
-@keyframes cfl-draw{0%{stroke-dashoffset:240}55%,100%{stroke-dashoffset:0}}
-@keyframes cfl-run{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@keyframes cfl-spin{to{transform:rotate(360deg)}}
+@keyframes cfl-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes cfl-glow{0%,100%{opacity:.65;transform:scale(.94)}50%{opacity:1;transform:scale(1.04)}}
 @keyframes cfl-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){.cfl-float,.cfl-coin,.cfl-fill,.cfl-line,.cfl-run,.cfl-msg{animation:none}.cfl-line{stroke-dashoffset:0}.cfl-fill{transform:scaleY(.7)}}
+@media (prefers-reduced-motion: reduce){.cfl-glow,.cfl-logo,.cfl-arc,.cfl-msg{animation:none}}
 `
 
-function Jar({ x, color, fillCls }) {
-  return (
-    <g transform={`translate(${x} 92)`}>
-      <rect x="6" y="-6" width="28" height="7" rx="3" fill={color} />
-      <rect x="0" y="0" width="40" height="58" rx="10" fill={`${color}1f`} stroke={color} strokeWidth="2.5" />
-      <rect className={`cfl-fill ${fillCls}`} x="4" y="8" width="32" height="46" rx="7" fill={color} opacity=".85" />
-    </g>
-  )
-}
-function Coin({ x, cls }) {
-  return (
-    <g transform={`translate(${x} 72)`}>
-      <g className={`cfl-coin ${cls}`}>
-        <circle r="7" fill="#fbbf24" stroke="#d97706" strokeWidth="1.5" />
-        <text y="3.5" textAnchor="middle" fontSize="9" fontWeight="800" fill="#92400e">₹</text>
-      </g>
-    </g>
-  )
-}
+const R = 76, CIRC = 2 * Math.PI * R   // the ring around the logo
 
 export default function BrandedLoading({ phase }) {
   const isSetup = phase === 'data'
@@ -91,25 +68,20 @@ export default function BrandedLoading({ phase }) {
     <div className="cfl" role="status" aria-live="polite">
       <style>{CSS}</style>
       <div className="cfl-in">
-        <svg className="cfl-scene" viewBox="0 0 260 170" aria-hidden="true">
-          <defs><radialGradient id="cfl-glow"><stop offset="0" stopColor="#10b981" stopOpacity=".22" /><stop offset="1" stopColor="#10b981" stopOpacity="0" /></radialGradient></defs>
-          <polyline className="cfl-line" points="20,124 70,108 110,114 150,88 190,92 240,60" fill="none" stroke="#14b8a6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" opacity=".5" />
-          <line x1="22" y1="151" x2="238" y2="151" stroke="currentColor" strokeOpacity=".25" strokeWidth="2" strokeLinecap="round" />
-          <Jar x={56} color="#14b8a6" fillCls="" />
-          <Jar x={110} color="#f59e0b" fillCls="cfl-f2" />
-          <Jar x={164} color="#8b5cf6" fillCls="cfl-f3" />
-          <Coin x={76} cls="" />
-          <Coin x={130} cls="cfl-c2" />
-          <Coin x={184} cls="cfl-c3" />
-          <g className="cfl-float">
-            <ellipse cx="130" cy="30" rx="62" ry="30" fill="url(#cfl-glow)" />
-            <image href={LOGO_ICON} x="80" y="6" width="100" height="48" preserveAspectRatio="xMidYMid meet" />
-          </g>
-        </svg>
+        <div className="cfl-mark" aria-hidden="true">
+          <span className="cfl-glow" />
+          <svg viewBox="0 0 168 168">
+            <defs><linearGradient id="cfl-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7c3aed" /><stop offset="1" stopColor="#14b8a6" /></linearGradient></defs>
+            <circle cx="84" cy="84" r={R} fill="none" stroke="currentColor" strokeOpacity=".14" strokeWidth="4" />
+            {isSetup
+              ? <circle className="cfl-fillarc" cx="84" cy="84" r={R} fill="none" stroke="url(#cfl-g)" strokeWidth="4" strokeLinecap="round" strokeDasharray={CIRC} strokeDashoffset={CIRC * (1 - pct / 100)} />
+              : <circle className="cfl-arc" cx="84" cy="84" r={R} fill="none" stroke="url(#cfl-g)" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${CIRC * 0.28} ${CIRC}`} />}
+          </svg>
+          <img className="cfl-logo" src={LOGO_ICON} alt="" />
+          {isSetup && <span className="cfl-pct">{pct}%</span>}
+        </div>
 
         <p className="cfl-name"><b>Capital</b> <em>Friends</em></p>
-
-        <div className="cfl-bar">{isSetup ? <i style={{ width: `${pct}%`, transition: 'width 1.2s ease' }} /> : <i className="cfl-run" />}</div>
 
         <div>
           <p key={msg} className="cfl-msg">{msg}</p>

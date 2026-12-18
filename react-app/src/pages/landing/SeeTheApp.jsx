@@ -19,6 +19,7 @@ const SRC = (k) => `/landing/app/${k}.webp`
 // [image, feature, the family's question, how the app answers it (2 lines at most on a small phone), the headline's red words]
 export const SCREENS = [
   ['home', 'Family net worth', 'How much is our family worth today?', 'Every member and every asset added up, with loans taken off.', 'in one number'],
+  ['safety', 'Safety plan', 'If something happens to you, will your family know what to do?', 'Steps for a hospital stay or lost income, who to call, and every paper in your Drive.', 'ready for a hard day'],
   ['cas-import', 'CAS import', 'Tired of typing every SIP?', 'Upload your CAMS statement: every SIP, switch and sale comes in, in a minute.', 'imported from CAMS'],
   ['insights', 'Insights', "What's really inside your funds?", 'Your real equity, debt, gold and cash split, looking inside fund of funds too.', 'down to every stock'],
   ['performance', 'Performance', 'Are your funds beating the index?', 'Your own NAV against Nifty 50, Nifty 500, Midcap 150 and Smallcap 250.', 'against the index'],

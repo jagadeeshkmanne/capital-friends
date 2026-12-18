@@ -3,7 +3,7 @@ import {
   Activity, ArrowLeftRight, BellRing, Briefcase, CalendarCheck, CandlestickChart, CalendarRange, ChevronLeft, ChevronRight, CirclePlus, Coins, Copy,
   FileSpreadsheet, FileUp, Flag, FolderLock, Gauge, Github, GraduationCap, HandCoins, Hourglass, IndianRupee, Landmark,
   Layers, LineChart, ListChecks, Mail, Maximize2, PieChart, RefreshCw, Repeat, Scale, ShieldCheck, SquareCheck, Target,
-  TreePalm, TrendingDown, TrendingUp, Users, Wallet,
+  TreePalm, TrendingDown, TrendingUp, Users, Wallet, ShieldPlus, Hospital, PhoneCall,
 } from 'lucide-react'
 import { track } from '../../services/track'
 import { FullSize, SCREENS } from './SeeTheApp'
@@ -30,6 +30,13 @@ const FEATS = {
     [HandCoins, 'Loans taken off', 'See what you really own'],
     [RefreshCw, 'Prices update daily', 'NAVs, stocks, gold and silver'],
     [FileSpreadsheet, 'Your own Google Sheet', 'Your data stays in your Drive'],
+  ]],
+  safety: ['Safety plan', ShieldPlus, 'Ready for a hard day', 'Who to call, what pays and where every paper is, worked out from your own numbers.', [
+    [Gauge, 'How protected you are', 'And what is still missing'],
+    [Hospital, 'A hospital stay', 'Cashless steps, which policy'],
+    [Wallet, 'If income stops', 'How many months are covered'],
+    [PhoneCall, 'Who to call', 'Agent, insurer, family helpers'],
+    [FolderLock, 'Every paper in your Drive', 'Shared with your family'],
   ]],
   'cas-import': ['CAMS import', FileUp, "Import it, don't type it", 'Upload a CAMS statement, pick a portfolio for each account, then import.', [
     [FileUp, 'CAMS statement', "Each member's funds at once"],
@@ -92,7 +99,7 @@ const STORY = [
   { S: SceneDrive, p: { ds: 1.55, xs: [60, 387, 714], bs: 18, still: true }, k: 1, vb: '40 6 980 404', I: FolderLock, h: 'in your own Google\u00a0Sheet', t: 'Your data stays in your own Google Drive',
     d: 'A private sheet in your Drive. Only you, and who you share it with, can see it.' },
   { S: SceneFamily, p: { still: true }, k: 1.3, vb: '78 14 992 404', I: Mail, h: 'so your family knows it\u00a0all', t: 'Your family is never in the dark',
-    d: 'A summary email tells them where every rupee, policy and nominee is.' },
+    d: 'A family email and a safety plan tell them where every rupee, policy and paper is.' },
 ]
 const STORY_MS = 7500
 // the main parts of the app, in the strip under the hero
@@ -101,7 +108,7 @@ const STRIP = [
   [CandlestickChart, 'Stocks', 'real profit'],
   [Target, 'Goals', 'year-by-year plan'],
   [TreePalm, 'Retirement', 'three buckets'],
-  [ShieldCheck, 'Insurance', 'and nominees'],
+  [ShieldPlus, 'Safety plan', 'insurance and papers'],
 ]
 
 // The live home page's drawings, side by side on a strip that slides left to the next one. A copy of the first drawing

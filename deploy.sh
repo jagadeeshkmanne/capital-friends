@@ -73,9 +73,16 @@ echo "🔔 Pinging IndexNow..."
 INDEXNOW_KEY="1e5e39370025e2bc6f98ea9ba2d18ac2"
 URLS="$(grep -o '<loc>[^<]*' "$DIST_TMP/sitemap.xml" 2>/dev/null | sed 's/<loc>//' | awk '{printf "%s\"%s\"", (NR>1?",":""), $0}')" || URLS=""
 if [ -n "$URLS" ]; then
-  curl -s -o /dev/null -w "IndexNow answered %{http_code}\n" -m 20 -X POST "https://api.indexnow.org/indexnow" \
+  # Bing's own endpoint answers with the reason when it refuses (api.indexnow.org only gives the code)
+  INDEXNOW_OUT="$(curl -s -w "\n%{http_code}" -m 20 -X POST "https://www.bing.com/indexnow" \
     -H "Content-Type: application/json; charset=utf-8" \
-    -d "{\"host\":\"capitalfriends.in\",\"key\":\"$INDEXNOW_KEY\",\"keyLocation\":\"https://capitalfriends.in/$INDEXNOW_KEY.txt\",\"urlList\":[$URLS]}" || true
+    -d "{\"host\":\"capitalfriends.in\",\"key\":\"$INDEXNOW_KEY\",\"keyLocation\":\"https://capitalfriends.in/$INDEXNOW_KEY.txt\",\"urlList\":[$URLS]}")" || INDEXNOW_OUT=""
+  INDEXNOW_CODE="$(printf '%s' "$INDEXNOW_OUT" | tail -n 1)"
+  case "$INDEXNOW_CODE" in
+    200|202) echo "IndexNow: accepted ($INDEXNOW_CODE)" ;;
+    *) echo "IndexNow answered ${INDEXNOW_CODE:-no answer}: $(printf '%s' "$INDEXNOW_OUT" | sed '$d' | tr -d '\n' | cut -c1-300)"
+       echo "   (403 = Bing could not check the key file https://capitalfriends.in/$INDEXNOW_KEY.txt. The deploy is fine; see Bing Webmaster Tools > IndexNow.)" ;;
+  esac
 fi
 
 echo "↩️  Switching back to main..."

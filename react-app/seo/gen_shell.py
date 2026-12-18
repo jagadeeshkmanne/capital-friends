@@ -56,7 +56,7 @@ head_css = re.search(r'const CSS = `\n(.*?)\n`', read('src/pages/landing/Landing
 hero_css = re.search(r'const CSS = `\n(.*?)\n`', hero, re.S).group(1)
 screens = re.findall(r"^\s*\['([\w-]+)', '", re.search(r'export const SCREENS = \[(.*?)\n\]', read('src/pages/landing/SeeTheApp.jsx'), re.S).group(1), re.M)
 
-# the nine screens: short name, icon, title, line, five features
+# the screens (one feature card each): short name, icon, title, line, five features
 feats, cur = {}, None
 block = re.search(r'const FEATS = \{\n(.*?)\n\}', hero, re.S).group(1)
 for line in block.split('\n'):
@@ -68,7 +68,7 @@ for line in block.split('\n'):
     r = re.match(r'\s*\[([A-Z]\w*), (.*)\],?$', line)
     if r and cur:
         t = js_tokens(r.group(2)); feats[cur]['rows'].append((r.group(1), t[0], t[1]))
-assert len(feats) == 9 and all(len(f['rows']) == 5 for f in feats.values()), feats.keys()
+assert len(feats) == len(screens) and all(len(f['rows']) == 5 for f in feats.values()), feats.keys()
 strip = [(r[0], *js_tokens(r[1])) for r in re.findall(r"^\s*\[([A-Z]\w*), ('[^\n]*')\],$", re.search(r'const STRIP = \[\n(.*?)\n\]', hero, re.S).group(1), re.M)]
 story = re.findall(r"t: '([^']*)',\s*\n\s*d: '([^']*)'", re.search(r'const STORY = \[\n(.*?)\n\]', hero, re.S).group(1))
 sub = re.search(r'<p className="ho-sub">(.*?)</p>', hero).group(1).replace('&apos;', "'")

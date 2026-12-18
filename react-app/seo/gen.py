@@ -1127,7 +1127,8 @@ Retirement and withdrawals:
 Family:
 - Every member's funds, stocks, FDs, EPF, gold and loans in one place, with the family total.
 - A regular email to the family with where every rupee, policy and nominee is.
-- An emergency note: whom to call, where the papers are, and the steps to claim insurance.
+- A family safety plan: how protected the family is, the steps for a hospital stay or if income stops, what a term cover payout should go to (loans first, then investing it), whom to call, and every important paper (PAN, Aadhaar, policies, property) uploaded to the family's own Google Drive and shared with them.
+- Money lent to family or friends: interest worked out every day ("₹2 per ₹100 a month" or % a year), what is owed today, money received back, and late or due reminders.
 
 Private and free:
 - One Google Sheet in the user's own Google Drive; no Capital Friends server or database.
