@@ -159,13 +159,18 @@ function NetWorthCard({ data, mfXirr, navigate }) {
 }
 
 // Home's net worth, compact so every tile shows under it: a small donut, the amount (assets and loans under it) and each
-// holding as a chip with its value and share (a phone: its share only), each opening its page. "Full view" opens the
-// Net Worth card with the big donut, every row and Asset class, in place.
+// holding as a chip with its value and share (a phone: its share only), each opening its page. The chips sit in equal
+// columns, so names, amounts and shares line up. "Full view" opens the Net Worth card with the big donut, every row
+// and Asset class, in place.
 const SHORT = [[/physical gold|gold jewel/i, 'Gold'], [/fixed deposit/i, 'FD'], [/recurring deposit/i, 'RD'], [/real estate/i, 'Property']]
 const shortKind = (name) => (SHORT.find(([re]) => re.test(name)) || [null, name])[1]
+// how many columns the chips take when at most `most` fit in a row: balanced, so a last row isn't left with one chip
+const balanced = (n, most) => Math.max(1, Math.ceil(n / Math.ceil(Math.max(1, n) / most)))
 function NetCompact({ data, navigate, onMore }) {
   const rows = (data.allocByType || []).map((r, i) => ({ name: r.name, value: r.value, pct: r.pct, color: kindColor(r.name, i), page: pageFor(r.name) }))
   const loans = data.totalLiabilities || 0, assets = data.totalAssets || 0
+  const n = rows.length + (loans > 0 ? 1 : 0)
+  const cols = { '--c2': balanced(n, 2), '--c3': balanced(n, 3), '--c4': balanced(n, 4) }
   return (
     <section className="hm-nc" aria-label="Net worth">
       <Ring rows={rows} label="" />
@@ -173,8 +178,9 @@ function NetCompact({ data, navigate, onMore }) {
         <span className="hm-nck"><Wallet aria-hidden="true" />Net worth</span>
         <b className="hm-ncv n">{money(data.netWorth || 0)}</b>
         <small className="hm-ncs n">Assets {formatINR(assets)}{loans > 0 && <> · Loans <em>−{formatINR(loans)}</em></>}</small>
+        <button type="button" className="hm-ncm" onClick={onMore}>Full view <ChevronDown aria-hidden="true" /></button>
       </div>
-      <div className="hm-ncl">
+      <div className="hm-ncw"><div className="hm-ncl" style={cols}>
         {rows.map((r) => (
           <button type="button" key={r.name} className="hm-ncc" style={{ '--c': r.color }} onClick={() => navigate(r.page)}>
             <i /><span className="nc-lg">{r.name}</span><span className="nc-sm">{shortKind(r.name)}</span><b className="n">{formatINR(r.value)}</b><em className="n">{pctText(r.pct)}</em>
@@ -185,8 +191,7 @@ function NetCompact({ data, navigate, onMore }) {
             <i /><span className="nc-lg">Loans</span><span className="nc-sm">Loans</span><b className="n">−{formatINR(loans)}</b><em className="n">{pctText(assets > 0 ? (loans / assets) * 100 : 0)}</em>
           </button>
         )}
-      </div>
-      <button type="button" className="hm-ncm" onClick={onMore}>Full view <ChevronDown aria-hidden="true" /></button>
+      </div></div>
     </section>
   )
 }
