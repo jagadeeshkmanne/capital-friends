@@ -199,6 +199,18 @@ function sendScheduledDailyEmail() {
       Logger.log('Pre-email NAV refresh skipped: ' + syncErr.toString());
     }
 
+    // From Dec 2026 the Family Financial Blueprint comes once a month (on the 1st): what needs doing comes in its own
+    // Action required email (ActionEmail.js), so a daily report only got ignored. A family still on Daily moves to
+    // Monthly once; they can choose Daily again in Settings > Email reports and it stays.
+    if (String(getSetting('EmailFrequency') || 'Daily') === 'Daily' && String(getSetting('EmailMovedMonthly') || '') !== 'yes') {
+      updateSetting('EmailFrequency', 'Monthly');
+      if (!getSetting('EmailDayOfMonth')) updateSetting('EmailDayOfMonth', '1');
+      updateSetting('EmailMovedMonthly', 'yes');
+      installEmailScheduleTrigger();   // the daily trigger becomes a monthly one
+      var dom = parseInt(getSetting('EmailDayOfMonth') || '1', 10);
+      if (new Date().getDate() !== dom) { Logger.log('Family report moved to monthly (day ' + dom + ')'); return; }
+    }
+
     // Use the unified dashboard email report (same as manual send from React Settings)
     const result = sendDashboardEmailReport('daily', true);
 

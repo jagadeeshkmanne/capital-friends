@@ -218,7 +218,7 @@ function createAllSheets() {
   // 'sendDailyEmailReport' trigger that ran without a spreadsheet context and failed every morning.
   try {
     if (!getSetting('EmailConfigured')) updateSetting('EmailConfigured', 'TRUE');
-    if (!getSetting('EmailFrequency')) updateSetting('EmailFrequency', 'Daily');
+    if (!getSetting('EmailFrequency')) updateSetting('EmailFrequency', 'Monthly');   // the blueprint once a month; action items come in their own email
     if (!getSetting('EmailHour')) updateSetting('EmailHour', '9');
     log('Email schedule defaults: Daily 9 AM');
   } catch (error) {
@@ -1098,7 +1098,7 @@ function setupSettingsSheet() {
   sheet.appendRow(['Currency', '₹', 'Default currency symbol']);
   sheet.appendRow(['DateFormat', 'dd/MM/yyyy', 'Date format for display']);
   sheet.appendRow(['EmailConfigured', 'TRUE', 'Whether user has configured email settings (TRUE/FALSE)']);
-  sheet.appendRow(['EmailFrequency', 'Daily', 'Email report frequency (Daily/Weekly/Monthly)']);
+  sheet.appendRow(['EmailFrequency', 'Monthly', 'Email report frequency (Daily/Weekly/Monthly)']);
   sheet.appendRow(['EmailHour', '9', 'Hour for email reports (0-23)']);
   sheet.appendRow(['EmailMinute', '0', 'Minute for email reports (0/15/30/45)']);
   sheet.appendRow(['EmailDayOfWeek', '0', 'Day of week for weekly reports (0=Sunday, 6=Saturday)']);

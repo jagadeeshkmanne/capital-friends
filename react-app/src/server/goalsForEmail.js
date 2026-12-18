@@ -6,6 +6,7 @@ import { computeGoalPool, computeGoalsPlan } from '../utils/goalsCompute'
 import { allGoalsToday } from '../utils/familyRoad'
 import { withGoalMembers } from '../utils/goalExtras'
 import { withPortfolioOwners } from '../utils/portfolioOwners'
+import { isLent, lentNow, isFamilyLoan, loanNow } from '../utils/moneyLent'
 
 const r0 = (x) => Math.round(Number(x) || 0)
 
@@ -41,4 +42,27 @@ export function forEmail(raw) {
     buys: s ? s.buys : [], sipRows: s ? s.sipRows : [], move: s?.move || null,
   }
   return { byId, plans, mappings: pool.mappings, family: r.plan.family, steps, all: allGoalsToday(plans), add }
+}
+
+// a day as yyyy-mm-dd, in the server's own time zone (the script's, Asia/Kolkata)
+const dayOf = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '')
+
+/**
+ * Money lent and money borrowed from family or friends, worked out today the way the app does (utils/moneyLent.js), so
+ * the email's net worth, tables and dates match the app. Only what is still owed.
+ * @param raw  { otherInvList, liabilityList } as the server reads them
+ * @returns { lent: [row], borrowed: [row] }, row: { id, name, member, relation, phone, given, givenOn, owed, interestDue,
+ *   rate (% a year), plan ('once' | 'monthly' | 'open'), monthly, dueOn, late (days), missed, inDays, soon, received }
+ */
+export function lending(raw, nowMs) {
+  const now = nowMs ? new Date(nowMs) : new Date()
+  const row = (id, name, member, s) => ({ id, name: String(name || '').trim(), member: member || '', relation: String(s.dyn.relation || '').trim(),
+    phone: String(s.dyn.phone || '').trim(), given: r0(s.given), givenOn: dayOf(s.givenOn), owed: r0(s.owed), interestDue: r0(s.interestDue),
+    rate: Number(s.rate) || 0, plan: s.plan, monthly: r0(s.monthly), dueOn: dayOf(s.due), late: s.late || 0, missed: s.missed || 0,
+    inDays: s.inDays == null ? null : s.inDays, soon: !!s.soon, received: r0(s.received) })
+  const lent = (raw.otherInvList || []).filter((i) => isLent(i) && (!i.status || i.status === 'Active'))
+    .map((i) => row(i.investmentId, i.investmentName, i.familyMemberName, lentNow(i, now))).filter((x) => x.owed > 0)
+  const borrowed = (raw.liabilityList || []).filter((l) => isFamilyLoan(l) && l.status === 'Active')
+    .map((l) => row(l.liabilityId, l.lenderName, l.familyMemberName, loanNow(l, now))).filter((x) => x.owed > 0)
+  return { lent, borrowed }
 }

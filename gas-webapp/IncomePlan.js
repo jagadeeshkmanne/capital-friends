@@ -387,34 +387,13 @@ function bucketActionsHTML_(items) {
 }
 
 /** Outer layout of the alert emails: the same header and footer as the family report (EmailTemplate.js). */
-var CF_LOGO_URL_ = 'https://capitalfriends.in/email/logo.png';
 var CF_CARD_ = 'background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:20px;';
 function alertShell_(inner, why) {
-  var tz = Session.getScriptTimeZone();
-  var h = '<div style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Arial,sans-serif;background-color:#f8fafc">'
-    + '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc"><tbody><tr><td style="padding:24px">'
-    + '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:640px;margin:0 auto"><tbody><tr><td>';
-  // header (same as the family report)
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#0a0f1f;border-radius:10px;margin-bottom:16px"><tbody><tr><td style="padding:14px 20px">'
-    + '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
-    + '<td style="vertical-align:middle;padding-right:12px"><table role="presentation" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
-    + '<td style="vertical-align:middle;padding-right:8px"><img src="' + CF_LOGO_URL_ + '" alt="Capital Friends" style="display:block;border:0;height:36px;width:auto"></td>'
-    + '<td style="vertical-align:middle"><span style="font-family:\'Poppins\',sans-serif;font-size:16px;letter-spacing:-0.3px;line-height:1"><span style="font-weight:700;color:#f1f5f9">Capital</span> <span style="font-weight:800;color:#34d399">Friends</span></span></td>'
-    + '</tr></tbody></table></td>'
-    + '<td align="right" style="vertical-align:middle;padding-left:12px">'
-    + '<div style="font-size:13px;color:#94a3b8;margin-bottom:4px">Auto-generated from your Google Sheets</div>'
-    + '<div style="font-size:13px;color:#cbd5e1;font-weight:500">Made with &#10084;&#65039; by <strong style="color:#f1f5f9">Jagadeesh Manne</strong></div>'
-    + '</td></tr></tbody></table></td></tr></tbody></table>';
-  h += inner;
-  // footer (same as the family report) + why this email came
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + CF_CARD_ + '"><tbody><tr><td style="padding:20px;text-align:center">'
-    + '<div style="font-size:13px;color:#64748b;margin-bottom:8px">Auto-generated from your Google Sheets &middot; Generated: ' + Utilities.formatDate(new Date(), tz, 'dd MMM yyyy') + '</div>'
-    + '<div style="font-size:14px;color:#475569;font-weight:600;margin-bottom:10px">Made with &#10084;&#65039; in India by <strong style="color:#1e293b">Jagadeesh Manne</strong></div>'
-    + '<a href="https://capitalfriends.in/donate" style="display:inline-block;background:rgba(5,150,105,0.08);border:1px solid rgba(5,150,105,0.2);color:#059669;font-size:13px;font-weight:600;padding:6px 16px;border-radius:6px;text-decoration:none;letter-spacing:0.3px">&#9829; Support this project</a>'
-    + '<div style="font-size:12px;color:#94a3b8;line-height:1.55;margin-top:14px">' + why + '<br>Information only, not investment advice.</div>'
-    + '</td></tr></tbody></table>';
-  h += '</td></tr></tbody></table></td></tr></tbody></table></div>';
-  return h;
+  // the same page, header and footer as the family emails (EmailTemplate.js: the website's look)
+  return '<div style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Arial,sans-serif;background-color:#f8fafc">'
+    + '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc"><tbody><tr><td style="padding:16px">'
+    + _cfHeaderHTML() + inner + _cfFooterHTML(why)
+    + '</td></tr></tbody></table></div>';
 }
 
 /** Section title with the coloured bar, as in the family report. */

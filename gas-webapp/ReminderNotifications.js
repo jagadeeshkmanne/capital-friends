@@ -145,6 +145,12 @@ function checkAndSendReminders() {
       Logger.log('No reminders due within notification window, skipping email');
       return;
     }
+    // the family's reminders are in the one "Action required" email now (ActionEmail.js): when their notice starts and
+    // on the day. This check still moves recurring reminders on and closes one-time ones (above).
+    if (typeof actionEmailOn_ === 'function' && actionEmailOn_()) {
+      Logger.log(dueReminders.length + ' reminder(s) due: they go in the Action required email');
+      return;
+    }
 
     Logger.log('Found ' + dueReminders.length + ' reminder(s) in notification window, sending...');
 

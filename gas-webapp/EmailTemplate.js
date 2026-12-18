@@ -36,6 +36,24 @@ function _fmtDate(ds) {
 }
 
 function _fmtCur(amount) { return formatEmailCurrency(amount); }
+/** Money lent or borrowed from family or friends: when the next money is due, in words, as the app says it
+    (a row of d.lending: plan, monthly, dueOn, late, missed, inDays, soon) */
+function _lendDue(x) {
+  if (!x) return '';
+  var m = x.plan === 'monthly' && x.monthly > 0 ? formatEmailRupees(x.monthly) + ' a month' : '';
+  if (!x.dueOn) return m || 'no fixed date';
+  var pre = m ? m + ' &middot; ' : '';
+  if (x.late > 0) return pre + (x.missed > 1 ? x.missed + ' payments late' : x.late + ' day' + (x.late === 1 ? '' : 's') + ' late');
+  if (x.inDays === 0) return pre + 'due today';
+  if (x.soon) return pre + 'due in ' + x.inDays + ' day' + (x.inDays === 1 ? '' : 's');
+  return pre + (x.plan === 'monthly' ? 'next ' : 'due ') + _fmtDate(x.dueOn);
+}
+/** its row in d.lending (lent or borrowed) by id, or null */
+function _lendRow(d, kind, id) {
+  var l = d && d.lending && d.lending[kind];
+  for (var i = 0; l && i < l.length; i++) if (l[i].id === id) return l[i];
+  return null;
+}
 function _plColor(v) { return v >= 0 ? '#059669' : '#dc2626'; }
 function _plSign(v) { return v >= 0 ? '+' : ''; }
 
@@ -131,14 +149,62 @@ function _sosKind(t) {
   return '';
 }
 function _telHref(n) { return 'tel:' + String(n || '').replace(/(?!^\+)[^\d]/g, ''); }
-function _emergencySection(policies, memNames, holder, cardStyle) {
+// The family's safety plan (Capital Friends > Safety plan) opens "In an emergency": whom to call first, the family
+// documents folder in Google Drive, the notes the family wrote (where the original Will is), and a link to the plan
+// itself (what to do if someone is in hospital or an income stops). Passwords and PINs never belong in it; long numbers
+// (account, card, Aadhaar) and PANs are masked here in case one was typed in.
+var _SOS_CARD_STYLE = 'background:#ffffff;border:1px solid #e2e8f0;border-top:4px solid #e11d48;border-radius:12px;margin-bottom:20px;';
+var CF_SAFETY_URL_ = 'https://capitalfriends.in/accounts/safety';
+function _safetyBlock(sp, holder) {
+  sp = sp || {};
+  var lab = 'font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px';
+  var contacts = (sp.contacts || []).filter(function (c) { return c && String(c.name || '').trim(); });
+  var h = '<div style="' + lab + '">Call first</div>';
+  if (contacts.length) {
+    h += '<div style="margin-bottom:14px">';
+    contacts.forEach(function (c) {
+      var ph = String(c.phone || '').trim();
+      h += '<div style="font-size:14px;color:#1e293b;line-height:1.6">' + (ph ? '<a href="' + _telHref(ph) + '" style="color:#059669;font-weight:700;text-decoration:none">' + _escHtml(ph) + '</a> &middot; ' : '')
+        + _escHtml(String(c.name).trim()) + (c.who ? ' <span style="color:#64748b">(' + _escHtml(String(c.who).trim()) + ')</span>' : '') + '</div>';
+    });
+    h += '</div>';
+  } else {
+    h += '<div style="font-size:13px;color:#475569;background:#f8fafc;border:1px dashed #cbd5e1;padding:10px 14px;line-height:1.55;margin-bottom:14px">Not added yet. '
+      + (holder ? _escHtml(holder) + ', add' : 'Add') + ' the people your family should call first in Capital Friends &rsaquo; Safety plan.</div>';
+  }
+  var notes = [], pl = sp.places || {};
+  if (String(pl.will || '').trim()) notes.push(['The original Will', String(pl.will).trim()]);
+  if (String(pl.devices || '').trim()) notes.push(['The phone and email', String(pl.devices).trim()]);
+  notes.forEach(function (n) {
+    h += '<div style="' + lab + '">' + n[0] + '</div><div style="font-size:14px;color:#1e293b;background:#f8fafc;border-left:3px solid #e11d48;padding:8px 12px;line-height:1.6;margin-bottom:14px">' + _maskSecrets(_escHtml(n[1])) + '</div>';
+  });
+  if (sp.folder && sp.folder.id) {
+    h += '<div style="' + lab + '">Family documents</div><div style="font-size:14px;line-height:1.6;margin-bottom:14px"><a href="https://drive.google.com/drive/folders/' + encodeURIComponent(sp.folder.id)
+      + '" style="color:#059669;font-weight:700">Open the family documents folder</a> <span style="color:#64748b">in Google Drive: PAN, Aadhaar, policies, property papers</span></div>';
+  }
+  h += '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:2px 0 18px"><tbody><tr><td style="background:#e11d48;border-radius:8px">'
+    + '<a href="' + CF_SAFETY_URL_ + '" style="display:inline-block;padding:10px 16px;font-size:13px;font-weight:700;color:#ffffff;text-decoration:none">Open the family safety plan &rsaquo;</a></td></tr></tbody></table>'
+    + '<div style="font-size:12px;color:#64748b;line-height:1.5;margin:-10px 0 18px">Step by step: a hospital stay, an income that stops, the term cover, where the money is. Passwords, PINs and full account numbers are never in this email.</div>';
+  return h;
+}
+
+/** Masks what should never be in an email: PANs, and long numbers like account, card and Aadhaar numbers (not phone numbers or 1800 helplines). */
+function _maskSecrets(s) {
+  return String(s)
+    .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, '&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;')
+    .replace(/\d(?:[ -]?\d){10,18}/g, function (m) { var dg = m.replace(/\D/g, ''); return /^1(800|860)/.test(dg) ? m : '&bull;&bull;&bull;&bull;' + dg.slice(-4); });
+}
+
+function _emergencySection(policies, memNames, holder, cardStyle, opts) {
   var list = [];
   for (var i = 0; i < (policies || []).length; i++) if (_sosKind(policies[i].policyType)) list.push(policies[i]);
-  if (!list.length) return '';
+  var withNote = !!(opts && opts.show);
+  if (!list.length && !withNote) return '';
   var lab = 'font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin:12px 0 6px';
   var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + cardStyle + '"><tbody><tr><td style="padding:20px">';
-  h += _secH('In an emergency', '#e11d48');
-  h += '<div style="font-size:13px;color:#475569;line-height:1.5;margin:-6px 0 14px">If ' + (holder ? _escHtml(holder) : 'the policy holder') + ' is in hospital or cannot speak, this is whom to call and what to do. The steps hold for any insurer.</div>';
+  h += _secH('In an emergency', '#e11d48', withNote ? '<span style="background:rgba(225,29,72,0.08);color:#e11d48;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px">IMPORTANT</span>' : '');
+  h += '<div style="font-size:13px;color:#475569;line-height:1.5;margin:-6px 0 14px">If ' + (holder ? _escHtml(holder) : 'the policy holder') + ' is in hospital or cannot speak, this is whom to call and what to do.</div>';
+  if (withNote) h += _safetyBlock(opts.safety, holder);
   for (var k = 0; k < list.length; k++) {
     var p = list[k], df = p.dynamicFields || {}, kind = _sosKind(p.policyType);
     var str = function (v) { return String(v == null ? '' : v).trim(); };
@@ -162,7 +228,7 @@ function _emergencySection(policies, memNames, holder, cardStyle) {
     if (/^https?:\/\/\S+$/i.test(papers)) h += '<a href="' + _escHtml(papers) + '" style="font-size:14px;color:#047857;font-weight:600">Open the policy papers</a>';
     else h += '<div style="font-size:14px;color:' + (papers ? '#1e293b' : '#94a3b8') + ';white-space:pre-wrap">' + (papers ? _escHtml(papers) : 'Not added yet.') + '</div>';
     if (note) {
-      h += '<div style="' + lab + '">' + (holder ? 'A note from ' + _escHtml(holder) : 'A note for the family') + '</div>';
+      h += '<div style="' + lab + '">' + (withNote ? 'Note on this policy' : holder ? 'A note from ' + _escHtml(holder) : 'A note for the family') + '</div>';
       h += '<div style="font-size:14px;color:#1e293b;background:#f8fafc;border-left:3px solid #059669;padding:8px 12px;white-space:pre-wrap">' + _escHtml(note) + '</div>';
     }
     h += '<div style="' + lab + '">' + (kind === 'health' ? 'If someone is in hospital' : 'If the insured person passes away') + '</div>';
@@ -179,9 +245,159 @@ function _emergencySection(policies, memNames, holder, cardStyle) {
 // MAIN TEMPLATE
 // ══════════════════════════════════════════════════════════════════════
 
+
+// All goals together need more money: the three choices (once, a month, or move SIPs for a year), the optional refill
+// when the market is good, and a button to the steps. flat: without its own border (inside the action email's goals card).
+function _goalAddBoxHTML(goalAdd, flat, opts) {
+  opts = opts || {};   // noHead: the action email has its own heading; noButton: one button at the end of its card
+  var h = '';
+  var gaAcc = '#7c3aed', gaInk = '#1e293b', gaSoft = '#94a3b8';
+  var gaFirst = function (name) { return String(name || '').split(' ')[0]; };
+  // inside the action email's numbered steps the three ways are choices, not steps: outlined circles
+  var gaCircle = function (n) { return opts.noHead
+    ? '<span style="display:inline-block;width:18px;height:18px;border-radius:50%;border:1.5px solid #c4b5fd;color:' + gaAcc + ';font-size:10px;font-weight:700;line-height:18px;text-align:center">' + n + '</span>'
+    : '<span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + gaAcc + ';color:#ffffff;font-size:11px;font-weight:700;line-height:20px;text-align:center">' + n + '</span>'; };
+  var gaRows = [];
+  var gaRow = function (title, line, sub, amt, per) {
+    var top = gaRows.length ? 'border-top:1px solid #f1f5f9;' : '';
+    gaRows.push('<tr><td style="' + top + 'width:28px;padding:12px 0;vertical-align:top">' + gaCircle(gaRows.length + 1) + '</td>'
+      + '<td style="' + top + 'padding:12px 10px;vertical-align:top"><div style="font-size:13px;font-weight:600;color:' + gaInk + '">' + title + '</div>'
+      + (line ? '<div style="font-size:12px;color:#475569;margin-top:2px;line-height:1.45">' + line + '</div>' : '')
+      + (sub ? '<div style="font-size:11px;color:' + gaSoft + ';margin-top:1px;line-height:1.45">' + sub + '</div>' : '') + '</td>'
+      + '<td style="' + top + 'padding:12px 0;vertical-align:top;text-align:right;white-space:nowrap"><span style="font-size:15px;font-weight:700;color:' + gaInk + '">' + amt + '</span>'
+      + (per ? '<span style="font-size:11px;color:' + gaSoft + '">' + per + '</span>' : '') + '</td></tr>');
+  };
+  var gaFund = function (fund, kind) { return fund ? _escHtml(fund) : (kind === 'debt' ? 'a debt or liquid fund of your choice' : 'an equity fund of your choice'); };
+  if (goalAdd.lump > 0) {
+    var buys = goalAdd.buys || [];
+    if (buys.length === 1) gaRow('Add once', 'into ' + gaFund(buys[0].fund, buys[0].kind), _escHtml(buys[0].portfolio || ''), formatEmailRupees(goalAdd.lump));
+    else {
+      // one line for the debt part and one for the equity part, not a line per fund
+      var lumpLines = ['debt', 'equity'].map(function (k) {
+        var bs = buys.filter(function (b) { return b.kind === k; });
+        if (!bs.length) return '';
+        var amt = bs.reduce(function (t, b) { return t + b.amount; }, 0);
+        var ports = bs.map(function (b) { return b.portfolio; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+        var where = bs.length === 1 ? gaFund(bs[0].fund, k) : bs.length + ' ' + k + ' funds';
+        return formatEmailRupees(amt) + ' in ' + where + (ports.length === 1 ? ' <span style="color:' + gaSoft + '">&middot; ' + _escHtml(ports[0]) + '</span>' : '');
+      }).filter(Boolean);
+      gaRow('Add once', lumpLines.join('<br>'), '', formatEmailRupees(goalAdd.lump));
+    }
+  }
+  if (goalAdd.sip > 0) {
+    var sipLines = (goalAdd.sipRows || []).map(function (r) {
+      var change = ' ' + formatEmailRupees(r.from) + ' &rarr; ' + formatEmailRupees(r.from + r.add);
+      if (r.kind === 'debt') return r.fund && r.from > 0 ? 'SIP in ' + _escHtml(r.fund) + change : formatEmailRupees(r.add) + ' SIP in ' + gaFund(r.fund, 'debt');
+      return r.portfolio && r.from > 0 ? _escHtml(r.portfolio) + ' SIP' + change : formatEmailRupees(r.add) + ' SIP in ' + (r.portfolio ? _escHtml(r.portfolio) : 'an equity fund');
+    });
+    gaRow('Add every month', sipLines.join('<br>'), goalAdd.efSip > 0 ? formatEmailRupees(goalAdd.efSip) + ' of it refills the emergency fund in a year' : '', formatEmailRupees(goalAdd.sip), '/mo');
+  }
+  var mvo = goalAdd.move;
+  if (mvo) {
+    var mvLine = mvo.rows.map(function (r) {
+      var who = r.owner ? _escHtml(gaFirst(r.owner)) + '\'s ' : '';
+      var what = r.cuts.length === 1 ? who + _escHtml(r.cuts[0].fund) + ' SIP' : r.cuts.length + ' of ' + (who || 'your ') + 'equity SIPs';
+      return what + ' &rarr; ' + (r.fund ? _escHtml(r.fund) : 'a liquid fund');
+    }).join('<br>');
+    gaRow('Move SIPs for a year', mvLine, mvo.newSip > 0 ? '+ ' + formatEmailRupees(mvo.newSip) + '/mo new money for the other goals' : 'no new money needed', formatEmailRupees(mvo.total), '/mo');
+  }
+  h += flat ? '<div>' : '<div style="margin-top:14px;border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;padding:14px 14px 12px">';
+  if (!opts.noHead) h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
+    + '<td style="width:30px;vertical-align:top"><div style="width:30px;height:30px;border-radius:50%;background:#f5f3ff;color:' + gaAcc + ';font-size:15px;font-weight:700;line-height:30px;text-align:center">&#8377;</div></td>'
+    + '<td style="vertical-align:top;padding-left:10px"><div style="font-size:14px;font-weight:700;color:' + gaInk + '">Your goals need more money</div>'
+    + '<div style="font-size:12px;color:#64748b;margin-top:3px;line-height:1.5">' + goalAdd.goals.map(function (x) { return _escHtml(x.goalName) + ' <b style="color:#334155">' + formatEmailRupees(x.gap) + '</b>' + (x.ef ? ' to refill' : ' short'); }).join(' &middot; ') + '</div></td>'
+    + '</tr></tbody></table>';
+  if (gaRows.length) {
+    if (!opts.noHead) h += '<div style="font-size:10px;font-weight:700;letter-spacing:.8px;color:' + gaSoft + ';margin:14px 0 2px">' + (gaRows.length > 1 ? 'PICK ONE' : 'WHAT TO DO') + '</div>';
+    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>' + gaRows.join('') + '</tbody></table>';
+  } else {
+    // the server's own copy of the rules ran (no amounts): the app has them
+    h += '<div style="font-size:12px;color:#475569;margin-top:10px;line-height:1.5">The app works out one amount for all of them: once, or a SIP a month, and the funds to put it in.</div>';
+  }
+  var rf = goalAdd.refill;
+  if (rf) {
+    var rfFrom = [], rfTo = [];
+    rf.steps.forEach(function (st) {
+      st.sells.forEach(function (x) { if (rfFrom.indexOf(x.fund) < 0) rfFrom.push(x.fund); });
+      var to = st.buy || 'a liquid fund'; if (rfTo.indexOf(to) < 0) rfTo.push(to);
+    });
+    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f8fafc;border-radius:8px;margin-top:10px"><tbody><tr>'
+      + '<td style="width:14px;padding:11px 0 0 12px;vertical-align:top"><div style="width:8px;height:8px;border-radius:50%;background:#10b981"></div></td>'
+      + '<td style="padding:8px 12px 8px 8px;font-size:12px;color:#475569;line-height:1.5"><b style="color:' + gaInk + '">Optional &middot; the market is good:</b> refill the emergency fund now by moving '
+      + '<b style="color:' + gaInk + '">' + formatEmailRupees(rf.total) + '</b> from ' + rfFrom.map(_escHtml).join(', ') + ' to ' + rfTo.map(_escHtml).join(', ') + '.</td></tr></tbody></table>';
+  }
+  if (!opts.noButton) h += '<div style="margin-top:12px"><a href="https://capitalfriends.in/goals?tab=month" style="display:inline-block;background:' + gaAcc + ';color:#ffffff;font-size:12px;font-weight:600;text-decoration:none;padding:9px 16px;border-radius:6px">See the steps in Capital Friends &rarr;</a></div>';
+  h += '</div>';
+  return h;
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// HEADER AND FOOTER OF EVERY EMAIL: the website's (capitalfriends.in) look
+// ══════════════════════════════════════════════════════════════════════
+var CF_SITE_ = 'https://capitalfriends.in';
+var CF_LOGO_MARK_ = CF_SITE_ + '/logo-mark.png';   // the site header's logo: its C and F are white, for the dark band
+var CF_FONT_ = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
+
+/**
+ * The header of every email, as the app's top bar: one slim row in the app's dark navy with the logo, Capital Friends
+ * and the app's green button. Under it, on the page, the email's title with its date, and one line on what it is.
+ * opts: { title, right (the date), line (HTML) }; none: the bar only.
+ */
+function _cfHeaderHTML(opts) {
+  opts = opts || {};
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#0a0f1f;border-radius:12px;margin-bottom:14px"><tbody><tr><td style="padding:10px 12px 10px 14px">'
+    + '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
+    + '<td style="vertical-align:middle"><a href="' + CF_SITE_ + '" style="text-decoration:none"><table role="presentation" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
+    + '<td style="vertical-align:middle;padding-right:9px"><img src="' + CF_LOGO_MARK_ + '" alt="Capital Friends" width="59" height="28" style="display:block;border:0;width:59px;height:28px"></td>'
+    + '<td style="vertical-align:middle;font-family:' + CF_FONT_ + ';font-size:16px;font-weight:700;letter-spacing:-0.3px;color:#e2e8f0;white-space:nowrap">Capital <span style="color:#34d399">Friends</span></td>'
+    + '</tr></tbody></table></a></td>'
+    + '<td align="right" style="vertical-align:middle;padding-left:8px"><a href="' + CF_SITE_ + '/dashboard" style="display:inline-block;background:#00b386;color:#ffffff;font-family:' + CF_FONT_ + ';font-size:13px;font-weight:700;text-decoration:none;padding:7px 12px;border-radius:8px;white-space:nowrap">Open app &rsaquo;</a></td>'
+    + '</tr></tbody></table></td></tr></tbody></table>';
+  if (opts.title) {
+    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px"><tbody><tr>'
+      + '<td style="vertical-align:bottom;padding:0 4px;font-family:' + CF_FONT_ + ';font-size:20px;font-weight:800;letter-spacing:-0.4px;color:#0f172a;line-height:1.2">' + opts.title + '</td>'
+      + '<td align="right" style="vertical-align:bottom;padding:0 4px 2px;font-size:12.5px;font-weight:600;color:#64748b;white-space:nowrap">' + (opts.right || '') + '</td></tr>'
+      + (opts.line ? '<tr><td colspan="2" style="padding:5px 4px 0;font-size:13px;color:#475569;line-height:1.5">' + opts.line + '</td></tr>' : '')
+      + '</tbody></table>';
+  }
+  return h;
+}
+
+/** The site's footer, made for email: the brand and what the app is, the links, who made it, then why this email came. */
+function _cfFooterHTML(why, manage) {
+  var pill = 'display:inline-block;padding:5px 12px;border-radius:999px;border:1px solid #334155;color:#cbd5e1;font-size:12px;font-weight:600;text-decoration:none;margin:0 6px 6px 0;white-space:nowrap';
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#0a0f1f;border-radius:12px;margin-top:4px"><tbody><tr><td style="padding:20px">';
+  h += '<a href="' + CF_SITE_ + '" style="text-decoration:none"><table role="presentation" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
+    + '<td style="vertical-align:middle;padding-right:9px"><img src="' + CF_LOGO_MARK_ + '" alt="Capital Friends" width="57" height="27" style="display:block;border:0;width:57px;height:27px"></td>'
+    + '<td style="vertical-align:middle;font-family:' + CF_FONT_ + ';font-size:16px;font-weight:700;letter-spacing:-0.3px;color:#ffffff;white-space:nowrap">Capital <span style="color:#34d399">Friends</span></td>'
+    + '</tr></tbody></table></a>';
+  h += '<div style="font-size:13px;color:#94a3b8;line-height:1.55;margin:10px 0 12px">Free, open-source family net worth and portfolio tracker for India. Your data stays in your own Google Drive.</div>';
+  h += '<div><a href="https://www.youtube.com/@capitalfriendsin" style="' + pill + '">YouTube</a>'
+    + '<a href="https://www.linkedin.com/in/jagadeesh-manne/" style="' + pill + '">LinkedIn</a>'
+    + '<a href="https://github.com/jagadeeshkmanne/capital-friends" style="' + pill + '">GitHub</a>'
+    + '<a href="' + CF_SITE_ + '/donate" style="' + pill + ';border-color:#065f46;color:#34d399">&#9829; Support the project</a></div>';
+  h += '<a href="' + CF_SITE_ + '/about-me/" style="display:inline-block;margin-top:8px;padding:5px 14px 5px 5px;border-radius:999px;background:#0f172a;border:1px solid #1f2937;text-decoration:none">'
+    + '<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
+    + '<td style="vertical-align:middle;padding-right:9px"><img src="' + CF_SITE_ + '/about-me/jagadeesh-manne.jpg" alt="" width="30" height="30" style="display:block;border:0;width:30px;height:30px;border-radius:50%"></td>'
+    + '<td style="vertical-align:middle"><div style="font-size:12.5px;font-weight:700;color:#e2e8f0">Made by Jagadeesh Manne</div><div style="font-size:11.5px;color:#94a3b8">Lead Software Engineer &middot; About me &rsaquo;</div></td>'
+    + '</tr></tbody></table></a>';
+  h += '<div style="border-top:1px solid #1f2937;margin-top:16px;padding-top:14px;font-size:12px;color:#64748b;line-height:1.6">'
+    + (why ? '<span style="color:#94a3b8">' + why + '</span>' + (manage ? ' <a href="' + CF_SITE_ + manage[0] + '" style="color:#34d399;font-weight:600;text-decoration:none;white-space:nowrap">' + manage[1] + ' &rsaquo;</a>' : '') + '<br>' : '')
+    + 'Made from your own Google Sheet on ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM yyyy') + '. Capital Friends is a tracking tool, not a SEBI-registered investment adviser: information only, not investment advice.</div>';
+  h += '</td></tr></tbody></table>';
+  return h;
+}
+
 function buildDashboardPDFHTML(data) {
   var d = data || {};
-  var logoUrl = 'https://capitalfriends.in/email/logo.png';
+  // One template, three emails (d.mode):
+  //   'blueprint' (default) the weekly Family Financial Blueprint: what the family has and where, and what to do if
+  //                         something happens. No performance and no to-dos.
+  //   'action'              Action required: only what needs doing (dates coming up, goal steps, funds below their
+  //                         high, rebalance, the monthly statement, the checkup). Sent only when there is something.
+  //   'full'                the old report with everything (d.blueprint === false).
+  var mode = d.mode || (d.blueprint === false ? 'full' : 'blueprint');
+  var bp = mode === 'blueprint', act = mode === 'action', full = mode === 'full';
 
   // ── Extract data ──
   var netWorth = d.netWorth || 0, totalAssets = d.totalAssets || 0;
@@ -192,6 +408,8 @@ function buildDashboardPDFHTML(data) {
   var activeInsurance = d.activeInsurance || [], activeLiabilities = d.activeLiabilities || [];
   var activeGoals = d.activeGoals || [];
   var familyMembers = d.familyMembers || [];
+  var sosHolder = '';
+  for (var shi0 = 0; shi0 < familyMembers.length; shi0++) if (familyMembers[shi0].relationship === 'Self') { sosHolder = familyMembers[shi0].memberName; break; }
   var bankAccounts = d.bankAccounts || [], investmentAccounts = d.investmentAccounts || [];
   var allMFPortfolios = d.allMFPortfoliosFlat || [], allStockPortfolios = d.allStockPortfoliosFlat || [];
   var allOtherInvestments = d.allOtherInvestments || [];
@@ -278,38 +496,31 @@ function buildDashboardPDFHTML(data) {
   // ══════════════════════════════════════════════════════════════════
   var h = '';
   h += '<div style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Arial,sans-serif;background-color:#f8fafc">';
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc"><tbody><tr><td style="padding:24px">';
+  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc"><tbody><tr><td style="padding:16px">';
 
-  // ══════════════════════════════════════════════════════════════════
-  // 1. HEADER
-  // ══════════════════════════════════════════════════════════════════
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#0a0f1f;border-radius:10px;margin-bottom:16px"><tbody><tr><td style="padding:14px 20px">';
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
-  h += '<td style="vertical-align:middle;padding-right:12px">';
-  h += '<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
-  h += '<td style="vertical-align:middle;padding-right:8px"><img src="' + logoUrl + '" alt="Capital Friends" style="display:block;border:0;height:36px;width:auto"></td>';
-  h += '<td style="vertical-align:middle"><span style="font-family:\'Poppins\',sans-serif;font-size:16px;letter-spacing:-0.3px;line-height:1"><span style="font-weight:700;color:#f1f5f9">Capital</span> <span style="font-weight:800;color:#34d399">Friends</span></span></td>';
-  h += '</tr></tbody></table></td>';
-  h += '<td align="right" style="vertical-align:middle;padding-left:12px">';
-  h += '<div style="font-size:13px;color:#94a3b8;margin-bottom:4px">Auto-generated from your Google Sheets</div>';
-  h += '<div style="font-size:13px;color:#cbd5e1;font-weight:500">Made with &#10084;&#65039; by <strong style="color:#f1f5f9">Jagadeesh Manne</strong></div>';
-  h += '</td></tr></tbody></table></td></tr></tbody></table>';
-
-  // ══════════════════════════════════════════════════════════════════
-  // 1B. FINANCIAL LEGACY GUIDE
-  // ══════════════════════════════════════════════════════════════════
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:rgba(5,150,105,0.06);border:1px solid rgba(52,211,153,0.15);border-radius:10px;margin-bottom:20px"><tbody><tr><td style="padding:16px 20px">';
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
-  h += '<td style="vertical-align:top;width:28px;padding-right:10px"><div style="font-size:18px;line-height:1">&#128274;</div></td>';
-  h += '<td style="vertical-align:top">';
-  h += '<div style="font-size:13px;font-weight:700;color:#059669;margin-bottom:4px">Family Financial Blueprint</div>';
-  h += '<div style="font-size:13px;color:#64748b;line-height:1.5">This report is a complete record of your family\'s financial life &mdash; every bank account, investment, insurance policy, loan, and goal. <strong style="color:#475569">Store it safely.</strong> In an emergency, this document helps your family locate and claim every asset.</div>';
-  h += '</td></tr></tbody></table></td></tr></tbody></table>';
+  // 1. HEADER: the website's band, then this email's title, whom it is for, when, and what it is
+  var hdDay = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'EEE, d MMM yyyy');
+  var hdFamily = sosHolder ? String(sosHolder).trim().split(/\s+/).slice(-1)[0] + ' family' : 'Your family';
+  if (act) {
+    var nAct = d.actionCount || 0;
+    h += _cfHeaderHTML(nAct > 0
+      ? { title: 'Action required', right: hdDay, line: '<b style="color:#b45309">' + nAct + ' thing' + (nAct === 1 ? '' : 's') + ' to do</b> &middot; the most urgent first'
+          + (buyOpportunities.length ? ', something good to know at the end' : '') + '. Your Family Financial Blueprint still comes once a month.' }
+      : { title: 'Good to know', right: hdDay, line: '<b>Nothing to do.</b> Some of your funds are well below their highest price: details below.' });
+  } else if (bp) {
+    h += _cfHeaderHTML({ title: 'Family Financial Blueprint',
+      line: '<b style="color:#0f172a">' + _escHtml(hdFamily) + ' &middot; ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'MMMM yyyy') + '.</b> Everything your family owns and owes, and where it is: keep this email. <a href="#in-an-emergency" style="color:#e11d48;font-weight:700;text-decoration:none;white-space:nowrap">In an emergency, see the end &darr;</a>' });
+  } else {
+    h += _cfHeaderHTML({ title: 'Family Financial Report', right: hdDay,
+      line: '<b style="color:#0f172a">' + _escHtml(hdFamily) + '</b> &middot; a complete record of your family\'s money: every bank account, investment, insurance policy, loan and goal. Store it safely.' });
+  }
+  // the action email: what needs doing first
+  if (act) h += _dueSoonHTML(d.dueSoon) + _goalActionsHTML(d.goalAdd, d.goalSteps, d.goalMoves) + (d.bucketItems && d.bucketItems.length ? bucketActionsHTML_(d.bucketItems) : '');
 
   // ══════════════════════════════════════════════════════════════════
   // 1C. CRITICAL ALERTS (Questionnaire "No" items)
   // ══════════════════════════════════════════════════════════════════
-  if (questionnaireData && questionnaireData.hasData) {
+  if (full && questionnaireData && questionnaireData.hasData) {
     var noItems = [];
     var answers = questionnaireData.answers || [];
     
@@ -361,7 +572,7 @@ function buildDashboardPDFHTML(data) {
   // ══════════════════════════════════════════════════════════════════
   // 1D. MONTHLY RETIREMENT INCOME (IncomePlan.js)
   // ══════════════════════════════════════════════════════════════════
-  if (d.incomeItems && d.incomeItems.length) {
+  if (full && d.incomeItems && d.incomeItems.length) {
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
     h += _secH('Monthly Income', '#059669', '');
     for (var ii = 0; ii < d.incomeItems.length; ii++) {
@@ -375,6 +586,7 @@ function buildDashboardPDFHTML(data) {
   // ══════════════════════════════════════════════════════════════════
   // 2. NET WORTH
   // ══════════════════════════════════════════════════════════════════
+  if (!act) {
   h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td>';
   // Header bar
   h += '<div style="padding:14px 24px;border-bottom:1px solid rgba(0,0,0,0.05);background:rgba(128,128,128,0.04);border-radius:12px 12px 0 0">';
@@ -406,24 +618,26 @@ function buildDashboardPDFHTML(data) {
     }
     h += '</tr></tbody></table></div>';
     // Legend
-    h += '<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
+    h += '<div style="line-height:1.9">';
     for (var bli = 0; bli < assetClassList.length; bli++) {
       var blc = assetClassList[bli];
       if ((blc.pct || 0) <= 0) continue;
       var blColor = blc.color || blc.fill || (_ASSET_COLORS[blc.name] || '#94a3b8');
-      h += '<td style="padding-right:16px;font-size:13px;color:#475569;font-weight:500">';
+      h += '<span style="display:inline-block;margin-right:16px;font-size:13px;color:#475569;font-weight:500;white-space:nowrap">';
       h += '<span style="display:inline-block;width:8px;height:8px;background:' + blColor + ';border-radius:50%;vertical-align:middle;margin-right:4px"></span>';
-      h += _escHtml(blc.name) + ' ' + Math.round(blc.pct) + '%</td>';
+      h += _escHtml(blc.name) + ' ' + Math.round(blc.pct) + '%</span>';
     }
-    h += '</tr></tbody></table>';
+    h += '</div>';
   }
   h += '</div></td></tr></tbody></table>';
+
+  }
 
   // ══════════════════════════════════════════════════════════════════
   // 3. ASSET ALLOCATION (with SVG donut)
   // ══════════════════════════════════════════════════════════════════
   var allocItems = allocByType.length > 0 ? allocByType : assetClassList;
-  if (allocItems.length > 0) {
+  if (!act && allocItems.length > 0) {
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td>';
     // Header bar
     h += '<div style="padding:14px 24px;border-bottom:1px solid rgba(0,0,0,0.05);background:rgba(128,128,128,0.04);border-radius:12px 12px 0 0">';
@@ -432,9 +646,11 @@ function buildDashboardPDFHTML(data) {
     h += '<td style="padding-left:10px;font-size:13px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:1.5px">Asset Allocation</td>';
     h += '</tr></tbody></table></div>';
     // Content
-    h += '<div style="padding:24px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
+    // two blocks that sit side by side when there is room and one under the other on a phone (no media queries:
+    // Gmail drops them)
+    h += '<div style="padding:20px;font-size:0;text-align:center">';
     // LEFT: QuickChart.io donut (PNG image, renders in Gmail) + Assets/Liabilities
-    h += '<td style="width:40%;vertical-align:top;padding-right:24px">';
+    h += '<div style="display:inline-block;width:100%;max-width:240px;vertical-align:top;text-align:left;font-size:14px"><div style="padding:0 16px 14px 0">';
     // Build QuickChart.io donut URL — PNG renders in Gmail unlike SVG
     var _qcData = [], _qcColors = [];
     for (var _qi = 0; _qi < allocItems.length; _qi++) {
@@ -472,10 +688,10 @@ function buildDashboardPDFHTML(data) {
     h += '<div style="font-size:14px;font-weight:700;color:#e11d48">' + _fmtCur(totalLiabilities) + '</div>';
     var loanCount = activeLiabilities.length;
     h += '<div style="font-size:13px;color:#64748b;margin-top:3px">' + loanCount + ' Loan' + (loanCount !== 1 ? 's' : '') + '</div></td>';
-    h += '</tr></tbody></table></td>';
+    h += '</tr></tbody></table></div></div>';
 
     // RIGHT: Breakdown rows
-    h += '<td style="width:60%;vertical-align:top">';
+    h += '<div style="display:inline-block;width:100%;max-width:320px;vertical-align:top;text-align:left;font-size:14px">';
     for (var ati = 0; ati < allocItems.length; ati++) {
       var at = allocItems[ati];
       if ((at.pct || 0) <= 0) continue;
@@ -497,13 +713,13 @@ function buildDashboardPDFHTML(data) {
       h += '<td align="right" style="font-size:13px;color:#dc2626;font-weight:600">&minus;' + _fmtCur(totalLiabilities) + '</td>';
       h += '</tr></tbody></table></div>';
     }
-    h += '</td></tr></tbody></table></div></td></tr></tbody></table>';
+    h += '</div></div></td></tr></tbody></table>';
   }
 
   // ══════════════════════════════════════════════════════════════════
   // 3B. FAMILY BREAKDOWN
   // ══════════════════════════════════════════════════════════════════
-  if (memberTotals.length > 1) {
+  if (!act && memberTotals.length > 1) {
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
     h += _secH('Family Breakdown', '#db2777');
     // Colored bar
@@ -537,20 +753,20 @@ function buildDashboardPDFHTML(data) {
   // ══════════════════════════════════════════════════════════════════
   // 5. BUY OPPORTUNITIES
   // ══════════════════════════════════════════════════════════════════
-  if (buyOpportunities.length > 0) {
+  if (full && buyOpportunities.length > 0) {   // the action email shows them last, under Good to know (_goodToKnowHTML)
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
     h += _secH('Funds below their all-time high', '#d97706');
-    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px"><tbody>';
-    h += '<tr style="background:#f8fafc"><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:left">Fund Name</th><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:left">Portfolio</th><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Below high</th><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Signal</th></tr>';
+    h += '<div style="font-size:13px;color:#64748b;line-height:1.5;margin:-4px 0 12px">Funds you hold, now well below their highest NAV. If you planned to add money to them, the price is lower now.</div>';
+    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate"><tbody>';
+    h += '<tr style="background:#f8fafc"><td style="padding:8px 7px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase">Fund</td><td style="padding:8px 7px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Below its high</td></tr>';
     for (var boi = 0; boi < buyOpportunities.length; boi++) {
       var bo = buyOpportunities[boi];
       var boColor = bo.isStrongBuy ? '#ea580c' : '#b45309';
       var boLabel = bo.isStrongBuy ? 'FAR BELOW HIGH' : 'BELOW HIGH';
-      h += '<tr' + (boi < buyOpportunities.length - 1 ? ' style="' + _rowBd + '"' : '') + '>';
-      h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b">' + _escHtml(bo.fundName) + '</td>';
-      h += '<td style="padding:8px 10px;font-size:13px;color:#475569;line-height:1.5">' + (bo.portfolios && bo.portfolios.length ? bo.portfolios.map(_escHtml).join('<br>') : _escHtml(bo.portfolioName)) + '</td>';
-      h += '<td style="padding:8px 10px;font-size:13px;font-weight:700;color:' + boColor + ';text-align:right">-' + bo.belowATHPct.toFixed(1) + '%</td>';
-      h += '<td style="padding:8px 10px;text-align:right"><span style="background:' + _hexBg(boColor, 0.08) + ';color:' + boColor + ';font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px">' + boLabel + '</span></td></tr>';
+      h += '<tr><td style="padding:10px;border-top:1px solid #f1f5f9;vertical-align:top"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(bo.fundName) + (bo.isNew ? ' <span style="background:rgba(22,163,74,0.1);color:#15803d;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;margin-left:2px">NEW</span>' : '') + '</div>'
+        + '<div style="font-size:12px;color:#64748b;margin-top:2px">' + (bo.portfolios && bo.portfolios.length ? bo.portfolios.map(_escHtml).join(', ') : _escHtml(bo.portfolioName)) + '</div></td>'
+        + '<td style="padding:10px;border-top:1px solid #f1f5f9;text-align:right;vertical-align:top;white-space:nowrap"><div style="font-size:14px;font-weight:700;color:' + boColor + '">&minus;' + bo.belowATHPct.toFixed(1) + '%</div>'
+        + '<div style="margin-top:4px"><span style="background:' + _hexBg(boColor, 0.08) + ';color:' + boColor + ';font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px">' + boLabel + '</span></div></td></tr>';
     }
     h += '</tbody></table></td></tr></tbody></table>';
   }
@@ -558,31 +774,43 @@ function buildDashboardPDFHTML(data) {
   // ══════════════════════════════════════════════════════════════════
   // 6. REBALANCE REQUIRED
   // ══════════════════════════════════════════════════════════════════
-  if (rebalanceItems.length > 0) {
+  if (!bp && rebalanceItems.length > 0) {
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
-    h += _secH('Rebalance Required', '#2563eb');
-    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px"><tbody>';
-    h += '<tr style="background:#f8fafc"><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:left">Fund Name</th><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:left">Portfolio</th><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Current%</th><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Target%</th><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Drift</th><th style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Action</th></tr>';
+    h += _secH('Portfolio rebalance', '#2563eb');
+    h += '<div style="font-size:13px;color:#64748b;line-height:1.5;margin:-4px 0 12px">Inside each portfolio: funds whose share has moved past its limit from the target you set.</div>';
+    // one box per portfolio: its name, then its funds
+    var rbGroups = [], rbAt = {};
     for (var rbi = 0; rbi < rebalanceItems.length; rbi++) {
-      var rb = rebalanceItems[rbi];
-      var rbBlocked = rb.lumpsumRestricted && rb.sipRestricted;
-      var rbAction = rb.drift > 0 ? 'SELL' : (rbBlocked ? 'BLOCKED' : rb.lumpsumRestricted ? 'SIP ONLY' : rb.sipRestricted ? 'LUMPSUM ONLY' : 'BUY');
-      var rbColor = rb.drift > 0 ? '#dc2626' : (rbBlocked ? '#dc2626' : (rb.lumpsumRestricted || rb.sipRestricted) ? '#d97706' : '#059669');
-      h += '<tr' + (rbi < rebalanceItems.length - 1 ? ' style="' + _rowBd + '"' : '') + '>';
-      h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b">' + _escHtml(rb.fundName) + '</td>';
-      h += '<td style="padding:8px 10px;font-size:13px;color:#475569">' + _escHtml(rb.portfolioName) + '</td>';
-      h += '<td style="padding:8px 10px;font-size:13px;color:#475569;text-align:right">' + rb.currentPct + '%</td>';
-      h += '<td style="padding:8px 10px;font-size:13px;color:#475569;text-align:right">' + rb.targetPct + '%</td>';
-      h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:' + rbColor + ';text-align:right">' + (rb.drift > 0 ? '+' : '') + rb.drift + '%</td>';
-      h += '<td style="padding:8px 10px;text-align:right"><span style="background:' + _hexBg(rbColor, 0.08) + ';color:' + rbColor + ';font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px">' + rbAction + '</span></td></tr>';
+      var rbk = rebalanceItems[rbi].portfolioId || rebalanceItems[rbi].portfolioName;
+      if (rbAt[rbk] == null) { rbAt[rbk] = rbGroups.length; rbGroups.push([]); }
+      rbGroups[rbAt[rbk]].push(rebalanceItems[rbi]);
     }
+    for (var rgi = 0; rgi < rbGroups.length; rgi++) {
+      var rg = rbGroups[rgi], rg0 = rg[0];
+      var rgOwner = rg0.ownerName && String(rg0.portfolioName || '').indexOf(String(rg0.ownerName).split(' ')[0]) < 0 ? rg0.ownerName : '';
+      h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate;margin-top:' + (rgi ? '10px' : '0') + '"><tbody>';
+      h += '<tr style="background:#f8fafc"><td style="padding:8px 7px;font-size:12px;font-weight:700;color:#334155">' + _escHtml([rg0.portfolioName, rgOwner].filter(function (x) { return x; }).join(' \u00b7 ')) + '</td>'
+        + '<td style="padding:8px 7px;font-size:11px;color:#64748b;text-align:right;white-space:nowrap">' + _escHtml([rg0.platform, rg0.threshold ? 'limit ' + rg0.threshold + '%' : ''].filter(function (x) { return x; }).join(' \u00b7 ')) + '</td></tr>';
+      for (var rbj = 0; rbj < rg.length; rbj++) {
+        var rb = rg[rbj];
+        var rbBlocked = rb.lumpsumRestricted && rb.sipRestricted;
+        var rbAction = rb.drift > 0 ? 'SELL' : (rbBlocked ? 'BLOCKED' : rb.lumpsumRestricted ? 'SIP ONLY' : rb.sipRestricted ? 'LUMPSUM ONLY' : 'BUY');
+        var rbColor = rb.drift > 0 ? '#dc2626' : (rbBlocked ? '#dc2626' : (rb.lumpsumRestricted || rb.sipRestricted) ? '#d97706' : '#059669');
+        h += '<tr><td style="padding:10px;border-top:1px solid #f1f5f9;vertical-align:middle"><span style="background:' + _hexBg(rbColor, 0.08) + ';color:' + rbColor + ';font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px">' + rbAction + '</span> '
+          + '<span style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(rb.fundName) + '</span></td>'
+          + '<td style="padding:10px;border-top:1px solid #f1f5f9;text-align:right;vertical-align:middle;white-space:nowrap;font-size:13px;color:#475569"><b style="color:#1e293b">' + rb.currentPct + '%</b> &rarr; ' + rb.targetPct + '%</td></tr>';
+      }
+      h += '</tbody></table>';
+    }
+    if (d.rebalanceSkipped && d.rebalanceSkipped.length) h += '<div style="font-size:12px;color:#94a3b8;line-height:1.5;margin-top:10px">Not shown this time: ' + d.rebalanceSkipped.map(_escHtml).join(', ') + '. The goals&rsquo; move above changes ' + (d.rebalanceSkipped.length > 1 ? 'them' : 'it') + '; check again after your next statement.</div>';
+    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="display:none"><tbody>';
     h += '</tbody></table></td></tr></tbody></table>';
   }
 
   // ══════════════════════════════════════════════════════════════════
   // 7. PER-MEMBER CARDS
   // ══════════════════════════════════════════════════════════════════
-  for (var mci = 0; mci < familyMembers.length; mci++) {
+  for (var mci = 0; !act && mci < familyMembers.length; mci++) {
     var mem = familyMembers[mci];
     var md2 = memberMap[mem.memberId] || { mfPortfolios: [], stockPortfolios: [], otherInvestments: [], liabilities: [], insurance: [], bankAccts: [] };
     var mColor = _MEMBER_COLORS[mci % _MEMBER_COLORS.length];
@@ -598,6 +826,8 @@ function buildDashboardPDFHTML(data) {
     var mPortCount = md2.mfPortfolios.length + md2.stockPortfolios.length;
     var mTermCover = 0;
     for (var mii = 0; mii < md2.insurance.length; mii++) { if (md2.insurance[mii].policyType === 'Term Life') mTermCover += parseFloat(md2.insurance[mii].sumAssured) || 0; }
+    // the blueprint leaves out a member with nothing in their name (a child, say): the family breakdown shows them at ₹0
+    if (bp && !mTotalAssets && !mLiab && !mPortCount && !md2.otherInvestments.length && !md2.insurance.length && !md2.bankAccts.length) continue;
 
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
 
@@ -609,9 +839,9 @@ function buildDashboardPDFHTML(data) {
 
     // Financial Summary + Personal Details box
     h += '<div style="margin-bottom:20px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc"><tbody><tr><td style="padding:16px">';
-    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
+    h += '<div style="font-size:0">';
     // LEFT: Financial Summary
-    h += '<td style="width:50%;vertical-align:top;padding-right:16px">';
+    h += '<div style="display:inline-block;width:100%;max-width:262px;vertical-align:top;font-size:14px"><div style="padding:0 8px 14px 0">';
     h += '<div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:12px">Financial Summary</div>';
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
     h += '<td style="width:50%;vertical-align:middle;padding-right:10px">';
@@ -623,9 +853,9 @@ function buildDashboardPDFHTML(data) {
     h += '<div style="font-size:13px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:6px">Net Worth</div>';
     h += '<div style="font-size:22px;font-weight:800;color:#2563eb">' + _fmtCur(mNetWorth) + '</div>';
     h += '<div style="font-size:13px;color:#64748b;margin-top:6px">' + mPortCount + ' Portfolio' + (mPortCount !== 1 ? 's' : '') + '</div>';
-    h += '</td></tr></tbody></table></td>';
+    h += '</td></tr></tbody></table></div></div>';
     // RIGHT: Personal Details
-    h += '<td style="width:50%;vertical-align:top;padding-left:16px;border-left:1px solid #e2e8f0">';
+    h += '<div style="display:inline-block;width:100%;max-width:262px;vertical-align:top;font-size:14px"><div style="padding:0 0 0 0">';
     h += '<div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:12px">Personal Details</div>';
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
     h += '<td style="width:50%;vertical-align:top;padding-right:8px">';
@@ -634,8 +864,8 @@ function buildDashboardPDFHTML(data) {
     h += '</td><td style="width:50%;vertical-align:top;padding-left:8px">';
     h += '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:10px;margin-bottom:10px"><div style="font-size:13px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:4px">Mobile</div><div style="font-size:13px;color:#1e293b;font-weight:600;font-family:monospace">' + _escHtml(_maskMobile(mem.mobile)) + '</div></div>';
     h += '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:10px"><div style="font-size:13px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:4px">Aadhar</div><div style="font-size:13px;color:#1e293b;font-weight:600;font-family:monospace">' + _maskAadhar(mem.aadhar) + '</div></div>';
-    h += '</td></tr></tbody></table></td>';
-    h += '</tr></tbody></table></td></tr></tbody></table></div>';
+    h += '</td></tr></tbody></table></div></div>';
+    h += '</div></td></tr></tbody></table></div>';
     h += _maskedNote('Email, mobile, PAN and Aadhaar');
 
     // ── Mutual Funds ──
@@ -668,10 +898,11 @@ function buildDashboardPDFHTML(data) {
         var _mfRtColor = _plColor(psTPP), _mfRtSign = psTPP >= 0 ? '+' : '';
         h += '<td align="right" style="vertical-align:middle;padding-left:12px">';
         h += '<div style="font-size:20px;font-weight:700;color:#1e293b;line-height:1">' + _fmtCur(psC) + '</div>';
-        h += '<div style="margin-top:4px"><span style="display:inline-block;background:' + _hexBg(_mfRtColor, 0.1) + ';color:' + _mfRtColor + ';font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px">' + _mfRtSign + psTPP.toFixed(1) + '% returns</span></div>';
+        if (!bp) h += '<div style="margin-top:4px"><span style="display:inline-block;background:' + _hexBg(_mfRtColor, 0.1) + ';color:' + _mfRtColor + ';font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px">' + _mfRtSign + psTPP.toFixed(1) + '% returns</span></div>';
         h += '</td>';
         h += '</tr></tbody></table></div>';
         // Stats strip: Invested | Unr.P&L | Real.P&L | Total P&L
+        if (!bp) {
         h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-bottom:1px solid #f1f5f9"><tbody><tr>';
         var _mfStats = [
           { l: 'Invested', v: _fmtCurShort(psI), c: '#64748b' },
@@ -687,18 +918,19 @@ function buildDashboardPDFHTML(data) {
           h += '</td>';
         }
         h += '</tr></tbody></table>';
+        }
         // Fund holdings table
         if (mpF.length > 0) {
-          var _mfThS = 'padding:8px 10px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #f1f5f9;background:#fafafa';
+          var _mfThS = 'padding:8px 7px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.3px;border-bottom:1px solid #f1f5f9;background:#fafafa';
           h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
           h += '<tr>';
           h += '<th style="' + _mfThS + ';text-align:left">Fund</th>';
           h += '<th style="' + _mfThS + ';text-align:right">Units</th>';
-          h += '<th style="' + _mfThS + ';text-align:right">NAV (Cur/Avg)</th>';
-          h += '<th style="' + _mfThS + ';text-align:right">All-time high / below</th>';
-          h += '<th style="' + _mfThS + ';text-align:right">Alloc (Cur/Tgt)</th>';
-          h += '<th style="' + _mfThS + ';text-align:right">Amount (Cur/Inv)</th>';
-          h += '<th style="' + _mfThS + ';text-align:right">P&amp;L</th>';
+          if (!bp) h += '<th style="' + _mfThS + ';text-align:right">NAV (Cur/Avg)</th>';
+          if (!bp) h += '<th style="' + _mfThS + ';text-align:right">All-time high / below</th>';
+          if (!bp) h += '<th style="' + _mfThS + ';text-align:right">Alloc (Cur/Tgt)</th>';
+          h += '<th style="' + _mfThS + ';text-align:right">' + (bp ? 'Value' : 'Amount (Cur/Inv)') + '</th>';
+          if (!bp) h += '<th style="' + _mfThS + ';text-align:right">P&amp;L</th>';
           h += '</tr>';
           for (var fi = 0; fi < mpF.length; fi++) {
             var f = mpF[fi], fI = parseFloat(f.investment) || 0, fC = parseFloat(f.currentValue) || 0;
@@ -714,20 +946,21 @@ function buildDashboardPDFHTML(data) {
             var fATHW = fBelowATH >= 5 ? '700' : '600';
             var fPLColor = _plColor(fPL);
             h += '<tr style="border-bottom:1px solid #f8fafc;' + (fi % 2 === 1 ? 'background:#fafafa' : '') + '">';
-            h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(f.fundName);
+            h += '<td style="padding:8px 7px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(f.fundName);
             if (f.planName) h += '<div style="font-size:12px;color:#94a3b8;font-weight:400;margin-top:2px">' + _escHtml(f.planName) + '</div>';
             h += '</td>';
-            h += '<td style="padding:8px 10px;font-size:13px;color:#64748b;text-align:right">' + fU.toFixed(2) + '</td>';
-            h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">\u20B9' + fCurNav.toFixed(2) + '</div><div style="font-size:12px;color:#94a3b8">\u20B9' + fAvgNav.toFixed(2) + '</div></td>';
-            h += '<td style="padding:8px 10px;text-align:right">';
+            h += '<td style="padding:8px 7px;font-size:13px;color:#64748b;text-align:right">' + fU.toFixed(2) + '</td>';
+            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">\u20B9' + fCurNav.toFixed(2) + '</div><div style="font-size:12px;color:#94a3b8">\u20B9' + fAvgNav.toFixed(2) + '</div></td>';
+            if (!bp) { h += '<td style="padding:8px 7px;text-align:right">';
             if (fATH > 0) {
               h += '<div style="font-size:13px;font-weight:600;color:#1e293b">\u20B9' + fATH.toFixed(2) + '</div>';
               if (fBelowATH > 0) h += '<div style="font-size:12px;font-weight:' + fATHW + ';color:' + fATHColor + '">\u2193' + fBelowATH.toFixed(1) + '%</div>';
             } else { h += '<span style="font-size:12px;color:#e2e8f0">\u2014</span>'; }
-            h += '</td>';
-            h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + fCurAlloc.toFixed(1) + '%</div><div style="font-size:12px;color:#94a3b8">' + fTgtAlloc.toFixed(1) + '%</div></td>';
-            h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(fC) + '</div><div style="font-size:12px;color:#94a3b8">' + _fmtCur(fI) + '</div></td>';
-            h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:' + fPLColor + '">' + _plSign(fPL) + _fmtCur(Math.abs(fPL)) + '</div><div style="font-size:12px;font-weight:600;color:' + fPLColor + '">' + _plSign(fPP) + fPP.toFixed(1) + '%</div></td>';
+            h += '</td>'; }
+            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + fCurAlloc.toFixed(1) + '%</div><div style="font-size:12px;color:#94a3b8">' + fTgtAlloc.toFixed(1) + '%</div></td>';
+            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(fC) + '</div><div style="font-size:12px;color:#94a3b8">' + _fmtCur(fI) + '</div></td>';
+            else h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(fC) + '</td>';
+            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:' + fPLColor + '">' + _plSign(fPL) + _fmtCur(Math.abs(fPL)) + '</div><div style="font-size:12px;font-weight:600;color:' + fPLColor + '">' + _plSign(fPP) + fPP.toFixed(1) + '%</div></td>';
             h += '</tr>';
           }
           h += '</tbody></table>';
@@ -763,10 +996,11 @@ function buildDashboardPDFHTML(data) {
         var _sRtColor = _plColor(ssPP), _sRtSign = ssPP >= 0 ? '+' : '';
         h += '<td align="right" style="vertical-align:middle;padding-left:12px">';
         h += '<div style="font-size:20px;font-weight:700;color:#1e293b;line-height:1">' + _fmtCur(ssC) + '</div>';
-        h += '<div style="margin-top:4px"><span style="display:inline-block;background:' + _hexBg(_sRtColor, 0.1) + ';color:' + _sRtColor + ';font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px">' + _sRtSign + ssPP.toFixed(1) + '% returns</span></div>';
+        if (!bp) h += '<div style="margin-top:4px"><span style="display:inline-block;background:' + _hexBg(_sRtColor, 0.1) + ';color:' + _sRtColor + ';font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px">' + _sRtSign + ssPP.toFixed(1) + '% returns</span></div>';
         h += '</td>';
         h += '</tr></tbody></table></div>';
         // Stats strip: Invested | P&L
+        if (!bp) {
         h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-bottom:1px solid #f1f5f9"><tbody><tr>';
         var _stkStats2 = [
           { l: 'Invested', v: _fmtCurShort(ssI), c: '#64748b' },
@@ -780,31 +1014,32 @@ function buildDashboardPDFHTML(data) {
           h += '</td>';
         }
         h += '</tr></tbody></table>';
+        }
         // Stock holdings table
         if (msH.length > 0) {
-          var _sthS = 'padding:8px 10px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #f1f5f9;background:#fafafa';
+          var _sthS = 'padding:8px 7px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.3px;border-bottom:1px solid #f1f5f9;background:#fafafa';
           h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
           h += '<tr>';
           h += '<th style="' + _sthS + ';text-align:left">Stock</th>';
           h += '<th style="' + _sthS + ';text-align:left">Symbol</th>';
           h += '<th style="' + _sthS + ';text-align:right">Qty</th>';
-          h += '<th style="' + _sthS + ';text-align:right">Avg Price</th>';
-          h += '<th style="' + _sthS + ';text-align:right">LTP</th>';
+          if (!bp) h += '<th style="' + _sthS + ';text-align:right">Avg Price</th>';
+          if (!bp) h += '<th style="' + _sthS + ';text-align:right">LTP</th>';
           h += '<th style="' + _sthS + ';text-align:right">Current Value</th>';
-          h += '<th style="' + _sthS + ';text-align:right">P&amp;L</th>';
+          if (!bp) h += '<th style="' + _sthS + ';text-align:right">P&amp;L</th>';
           h += '</tr>';
           for (var shi = 0; shi < msH.length; shi++) {
             var sk = msH[shi], skI = parseFloat(sk.totalInvestment) || 0, skC = parseFloat(sk.currentValue) || 0;
             var skPL = parseFloat(sk.unrealizedPL) || (skC - skI), skPP = parseFloat(sk.unrealizedPLPct) || (skI > 0 ? (skPL / skI * 100) : 0);
             var skPLColor = _plColor(skPL);
             h += '<tr style="border-bottom:1px solid #f8fafc;' + (shi % 2 === 1 ? 'background:#fafafa' : '') + '">';
-            h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(sk.companyName) + '</td>';
-            h += '<td style="padding:8px 10px;font-size:13px;font-family:monospace;font-weight:600;color:#475569">' + _escHtml(sk.symbol) + '</td>';
-            h += '<td style="padding:8px 10px;font-size:13px;color:#64748b;text-align:right">' + (parseFloat(sk.quantity) || 0) + '</td>';
-            h += '<td style="padding:8px 10px;font-size:13px;color:#64748b;text-align:right">\u20B9' + (parseFloat(sk.avgBuyPrice) || 0).toLocaleString('en-IN') + '</td>';
-            h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">\u20B9' + (parseFloat(sk.currentPrice) || 0).toLocaleString('en-IN') + '</td>';
-            h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(skC) + '</td>';
-            h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:' + skPLColor + '">' + _plSign(skPL) + _fmtCur(Math.abs(skPL)) + '</div><div style="font-size:12px;font-weight:600;color:' + skPLColor + '">' + _plSign(skPP) + skPP.toFixed(1) + '%</div></td>';
+            h += '<td style="padding:8px 7px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(sk.companyName) + '</td>';
+            h += '<td style="padding:8px 7px;font-size:13px;font-family:monospace;font-weight:600;color:#475569">' + _escHtml(sk.symbol) + '</td>';
+            h += '<td style="padding:8px 7px;font-size:13px;color:#64748b;text-align:right">' + (parseFloat(sk.quantity) || 0) + '</td>';
+            if (!bp) h += '<td style="padding:8px 7px;font-size:13px;color:#64748b;text-align:right">\u20B9' + (parseFloat(sk.avgBuyPrice) || 0).toLocaleString('en-IN') + '</td>';
+            if (!bp) h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">\u20B9' + (parseFloat(sk.currentPrice) || 0).toLocaleString('en-IN') + '</td>';
+            h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(skC) + '</td>';
+            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:' + skPLColor + '">' + _plSign(skPL) + _fmtCur(Math.abs(skPL)) + '</div><div style="font-size:12px;font-weight:600;color:' + skPLColor + '">' + _plSign(skPP) + skPP.toFixed(1) + '%</div></td>';
             h += '</tr>';
           }
           h += '</tbody></table>';
@@ -817,7 +1052,7 @@ function buildDashboardPDFHTML(data) {
     if (md2.otherInvestments.length > 0) {
       h += '<div style="font-size:11px;font-weight:700;color:#d97706;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;padding-left:2px">&#9679; Other Investments</div>';
       h += '<div style="background:#ffffff;border:1px solid #e2e8f0;border-top:3px solid #d97706;border-radius:10px;margin-bottom:16px;overflow:hidden">';
-      var _oiThS = 'padding:8px 10px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #f1f5f9;background:#fafafa';
+      var _oiThS = 'padding:8px 7px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.3px;border-bottom:1px solid #f1f5f9;background:#fafafa';
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
       h += '<tr><th style="' + _oiThS + ';text-align:left">Type</th><th style="' + _oiThS + ';text-align:left">Name</th><th style="' + _oiThS + ';text-align:left">Category</th><th style="' + _oiThS + ';text-align:right">Current Value</th></tr>';
       var moiTotal = 0;
@@ -825,16 +1060,18 @@ function buildDashboardPDFHTML(data) {
         var moiv = md2.otherInvestments[moi2];
         var moiC2 = parseFloat(moiv.currentValue) || 0;
         moiTotal += moiC2;
-        var cat = moiv.assetClass || moiv.category || 'Other';
+        var cat = /^money lent$/i.test(String(moiv.investmentType || '').trim()) ? 'Lent' : (moiv.assetClass || moiv.category || 'Other');
         var catColor = _ASSET_COLORS[cat] || '#94a3b8';
         h += '<tr style="border-bottom:1px solid #f8fafc;' + (moi2 % 2 === 1 ? 'background:#fafafa' : '') + '">';
-        h += '<td style="padding:8px 10px;font-size:13px;color:#64748b">' + _escHtml(moiv.investmentType) + '</td>';
-        h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(moiv.investmentName) + '</td>';
+        h += '<td style="padding:8px 7px;font-size:13px;color:#64748b">' + _escHtml(moiv.investmentType) + '</td>';
+        var lentR = /^money lent$/i.test(String(moiv.investmentType || '').trim()) ? _lendRow(d, 'lent', moiv.investmentId) : null;
+        h += '<td style="padding:8px 7px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(moiv.investmentName)
+          + (lentR ? '<div style="font-size:11.5px;color:#64748b;font-weight:400;margin-top:2px;line-height:1.45">' + [lentR.relation && _escHtml(lentR.relation), 'lent ' + formatEmailRupees(lentR.given) + (lentR.givenOn ? ' on ' + _fmtDate(lentR.givenOn) : ''), _lendDue(lentR)].filter(function (x) { return x; }).join(' &middot; ') + '</div>' : '') + '</td>';
         h += '<td style="padding:8px 10px"><span style="background:' + _hexBg(catColor, 0.08) + ';color:' + catColor + ';font-size:10px;font-weight:600;padding:2px 6px;border-radius:3px">' + _escHtml(cat) + '</span></td>';
-        h += '<td style="padding:8px 10px;font-size:13px;font-weight:700;color:#1e293b;text-align:right">' + _fmtCur(moiC2) + '</td></tr>';
+        h += '<td style="padding:8px 7px;font-size:13px;font-weight:700;color:#1e293b;text-align:right">' + _fmtCur(moiC2) + '</td></tr>';
       }
-      h += '<tr style="background:#fafafa;border-top:2px solid #f1f5f9"><td colspan="3" style="padding:8px 10px;font-size:13px;font-weight:600;color:#64748b">Total Other Investments</td>';
-      h += '<td style="padding:8px 10px;font-size:14px;font-weight:700;color:#1e293b;text-align:right">' + _fmtCur(moiTotal) + '</td></tr>';
+      h += '<tr style="background:#fafafa;border-top:2px solid #f1f5f9"><td colspan="3" style="padding:8px 7px;font-size:13px;font-weight:600;color:#64748b">Total Other Investments</td>';
+      h += '<td style="padding:8px 7px;font-size:14px;font-weight:700;color:#1e293b;text-align:right">' + _fmtCur(moiTotal) + '</td></tr>';
       h += '</tbody></table></div>';
     }
 
@@ -842,9 +1079,9 @@ function buildDashboardPDFHTML(data) {
     if (md2.liabilities.length > 0) {
       h += '<div style="font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;padding-left:2px">&#9679; Liabilities</div>';
       h += '<div style="background:#ffffff;border:1px solid #e2e8f0;border-top:3px solid #dc2626;border-radius:10px;margin-bottom:16px;overflow:hidden">';
-      var _lbThS = 'padding:8px 10px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #f1f5f9;background:#fafafa';
+      var _lbThS = 'padding:8px 7px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.3px;border-bottom:1px solid #f1f5f9;background:#fafafa';
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
-      h += '<tr><th style="' + _lbThS + ';text-align:left">Type</th><th style="' + _lbThS + ';text-align:left">Lender</th><th style="' + _lbThS + ';text-align:left">Loan A/C</th><th style="' + _lbThS + ';text-align:right">Outstanding</th><th style="' + _lbThS + ';text-align:right">EMI</th><th style="' + _lbThS + ';text-align:right">Interest</th></tr>';
+      h += '<tr><th style="' + _lbThS + ';text-align:left">Loan</th><th style="' + _lbThS + ';text-align:right">Outstanding</th><th style="' + _lbThS + ';text-align:right">EMI</th><th style="' + _lbThS + ';text-align:right">Interest</th></tr>';
       var mLiabTot = 0, mEmiTot = 0;
       for (var mli = 0; mli < md2.liabilities.length; mli++) {
         var mlb = md2.liabilities[mli];
@@ -853,18 +1090,21 @@ function buildDashboardPDFHTML(data) {
         mLiabTot += mlBal;
         mEmiTot += mlEmi;
         h += '<tr style="border-bottom:1px solid #f8fafc;' + (mli % 2 === 1 ? 'background:#fafafa' : '') + '">';
-        h += '<td style="padding:8px 10px;font-size:13px;color:#64748b">' + _escHtml(mlb.liabilityType) + '</td>';
-        h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b;font-weight:600">' + _escHtml(mlb.lenderName) + '</td>';
-        h += '<td style="padding:8px 10px;font-size:13px;font-family:monospace;color:#64748b">' + _escHtml(mlb.loanAccountNumber || '\u2014') + '</td>';
-        h += '<td style="padding:8px 10px;font-size:13px;font-weight:700;color:#dc2626;text-align:right">' + _fmtCur(mlBal) + '</td>';
-        h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + (mlEmi > 0 ? _fmtCur(mlEmi) : '\u2014') + '</div>' + (mlEmi > 0 ? '<div style="font-size:11px;color:#94a3b8">/month</div>' : '') + '</td>';
-        h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#b45309;text-align:right">' + (mlb.interestRate ? mlb.interestRate + '%' : '\u2014') + '</td></tr>';
+        // money borrowed from family or friends: from whom, and when it is paid back; a bank loan: the lender and its account
+        var famR = /^from family or friend$/i.test(String(mlb.liabilityType || '').trim()) ? _lendRow(d, 'borrowed', mlb.liabilityId) : null;
+        var lSub = famR ? [_escHtml(mlb.lenderName), famR.relation && _escHtml(famR.relation), _lendDue(famR)]
+          : [_escHtml(mlb.lenderName), mlb.loanAccountNumber ? 'A/C ' + _escHtml(_maskId(String(mlb.loanAccountNumber))) : ''];
+        h += '<td style="padding:8px 10px"><div style="font-size:13px;font-weight:600;color:#1e293b">' + (famR ? 'Borrowed' : _escHtml(mlb.liabilityType)) + '</div>'
+          + '<div style="font-size:11.5px;color:#64748b;margin-top:2px;line-height:1.45">' + lSub.filter(function (x) { return x; }).join(' &middot; ') + '</div></td>';
+        h += '<td style="padding:8px 7px;font-size:13px;font-weight:700;color:#dc2626;text-align:right">' + _fmtCur(mlBal) + '</td>';
+        h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + (mlEmi > 0 ? _fmtCur(mlEmi) : '\u2014') + '</div>' + (mlEmi > 0 ? '<div style="font-size:11px;color:#94a3b8">/month</div>' : '') + '</td>';
+        h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#b45309;text-align:right">' + (mlb.interestRate ? mlb.interestRate + '%' : '\u2014') + '</td></tr>';
       }
       h += '<tr style="background:#fafafa;border-top:2px solid #f1f5f9">';
-      h += '<td colspan="3" style="padding:8px 10px;font-size:13px;font-weight:600;color:#64748b">Total Outstanding</td>';
-      h += '<td style="padding:8px 10px;font-size:14px;font-weight:700;color:#dc2626;text-align:right">' + _fmtCur(mLiabTot) + '</td>';
-      h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + (mEmiTot > 0 ? _fmtCur(mEmiTot) : '\u2014') + '</td>';
-      h += '<td style="padding:8px 10px;font-size:12px;color:#94a3b8;text-align:right">' + md2.liabilities.length + ' loan' + (md2.liabilities.length !== 1 ? 's' : '') + '</td></tr>';
+      h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#64748b">Total Outstanding</td>';
+      h += '<td style="padding:8px 7px;font-size:14px;font-weight:700;color:#dc2626;text-align:right">' + _fmtCur(mLiabTot) + '</td>';
+      h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + (mEmiTot > 0 ? _fmtCur(mEmiTot) : '\u2014') + '</td>';
+      h += '<td style="padding:8px 7px;font-size:12px;color:#94a3b8;text-align:right">' + md2.liabilities.length + ' loan' + (md2.liabilities.length !== 1 ? 's' : '') + '</td></tr>';
       h += '</tbody></table></div>';
     }
 
@@ -878,7 +1118,7 @@ function buildDashboardPDFHTML(data) {
   // ══════════════════════════════════════════════════════════════════
   var goalHealth = data.goalHealth || {};
   var goalAdd = data.goalAdd || { any: false, goals: [] };
-  if (activeGoals.length > 0) {
+  if (full && activeGoals.length > 0) {
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
     h += _secH('Financial Goals', '#7c3aed');
 
@@ -971,80 +1211,7 @@ function buildDashboardPDFHTML(data) {
     // out on the whole plan by the app's goals code. Three choices, pick one: once, every month, or move SIPs for a year,
     // each with its amount and where it goes; the units and every SIP change are in the app (Goals → Action needed).
     if (goalAdd.any) {
-      var gaAcc = '#7c3aed', gaInk = '#1e293b', gaSoft = '#94a3b8';
-      var gaFirst = function (name) { return String(name || '').split(' ')[0]; };
-      var gaCircle = function (n) { return '<span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + gaAcc + ';color:#ffffff;font-size:11px;font-weight:700;line-height:20px;text-align:center">' + n + '</span>'; };
-      var gaRows = [];
-      var gaRow = function (title, line, sub, amt, per) {
-        var top = gaRows.length ? 'border-top:1px solid #f1f5f9;' : '';
-        gaRows.push('<tr><td style="' + top + 'width:28px;padding:12px 0;vertical-align:top">' + gaCircle(gaRows.length + 1) + '</td>'
-          + '<td style="' + top + 'padding:12px 10px;vertical-align:top"><div style="font-size:13px;font-weight:600;color:' + gaInk + '">' + title + '</div>'
-          + (line ? '<div style="font-size:12px;color:#475569;margin-top:2px;line-height:1.45">' + line + '</div>' : '')
-          + (sub ? '<div style="font-size:11px;color:' + gaSoft + ';margin-top:1px;line-height:1.45">' + sub + '</div>' : '') + '</td>'
-          + '<td style="' + top + 'padding:12px 0;vertical-align:top;text-align:right;white-space:nowrap"><span style="font-size:15px;font-weight:700;color:' + gaInk + '">' + amt + '</span>'
-          + (per ? '<span style="font-size:11px;color:' + gaSoft + '">' + per + '</span>' : '') + '</td></tr>');
-      };
-      var gaFund = function (fund, kind) { return fund ? _escHtml(fund) : (kind === 'debt' ? 'a debt or liquid fund of your choice' : 'an equity fund of your choice'); };
-      if (goalAdd.lump > 0) {
-        var buys = goalAdd.buys || [];
-        if (buys.length === 1) gaRow('Add once', 'into ' + gaFund(buys[0].fund, buys[0].kind), _escHtml(buys[0].portfolio || ''), formatEmailRupees(goalAdd.lump));
-        else {
-          // one line for the debt part and one for the equity part, not a line per fund
-          var lumpLines = ['debt', 'equity'].map(function (k) {
-            var bs = buys.filter(function (b) { return b.kind === k; });
-            if (!bs.length) return '';
-            var amt = bs.reduce(function (t, b) { return t + b.amount; }, 0);
-            var ports = bs.map(function (b) { return b.portfolio; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
-            var where = bs.length === 1 ? gaFund(bs[0].fund, k) : bs.length + ' ' + k + ' funds';
-            return formatEmailRupees(amt) + ' in ' + where + (ports.length === 1 ? ' <span style="color:' + gaSoft + '">&middot; ' + _escHtml(ports[0]) + '</span>' : '');
-          }).filter(Boolean);
-          gaRow('Add once', lumpLines.join('<br>'), '', formatEmailRupees(goalAdd.lump));
-        }
-      }
-      if (goalAdd.sip > 0) {
-        var sipLines = (goalAdd.sipRows || []).map(function (r) {
-          var change = ' ' + formatEmailRupees(r.from) + ' &rarr; ' + formatEmailRupees(r.from + r.add);
-          if (r.kind === 'debt') return r.fund && r.from > 0 ? 'SIP in ' + _escHtml(r.fund) + change : formatEmailRupees(r.add) + ' SIP in ' + gaFund(r.fund, 'debt');
-          return r.portfolio && r.from > 0 ? _escHtml(r.portfolio) + ' SIP' + change : formatEmailRupees(r.add) + ' SIP in ' + (r.portfolio ? _escHtml(r.portfolio) : 'an equity fund');
-        });
-        gaRow('Add every month', sipLines.join('<br>'), goalAdd.efSip > 0 ? formatEmailRupees(goalAdd.efSip) + ' of it refills the emergency fund in a year' : '', formatEmailRupees(goalAdd.sip), '/mo');
-      }
-      var mvo = goalAdd.move;
-      if (mvo) {
-        var mvLine = mvo.rows.map(function (r) {
-          var who = r.owner ? _escHtml(gaFirst(r.owner)) + '\'s ' : '';
-          var what = r.cuts.length === 1 ? who + _escHtml(r.cuts[0].fund) + ' SIP' : r.cuts.length + ' of ' + (who || 'your ') + 'equity SIPs';
-          return what + ' &rarr; ' + (r.fund ? _escHtml(r.fund) : 'a liquid fund');
-        }).join('<br>');
-        gaRow('Move SIPs for a year', mvLine, mvo.newSip > 0 ? '+ ' + formatEmailRupees(mvo.newSip) + '/mo new money for the other goals' : 'no new money needed', formatEmailRupees(mvo.total), '/mo');
-      }
-      h += '<div style="margin-top:14px;border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;padding:14px 14px 12px">';
-      h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
-        + '<td style="width:30px;vertical-align:top"><div style="width:30px;height:30px;border-radius:50%;background:#f5f3ff;color:' + gaAcc + ';font-size:15px;font-weight:700;line-height:30px;text-align:center">&#8377;</div></td>'
-        + '<td style="vertical-align:top;padding-left:10px"><div style="font-size:14px;font-weight:700;color:' + gaInk + '">Your goals need more money</div>'
-        + '<div style="font-size:12px;color:#64748b;margin-top:3px;line-height:1.5">' + goalAdd.goals.map(function (x) { return _escHtml(x.goalName) + ' <b style="color:#334155">' + formatEmailRupees(x.gap) + '</b>' + (x.ef ? ' to refill' : ' short'); }).join(' &middot; ') + '</div></td>'
-        + '</tr></tbody></table>';
-      if (gaRows.length) {
-        h += '<div style="font-size:10px;font-weight:700;letter-spacing:.8px;color:' + gaSoft + ';margin:14px 0 2px">' + (gaRows.length > 1 ? 'PICK ONE' : 'WHAT TO DO') + '</div>';
-        h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>' + gaRows.join('') + '</tbody></table>';
-      } else {
-        // the server's own copy of the rules ran (no amounts): the app has them
-        h += '<div style="font-size:12px;color:#475569;margin-top:10px;line-height:1.5">The app works out one amount for all of them: once, or a SIP a month, and the funds to put it in.</div>';
-      }
-      var rf = goalAdd.refill;
-      if (rf) {
-        var rfFrom = [], rfTo = [];
-        rf.steps.forEach(function (st) {
-          st.sells.forEach(function (x) { if (rfFrom.indexOf(x.fund) < 0) rfFrom.push(x.fund); });
-          var to = st.buy || 'a liquid fund'; if (rfTo.indexOf(to) < 0) rfTo.push(to);
-        });
-        h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f8fafc;border-radius:8px;margin-top:10px"><tbody><tr>'
-          + '<td style="width:14px;padding:11px 0 0 12px;vertical-align:top"><div style="width:8px;height:8px;border-radius:50%;background:#10b981"></div></td>'
-          + '<td style="padding:8px 12px 8px 8px;font-size:12px;color:#475569;line-height:1.5"><b style="color:' + gaInk + '">Optional &middot; the market is good:</b> refill the emergency fund now by moving '
-          + '<b style="color:' + gaInk + '">' + formatEmailRupees(rf.total) + '</b> from ' + rfFrom.map(_escHtml).join(', ') + ' to ' + rfTo.map(_escHtml).join(', ') + '.</td></tr></tbody></table>';
-      }
-      h += '<div style="margin-top:12px"><a href="https://capitalfriends.in/goals?tab=month" style="display:inline-block;background:' + gaAcc + ';color:#ffffff;font-size:12px;font-weight:600;text-decoration:none;padding:9px 16px;border-radius:6px">See the steps in Capital Friends &rarr;</a></div>';
-      h += '</div>';
+      h += _goalAddBoxHTML(goalAdd, false);
     } else if (anyPlan && !anyShort) {
       h += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12px;color:#065f46">&#10003; <strong>All goals together have what they need today.</strong> Nothing to add'
         + (goalAdd.running > 0 ? '; keep your SIPs running (' + _fmtCur(goalAdd.running) + ' a month).' : '.') + '</div>';
@@ -1060,7 +1227,7 @@ function buildDashboardPDFHTML(data) {
   var topPortfolios = data.topPortfolios || [];
   var bottomPortfolios = data.bottomPortfolios || [];
 
-  if (topGainers.length > 0 || topLosers.length > 0 || topPortfolios.length > 0 || bottomPortfolios.length > 0) {
+  if (full && (topGainers.length > 0 || topLosers.length > 0 || topPortfolios.length > 0 || bottomPortfolios.length > 0)) {
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
 
     // Fund Performance
@@ -1069,7 +1236,7 @@ function buildDashboardPDFHTML(data) {
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:16px"><tbody>';
 
       if (topGainers.length > 0) {
-        h += '<tr><td colspan="3" style="padding:8px 10px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;background:#f0fdf4;border-radius:8px 8px 0 0">&#x2197; Top Gainers</td></tr>';
+        h += '<tr><td colspan="3" style="padding:8px 7px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;background:#f0fdf4;border-radius:8px 8px 0 0">&#x2197; Top Gainers</td></tr>';
         for (var tgi = 0; tgi < topGainers.length; tgi++) {
           var tg = topGainers[tgi];
           var tgName = _splitFundName ? _splitFundName(tg.fundName) : tg.fundName;
@@ -1083,14 +1250,14 @@ function buildDashboardPDFHTML(data) {
             h += '</div>';
           }
           h += '</td>';
-          h += '<td style="padding:8px 10px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tg.investment) + '</td>';
-          h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:#059669">+' + tg.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#059669">+' + _fmtCur(tg.pl) + '</div></td>';
+          h += '<td style="padding:8px 7px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tg.investment) + '</td>';
+          h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:#059669">+' + tg.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#059669">+' + _fmtCur(tg.pl) + '</div></td>';
           h += '</tr>';
         }
       }
 
       if (topLosers.length > 0) {
-        h += '<tr><td colspan="3" style="padding:8px 10px;font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:0.5px;background:#fef2f2">&#x2198; Top Losers</td></tr>';
+        h += '<tr><td colspan="3" style="padding:8px 7px;font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:0.5px;background:#fef2f2">&#x2198; Top Losers</td></tr>';
         for (var tli = 0; tli < topLosers.length; tli++) {
           var tl = topLosers[tli];
           var tlName = _splitFundName ? _splitFundName(tl.fundName) : tl.fundName;
@@ -1104,8 +1271,8 @@ function buildDashboardPDFHTML(data) {
             h += '</div>';
           }
           h += '</td>';
-          h += '<td style="padding:8px 10px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tl.investment) + '</td>';
-          h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:#dc2626">' + tl.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#dc2626">' + _fmtCur(tl.pl) + '</div></td>';
+          h += '<td style="padding:8px 7px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tl.investment) + '</td>';
+          h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:#dc2626">' + tl.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#dc2626">' + _fmtCur(tl.pl) + '</div></td>';
           h += '</tr>';
         }
       }
@@ -1118,25 +1285,25 @@ function buildDashboardPDFHTML(data) {
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px"><tbody>';
 
       if (topPortfolios.length > 0) {
-        h += '<tr><td colspan="3" style="padding:8px 10px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;background:#f0fdf4;border-radius:8px 8px 0 0">&#x2197; Top Performing</td></tr>';
+        h += '<tr><td colspan="3" style="padding:8px 7px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;background:#f0fdf4;border-radius:8px 8px 0 0">&#x2197; Top Performing</td></tr>';
         for (var tpi = 0; tpi < topPortfolios.length; tpi++) {
           var tp = topPortfolios[tpi];
           h += '<tr' + (tpi < topPortfolios.length - 1 || bottomPortfolios.length > 0 ? ' style="' + _rowBd + '"' : '') + '>';
           h += '<td style="padding:8px 10px"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(tp.portfolioName) + '</div><div style="font-size:11px;color:#94a3b8">' + _escHtml(tp.ownerName) + '</div></td>';
-          h += '<td style="padding:8px 10px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tp.invested) + '</td>';
-          h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:#059669">+' + tp.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#059669">+' + _fmtCur(tp.pl) + '</div></td>';
+          h += '<td style="padding:8px 7px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tp.invested) + '</td>';
+          h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:#059669">+' + tp.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#059669">+' + _fmtCur(tp.pl) + '</div></td>';
           h += '</tr>';
         }
       }
 
       if (bottomPortfolios.length > 0) {
-        h += '<tr><td colspan="3" style="padding:8px 10px;font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:0.5px;background:#fef2f2">&#x2198; Underperforming</td></tr>';
+        h += '<tr><td colspan="3" style="padding:8px 7px;font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:0.5px;background:#fef2f2">&#x2198; Underperforming</td></tr>';
         for (var bpi = 0; bpi < bottomPortfolios.length; bpi++) {
-          var bp = bottomPortfolios[bpi];
+          var botP = bottomPortfolios[bpi];
           h += '<tr' + (bpi < bottomPortfolios.length - 1 ? ' style="' + _rowBd + '"' : '') + '>';
-          h += '<td style="padding:8px 10px"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(bp.portfolioName) + '</div><div style="font-size:11px;color:#94a3b8">' + _escHtml(bp.ownerName) + '</div></td>';
-          h += '<td style="padding:8px 10px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(bp.invested) + '</td>';
-          h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:#dc2626">' + bp.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#dc2626">' + _fmtCur(bp.pl) + '</div></td>';
+          h += '<td style="padding:8px 10px"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(botP.portfolioName) + '</div><div style="font-size:11px;color:#94a3b8">' + _escHtml(botP.ownerName) + '</div></td>';
+          h += '<td style="padding:8px 7px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(botP.invested) + '</td>';
+          h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:#dc2626">' + botP.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#dc2626">' + _fmtCur(botP.pl) + '</div></td>';
           h += '</tr>';
         }
       }
@@ -1149,6 +1316,7 @@ function buildDashboardPDFHTML(data) {
   // ══════════════════════════════════════════════════════════════════
   // 9. ACCOUNT DIRECTORY
   // ══════════════════════════════════════════════════════════════════
+  if (!act) {
   h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px">';
   h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:6px"><tbody><tr>';
   h += '<td style="width:3px"><div style="width:3px;height:14px;background:#059669;border-radius:2px"></div></td>';
@@ -1200,7 +1368,7 @@ function buildDashboardPDFHTML(data) {
     var insTypeColors = { 'Health': '#059669', 'Term Life': '#7c3aed', 'Term': '#7c3aed', 'Vehicle': '#2563eb', 'Motor': '#2563eb', 'Home': '#d97706', 'Travel': '#db2777' };
     h += '<div style="font-size:13px;font-weight:600;color:#b45309;margin-bottom:8px">&#128737; Insurance Policies</div>';
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px"><tbody>';
-    h += '<tr style="background:#f1f5f9"><th style="' + _thL + 'width:13%">Member</th><th style="' + _thL + 'width:14%">Provider</th><th style="' + _thL + 'width:13%">Policy No</th><th style="' + _thL + 'width:10%">Type</th><th style="' + _thR + 'width:12%">Cover</th><th style="' + _thR + 'width:22%">Premium</th><th style="' + _thL + 'width:16%">Nominee</th></tr>';
+    h += '<tr style="background:#f1f5f9"><th style="' + _thL + 'width:42%">Policy</th><th style="' + _thR + 'width:17%">Cover</th><th style="' + _thR + 'width:21%">Premium</th><th style="' + _thL + 'width:20%">Nominee</th></tr>';
     for (var ipi = 0; ipi < activeInsurance.length; ipi++) {
       var ip = activeInsurance[ipi];
       var ipMN = ip.insuredMember || memNames[ip.memberId] || '-';
@@ -1217,10 +1385,8 @@ function buildDashboardPDFHTML(data) {
         premHtml += '<div style="font-size:13px;color:#64748b">' + premD.join(' &middot; ') + '</div>';
       }
       h += '<tr' + (ipi < activeInsurance.length - 1 ? ' style="' + _rowBd + '"' : '') + '>';
-      h += '<td style="' + _td + '">' + _escHtml(ipMN) + '</td>';
-      h += '<td style="padding:6px 8px;font-size:13px;color:#1e293b;font-weight:600">' + _escHtml(ip.company) + '</td>';
-      h += '<td style="' + _tdMono + '">' + _escHtml(ip.policyNumber) + '</td>';
-      h += '<td style="padding:6px 8px"><span style="background:' + _hexBg(ipColor, 0.08) + ';color:' + ipColor + ';font-size:10px;font-weight:600;padding:2px 5px;border-radius:3px">' + _escHtml(ip.policyType) + '</span></td>';
+      h += '<td style="padding:8px"><div style="font-size:13px;color:#1e293b;font-weight:600">' + _escHtml(ip.company) + ' <span style="background:' + _hexBg(ipColor, 0.08) + ';color:' + ipColor + ';font-size:10px;font-weight:600;padding:2px 5px;border-radius:3px;white-space:nowrap">' + _escHtml(ip.policyType) + '</span></div>'
+        + '<div style="font-size:11.5px;color:#64748b;margin-top:2px;line-height:1.45">' + [_escHtml(ipMN), ip.policyNumber ? 'No. <span style="font-family:monospace">' + _escHtml(ip.policyNumber) + '</span>' : ''].filter(function (x) { return x; }).join(' &middot; ') + '</div></td>';
       h += '<td style="padding:6px 8px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(ip.sumAssured) + '</td>';
       h += '<td style="padding:6px 8px;font-size:13px;color:#475569;text-align:right">' + premHtml + '</td>';
       h += '<td style="padding:6px 8px;font-size:13px;font-weight:600;color:#b45309">' + _escHtml(nominee) + '</td></tr>';
@@ -1231,20 +1397,17 @@ function buildDashboardPDFHTML(data) {
 
   h += _appCard();
   h += '</td></tr></tbody></table>'; // close Account Directory
+  }
 
-  // In an emergency: whom to call and what to do, for each health and life policy
-  var sosHolder = '';
-  for (var shi = 0; shi < familyMembers.length; shi++) if (familyMembers[shi].relationship === 'Self') { sosHolder = familyMembers[shi].memberName; break; }
-  h += _emergencySection(activeInsurance, memNames, sosHolder, _cs);
+  // In an emergency, at the end (the blueprint's note at the top points here), with the family's safety plan at its top
+  if (bp) h += '<a name="in-an-emergency" id="in-an-emergency"></a>' + _emergencySection(activeInsurance, memNames, sosHolder, _SOS_CARD_STYLE, { safety: d.safety, show: true });
+  else if (full) h += _emergencySection(activeInsurance, memNames, sosHolder, _cs);
+  // the action email ends with the monthly statement and the checkup
+  if (act) h += _casCardHTML(d.cas) + _checkupHTML(d.checkup) + _goodToKnowHTML(buyOpportunities);
 
-  // ══════════════════════════════════════════════════════════════════
-  // FOOTER
-  // ══════════════════════════════════════════════════════════════════
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + _cs + '"><tbody><tr><td style="padding:20px;text-align:center">';
-  h += '<div style="font-size:13px;color:#64748b;margin-bottom:8px">Auto-generated from your Google Sheets &middot; Generated: ' + _escHtml(generatedAt) + '</div>';
-  h += '<div style="font-size:14px;color:#475569;font-weight:600;margin-bottom:10px">Made with &#10084;&#65039; in India by <strong style="color:#1e293b">Jagadeesh Manne</strong></div>';
-  h += '<a href="https://capitalfriends.in/donate" style="display:inline-block;background:rgba(5,150,105,0.08);border:1px solid rgba(5,150,105,0.2);color:#059669;font-size:13px;font-weight:600;padding:6px 16px;border-radius:6px;text-decoration:none;letter-spacing:0.3px">&#9829; Support this project</a>';
-  h += '</td></tr></tbody></table>';
+  // FOOTER: the website's, and why this email came
+  h += _cfFooterHTML(act ? 'You get this only when something needs doing, at most once a day.' : bp ? 'The Family Financial Blueprint comes once a month to everyone in your family list.' : 'This report comes to everyone in your family list.',
+    act ? ['/settings/alerts', 'Choose what it covers'] : ['/settings/email', 'Change who gets it and how often']);
 
   // Close wrapper
   h += '</td></tr></tbody></table></div>';

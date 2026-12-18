@@ -1228,7 +1228,7 @@ function installTriggersPage_(expected) {
 
     // email schedule needs the EmailConfigured setting; older sheets never had it -> default to daily 9 AM
     var cfg = getSetting('EmailConfigured');
-    if (cfg === null || cfg === '') { updateSetting('EmailConfigured', 'TRUE'); if (!getSetting('EmailFrequency')) updateSetting('EmailFrequency', 'Daily'); }
+    if (cfg === null || cfg === '') { updateSetting('EmailConfigured', 'TRUE'); if (!getSetting('EmailFrequency')) updateSetting('EmailFrequency', 'Monthly'); }
 
     var problems = [];
     try { installDailyTriggerForUser(); } catch (e1) { problems.push('Price updates: ' + e1.message); }

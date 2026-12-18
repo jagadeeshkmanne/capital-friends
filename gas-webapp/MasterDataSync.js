@@ -514,12 +514,9 @@ function dailyUserSync() {
 
     // Monthly retirement income: take this month's amount from savings / sweep-in FD (IncomePlan.js)
     try { var inc = applyMonthlyIncome(); if (inc.applied.length) log('Monthly income: ' + JSON.stringify(inc.applied)); } catch (e) { log('applyMonthlyIncome error: ' + e); }
-    // Retirement buckets: email the family once when a refill / income action first comes up (IncomePlan.js)
-    try { var al = sendBucketAlerts_(); if (al.sent) log('Bucket alerts sent: ' + JSON.stringify(al)); } catch (e) { log('sendBucketAlerts_ error: ' + e); }
-    // Monthly CAS reminder on the day the family picked (IncomePlan.js)
-    try { var cr = sendCasReminder_(); if (cr.sent) log('CAS reminder sent: ' + cr.sent); } catch (e) { log('sendCasReminder_ error: ' + e); }
-    // Goals with clearly more equity than their glide path: a separate short email (IncomePlan.js)
-    try { var gd = sendGoalDeriskAlerts_(); if (gd.sent) log('Goal de-risk alert sent: ' + JSON.stringify(gd)); } catch (e) { log('sendGoalDeriskAlerts_ error: ' + e); }
+    // One "Action required" email when something needs doing (ActionEmail.js): dates coming up, the goals' steps, the
+    // retirement buckets, the month's statement, the checkup. It replaces the separate bucket, statement and goal emails.
+    try { var ae = sendActionEmail_(); if (ae.sent) log('Action email sent: ' + JSON.stringify(ae)); } catch (e) { log('sendActionEmail_ error: ' + e); }
 
   } catch (e) {
     log('dailyUserSync error: ' + e.toString());

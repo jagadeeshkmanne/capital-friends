@@ -41,7 +41,8 @@ var CFGoals = (() => {
   // src/server/goalsForEmail.js
   var goalsForEmail_exports = {};
   __export(goalsForEmail_exports, {
-    forEmail: () => forEmail
+    forEmail: () => forEmail,
+    lending: () => lending
   });
 
   // src/data/glidePath.js
@@ -1475,13 +1476,13 @@ var CFGoals = (() => {
   }
 
   // src/data/familyData.js
-  function formatINR(num2) {
-    if (num2 == null || num2 === "") return "₹0";
-    if (num2 < 0) return `-${formatINR(-num2)}`;
-    if (num2 >= 9999500) return `₹${(Math.round(num2 / 1e5) / 100).toFixed(2)} Cr`;
-    if (num2 >= 99500) return `₹${(Math.round(num2 / 1e3) / 100).toFixed(2)} L`;
-    if (num2 >= 1e3) return `₹${(num2 / 1e3).toFixed(0)}K`;
-    return `₹${num2.toLocaleString("en-IN")}`;
+  function formatINR(num3) {
+    if (num3 == null || num3 === "") return "₹0";
+    if (num3 < 0) return `-${formatINR(-num3)}`;
+    if (num3 >= 9999500) return `₹${(Math.round(num3 / 1e5) / 100).toFixed(2)} Cr`;
+    if (num3 >= 99500) return `₹${(Math.round(num3 / 1e3) / 100).toFixed(2)} L`;
+    if (num3 >= 1e3) return `₹${(num3 / 1e3).toFixed(0)}K`;
+    return `₹${num3.toLocaleString("en-IN")}`;
   }
 
   // src/utils/goalStatus.js
@@ -2288,6 +2289,125 @@ var CFGoals = (() => {
     });
   }
 
+  // src/utils/moneyLent.js
+  var DAY4 = 864e5;
+  var num2 = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
+  var isLent = (i) => /^money lent$/i.test(String((i == null ? void 0 : i.investmentType) || "").trim());
+  function toDay(v) {
+    if (!v) return null;
+    if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : new Date(v.getFullYear(), v.getMonth(), v.getDate());
+    const s = String(v).trim();
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+    const d = new Date(s);
+    return Number.isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+  var dayText = (d) => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
+  function addMonths(d, n) {
+    const y = d.getFullYear(), m = d.getMonth() + n;
+    const last = new Date(y, m + 1, 0).getDate();
+    return new Date(y, m, Math.min(d.getDate(), last));
+  }
+  function monthsBetween(a, b) {
+    if (!a || !b || b <= a) return 0;
+    let whole = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+    if (addMonths(a, whole) > b) whole -= 1;
+    const rest = Math.round((b - addMonths(a, whole)) / DAY4);
+    return whole + rest / 30;
+  }
+  var daysBetween = (a, b) => a && b && b > a ? Math.round((b - a) / DAY4) : 0;
+  function lentDyn(i) {
+    let d = (i == null ? void 0 : i.dynamicFields) || {};
+    try {
+      if (typeof d === "string") d = JSON.parse(d);
+      if (typeof d === "string") d = JSON.parse(d);
+    } catch (e) {
+      d = {};
+    }
+    d = d && typeof d === "object" ? d : {};
+    const received = (Array.isArray(d.received) ? d.received : []).map((p) => ({ date: dayText(toDay(p == null ? void 0 : p.date)), amount: num2(p == null ? void 0 : p.amount) })).filter((p) => p.date && p.amount > 0);
+    return __spreadProps(__spreadValues({}, d), {
+      rateKind: ["year", "month"].includes(d.rateKind) ? d.rateKind : "none",
+      rate: num2(d.rate),
+      backKind: ["once", "monthly"].includes(d.backKind) ? d.backKind : "open",
+      monthly: num2(d.monthly),
+      received
+    });
+  }
+  var yearRate = (kind, rate) => kind === "month" ? num2(rate) * 12 : kind === "year" ? num2(rate) : 0;
+  function lentNow(i, now = /* @__PURE__ */ new Date()) {
+    const d = lentDyn(i), today = toDay(now);
+    const given = Math.max(0, num2(i == null ? void 0 : i.investedAmount));
+    const givenOn = toDay(d.givenOn);
+    const r = yearRate(d.rateKind, d.rate) / 100;
+    const grow = (p, a, b) => !givenOn || !(r > 0) ? 0 : d.rateKind === "month" ? p * (r / 12) * monthsBetween(a, b) : p * r * (daysBetween(a, b) / 365);
+    const pays = d.received.map((p) => ({ date: toDay(p.date), amount: p.amount })).filter((p) => p.date <= today).sort((a, b) => a.date - b.date);
+    let left = given, due = 0, earned = 0, at = givenOn || today;
+    for (const p of pays) {
+      const upTo = p.date > at ? p.date : at;
+      const add2 = grow(left, at, upTo);
+      due += add2;
+      earned += add2;
+      at = upTo;
+      const toInterest = Math.min(p.amount, due);
+      due -= toInterest;
+      left = Math.max(0, left - (p.amount - toInterest));
+    }
+    const add = grow(left, at, today > at ? today : at);
+    due += add;
+    earned += add;
+    const received = pays.reduce((t, p) => t + p.amount, 0);
+    const status = String((i == null ? void 0 : i.status) || "Active");
+    const closed = status === "Repaid" || status === "Written off" ? status : "";
+    const owed = closed ? 0 : Math.max(0, Math.round(left + due));
+    let next = null, missed = 0;
+    if (!closed && owed > 0) {
+      if (d.backKind === "once") next = toDay(d.dueDate);
+      else if (d.backKind === "monthly" && d.monthly > 0) {
+        const first = toDay(d.firstDue) || (givenOn ? addMonths(givenOn, 1) : null);
+        if (first) {
+          const paidFor = Math.floor((received + 0.5) / d.monthly);
+          next = addMonths(first, paidFor);
+          let k = paidFor;
+          while (k < paidFor + 600 && addMonths(first, k) < today) {
+            missed += 1;
+            k += 1;
+          }
+        }
+      }
+    }
+    const late = next && next < today ? daysBetween(next, today) : 0;
+    const ahead = next && next >= today ? daysBetween(today, next) : null;
+    return {
+      given,
+      givenOn,
+      rate: yearRate(d.rateKind, d.rate),
+      rateKind: d.rateKind,
+      interest: Math.round(earned),
+      interestDue: Math.round(due),
+      left: Math.round(left),
+      received,
+      owed,
+      closed,
+      plan: d.backKind,
+      due: next,
+      late,
+      soon: ahead != null && ahead <= 7,
+      inDays: ahead,
+      monthly: d.monthly,
+      missed,
+      dyn: d
+    };
+  }
+  var isFamilyLoan = (l) => /^from family or friend$/i.test(String((l == null ? void 0 : l.liabilityType) || "").trim());
+  var asLent = (l) => {
+    const d = lentDyn(l);
+    return { investedAmount: Number(d.amount) || 0, status: (l == null ? void 0 : l.status) === "Closed" || (l == null ? void 0 : l.status) === "Inactive" ? "Repaid" : "Active", dynamicFields: d };
+  };
+  var loanNow = (l, now = /* @__PURE__ */ new Date()) => lentNow(asLent(l), now);
+
   // src/server/goalsForEmail.js
   var r0 = (x) => Math.round(Number(x) || 0);
   function forEmail(raw) {
@@ -2322,6 +2442,33 @@ var CFGoals = (() => {
       move: (s == null ? void 0 : s.move) || null
     };
     return { byId, plans, mappings: pool.mappings, family: r.plan.family, steps, all: allGoalsToday(plans), add };
+  }
+  var dayOf2 = (d) => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
+  function lending(raw, nowMs) {
+    const now = nowMs ? new Date(nowMs) : /* @__PURE__ */ new Date();
+    const row = (id, name, member, s) => ({
+      id,
+      name: String(name || "").trim(),
+      member: member || "",
+      relation: String(s.dyn.relation || "").trim(),
+      phone: String(s.dyn.phone || "").trim(),
+      given: r0(s.given),
+      givenOn: dayOf2(s.givenOn),
+      owed: r0(s.owed),
+      interestDue: r0(s.interestDue),
+      rate: Number(s.rate) || 0,
+      plan: s.plan,
+      monthly: r0(s.monthly),
+      dueOn: dayOf2(s.due),
+      late: s.late || 0,
+      missed: s.missed || 0,
+      inDays: s.inDays == null ? null : s.inDays,
+      soon: !!s.soon,
+      received: r0(s.received)
+    });
+    const lent = (raw.otherInvList || []).filter((i) => isLent(i) && (!i.status || i.status === "Active")).map((i) => row(i.investmentId, i.investmentName, i.familyMemberName, lentNow(i, now))).filter((x) => x.owed > 0);
+    const borrowed = (raw.liabilityList || []).filter((l) => isFamilyLoan(l) && l.status === "Active").map((l) => row(l.liabilityId, l.lenderName, l.familyMemberName, loanNow(l, now))).filter((x) => x.owed > 0);
+    return { lent, borrowed };
   }
   return __toCommonJS(goalsForEmail_exports);
 })();

@@ -520,6 +520,17 @@ function buildDashboardReportData() {
     const allStockHoldings = getAllStockHoldingsData() || [];
     const allOtherInv = getAllInvestments() || [];
     const allLiabilities = getAllLiabilities() || [];
+    // money lent, and loans from family or friends: what is owed today, worked out every day as in the app (the sheet
+    // keeps the amount as it was when last saved), so net worth, the tables and the dates match the app
+    var lendingNow = null;
+    try {
+      lendingNow = cfGoalsEngine_().lending(JSON.parse(JSON.stringify({ otherInvList: allOtherInv, liabilityList: allLiabilities })));
+      var lentOwed = {}, loanOwed = {};
+      lendingNow.lent.forEach(function (x) { lentOwed[x.id] = x.owed; });
+      lendingNow.borrowed.forEach(function (x) { loanOwed[x.id] = x.owed; });
+      allOtherInv.forEach(function (i) { if (lentOwed[i.investmentId] != null) i.currentValue = lentOwed[i.investmentId]; });
+      allLiabilities.forEach(function (l) { if (loanOwed[l.liabilityId] != null) l.outstandingBalance = loanOwed[l.liabilityId]; });
+    } catch (e) { log('Lending today: ' + e); lendingNow = null; }
     const allInsurance = getAllInsurancePolicies() || [];
     const allGoals = getAllGoals() || [];
     let allGoalMappings = [];
@@ -908,8 +919,11 @@ function buildDashboardReportData() {
           if (Math.abs(drift) > threshold) {
             rebalanceItems.push({
               fundName: _splitFundName(h.fundName),
-              portfolioName: p.portfolioName,
+              portfolioId: p.portfolioId,
+              portfolioName: String(p.portfolioName || '').replace(/^PFL-/, ''),
               ownerName: p.ownerName,
+              platform: p.platformBroker || '',
+              threshold: Math.round(threshold),
               currentPct: Math.round(currentPct),
               targetPct: Math.round(targetPct),
               drift: Math.round(drift),
@@ -1040,7 +1054,7 @@ function buildDashboardReportData() {
     try { goalSettings = getAllSettings() || {}; } catch (e) { goalSettings = {}; }
     var goalJson = function (v) { try { return JSON.parse(v || '{}') || {}; } catch (e) { return {}; } };
     var allWithExtras = goalsWithExtras_(activeGoals, goalJson(goalSettings.GoalExtras));
-    var goalPlansById = {}, goalMoves = { steps: [] }, goalAdd = { any: false, goals: [] }, goalLinks = allGoalMappings;
+    var goalPlansById = {}, goalMoves = { steps: [] }, goalAdd = { any: false, goals: [] }, goalLinks = allGoalMappings, goalAll = null;
     // the SIPs from the statement, as in the app (a stopped SIP no longer counts for the goals)
     var sipTxns = []; try { sipTxns = getAllMFTransactions() || []; } catch (e) { sipTxns = []; }
     var pInfo = function(pid) { var p = activeMFPortfolios.filter(function(x) { return x.portfolioId === pid; })[0] || {}; return { name: String(p.portfolioName || '').replace(/^PFL-/, ''), owner: p.ownerName || '', platform: p.platformBroker || '' }; };
@@ -1054,7 +1068,7 @@ function buildDashboardReportData() {
         otherInvList: allOtherInv, assetAllocations: allAssetAllocations, members: allMembers,
         investmentAccounts: allInvestmentAccounts, goalPortfolioMappings: allGoalMappings, settings: goalSettings
       })));
-      mv = eng ? { byId: eng.byId, steps: eng.steps, family: eng.family, add: eng.add, running: eng.add.running }
+      mv = eng ? { byId: eng.byId, steps: eng.steps, family: eng.family, add: eng.add, running: eng.add.running, all: eng.all }
         : { byId: {}, steps: [], family: null, add: { any: false, goals: [] }, running: 0 };   // no goals
       if (eng && eng.mappings) goalLinks = eng.mappings;   // what the app would save when it opens
       log('Goals: worked out by the app\'s goals code');
@@ -1068,7 +1082,10 @@ function buildDashboardReportData() {
       }
       goalPlansById = mv.byId;
       goalAdd = goalAddForEmail_(mv, pInfo);
-      var fRow = function(r) { return { fundName: r.fund ? r.fund.fundName : '', portfolioName: pInfo(r.portfolioId || (r.fund && r.fund.portfolioId)).name, units: r.units, value: Math.round(r.value || 0), nav: r.fund ? goalNavOf_(r.fund) : 0, all: !!r.all }; };
+      // all goals together today, as the Goals page's top card: needed vs held, in debt and in equity
+      if (mv.all) goalAll = { need: Math.round(mv.all.need), has: Math.round(mv.all.has), short: Math.round(mv.all.short || 0),
+        debtNeed: Math.round(mv.all.debtNeed), debtHave: Math.round(mv.all.debtHave), eqNeed: Math.round(mv.all.eqNeed), eqHave: Math.round(mv.all.eqHave), locked: Math.round(mv.all.locked || 0) };
+      var fRow = function(r) { return { fundName: r.fund ? r.fund.fundName : '', portfolioId: r.portfolioId || (r.fund && r.fund.portfolioId) || '', portfolioName: pInfo(r.portfolioId || (r.fund && r.fund.portfolioId)).name, units: r.units, value: Math.round(r.value || 0), nav: r.fund ? goalNavOf_(r.fund) : 0, all: !!r.all }; };
       if (mv.family) goalMoves = { haveEq: Math.round(mv.family.haveEq), needEq: Math.round(mv.family.needEq), status: mv.family.status,
         steps: mv.steps.filter(function(st) { return st.t === 'protect' || st.toSafe; }).map(function(st) {
           var pi = pInfo(st.portfolioId);
@@ -1079,6 +1096,7 @@ function buildDashboardReportData() {
           return { t: st.t, goalId: st.goal ? st.goal.goalId : '', portfolioId: st.portfolioId, portfolioName: pi.name, owner: st.owner && st.owner !== st.portfolioId ? st.owner : pi.owner, platform: pi.platform,
             manyPortfolios: Object.keys(ports).length > 1, split: !!st.split,   // a goal's "Make it safer" in more than one person's funds: one step each
             goalName: st.goal ? st.goal.goalName : '', goalYears: st.years || 0, eqNow: st.eqNow, eqTarget: st.eqTarget,
+            helps: (st.helps || []).map(function(g) { return g.goalName; }),   // a family switch: the goals it makes safer
             total: Math.round(st.total), sells: st.sells.map(fRow), buyFund: buyFund ? buyFund.fundName : '',
             buyPortfolioName: buyFund ? pInfo(buyFund.portfolioId).name : (buy ? pInfo(buy.portfolioId).name : pi.name) };
         }) };
@@ -1185,7 +1203,9 @@ function buildDashboardReportData() {
           description: r.description,
           dueDate: r.dueDate,
           days: days,
-          priority: r.priority
+          priority: r.priority,
+          familyMember: r.familyMember || r.familyMemberName || '',
+          advanceNoticeDays: r.advanceNoticeDays
         });
       }
     });
@@ -1317,6 +1337,12 @@ function buildDashboardReportData() {
       activeGoals: activeGoals,
       goalHealth: goalHealth,
       goalAdd: goalAdd,     // the goals short today, all together: { any, goals, running }
+      goalAll: goalAll,     // all goals together today: { need, has, short, debtNeed, debtHave, eqNeed, eqHave, locked } (null when the server copy ran)
+      // money lent and loans from family or friends, as the app shows them today: { lent: [row], borrowed: [row] }
+      lending: lendingNow,
+      // the family's safety plan (Capital Friends > Safety plan): { contacts: [{ name, who, phone }], folder: { id }, places }
+      safety: (function () { try { var v = JSON.parse(getSetting('SafetyPlan') || '{}') || {}; return { contacts: (v.contacts || []).filter(function (c) { return c && String(c.name || '').trim(); }),
+        folder: v.folder || {}, places: v.places || {} }; } catch (e) { return { contacts: [], folder: {}, places: {} }; } })(),
       goalMoves: goalMoves,
       upcomingReminders: upcomingReminders.slice(0, 10),
       topGainers: topGainers,

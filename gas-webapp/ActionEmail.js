@@ -1,0 +1,354 @@
+/**
+ * ============================================================================
+ * ACTIONEMAIL.GS - "Action required": one email for everything that needs doing
+ * ============================================================================
+ * The family gets two emails. The Family Financial Blueprint (EmailTemplate.js, once a month) says what the family
+ * has, where it is, and what to do if something happens. This one comes only when something needs doing, at most
+ * once a day: dates coming up (insurance renewals, FD maturities, their own reminders), the goals' steps (add money,
+ * make goal money safer), the retirement buckets, funds that just crossed a level below their all-time high,
+ * portfolios to rebalance, the monthly statement, and the checkup (a missing nominee, the family emergency note).
+ *
+ * It uses the same template and look as the blueprint: buildDashboardPDFHTML(data) with data.mode = 'action'.
+ */
+
+var AE_CARD_ = 'background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:20px;';
+var AE_TH_ = 'padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;background:#f8fafc';
+var AE_TD_ = 'padding:10px;font-size:13px;color:#334155;border-top:1px solid #f1f5f9;vertical-align:top';
+var AE_DAY_ = 864e5;
+
+function _aeCard(inner) {
+  return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + AE_CARD_ + '"><tbody><tr><td style="padding:20px">' + inner + '</td></tr></tbody></table>';
+}
+function _aeBadge(text, col) {
+  return '<span style="background:' + _hexBg(col, 0.08) + ';color:' + col + ';font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;white-space:nowrap">' + text + '</span>';
+}
+function _aeDay(d) { return Utilities.formatDate(d, 'Asia/Kolkata', 'd MMM'); }
+function _aeIn(days) { return days < 0 ? (-days === 1 ? '1 day late' : -days + ' days late') : days === 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days'; }
+
+/** The note at the top: how many things to do (funds below their high are not counted: there is nothing to do). */
+function _actionNoteHTML(count, toKnow) {
+  var todo = count > 0;
+  var bg = todo ? '#fffbeb' : '#eff6ff', bd = todo ? '#fde68a' : '#bfdbfe', col = todo ? '#b45309' : '#1d4ed8';
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:' + bg + ';border:1px solid ' + bd + ';border-radius:10px;margin-bottom:16px"><tbody><tr><td style="padding:14px 18px">';
+  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
+  h += '<td style="vertical-align:top;width:28px;padding-right:10px"><div style="font-size:18px;line-height:1">' + (todo ? '&#128276;' : '&#128161;') + '</div></td>';
+  h += '<td style="vertical-align:top"><div style="font-size:13px;font-weight:700;color:' + col + ';margin-bottom:4px">'
+    + (todo ? 'Action required &middot; ' + count + ' thing' + (count === 1 ? '' : 's') + ' to do' : 'Good to know &middot; nothing to do') + '</div>';
+  h += '<div style="font-size:13px;color:#64748b;line-height:1.5">' + (todo
+    ? 'Everything that needs doing, in one email, the most urgent first.' + (toKnow ? ' At the end, something good to know.' : '') + ' Your Family Financial Blueprint still comes once a month.'
+    : 'Nothing needs doing. Some of your funds are well below their highest price: details below.') + '</div>';
+  h += '</td></tr></tbody></table></td></tr></tbody></table>';
+  return h;
+}
+
+/** Coming up: insurance renewals, FD maturities and the family's own reminders, by date. Two columns, so it fits a phone. */
+function _dueSoonHTML(items) {
+  if (!items || !items.length) return '';
+  var h = _secH('Coming up', '#d97706', _aeBadge(items.length + ' date' + (items.length > 1 ? 's' : ''), '#d97706'));
+  var td = 'padding:10px;border-top:1px solid #f1f5f9;vertical-align:top';
+  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate"><tbody>'
+    + '<tr style="background:#f8fafc"><td style="' + AE_TH_ + '">What</td><td style="' + AE_TH_ + ';text-align:right">Due</td></tr>';
+  items.forEach(function (it) {
+    var col = it.days <= 1 ? '#dc2626' : it.days <= 7 ? '#d97706' : '#64748b';   // late, today or tomorrow: red
+    var sub = [it.member, it.sub, it.amount ? formatEmailRupees(it.amount) : ''].filter(function (x) { return x; }).map(_escHtml).join(' &middot; ');
+    h += '<tr><td style="' + td + '"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(it.title) + '</div>' + (sub ? '<div style="font-size:12px;color:#64748b;margin-top:2px;line-height:1.45">' + sub + '</div>' : '') + '</td>'
+      + '<td style="' + td + ';text-align:right;white-space:nowrap"><div style="font-size:13px;font-weight:700;color:#1e293b">' + _aeDay(it.date) + '</div><div style="font-size:12px;color:' + col + ';margin-top:2px">' + _aeIn(it.days) + '</div></td></tr>';
+  });
+  return _aeCard(h + '</tbody></table>');
+}
+
+/** A numbered step heading, as in the app's "This month" card. */
+function _aeStepHead(n, title, sub) {
+  return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 10px"><tbody><tr>'
+    + '<td style="width:30px;vertical-align:top"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#7c3aed;color:#ffffff;font-size:12px;font-weight:700;line-height:22px;text-align:center">' + n + '</span></td>'
+    + '<td style="vertical-align:top"><div style="font-size:14px;font-weight:700;color:#1e293b;line-height:1.4">' + title + '</div>'
+    + (sub ? '<div style="font-size:12.5px;color:#64748b;line-height:1.5;margin-top:2px">' + sub + '</div>' : '') + '</td></tr></tbody></table>';
+}
+
+/** Units with Indian grouping and 3 decimals: 10723.6764 -> 10,723.676 */
+function _aeUnits(u) {
+  var t = (Math.floor(Number(u) * 1000) / 1000).toFixed(3).split('.');
+  var i = t[0], last3 = i.slice(-3), rest = i.slice(0, -3);
+  return (rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' : '') + last3 + '.' + t[1];
+}
+
+/**
+ * Financial goals, as the app's Goals > This month card: the same actions in the same order, each for all goals
+ * together. 1. Rebalance (equity to debt, one table per person), 2. Add money (pick one of three ways).
+ */
+function _goalActionsHTML(goalAdd, steps, moves) {
+  var hasAdd = goalAdd && goalAdd.any, list = steps || [];
+  if (!hasAdd && !list.length) return '';
+  var n = (list.length ? 1 : 0) + (hasAdd ? 1 : 0), k = 0;
+  var h = _secH('Financial goals', '#7c3aed', _aeBadge(n + ' action' + (n > 1 ? 's' : ''), '#7c3aed'));
+  h += '<div style="font-size:13px;color:#64748b;line-height:1.5;margin:-4px 0 16px">' + (n > 1 ? 'Do them in this order. ' : '') + 'Each one is for all your goals together: the money is shared, so these are the exact funds to use.</div>';
+  if (list.length) {
+    var total = list.reduce(function (t, st) { return t + (st.total || 0); }, 0);
+    var helps = [];
+    list.forEach(function (st) { (st.goalName ? [st.goalName] : []).concat(st.helps || []).forEach(function (g) { if (g && helps.indexOf(g) < 0) helps.push(g); }); });
+    h += _aeStepHead(++k, 'Rebalance: move ' + formatEmailRupees(total) + ' from equity to debt',
+      helps.length ? 'Makes ' + helps.map(escHtml_).join(', ') + ' safer: money needed soon should not be in equity, where a fall just before its date would hurt.'
+        : 'All goals together hold more equity than their plan.');
+    h += '<div style="margin:0 0 4px">';
+    list.forEach(function (st, i) { h += _goalStepHTML(st, i); });
+    h += '<div style="font-size:12px;color:#94a3b8;line-height:1.5;margin-top:8px">Import your latest statement first, so the units are today&rsquo;s. Sell in units, then buy with that money in the same person&rsquo;s name.</div></div>';
+  }
+  if (hasAdd) {
+    if (list.length) h += '<div style="border-top:1px solid #f1f5f9;margin:16px 0"></div>';
+    var debtFirst = (goalAdd.buys || []).some(function (b) { return b.kind === 'debt'; });
+    h += _aeStepHead(++k, 'Add money: pick one', 'Either one is enough. It counts for all goals together' + (debtFirst ? ': it goes into debt or liquid funds first, because that is what your goals are short of today.' : '.'));
+    h += _goalAddBoxHTML(goalAdd, true, { noHead: true, noButton: true });
+  }
+  h += '<div style="margin-top:16px"><a href="https://capitalfriends.in/goals?tab=month" style="display:inline-block;background:#7c3aed;color:#ffffff;font-size:13px;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:8px">See the steps in Capital Friends &rsaquo;</a></div>';
+  return _aeCard(h);
+}
+
+/** One person's part of the rebalance: what to sell (in units) and what to buy, in their name. Two columns, so it fits a phone. */
+function _goalStepHTML(st, i) {
+  var where = [st.portfolioName, st.owner && st.portfolioName.indexOf(String(st.owner).split(' ')[0]) < 0 ? st.owner : '', st.platform].filter(function (x) { return x; }).join(' · ');
+  var td = 'padding:10px;border-top:1px solid #f1f5f9;vertical-align:top';
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate;margin-top:' + (i ? '10px' : '0') + '"><tbody>'
+    + '<tr style="background:#f8fafc"><td style="padding:8px 10px;font-size:12px;font-weight:700;color:#334155">' + escHtml_(where) + '</td>'
+    + '<td style="padding:8px 10px;font-size:12px;font-weight:700;color:#334155;text-align:right;white-space:nowrap">' + formatEmailRupees(st.total) + '</td></tr>';
+  (st.sells || []).forEach(function (r) {
+    h += '<tr><td style="' + td + '">' + _aeBadge('SELL', '#dc2626') + ' <span style="font-size:13px;font-weight:600;color:#1e293b">' + escHtml_(_splitFundName(r.fundName)) + '</span></td>'
+      + '<td style="' + td + ';text-align:right;white-space:nowrap"><div style="font-size:13px;font-weight:700;color:#1e293b">' + (r.units == null ? '&ndash;' : (r.all ? 'all ' : '') + _aeUnits(r.units) + ' <span style="font-weight:400;color:#64748b">units</span>') + '</div>'
+      + '<div style="font-size:12px;color:#64748b;margin-top:1px">&asymp; ' + formatEmailRupees(r.value) + '</div></td></tr>';
+  });
+  h += '<tr><td style="' + td + '">' + _aeBadge('BUY', '#059669') + ' <span style="font-size:13px;font-weight:600;color:#1e293b">' + (st.buyFund ? escHtml_(_splitFundName(st.buyFund)) : 'A liquid or debt fund of your choice') + '</span>'
+    + '<div style="font-size:12px;color:#64748b;margin-top:3px">with the money from the sale</div></td>'
+    + '<td style="' + td + ';text-align:right;white-space:nowrap"><div style="font-size:13px;font-weight:700;color:#059669">' + formatEmailRupees(st.total) + '</div></td></tr>';
+  return h + '</tbody></table>';
+}
+
+/** The monthly statement: ask CAMS for it, then import it. */
+function _casCardHTML(cas) {
+  if (!cas) return '';
+  var h = _secH('Monthly statement', '#7c3aed');
+  casSteps_().forEach(function (it, i) {
+    h += '<div style="padding:' + (i ? '10px' : '0') + ' 0 10px;' + (i ? 'border-top:1px solid #f1f5f9;' : '') + '"><div style="font-size:13px;font-weight:700;color:#1e293b">' + escHtml_(it.title) + '</div>'
+      + '<div style="font-size:13px;color:#475569;line-height:1.5;margin-top:2px">' + escHtml_(it.description) + '</div></div>';
+  });
+  if (cas.since) h += '<div style="font-size:12px;color:#94a3b8;margin:2px 0 12px">' + escHtml_(cas.since) + '</div>';
+  h += '<a href="' + CAMS_CAS_URL_ + '" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:9px 14px;border-radius:8px;margin-right:8px">Open CAMS &rsaquo;</a>'
+    + '<a href="' + APP_IMPORT_URL_ + '" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:9px 14px;border-radius:8px">Import in Capital Friends &rsaquo;</a>';
+  return _aeCard(h);
+}
+
+/** The checkup: what the family is missing (cover, nominees, the emergency note, a Will). */
+function _checkupHTML(items) {
+  if (!items || !items.length) return '';
+  var h = _secH('Financial checkup', '#dc2626');
+  items.forEach(function (it, i) {
+    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + (i ? 'border-top:1px solid #f1f5f9;' : '') + '"><tbody><tr>'
+      + '<td style="width:30px;padding:10px 0;vertical-align:top"><div style="width:22px;height:22px;background:' + _hexBg(it.col, 0.1) + ';border-radius:50%;text-align:center;line-height:22px;font-size:12px">&#9888;</div></td>'
+      + '<td style="padding:10px 8px;vertical-align:top"><div style="font-size:13px;font-weight:700;color:' + it.col + ';margin-bottom:2px">' + _escHtml(it.title) + '</div><div style="font-size:12px;color:#64748b;line-height:1.45">' + _escHtml(it.desc) + '</div></td>'
+      + '<td style="padding:10px 0;vertical-align:middle;text-align:right;width:84px">' + _aeBadge(it.sev, it.col) + '</td></tr></tbody></table>';
+  });
+  return _aeCard(h);
+}
+
+/**
+ * Good to know (nothing to do): funds the family holds that are well below their highest NAV. Last in the email,
+ * after a divider, in calm colours, so nobody reads it as an alarm or as advice to buy.
+ */
+function _goodToKnowHTML(list) {
+  if (!list || !list.length) return '';
+  var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:4px 0 16px"><tbody><tr>'
+    + '<td style="border-top:1px solid #cbd5e1;width:40%"></td>'
+    + '<td style="padding:0 12px;white-space:nowrap;font-size:11px;font-weight:700;letter-spacing:1.2px;color:#64748b;text-align:center">GOOD TO KNOW &middot; NOTHING TO DO</td>'
+    + '<td style="border-top:1px solid #cbd5e1;width:40%"></td></tr></tbody></table>';
+  var c = _secH('Funds below their high', '#2563eb');
+  c += '<div style="font-size:13px;color:#64748b;line-height:1.5;margin:-4px 0 12px">Funds you hold whose price (NAV) is well below its highest. Markets go up and down, so this is normal. If you were already planning to add money to one of them, it costs less now.</div>';
+  c += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate"><tbody>'
+    + '<tr style="background:#f8fafc"><td style="' + AE_TH_ + '">Fund</td><td style="' + AE_TH_ + ';text-align:right">Below its high</td></tr>';
+  list.forEach(function (bo) {
+    c += '<tr><td style="padding:10px;border-top:1px solid #f1f5f9;vertical-align:top"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(bo.fundName)
+      + (bo.isNew ? ' <span style="background:#eff6ff;color:#1d4ed8;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;margin-left:2px">NEW</span>' : '') + '</div>'
+      + '<div style="font-size:12px;color:#64748b;margin-top:2px">' + (bo.portfolios && bo.portfolios.length ? bo.portfolios.map(_escHtml).join(', ') : _escHtml(bo.portfolioName)) + '</div></td>'
+      + '<td style="padding:10px;border-top:1px solid #f1f5f9;text-align:right;vertical-align:top;white-space:nowrap;font-size:14px;font-weight:700;color:#334155">' + bo.belowATHPct.toFixed(1) + '%</td></tr>';
+  });
+  c += '</tbody></table>';
+  return h + _aeCard(c);
+}
+
+// ── The monthly statement ────────────────────────────────────────────────
+
+/** The two steps of the monthly statement, as in the old reminder email. */
+function casSteps_() {
+  return [
+    { title: '1. Ask CAMS for your statement', description: 'On the CAMS website choose Detailed statement, the period from your last import (or 01-Jan-2000), with zero-balance folios, and your email. It arrives as a PDF with your password.' },
+    { title: '2. Import it in Capital Friends', description: 'Mutual Funds \u2192 Import statement: choose the PDF, type the password. New SIPs, SWPs and switches are added; nothing you have is duplicated.' }
+  ];
+}
+
+/**
+ * Is the monthly statement due today? On the day chosen in Settings (else 5 days after the last SIP date of the
+ * month), once a month, only after the first import. Returns { day, since } or null.
+ */
+function casDueToday_(today) {
+  today = today || new Date();
+  if (String(getSetting('CasReminder') || 'ON').toUpperCase() !== 'ON') return null;
+  var txAll = []; try { txAll = getAllMFTransactions() || []; } catch (e) { }
+  if (!txAll.length) return null;
+  var sipMax = 0, yearAgo = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate()), last = null;
+  txAll.forEach(function (t) {
+    var d = incomeParseDay_(t.date); if (!d) return;
+    if (!last || d > last) last = d;
+    if (String(t.type).toUpperCase() === 'BUY' && /SIP/i.test(t.transactionType || '') && d >= yearAgo && d.getDate() > sipMax) sipMax = d.getDate();
+  });
+  var day = Math.min(28, Math.max(1, parseInt(getSetting('CasReminderDay'), 10) || (sipMax ? sipMax + 5 : 10)));
+  if (today.getDate() < day) return null;
+  if (settingDay_(getSetting('CasReminderSent'), 'yyyy-MM') === Utilities.formatDate(today, Session.getScriptTimeZone(), 'yyyy-MM')) return null;
+  return { day: day, since: last ? 'Your last statement in the app ends on ' + incomeFmtDate_(last) + '.' : '' };
+}
+
+// ── What goes in it ──────────────────────────────────────────────────────
+
+/**
+ * Everything that needs doing today, from the report data (buildDashboardReportData). The email is sent only when
+ * this has something new or due today; the rules for that are in sendActionEmail_.
+ */
+function buildActionEmailData_(rep, today) {
+  today = today || new Date();
+  var t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  var daysTo = function (v) { var d = v instanceof Date ? v : new Date(v); if (isNaN(d.getTime())) return null; return { d: d, n: Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - t0) / AE_DAY_) }; };
+  var due = [];
+  // insurance renewals: 45 days ahead, so there is time to compare and pay
+  (rep.activeInsurance || []).forEach(function (p) {
+    var df = p.dynamicFields || {}, x = df.renewalDate ? daysTo(df.renewalDate) : null;
+    if (x && x.n >= 0 && x.n <= 45) due.push({ title: (p.policyType === 'Health' ? 'Health' : p.policyType === 'Term Life' ? 'Term' : String(p.policyType || '')) + ' insurance renewal', sub: [p.company, p.policyName].filter(Boolean).join(' · '), member: p.insuredMember, date: x.d, days: x.n, amount: Number(p.premium) || 0, key: 'ins:' + p.policyId + ':' + df.renewalDate });
+  });
+  // deposits that mature in the next 60 days: time to decide where the money goes
+  (rep.allOtherInvestments || []).forEach(function (o) {
+    var df = o.dynamicFields || {}, x = df.maturityDate ? daysTo(df.maturityDate) : null;
+    if (x && x.n >= 0 && x.n <= 60) due.push({ title: (o.investmentType || 'Deposit') + ' matures', sub: o.investmentName, member: o.familyMemberName || o.ownerName, date: x.d, days: x.n, amount: Number(o.currentValue) || 0, key: 'mat:' + o.investmentId + ':' + df.maturityDate });
+  });
+  // the family's own reminders, within their notice
+  (rep.upcomingReminders || []).forEach(function (r) {
+    var x = daysTo(r.dueDate); if (!x || x.n > (Number(r.advanceNoticeDays) || 7)) return;   // late ones stay until done
+    due.push({ title: r.title, sub: 'your reminder', member: r.familyMember || '', date: x.d, days: x.n, amount: 0, key: 'rem:' + r.reminderId + ':' + r.dueDate });
+  });
+  // money lent and loans from family or friends: due within a week, or late (worked out today, as in the app)
+  var lend = rep.lending || { lent: [], borrowed: [] };
+  (lend.lent || []).forEach(function (x) {
+    if (!x.dueOn || !(x.late > 0 || x.soon)) return;
+    var dd = daysTo(x.dueOn); if (!dd) return;
+    due.push({ title: x.name + (x.late > 0 ? ' is late paying back' : ' to pay back'), sub: [x.relation, x.plan === 'monthly' && x.monthly > 0 ? formatEmailRupees(x.monthly) + ' a month' : '', 'owes ' + formatEmailRupees(x.owed) + ' today'].filter(Boolean).join(' · '),
+      member: x.member, date: dd.d, days: x.late > 0 ? -x.late : dd.n, amount: 0, key: 'lent:' + x.id + ':' + x.dueOn });
+  });
+  (lend.borrowed || []).forEach(function (x) {
+    if (!x.dueOn || !(x.late > 0 || x.soon)) return;
+    var dd = daysTo(x.dueOn); if (!dd) return;
+    due.push({ title: x.late > 0 ? 'Paying ' + x.name + ' back is late' : 'Pay ' + x.name + ' back', sub: [x.relation, x.plan === 'monthly' && x.monthly > 0 ? formatEmailRupees(x.monthly) + ' a month' : '', formatEmailRupees(x.owed) + ' owed today'].filter(Boolean).join(' · '),
+      member: x.member, date: dd.d, days: x.late > 0 ? -x.late : dd.n, amount: 0, key: 'flend:' + x.id + ':' + x.dueOn });
+  });
+  (rep.activeGoals || []).forEach(function (g) {
+    if (g.status === 'Achieved' || g.goalType === 'Emergency Fund' || !g.targetDate) return;
+    var x = daysTo(g.targetDate); if (!x || x.n < -30 || x.n > 90) return;
+    due.push({ title: (g.goalName || 'Goal') + ': its date', sub: x.n > 0 ? 'Goals in the app shows the withdraw steps' : 'Withdraw in the app, then mark it done', member: '', date: x.d, days: x.n, amount: 0, key: 'goal:' + g.goalId + ':' + g.targetDate });
+  });
+  due.sort(function (a, b) { return a.days - b.days; });
+
+  var steps = (rep.goalMoves && rep.goalMoves.steps) || [];
+  var buckets = []; try { buckets = bucketActionItems_(today) || []; } catch (e) { buckets = []; }
+  var cas = casDueToday_(today);
+  // the checkup: what the family would miss most on a bad day
+  var check = [], pol = rep.activeInsurance || [];
+  var ptype = function (p) { return String(p.policyType || '').toLowerCase(); };
+  if (!(rep.safety && (rep.safety.contacts || []).length))
+    check.push({ sev: 'IMPORTANT', col: '#dc2626', title: 'Add whom your family should call first', desc: 'The people your family should call on a hard day. They open "In an emergency" in the Family Financial Blueprint every family member gets. Capital Friends: Family > Safety plan.' });
+  if (!pol.some(function (p) { return ptype(p) === 'term life' || ptype(p) === 'life insurance'; }))
+    check.push({ sev: 'CRITICAL', col: '#dc2626', title: 'No term life insurance', desc: 'Your family would lose your income. A term plan of 10 to 15 times your yearly income covers it.' });
+  if (!(rep.healthCover > 0)) check.push({ sev: 'CRITICAL', col: '#dc2626', title: 'No health insurance', desc: 'One hospital stay can use up years of savings. A family floater of at least 10 lakh covers most of it.' });
+  else if (rep.healthCover < 500000) check.push({ sev: 'WARNING', col: '#d97706', title: 'Health cover is ' + formatEmailRupees(rep.healthCover), desc: 'A single hospital stay can cost more than this. A top-up policy raises the cover for a small premium.' });
+  pol.forEach(function (p) {
+    if (/term|life|health/.test(ptype(p)) && !String(p.nominee || '').trim())
+      check.push({ sev: 'WARNING', col: '#d97706', title: 'No nominee on ' + (p.policyName || p.policyType), desc: (p.company ? p.company + ' ' : 'The insurer ') + 'needs a nominee for a quick claim. Add one with the insurer, then in Capital Friends.' });
+  });
+  var buy = rep.buyOpportunities || [];
+  // a portfolio that the goals' move changes this time is left out of Portfolio rebalance: the move sells its funds,
+  // so its fund shares change; its rebalance shows again after the next statement
+  var touched = {};
+  steps.forEach(function (st) { if (st.portfolioId) touched[st.portfolioId] = st.portfolioName; (st.sells || []).forEach(function (r) { if (r.portfolioId) touched[r.portfolioId] = r.portfolioName; }); });
+  var reb = (rep.rebalanceItems || []).filter(function (r) { return !touched[r.portfolioId]; });
+  var rebSkipped = []; (rep.rebalanceItems || []).forEach(function (r) { if (touched[r.portfolioId] && rebSkipped.indexOf(r.portfolioName) < 0) rebSkipped.push(r.portfolioName); });
+  var count = due.length + (rep.goalAdd && rep.goalAdd.any ? 1 : 0) + steps.length + buckets.length + (reb.length ? 1 : 0) + (cas ? 1 : 0) + check.length;
+  return { mode: 'action', dueSoon: due, goalSteps: steps, bucketItems: buckets, cas: cas, checkup: check, rebalanceItems: reb, rebalanceSkipped: rebSkipped, actionCount: count };
+}
+
+// ── When it is sent ──────────────────────────────────────────────────────
+// One "Action required" email instead of the separate bucket, statement, goal de-risk and reminder emails. It goes to
+// the person who looks after the money (alertRecipients_), at most once a day, and only when there is something new:
+// a date whose notice starts, the same date again on its day, a new goal step, a new bucket action, the month's
+// statement, a new checkup item. Something still open is mentioned again after a while (a late date or a goal step
+// after a week; Add money and a portfolio rebalance after a month), never every day. Funds below their high never send
+// it on their own: they come along at the end as "good to know". The checkup is sent once, then only with other things.
+// The switches in Settings > Alerts & reminders still work: a part that is off is left out.
+// Settings['ActionEmailSent'] = { day: 'yyyy-mm-dd' (the last email), keys: { key: { first, last } } }.
+var ACTION_REMIND_DAYS_ = { due: 7, step: 14, bucket: 7, add: 30, reb: 30 };
+function actionEmailOn_() { return String(getSetting('ActionEmail') || 'ON').toUpperCase() !== 'OFF'; }
+
+/** every open item's key and how often it may come back (days; 0: never on its own) */
+function actionEmailKeys_(rep, ad) {
+  var out = [];
+  (ad.dueSoon || []).forEach(function (it) { out.push({ k: it.key + (it.days <= 0 ? ':day' : ''), every: it.days < 0 ? ACTION_REMIND_DAYS_.due : 0 }); });
+  (ad.goalSteps || []).forEach(function (st) { out.push({ k: st.t === 'protect' ? 'goal:' + st.goalId + ':eq' + st.eqTarget : 'family:' + st.portfolioId, every: ACTION_REMIND_DAYS_.step }); });
+  if (rep.goalAdd && rep.goalAdd.any) out.push({ k: 'add:' + Math.round((Number(rep.goalAdd.lump) || 0) / 50000), every: ACTION_REMIND_DAYS_.add });   // a much bigger shortfall is new
+  (ad.bucketItems || []).forEach(function (it) { out.push({ k: 'bucket:' + it.key, every: ACTION_REMIND_DAYS_.bucket }); });
+  if (ad.cas) out.push({ k: 'cas:' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM'), every: 0 });
+  (ad.rebalanceItems || []).forEach(function (r) { out.push({ k: 'reb:' + r.portfolioId, every: ACTION_REMIND_DAYS_.reb }); });
+  (ad.checkup || []).forEach(function (c) { out.push({ k: 'check:' + c.title, every: 0, quiet: true }); });
+  return out;
+}
+
+/**
+ * Called by the daily background job (MasterDataSync.dailyUserSync). Returns { sent, reason }.
+ * @param today  for tests; @param dry  true: work it out, send nothing, save nothing (returns the email too)
+ */
+function sendActionEmail_(today, dry) {
+  today = today || new Date();
+  if (!actionEmailOn_()) return { sent: 0, reason: 'off' };
+  var tz = Session.getScriptTimeZone(), todayKey = Utilities.formatDate(today, tz, 'yyyy-MM-dd');
+  var mem = incomeJson_(getSetting('ActionEmailSent'), {});
+  var seen = (mem && mem.keys) || {};
+  if (mem.day === todayKey && !dry) return { sent: 0, reason: 'sent today' };   // the sync runs 3 times a day
+  var rep = buildDashboardReportData();
+  if (!rep) return { sent: 0, reason: 'no data' };
+  var ad = buildActionEmailData_(rep, today);
+  // the switches in Settings > Alerts & reminders
+  if (String(getSetting('AlertsBuckets') || 'ON').toUpperCase() === 'OFF') ad.bucketItems = [];
+  if (String(getSetting('AlertsGoals') || 'ON').toUpperCase() === 'OFF') { ad.goalSteps = []; rep = Object.assign({}, rep, { goalAdd: { any: false, goals: [] } }); }
+  var keys = actionEmailKeys_(rep, ad);
+  var ago = function (day) { return day ? Math.round((today - new Date(day + 'T00:00:00')) / 864e5) : 1e9; };
+  var fresh = keys.filter(function (x) { return !seen[x.k] && !x.quiet; });
+  var newCheck = keys.filter(function (x) { return x.quiet && !seen[x.k]; });
+  var again = keys.filter(function (x) { return seen[x.k] && x.every > 0 && ago(seen[x.k].last) >= x.every; });
+  // forget what is done, so if it comes back it is new again
+  var next = {}; keys.forEach(function (x) { if (seen[x.k]) next[x.k] = seen[x.k]; });
+  var send = fresh.length > 0 || again.length > 0 || newCheck.length > 0;
+  if (!send) { if (!dry) updateSetting('ActionEmailSent', JSON.stringify({ day: mem.day || '', keys: next })); return { sent: 0, reason: 'nothing new' }; }
+  ad.actionCount = (ad.dueSoon || []).length + (rep.goalAdd && rep.goalAdd.any ? 1 : 0) + (ad.goalSteps || []).length + (ad.bucketItems || []).length
+    + ((ad.rebalanceItems || []).length ? 1 : 0) + (ad.cas ? 1 : 0) + (ad.checkup || []).length;
+  var html = buildDashboardPDFHTML(Object.assign({}, rep, ad));
+  var first = (ad.dueSoon || [])[0], firstTitle = first ? first.title : (ad.goalSteps || []).length ? 'make your goal money safer' : rep.goalAdd && rep.goalAdd.any ? 'your goals need more money'
+    : (ad.bucketItems || []).length ? ad.bucketItems[0].title : ad.cas ? 'your monthly mutual fund statement' : (ad.rebalanceItems || []).length ? 'rebalance a portfolio' : (ad.checkup || [])[0] ? ad.checkup[0].title : 'something to do';
+  var reminder = !fresh.length && !newCheck.length;
+  var subject = 'Capital Friends' + (reminder ? ' reminder' : '') + ': ' + ad.actionCount + ' thing' + (ad.actionCount === 1 ? '' : 's') + ' to do' + ' \u00b7 ' + firstTitle;
+  if (dry) return { sent: 0, reason: 'dry', subject: subject, html: html, fresh: fresh.map(function (x) { return x.k; }), again: again.map(function (x) { return x.k; }) };
+  var recipients = alertRecipients_();
+  if (!recipients.length) return { sent: 0, reason: 'no recipient' };
+  var text = 'You have ' + ad.actionCount + ' thing(s) to do. Open Capital Friends to see them: https://capitalfriends.in/action-items';
+  var n = 0;
+  recipients.forEach(function (r) {
+    try { GmailApp.sendEmail(r.email, subject, text, { htmlBody: html, name: 'Capital Friends' }); n++; }
+    catch (e) { log('sendActionEmail_ to ' + r.email + ': ' + e); }
+  });
+  if (n) {
+    keys.forEach(function (x) { var r0 = next[x.k]; next[x.k] = { first: r0 ? r0.first : todayKey, last: todayKey }; });
+    updateSetting('ActionEmailSent', JSON.stringify({ day: todayKey, keys: next }));
+    // the month's statement is now asked for in here: the old reminder's own note says it was sent
+    if (ad.cas) updateSetting('CasReminderSent', Utilities.formatDate(today, tz, 'yyyy-MM'));
+  }
+  return { sent: n, reason: reminder ? 'reminder' : 'new', keys: keys.length };
+}

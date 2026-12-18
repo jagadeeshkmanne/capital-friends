@@ -502,14 +502,14 @@ function AlertsCard() {
     <Card>
       <CardHeader icon={<BellRing size={14} />} title="Alerts & Reminders" />
       <div className="px-4 py-4 space-y-4">
-        <p className="text-xs text-[var(--text-dim)]">Separate short emails, only when something needs doing. The family report above is not changed. They need Daily updates ON.</p>
+        <p className="text-xs text-[var(--text-dim)]">One Action required email, only when something needs doing and at most once a day: dates coming up, your reminders, goal steps, these alerts and the checkup. Something still open comes back after a week, never daily. Turn a part off below. It needs Daily updates ON.</p>
         <div className="space-y-1">
           <Row label="Retirement & income alerts"><Toggle on={buckets} set={setBuckets} /></Row>
-          <p className="text-[11px] text-[var(--text-dim)]">Bucket refill due, Income running low or short, FD matured, EPF, check your savings balance. Reminders until it's done.</p>
+          <p className="text-[11px] text-[var(--text-dim)]">Bucket refill due, Income running low or short, FD matured, EPF, check your savings balance. Comes back after a week until it's done.</p>
         </div>
         <div className="space-y-1">
           <Row label="Goal de-risk alerts"><Toggle on={goalsAl} set={setGoalsAl} /></Row>
-          <p className="text-[11px] text-[var(--text-dim)]">When a goal within 5 years holds more than 20 points more equity than its glide path, or all goals together are 10 points off. Reminder every 14 days until it's back in line.</p>
+          <p className="text-[11px] text-[var(--text-dim)]">When a goal within 5 years holds more than 20 points more equity than its glide path, or all goals together are 10 points off. Comes back every 14 days until it's back in line.</p>
         </div>
         <div className="space-y-1">
           <Row label="Monthly CAS import reminder"><Toggle on={cas} set={setCas} /></Row>
