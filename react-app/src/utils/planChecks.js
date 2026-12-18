@@ -44,7 +44,7 @@ const num = (v) => Number(v) || 0
 // Other Investments still held: Sold, Matured and Inactive ones are not asked about
 const held = (list) => (list || []).filter((x) => x && (!x.status || x.status === 'Active'))
 // loans a bank or lender could have put its own cover on (not a credit card, not money from family or friends)
-const COVERABLE = (l) => !/credit card|^other$/i.test(String(l.liabilityType || ''))
+const COVERABLE = (l) => !/credit card|^other$|^from family or friend$/i.test(String(l.liabilityType || '').trim())
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const lakh = (v) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L` : `₹${Math.round(v).toLocaleString('en-IN')}`)
 const isHealthType = (t) => /health/i.test(t || '')
@@ -107,6 +107,8 @@ export function planCheck({ budget, check, retireYear, totals, auto, goals, loan
   // says so right in the list, as a rate of 0 is otherwise taken as not entered).
   for (const l of (loans || []).filter(isOpenLoan)) {
     const type = String(l.liabilityType || '')
+    // money from family or friends: its own form asks how it is paid back, and what is owed is worked out every day
+    if (/^from family or friend$/i.test(type.trim())) { pass('numbers', 'loan rates and EMIs'); continue }
     const noEmi = !(num(l.emiAmount) > 0) && !/credit card|^other$/i.test(type)   // money from family is often paid back as and when
     const noRate = !(num(l.interestRate) > 0) && !/^other$/i.test(type) && s.loans?.[l.liabilityId]?.zero !== 'yes'
     if (noEmi || noRate) add('loans', 'numbers', `loan:${l.liabilityId}:rate`, { title: `${loanName(l)}: add its ${noEmi && noRate ? 'EMI and rate' : noEmi ? 'EMI' : 'rate'}`,

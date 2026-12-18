@@ -1,4 +1,5 @@
 import { usePhoneBar } from './native'
+import { loanLabel } from '../utils/moneyLent'
 import { useMemo, useState, useRef, useEffect } from 'react'
 import { Sun, Moon, Users, ChevronDown, Check, LogOut, ChevronRight, ChevronLeft, Bell, TrendingDown, Scale, X, Settings as SettingsIcon, Eye, EyeOff, CircleAlert, Lightbulb, ShieldCheck, MessageSquareText, Smile } from 'lucide-react'
 import { openFeedback } from './FeedbackForm'
@@ -147,7 +148,7 @@ const TAB_PATHS = ['/dashboard', '/investments/mutual-funds', '/investments/fund
 const TITLES = [
   ['/dashboard', 'Home'], ['/action-items', 'Action Items'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
   ['/accounts', 'Members & accounts'], ['/accounts/insurance', 'Insurance'], ['/accounts/loans', 'Loans'], ['/accounts/budget', 'Income & expenses'], ['/accounts/safety', 'Safety plan'], ['/goals', 'Goals'], ['/more', 'More'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/need-money', 'Need money'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'],
-  ['/health-check', 'Financial Checkup'], ['/about', 'About'],
+  ['/health-check', 'Financial Checkup'], ['/check', '3-month check'], ['/about', 'About'],
 ]
 export function mobileTitle(pathname) {
   const hit = TITLES.filter(([p]) => pathname === p || pathname.startsWith(p + '/')).sort((a, b) => b[0].length - a[0].length)[0]
@@ -306,7 +307,7 @@ export default function Header() {
       .sort((a, b) => b.total - a.total)
 
     const activeLiab = filterOwner((liabilityList || []).filter((l) => l.status === 'Active'), 'familyMemberId')
-    const liabilities = activeLiab.map((l) => ({ label: l.liabilityName || l.liabilityType || 'Loan', value: l.outstandingBalance }))
+    const liabilities = activeLiab.map((l) => ({ label: l.liabilityName || loanLabel(l), value: l.outstandingBalance }))
     const totalLiab = activeLiab.reduce((s, l) => s + l.outstandingBalance, 0)
     const totalInv = sections.reduce((s, sec) => s + sec.total, 0)
     const totalInvested = sections.reduce((s, sec) => s + sec.invested, 0)

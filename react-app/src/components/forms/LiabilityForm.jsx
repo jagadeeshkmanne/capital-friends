@@ -6,10 +6,15 @@ import { FormField, FormInput, FormSelect, FormTextarea, FormActions } from '../
 import { useMask } from '../../context/MaskContext'
 import DocUploads from '../DocUploads'
 import AskNote from '../AskNote'
+import MoneyLentForm from './MoneyLentForm'
+import { FAMILY_LOAN } from '../../utils/moneyLent'
+
+// a loan's extra details as kept in the sheet (an object, or JSON text)
+const dynOf = (v) => { try { let d = v || {}; if (typeof d === 'string') d = JSON.parse(d); if (typeof d === 'string') d = JSON.parse(d); return d && typeof d === 'object' ? d : {} } catch { return {} } }
 
 const LIABILITY_TYPES = [
   'Home Loan', 'Car Loan', 'Personal Loan', 'Education Loan', 'Gold Loan',
-  'Credit Card', 'Business Loan', 'Loan Against Property', 'Other',
+  'Credit Card', 'Business Loan', 'Loan Against Property', FAMILY_LOAN, 'Other',
 ].map((t) => ({ value: t, label: t }))
 
 const STATUS_OPTIONS = [
@@ -56,6 +61,7 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
     try {
       await onSave({
         ...form,
+        dynamicFields: { ...dynOf(initial?.dynamicFields) },   // its other details stay (the server rewrites them from what is sent)
         outstandingBalance: Number(form.outstandingBalance),
         emiAmount: Number(form.emiAmount) || 0,
         interestRate: Number(form.interestRate) || 0,
@@ -75,11 +81,20 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
     })),
   ]
 
+  // money borrowed from family or friends: its own fields (no EMI or bank), what is owed worked out every day
+  if (form.liabilityType === FAMILY_LOAN) return (
+    <div className="space-y-4">
+      <AskNote id={initial?.liabilityId} />
+      <MoneyLentForm kind="borrowed" initial={initial} onSave={onSave} onDelete={onDelete} onCancel={onCancel}
+        typeField={<FormField label="Loan type"><FormSelect value={form.liabilityType} onChange={(v) => set('liabilityType', v)} options={LIABILITY_TYPES} /></FormField>} />
+    </div>
+  )
+
   return (
     <div className="space-y-4">
       <AskNote id={initial?.liabilityId} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormField label="Liability Type" required error={errors.liabilityType}>
+        <FormField label="Loan type" required error={errors.liabilityType}>
           <FormSelect value={form.liabilityType} onChange={(v) => set('liabilityType', v)} options={LIABILITY_TYPES} placeholder="Select type..." />
         </FormField>
         <FormField label="Lender / Bank" required error={errors.lenderName}>

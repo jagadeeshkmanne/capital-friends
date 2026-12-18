@@ -276,6 +276,12 @@
 .ac-sos span.who i { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal }
 .ac-sos span.who em { flex: none; font-style: normal; color: var(--text-secondary); font-variant-numeric: tabular-nums }
 .ac-sos svg:last-child { color: var(--text-dim) }
+/* Loans › money borrowed from family or friends: "Paid some back" */
+.ac-sos.ac-pay { background: color-mix(in srgb, #00b386 7%, transparent) }
+.ac-sos.ac-pay:hover { background: color-mix(in srgb, #00b386 13%, transparent) }
+.ac-sos.ac-pay:focus-visible { outline-color: #5fe0bd }
+.ac-sos.ac-pay svg:first-child { color: #5fe0bd }
+.ac-pad { display: block; min-height: 0 }
 .ie { display: grid; gap: 18px; font-size: 14px; line-height: 1.5; color: var(--text-primary) }
 .ie h3 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-dim) }
 .ie-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 16px; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-inset) }
@@ -333,3 +339,29 @@
 .ie-rv-r.off .ie-rv-n b { color: var(--text-dim); text-decoration: line-through }
 .ie-rv-r.off .ie-rv-a { opacity: .45 }
 @media (max-width: 1023.98px) { .ie-rv-r { grid-template-columns: minmax(0, 1fr) 120px } }
+
+/* Removing a family member who still has money (components/RemoveMemberDialog.jsx), and Former members (pages/family/Family.jsx) */
+.rm-lead { margin: 0; font-size: 14px; color: var(--text-secondary) }
+.rm-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none }
+.rm-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg-input); font-size: 13.5px; color: var(--text-primary) }
+.rm-list small { font-size: 12px; color: var(--text-dim) }
+.rm-list b { min-width: 72px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums }
+.rm-stay { margin: 0; padding: 9px 12px; border-radius: 10px; background: rgba(251, 191, 36, .08); font-size: 12.5px; line-height: 1.5; color: var(--text-secondary) }
+.rm-ch { display: grid; gap: 8px }
+.rm-ch label { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 11px 12px; border: 1px solid var(--border-input); border-radius: 12px; cursor: pointer }
+.rm-ch label.on { border-color: #00b386; background: rgba(0, 179, 134, .07) }
+.rm-ch input { margin-top: 3px; accent-color: #00b386 }
+.rm-ch b { display: block; font-size: 14px; font-weight: 600; color: var(--text-primary) }
+.rm-ch small { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted) }
+.rm-to { display: block; max-width: 300px; margin-top: 6px }
+.rm-former { border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card) }
+.rm-former summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 14px; font-size: 13px; color: var(--text-muted); cursor: pointer; list-style: none }
+.rm-former summary::-webkit-details-marker { display: none }
+.rm-former summary svg { width: 16px; height: 16px; color: var(--text-dim) }
+.rm-former summary b { font-weight: 600; color: var(--text-secondary) }
+.rm-fr { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--border-light) }
+.rm-fr > span { flex: 1; min-width: 0 }
+.rm-fr b { display: block; font-size: 14px; font-weight: 600; color: var(--text-primary) }
+.rm-fr small { display: block; font-size: 12px; color: var(--text-dim) }
+.rm-mv { height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: transparent; color: #5fe0bd; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer }

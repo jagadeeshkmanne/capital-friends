@@ -120,6 +120,8 @@
 .sp-hint svg { width: 14px; height: 14px; color: var(--em) }
 .sp-hint button { margin-left: auto; padding: 0; border: 0; background: none; color: var(--vi); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }
 .sp-card > .sp-hint:last-child { padding: 10px 14px 12px; border-top: 1px solid var(--border) }
+.sp-hint .sp-hb { margin-left: auto; display: flex; gap: 14px; flex: none }
+.sp-hint .sp-hb button { margin-left: 0 }
 
 /* a small "Edit" / "Add" beside a box's title */
 .sp-add { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--vi); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }

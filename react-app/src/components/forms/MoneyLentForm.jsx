@@ -1,16 +1,28 @@
-// Money lent to family or friends (an Other Investment of the type "Money lent"): who, given by whom, when and how much,
-// the interest and how it comes back. What is owed today is worked out as the fields are filled (utils/moneyLent.js),
-// and on its edit form: the money received back so far, and the proof (a promissory note, the transfer receipt).
+// Money lent to family or friends (an Other Investment of the type "Money lent"), or borrowed from them (a loan of the
+// type "From family or friend", kind="borrowed"): who, by whom, when and how much, the interest and how it is paid back.
+// What is owed today is worked out as the fields are filled (utils/moneyLent.js), and on its edit form: the money paid
+// back so far, and the proof (a promissory note, the transfer receipt).
 import { useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useMask } from '../../context/MaskContext'
 import { FormField, FormInput, FormSelect, FormTextarea, FormActions, DeleteButton, FormDateInput } from '../Modal'
-import { LENT, LENT_CATEGORY, MODES, lentDyn, lentNow, rateText, dueText, dateText, toDay, dayText, addMonths, rupees } from '../../utils/moneyLent'
+import { LENT, LENT_CATEGORY, FAMILY_LOAN, MODES, lentDyn, lentNow, rateText, dueText, dateText, toDay, dayText, addMonths, rupees, yearRate } from '../../utils/moneyLent'
 import DocUploads from '../DocUploads'
 import './money-lent.css'
 
 const RELATIONS = ['Brother', 'Sister', 'Cousin', 'Uncle', 'Aunt', 'Parent', 'In-law', 'Friend', 'Colleague', 'Neighbour']
+// the words for each way round
+const WORDS = {
+  lent: { who: 'Lent to', whoAsk: 'Who was it lent to?', by: 'Given by', byAsk: 'Who gave it?', on: 'Date given', onAsk: 'When was it given?', amt: 'Amount given',
+    amtAsk: 'How much was given?', how: 'How it was given', back: 'How it comes back', backAsk: 'When should it come back?', owed: 'Owed today', given: 'given',
+    paid: 'received', paidList: 'Money received back', addPaid: 'Add money received', example: 'e.g., for his shop; he said he will pay after the harvest',
+    status: [['Active', 'Still owed'], ['Repaid', 'Fully repaid'], ['Written off', "Won't come back"]], who0: 'e.g., Suresh' },
+  borrowed: { who: 'Borrowed from', whoAsk: 'Who was it borrowed from?', by: 'Taken by', byAsk: 'Who took it?', on: 'Date taken', onAsk: 'When was it taken?', amt: 'Amount borrowed',
+    amtAsk: 'How much was borrowed?', how: 'How you got it', back: "How you'll pay it back", backAsk: 'When is it to be paid back?', owed: 'You owe today', given: 'borrowed',
+    paid: 'paid', paidList: 'Payments made', addPaid: 'Add a payment', example: 'e.g., for the house down payment; no hurry, he said',
+    status: [['Active', 'Still owed'], ['Repaid', 'Fully paid back']], who0: 'e.g., Uncle Mohan' },
+}
 
 /** a row of choices, one picked */
 export function Choice({ label, value, options, onChange }) {
@@ -23,18 +35,19 @@ export function Choice({ label, value, options, onChange }) {
   )
 }
 
-export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typeField }) {
+export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typeField, kind = 'lent' }) {
+  const W = WORDS[kind], loan = kind === 'borrowed'
   const { activeMembers } = useData()
   const { mv } = useMask()
-  const isEdit = !!initial?.investmentId
+  const isEdit = !!(loan ? initial?.liabilityId : initial?.investmentId)
   const d0 = useMemo(() => lentDyn(initial), [initial])
   const [f, setF] = useState({
-    name: initial?.investmentName || '', relation: d0.relation || '', phone: d0.phone || '',
+    name: (loan ? initial?.lenderName : initial?.investmentName) || '', relation: d0.relation || '', phone: d0.phone || '',
     memberId: initial?.familyMemberId || (activeMembers || []).find((m) => m.relationship === 'Self')?.memberId || '',
-    givenOn: d0.givenOn || '', amount: initial?.investedAmount ? String(initial.investedAmount) : '', mode: d0.mode || '',
+    givenOn: d0.givenOn || '', amount: (loan ? d0.amount : initial?.investedAmount) ? String(loan ? d0.amount : initial.investedAmount) : '', mode: d0.mode || '',
     rateKind: d0.rateKind, rate: d0.rate ? String(d0.rate) : '',
     backKind: d0.backKind, dueDate: d0.dueDate || '', monthly: d0.monthly ? String(d0.monthly) : '', firstDue: d0.firstDue || '',
-    status: initial?.status && initial.status !== 'Inactive' ? initial.status : 'Active', notes: initial?.notes || '',
+    status: loan ? (initial?.status === 'Closed' ? 'Repaid' : 'Active') : initial?.status && initial.status !== 'Inactive' ? initial.status : 'Active', notes: initial?.notes || '',
   })
   const [received, setReceived] = useState(d0.received)
   const [add, setAdd] = useState(null)   // money received, being added: { date, amount }
@@ -53,13 +66,13 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
 
   function validate() {
     const e = {}
-    if (!f.name.trim()) e.name = 'Who was it lent to?'
-    if (!(Number(f.amount) > 0)) e.amount = 'How much was given?'
-    if (!f.givenOn) e.givenOn = 'When was it given?'
+    if (!f.name.trim()) e.name = W.whoAsk
+    if (!(Number(f.amount) > 0)) e.amount = W.amtAsk
+    if (!f.givenOn) e.givenOn = W.onAsk
     else if (toDay(f.givenOn) > toDay(new Date())) e.givenOn = 'A date up to today'
     if (f.rateKind === 'month' && !(Number(f.rate) > 0 && Number(f.rate) <= 10)) e.rate = 'e.g., 2 for ₹2 per ₹100 a month'
     if (f.rateKind === 'year' && !(Number(f.rate) > 0 && Number(f.rate) <= 120)) e.rate = 'e.g., 12'
-    if (f.backKind === 'once' && !f.dueDate) e.dueDate = 'When should it come back?'
+    if (f.backKind === 'once' && !f.dueDate) e.dueDate = W.backAsk
     if (f.backKind === 'once' && f.dueDate && f.givenOn && toDay(f.dueDate) < toDay(f.givenOn)) e.dueDate = 'After the date given'
     if (f.backKind === 'monthly' && !(Number(f.monthly) > 0)) e.monthly = 'How much a month?'
     setErrors(e)
@@ -68,7 +81,13 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
 
   async function submit() {
     if (!validate()) return
-    const data = {
+    const data = loan ? {
+      // a loan: what is owed today is its Outstanding; a monthly payment is its EMI (Income & expenses counts it)
+      ...(initial || {}),
+      liabilityType: FAMILY_LOAN, lenderName: f.name.trim(), familyMember: f.memberId, familyMemberId: f.memberId,
+      outstandingBalance: now.owed, emiAmount: f.backKind === 'monthly' ? Number(f.monthly) || 0 : 0, interestRate: yearRate(dyn.rateKind, dyn.rate),
+      status: f.status === 'Repaid' ? 'Closed' : 'Active', notes: f.notes, dynamicFields: { ...dyn, amount: Math.round(Number(f.amount)) }, linkedInvestmentId: initial?.linkedInvestmentId || '',
+    } : {
       ...(initial || {}),
       investmentType: LENT, investmentCategory: LENT_CATEGORY, investmentName: f.name.trim(),
       familyMember: f.memberId, familyMemberId: f.memberId,
@@ -87,35 +106,35 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
     setAdd(null)
     if (f.status === 'Active' && lentNow({ investedAmount: Number(f.amount) || 0, dynamicFields: { ...dyn, received: [...received, { date: add.date, amount }] } }).owed <= 0) set('status', 'Repaid')
   }
-  const firstDueHint = f.givenOn ? dateText(addMonths(toDay(f.givenOn), 1)) : 'pick the date given first'
+  const firstDueHint = f.givenOn ? dateText(addMonths(toDay(f.givenOn), 1)) : `pick the ${W.on.toLowerCase()} first`
 
   return (
     <div className="ml-form space-y-4">
       {typeField}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormField label="Lent to" required error={errors.name}>
-          <FormInput sensitive value={f.name} onChange={(v) => set('name', v)} placeholder="e.g., Suresh" />
+        <FormField label={W.who} required error={errors.name}>
+          <FormInput sensitive value={f.name} onChange={(v) => set('name', v)} placeholder={W.who0} />
         </FormField>
         <FormField label="Relation">
           <FormInput value={f.relation} onChange={(v) => set('relation', v)} placeholder="e.g., Cousin, Friend" list="ml-relations" />
           <datalist id="ml-relations">{RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
         </FormField>
-        <FormField label="Given by">
-          <FormSelect value={f.memberId} onChange={(v) => set('memberId', v)} options={memberOptions} placeholder="Who gave it?" />
+        <FormField label={W.by}>
+          <FormSelect value={f.memberId} onChange={(v) => set('memberId', v)} options={memberOptions} placeholder={W.byAsk} />
         </FormField>
         <FormField label="Phone (optional)">
           <FormInput sensitive type="tel" inputMode="tel" value={f.phone} onChange={(v) => set('phone', v)} placeholder="So your family can reach them" />
         </FormField>
-        <FormField label="Date given" required error={errors.givenOn}>
+        <FormField label={W.on} required error={errors.givenOn}>
           <FormDateInput value={f.givenOn} onChange={(v) => set('givenOn', v)} />
         </FormField>
-        <FormField label="Amount given" required error={errors.amount}>
+        <FormField label={W.amt} required error={errors.amount}>
           <FormInput type="number" inputMode="numeric" value={f.amount} onChange={(v) => set('amount', v)} placeholder="e.g., 200000" />
         </FormField>
       </div>
 
-      <FormField label="How it was given">
-        <Choice label="How it was given" value={f.mode} onChange={(v) => set('mode', f.mode === v ? '' : v)} options={MODES.map((m) => [m, m])} />
+      <FormField label={W.how}>
+        <Choice label={W.how} value={f.mode} onChange={(v) => set('mode', f.mode === v ? '' : v)} options={MODES.map((m) => [m, m])} />
       </FormField>
 
       <FormField label="Interest" error={errors.rate}>
@@ -128,8 +147,8 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
         )}
       </FormField>
 
-      <FormField label="How it comes back">
-        <Choice label="How it comes back" value={f.backKind} onChange={(v) => set('backKind', v)} options={[['once', 'All at once'], ['monthly', 'Every month'], ['open', 'No fixed date']]} />
+      <FormField label={W.back}>
+        <Choice label={W.back} value={f.backKind} onChange={(v) => set('backKind', v)} options={[['once', 'All at once'], ['monthly', 'Every month'], ['open', 'No fixed date']]} />
         {f.backKind === 'once' && (
           <div className="ml-sub">
             <FormField label="Due date" required error={errors.dueDate}><FormDateInput value={f.dueDate} onChange={(v) => set('dueDate', v)} maxDate={null} /></FormField>
@@ -142,7 +161,7 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
             </FormField>
             <FormField label="First payment">
               <FormDateInput value={f.firstDue} onChange={(v) => set('firstDue', v)} maxDate={null} />
-              {!f.firstDue && <p className="ml-hint">Blank: a month after it was given ({firstDueHint})</p>}
+              {!f.firstDue && <p className="ml-hint">Blank: a month later ({firstDueHint})</p>}
             </FormField>
           </div>
         )}
@@ -150,17 +169,17 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
 
       {Number(f.amount) > 0 && (
         <div className={`ml-today${due.tone === 'late' ? ' late' : ''}`}>
-          <div className="ml-tk">Owed today</div>
+          <div className="ml-tk">{W.owed}</div>
           <b className="ml-tv">{rupees(now.owed)}</b>
           <div className="ml-tl">
-            {rupees(now.given)} given{now.interest > 0 && <> + {rupees(now.interest)} interest so far</>}{now.received > 0 && <> − {rupees(now.received)} received</>}
+            {rupees(now.given)} {W.given}{now.interest > 0 && <> + {rupees(now.interest)} interest so far</>}{now.received > 0 && <> − {rupees(now.received)} {W.paid}</>}
           </div>
           {!now.closed && now.owed > 0 && <div className={`ml-tag ${due.tone}`}>{due.text}</div>}
         </div>
       )}
 
       {isEdit && (
-        <FormField label="Money received back">
+        <FormField label={W.paidList}>
           <div className="ml-recv">
             {received.length === 0 && !add && <p className="ml-hint">Nothing yet.</p>}
             {received.map((p, k) => (
@@ -177,7 +196,7 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
                 <button type="button" className="ml-lk" onClick={() => setAdd(null)}>Cancel</button>
               </div>
             ) : (
-              <button type="button" className="ml-lk" onClick={() => setAdd({ date: dayText(toDay(new Date())), amount: '' })}><Plus />Add money received</button>
+              <button type="button" className="ml-lk" onClick={() => setAdd({ date: dayText(toDay(new Date())), amount: '' })}><Plus />{W.addPaid}</button>
             )}
           </div>
         </FormField>
@@ -185,16 +204,16 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
 
       {isEdit && (
         <FormField label="Status">
-          <Choice label="Status" value={f.status} onChange={(v) => set('status', v)} options={[['Active', 'Still owed'], ['Repaid', 'Fully repaid'], ['Written off', "Won't come back"]]} />
-          {f.status !== 'Active' && <p className="ml-hint">{f.status === 'Repaid' ? 'Kept as a record. It no longer counts in your net worth.' : 'It no longer counts in your net worth. Kept as a record.'}</p>}
+          <Choice label="Status" value={f.status} onChange={(v) => set('status', v)} options={W.status} />
+          {f.status !== 'Active' && <p className="ml-hint">Kept as a record. It no longer counts in your net worth.</p>}
         </FormField>
       )}
 
       <FormField label="Notes">
-        <FormTextarea value={f.notes} onChange={(v) => set('notes', v)} placeholder="e.g., for his shop; he said he will pay after the harvest" />
+        <FormTextarea value={f.notes} onChange={(v) => set('notes', v)} placeholder={W.example} />
       </FormField>
 
-      {isEdit && <DocUploads property={initial} />}
+      {isEdit && (loan ? <DocUploads loan={initial} /> : <DocUploads property={initial} />)}
       <div className="flex items-center justify-between">
         {isEdit && onDelete ? <DeleteButton onClick={onDelete} /> : <div />}
         <FormActions onCancel={onCancel} onSubmit={submit} submitLabel={isEdit ? 'Update' : 'Add'} loading={saving} />
@@ -203,9 +222,11 @@ export default function MoneyLentForm({ initial, onSave, onDelete, onCancel, typ
   )
 }
 
-/** "Got money back": the date and amount; what will still be owed after it */
-export function LentReceivedForm({ inv, onSave, onCancel }) {
+/** "Got money back" (or, for money borrowed, "Paid some back"): the date and amount; what will still be owed after it.
+ *  inv: money lent, or a family loan as money lent ({ investedAmount, status, dynamicFields, investmentName }) */
+export function LentReceivedForm({ inv, onSave, onCancel, kind = 'lent' }) {
   const { mv } = useMask()
+  const W = WORDS[kind]
   const s = lentNow(inv)
   const [date, setDate] = useState(dayText(toDay(new Date())))
   const [amount, setAmount] = useState(String(s.plan === 'monthly' && s.monthly > 0 ? Math.min(s.monthly, s.owed) : s.owed))
@@ -221,18 +242,18 @@ export function LentReceivedForm({ inv, onSave, onCancel }) {
   return (
     <div className="ml-form space-y-4">
       <div className="ml-today">
-        <div className="ml-tk">{mv(inv.investmentName, 'name')} owes today</div>
+        <div className="ml-tk">{kind === 'borrowed' ? `You owe ${mv(inv.investmentName, 'name')} today` : `${mv(inv.investmentName, 'name')} owes today`}</div>
         <b className="ml-tv">{rupees(s.owed)}</b>
-        <div className="ml-tl">{rupees(s.given)} given{s.interest > 0 && <> + {rupees(s.interest)} interest</>}{s.received > 0 && <> − {rupees(s.received)} received</>}</div>
+        <div className="ml-tl">{rupees(s.given)} {W.given}{s.interest > 0 && <> + {rupees(s.interest)} interest</>}{s.received > 0 && <> − {rupees(s.received)} {W.paid}</>}</div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <FormField label="Date"><FormDateInput value={date} onChange={setDate} /></FormField>
-        <FormField label="Amount received"><FormInput type="number" inputMode="numeric" value={amount} onChange={setAmount} /></FormField>
+        <FormField label={kind === 'borrowed' ? 'Amount paid' : 'Amount received'}><FormInput type="number" inputMode="numeric" value={amount} onChange={setAmount} /></FormField>
       </div>
       {after && (
         <p className={`ml-after${after.owed <= 0 ? ' done' : ''}`}>
           {after.owed <= 0
-            ? <>This clears it{amt > s.owed ? ` (${rupees(amt - s.owed)} more than owed)` : ''}. It moves to Fully repaid.</>
+            ? <>This clears it{amt > s.owed ? ` (${rupees(amt - s.owed)} more than owed)` : ''}. It moves to {kind === 'borrowed' ? 'Closed' : 'Fully repaid'}.</>
             : <>After this, {rupees(after.owed)} is still owed.</>}
         </p>
       )}

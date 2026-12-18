@@ -143,6 +143,11 @@ function getLiabilityById(liabilityId) {
  * @param {Object} data - Liability data from form
  * @returns {Object} Success/error response
  */
+/** true when no amount was sent at all (0 is an amount) */
+function _noAmount_(v) {
+  return v === undefined || v === null || v === '' || isNaN(parseFloat(v));
+}
+
 function processAddLiability(data) {
   try {
     const sheet = getSheet(CONFIG.liabilitiesSheet);
@@ -150,8 +155,8 @@ function processAddLiability(data) {
       return { success: false, error: 'Liabilities sheet not found. Please run ONE-CLICK SETUP first.' };
     }
 
-    // Validate required fields
-    if (!data.liabilityType || !data.lenderName || !data.outstandingBalance) {
+    // Validate required fields (an Outstanding Balance of 0 is allowed: a loan paid back in full)
+    if (!data.liabilityType || !data.lenderName || _noAmount_(data.outstandingBalance)) {
       return { success: false, error: 'Liability Type, Lender Name, and Outstanding Balance are required.' };
     }
 
@@ -180,7 +185,7 @@ function processAddLiability(data) {
       JSON.stringify(data.dynamicFields || {}),     // G: Dynamic Fields (JSON)
       data.notes || '',                             // H: Notes
       now,                                          // I: Last Updated
-      'Active',                                     // J: Status
+      data.status === 'Closed' ? 'Closed' : 'Active', // J: Status (one added already paid back is Closed)
       data.linkedInvestmentId || ''                 // K: Linked Investment ID
     ];
 
@@ -223,7 +228,7 @@ function processEditLiability(data) {
     }
 
     // Validate required fields
-    if (!data.liabilityId || !data.liabilityType || !data.lenderName || !data.outstandingBalance) {
+    if (!data.liabilityId || !data.liabilityType || !data.lenderName || _noAmount_(data.outstandingBalance)) {
       return { success: false, error: 'Liability ID, Type, Lender Name, and Outstanding Balance are required.' };
     }
 

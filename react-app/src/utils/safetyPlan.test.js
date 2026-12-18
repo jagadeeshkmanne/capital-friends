@@ -162,6 +162,11 @@ describe('Family safety plan', () => {
     expect(loanChoice(l(0, 10000, 'Personal Loan')).verdict).toBe('check')          // a rate of 0 on a bank loan: not entered
     expect(loanChoice(l(0, 10000, 'Personal Loan'), '', true).verdict).toBe('keep') // "It has no interest (0%)"
     expect(loanChoice(l(0, 0, 'Other')).verdict).toBe('keep')                       // money from family, no EMI
+    // borrowed from family or friends, paid back at once: closed first only when its rate is above the 7% money earns
+    expect(loanChoice(l(9, 0, 'From family or friend')).verdict).toBe('close')
+    expect(loanChoice(l(6, 0, 'From family or friend')).verdict).toBe('keep')
+    expect(loanChoice(l(0, 0, 'From family or friend')).verdict).toBe('keep')
+    expect(loanChoice({ ...l(9, 15000, 'From family or friend'), lenderName: 'Uncle Mohan' }).name).toBe('loan from Uncle Mohan')
     const never = loanChoice(l(8, 6000, 'Loan Against Property', 1000000))           // ₹6,000 does not pay ₹6,667 of interest
     expect([never.verdict, never.never]).toEqual(['close', true])
   })

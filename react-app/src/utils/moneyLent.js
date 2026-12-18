@@ -157,3 +157,26 @@ export function dueText(s, inr = rupees) {
   if (s.soon) return { text: `${monthly}due in ${s.inDays} day${s.inDays === 1 ? '' : 's'}`, tone: 'soon' }
   return { text: `${monthly}${s.plan === 'monthly' ? 'next' : 'due'} ${dateText(s.due)}`, tone: 'due' }
 }
+
+// ── Money borrowed from family or friends: a loan of the type "From family or friend", the other way round ──
+// No EMI or bank: the person enters what was borrowed, when, the interest and how it is paid back; what is still owed
+// is worked out every day the same way. Its details are in the loan's Dynamic Fields, with the amount borrowed (amount);
+// its Outstanding is what is owed today; payments made are kept as received.
+export const FAMILY_LOAN = 'From family or friend'
+export const isFamilyLoan = (l) => /^from family or friend$/i.test(String(l?.liabilityType || '').trim())
+/** a loan's name in lists: its type ("Home Loan"), or "Loan from Uncle Mohan" for money borrowed from family or friends */
+export const loanLabel = (l) => (isFamilyLoan(l) ? `Loan from ${String(l?.lenderName || '').trim() || 'family'}` : (l?.liabilityType || 'Loan'))
+/** a family loan as money lent the other way: { investedAmount, status, dynamicFields } */
+const asLent = (l) => { const d = lentDyn(l); return { investedAmount: Number(d.amount) || 0, status: l?.status === 'Closed' || l?.status === 'Inactive' ? 'Repaid' : 'Active', dynamicFields: d } }
+/** what is owed on it today (lentNow's answer: owed, interest, due, late...) */
+export const loanNow = (l, now = new Date()) => lentNow(asLent(l), now)
+/** The loans as the app shows them: a family loan's Outstanding is what is owed today */
+export function withFamilyLoansToday(list, now = new Date()) {
+  if (!Array.isArray(list) || !list.some(isFamilyLoan)) return list
+  return list.map((l) => (isFamilyLoan(l) && l.status === 'Active' ? { ...l, outstandingBalance: loanNow(l, now).owed } : l))
+}
+/** A payment made: the loan's new Dynamic Fields, Outstanding and Status (Closed once nothing is owed) */
+export function afterPaying(l, { date, amount }, now = new Date()) {
+  const r = afterReceiving(asLent(l), { date, amount }, now)
+  return { dynamicFields: r.dynamicFields, outstandingBalance: r.owed, status: r.owed <= 0 ? 'Closed' : 'Active', owed: r.owed }
+}

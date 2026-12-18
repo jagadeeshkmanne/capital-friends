@@ -6,7 +6,7 @@ import { loadPublishedHoldings, mergeAllocations } from '../utils/publishedHoldi
 import { useAuth } from './AuthContext'
 import { withGoalMembers } from '../utils/goalExtras'
 import { withPortfolioOwners } from '../utils/portfolioOwners'
-import { withLentToday } from '../utils/moneyLent'
+import { withLentToday, withFamilyLoansToday } from '../utils/moneyLent'
 
 const DataContext = createContext()
 
@@ -885,6 +885,8 @@ export function DataProvider({ children }) {
   const mfPortfoliosOwned = useMemo(() => withPortfolioOwners(mfPortfolios, investmentAccounts, members), [mfPortfolios, investmentAccounts, members])
   // money lent to family or friends: its current value is what is owed today (the interest grows every day)
   const otherInvToday = useMemo(() => withLentToday(otherInvList), [otherInvList])
+  // money borrowed from family or friends: its Outstanding is what is owed today
+  const loansToday = useMemo(() => withFamilyLoansToday(liabilityList), [liabilityList])
   const activeBanks = (banks || []).filter((b) => b.status === 'Active')
   const activeInvestmentAccounts = (investmentAccounts || []).filter((a) => a.status === 'Active')
 
@@ -893,7 +895,7 @@ export function DataProvider({ children }) {
       // Loading state
       loading, isSetupLoading, isRefreshing, freshLoad, settingsAt, error, refreshData,
       // Data
-      members, banks, investmentAccounts, insurancePolicies, liabilityList, otherInvList: otherInvToday,
+      members, banks, investmentAccounts, insurancePolicies, liabilityList: loansToday, otherInvList: otherInvToday,
       // Filtered
       activeMembers, activeBanks, activeInvestmentAccounts,
       // Family Members CRUD

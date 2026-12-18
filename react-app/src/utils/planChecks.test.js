@@ -73,6 +73,10 @@ describe('Keep your details up to date', () => {
       policies: [], otherInvList: [], members, safety: {}, now })
     const loanItems = items.filter((it) => it.area === 'loans')
     expect(loanItems.map((it) => it.title)).toEqual(['Axis personal loan: add its rate'])
+    // borrowed from family or friends: its own form asks how it is paid back; never asked for an EMI, a rate or its cover
+    const fam = planChecks({ budget, loans: [{ liabilityId: 'FL', liabilityType: 'From family or friend', lenderName: 'Uncle Mohan', outstandingBalance: 300000, emiAmount: 0, interestRate: 0,
+      status: 'Active', lastUpdated: '2025-01-01', dynamicFields: { amount: 300000, givenOn: '2025-01-01' } }], policies: [], otherInvList: [], members, safety: {}, now })
+    expect(fam.filter((it) => it.area === 'loans' || /FL/.test(it.key))).toEqual([])
     // a no-cost EMI: answered right in the list ("It has no interest"), then never asked again
     expect(loanItems[0].fix).toBe('zero')
     const again = planChecks({ budget, loans: [{ liabilityId: 'P', liabilityType: 'Personal Loan', lenderName: 'Axis', outstandingBalance: 100000, emiAmount: 5000, interestRate: 0, status: 'Active', lastUpdated: '2026-12-01' }],

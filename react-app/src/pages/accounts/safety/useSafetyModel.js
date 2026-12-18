@@ -19,6 +19,7 @@ import { allGoalsToday } from '../../../utils/familyRoad'
 import { withPortfolioSip, monthlyContribution, CONTRIB_TYPES_RE } from '../../../utils/portfolioSip'
 import { emergencyOf, isHealth, isLife } from '../../../data/insuranceEmergency'
 import { formatINR } from '../../../data/familyData'
+import { isLent, lentNow } from '../../../utils/moneyLent'
 
 const num = (v) => Number(v) || 0
 const on = (x) => x && x.status !== 'Inactive'
@@ -233,12 +234,14 @@ export function safetyModel({ settings, members, insurancePolicies, liabilityLis
   const retire = kind(RETIRE), gold = kind(GOLD).filter((i) => !RETIRE.test(i.investmentType || ''))
   const deposits = kind(DEPOSIT).filter((i) => !RETIRE.test(i.investmentType || '') && !GOLD.test(i.investmentType || ''))
   const property = kind(PROPERTY)
-  const used = new Set([...retire, ...gold, ...deposits, ...property].map((i) => i.investmentId))
+  // money lent: who owes the family, worked out today (the family needs who, how much, when, and how to reach them)
+  const lent = others.filter(isLent).map((i) => ({ i, s: lentNow(i) })).filter((x) => x.s.owed > 0).sort((a, b) => b.s.owed - a.s.owed)
+  const used = new Set([...retire, ...gold, ...deposits, ...property, ...lent.map((x) => x.i)].map((i) => i.investmentId))
   const rest = others.filter((i) => !used.has(i.investmentId) && val(i) >= 1)
   const owe = (liabilityList || []).filter(isOpenLoan)
   const sum = (l, f) => l.reduce((t, x) => t + f(x), 0)
   const money = {
-    mf, stocks, banks: bankRows, deposits, retire, gold, property, rest, owe,
+    mf, stocks, banks: bankRows, deposits, retire, gold, property, rest, owe, lent,
     have: sum(mf, (x) => x.value) + sum(stocks, (x) => x.value) + sum(others, val),
     owes: sum(owe, (l) => num(l.outstandingBalance)),
     ask: (i) => (placeAsk(i) && !String(s.where?.[i.investmentId] || '').trim() && s.knows?.[i.investmentId] !== 'yes' ? placeAsk(i) : ''),

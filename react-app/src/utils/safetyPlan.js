@@ -71,10 +71,10 @@ export function isKid(m, now = new Date()) {
   return KID.test(String(m?.relationship || '').trim())
 }
 export const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || ''
-/** "SBI home loan", "HDFC credit card", "Kiran loan" (a loan marked Other: money from family or friends) */
-export const loanName = (l) => { const t = String(l?.liabilityType || 'loan'); return /^other$/i.test(t) ? `${l?.lenderName || 'Other'} loan` : [l?.lenderName, t.toLowerCase()].filter(Boolean).join(' ') }
+/** "SBI home loan", "HDFC credit card", "Kiran loan" (a loan marked Other), "loan from Uncle Mohan" (from family or friends) */
+export const loanName = (l) => { const t = String(l?.liabilityType || 'loan'); if (/^from family or friend$/i.test(t.trim())) return `loan from ${String(l?.lenderName || '').trim() || 'family'}`; return /^other$/i.test(t) ? `${l?.lenderName || 'Other'} loan` : [l?.lenderName, t.toLowerCase()].filter(Boolean).join(' ') }
 /** a loan a bank or lender could have put its own cover on (not a credit card, not money from family or friends) */
-export const coverable = (type) => !/credit card|^other$/i.test(String(type || ''))
+export const coverable = (type) => !/credit card|^other$|^from family or friend$/i.test(String(type || '').trim())
 export const isOpenLoan = (l) => !['Inactive', 'Closed'].includes(l?.status) && num(l?.outstandingBalance) > 0
 const active = (list) => (list || []).filter((x) => x && x.status !== 'Inactive')
 
@@ -149,6 +149,9 @@ const homeOf = (loans, otherInvList) => {
  *  property papers too when the property is not in the app (Family › Property) */
 export function loanDocs(l, { loans, otherInvList, members } = {}) {
   const at = { page: 'loans', id: l.liabilityId }, o = of(l.familyMemberId, members)
+  // borrowed from family or friends: the proof of what was borrowed and on what terms (optional), in Family › Loans
+  if (/^from family or friend$/i.test(String(l.liabilityType || '').trim())) return [{ person: 'family', key: `loan:${l.liabilityId}`,
+    label: `Borrowed from ${l.lenderName || 'family'}: promissory note${o}`, why: 'What was borrowed, and on what terms', at }]
   const home = homeOf(loans || [l], otherInvList)
   return [
     { person: 'family', key: `loan:${l.liabilityId}`, label: `${l.lenderName || l.liabilityType || 'Loan'} sanction letter${o}`, req: true, why: 'To close the loan, or claim its own cover', at },
@@ -246,6 +249,12 @@ export function loanChoice(l, cover, zero = false) {
     const n0 = Math.ceil(P / E), keepNeeds0 = (E * (1 - (1 + monthly) ** -n0)) / monthly
     return { ...base, months: n0, interestLeft: 0, keepNeeds: keepNeeds0, saving: keepNeeds0 - P, verdict: 'keep', why: 'It has no interest: keep paying it as agreed' }
   }
+  // money from family or friends paid back at once, or as and when: closing it now saves its interest, and money kept
+  // earns about 7% safely, so it is closed first when its rate is above that
+  if (!(E > 0) && /^from family or friend$/i.test(String(l.liabilityType || '').trim()))
+    return Math.round(rate * 100) > Math.round(SAFE_RETURN * 1e4)
+      ? { ...base, verdict: 'close', why: `${rate}% is more than the 7% money earns safely` }
+      : { ...base, verdict: 'keep', why: `At ${rate}% it costs less than money earns safely: pay it back as agreed` }
   // no EMI (a credit card, an overdraft): a dear one is closed first; for the rest the plan needs its EMI
   if (!(E > 0)) return dear ? { ...base, verdict: 'close', why: `${rate}% is well above the 7% money earns safely` } : { ...base, verdict: 'check', why: 'Add its EMI on Loans to work this out' }
   // an EMI that does not even pay the interest: at this EMI it never ends, so closing it saves the most

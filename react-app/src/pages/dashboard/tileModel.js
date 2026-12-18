@@ -37,6 +37,7 @@ export function tileOfAction(it) {
   if (g === 'insurance') return 'insurance'
   if (g === 'reminders') return 'reminders'
   if (g === 'other') return 'other'
+  if (g === 'loans') return 'loans'
   if (g === 'checkup') return String(it.to || '').startsWith('/accounts/budget') ? 'income' : 'checkup'
   if (g === 'goals') return key.startsWith('goal:ef:') ? 'ef' : key.startsWith('ret:') ? 'retire' : 'goals'
   return null

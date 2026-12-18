@@ -156,7 +156,8 @@ export function autoRows({ liabilityList, insurancePolicies, mfTransactions, mfH
     if (l.status === 'Inactive' || l.status === 'Closed' || !(num(l.emiAmount) > 0)) continue
     const n = loanMonthsLeft(l.outstandingBalance, l.emiAmount, l.interestRate)
     const end = n == null || n === Infinity ? null : new Date(now.getFullYear(), now.getMonth() + n, 1)
-    rows.push({ key: `emi:${l.liabilityId}`, group: 'emi', name: l.liabilityType || 'Loan', sub: l.lenderName || '', month: num(l.emiAmount),
+    const fam = /^from family or friend$/i.test(String(l.liabilityType || '').trim())
+    rows.push({ key: `emi:${l.liabilityId}`, group: 'emi', name: fam ? `Loan from ${l.lenderName || 'family'}` : l.liabilityType || 'Loan', sub: fam ? 'Paid back monthly' : l.lenderName || '', month: num(l.emiAmount),
       till: end ? String(end.getFullYear()) : 'always', endMonth: end ? end.getFullYear() * 12 + end.getMonth() : null, endText: end ? `until ${MON[end.getMonth()]} ${end.getFullYear()}` : 'no end date at this EMI',
       // after retiring: a loan that never ends at this EMI goes on; one that ends is taken to end before retiring when there
       // is no retirement goal yet

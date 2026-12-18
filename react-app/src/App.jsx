@@ -30,6 +30,8 @@ const PrivacyPolicy = lazy(page.PrivacyPolicy)
 const TermsAndConditions = lazy(page.TermsAndConditions)
 // Statement import (beta): loaded only when opened, so the PDF reader is not in the main bundle
 const ImportStatementPage = lazy(() => import('./pages/ImportStatementPage'))
+// the 3-month check of what was typed in by hand: loaded when opened
+const CheckPage = lazy(() => import('./pages/CheckPage'))
 const PaperBookPage = lazy(() => import('./pages/PaperBookPage'))
 const FoundUsAdminPage = lazy(() => import('./pages/FoundUsAdminPage'))
 const FeedbackAdminPage = lazy(() => import('./pages/FeedbackAdminPage'))
@@ -86,6 +88,7 @@ export default function App() {
           <Route path="family-nav" element={<Navigate to="/investments/mutual-funds?tab=perf" replace />} />
           <Route path="reminders" element={<RemindersPage />} />
           <Route path="health-check" element={<HealthCheckPage />} />
+          <Route path="check" element={<Suspense fallback={<PageLoading />}><CheckPage /></Suspense>} />
           <Route path="about" element={<AboutPage />} />
           <Route path="test" element={<TestPage />} />
 

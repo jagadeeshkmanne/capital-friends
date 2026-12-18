@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { HeartPulse, Briefcase, ShieldCheck, Coins, FolderOpen, Eye, Phone, Landmark, CircleAlert, CirclePause, Droplet, House, Target, Wallet, Ban,
-  Clock, ChevronRight, Pencil, KeyRound, Gem, PieChart, CandlestickChart, Building2, User, ShieldPlus, ShieldAlert, ListChecks, Check } from 'lucide-react'
+  Clock, ChevronRight, Pencil, KeyRound, Gem, PieChart, CandlestickChart, Building2, User, ShieldPlus, ShieldAlert, ListChecks, Check, HandCoins } from 'lucide-react'
 import { useMaskText } from '../../hooks/useMaskText'
 import { useMask } from '../../context/MaskContext'
 import { useData } from '../../context/DataContext'
@@ -19,6 +19,7 @@ import { progressOf, tabOf } from '../../utils/planChecks'
 import { formatINR } from '../../data/familyData'
 import { telOf } from '../../data/insuranceEmergency'
 import { firstName, loanName, coverable, placeAsk, readSafety, safetyValue, SAFETY_KEY } from '../../utils/safetyPlan'
+import { loanNow, dueText } from '../../utils/moneyLent'
 import { nameParts } from '../investments/mf/model'
 import { useSafetyModel } from './safety/useSafetyModel'
 import Documents from './safety/Documents'
@@ -38,6 +39,8 @@ const yearsText = (months) => { const y = Math.round((months || 0) / 12); return
 /** "less than a month", "1 month", "17 months" */
 const monthsText = (n) => (n < 1 ? 'less than a month' : `${n} month${n === 1 ? '' : 's'}`)
 const upper = (t) => t.charAt(0).toUpperCase() + t.slice(1)
+// money borrowed from family or friends: paid back monthly, not an EMI
+const famLoan = (d) => /^from family or friend$/i.test(String(d?.type || d?.liabilityType || '').trim())
 const noMask = (v) => v
 const COVER_ANS = [['yes', 'Yes, it has its own cover'], ['no', 'No'], ['unsure', 'Not sure']]
 const TABS = [['act', 'Action required', ListChecks], ['hosp', 'Hospital', HeartPulse], ['inc', 'Income stops', Briefcase], ['term', 'Term cover', ShieldCheck], ['money', 'Money', Coins], ['docs', 'Documents', FolderOpen]]
@@ -214,11 +217,11 @@ export function TermCover({ m, family, go, mt, mv = noMask, answer, who }) {
       const shut = tp.close.some((c) => c.id === d.id)
       const cover = m.s.loans?.[d.id]?.cover || ''
       const title = d.verdict === 'insurer' ? `${upper(d.name)}: its own cover pays it` : shut ? `Close the ${d.name}` : d.verdict === 'check' ? `Check the ${d.name}` : `Keep the ${d.name}`
-      const line = [d.rate > 0 ? `${d.rate}%` : '', d.emi > 0 && `the EMI of ${rs(d.emi)} ${shut || d.verdict === 'insurer' ? 'stops' : 'carries on'}`].filter(Boolean).join(', ')
+      const line = [d.rate > 0 ? `${d.rate}%` : '', d.emi > 0 && `${famLoan(d) ? `the ${rs(d.emi)} a month` : `the EMI of ${rs(d.emi)}`} ${shut || d.verdict === 'insurer' ? 'stops' : 'carries on'}`].filter(Boolean).join(', ')
       return { k: `loan:${d.id}`, title, tone: shut ? 'ro' : d.verdict === 'check' ? 'am' : 'mu',
         text: `${upper(line ? `${line}. ` : '')}${d.why}.`, value: L(d.P), valueSub: shut && d.saving > 0 ? `saves ${L(d.saving)}` : d.verdict === 'keep' ? 'kept' : d.verdict === 'check' ? 'to check' : '',
         more: (d.keepNeeds > 0 || d.months || (!family && coverable(d.type))) && <>
-          {d.keepNeeds > 0 && <div className="sp-cmp"><div className={shut ? 'win' : ''}><b>Close: {L(d.P)}</b>once, no risk</div><div className={shut ? '' : 'win'}><b>Keep: {L(d.keepNeeds)}</b>set aside at 7% to pay the EMIs</div></div>}
+          {d.keepNeeds > 0 && <div className="sp-cmp"><div className={shut ? 'win' : ''}><b>Close: {L(d.P)}</b>once, no risk</div><div className={shut ? '' : 'win'}><b>Keep: {L(d.keepNeeds)}</b>set aside at 7% to pay the {famLoan(d) ? 'monthly payments' : 'EMIs'}</div></div>}
           {d.months ? <p>{upper(yearsText(d.months))} and {L(d.interestLeft)} of interest were still left.{d.verdict !== 'check' && d.verdict !== 'insurer' ? ' Loans are closed dearest first; one with little interest left, or a rate near 7%, is kept.' : ''}</p> : null}
           {d.verdict === 'close' && !shut && <p>The cover is not enough to close it after the dearer loans.</p>}
           {!family && coverable(d.type) && !cover && <p className="am">Does it have its own loan cover? Answer it in Action required: if it does, that insurer pays it off.</p>}
@@ -280,7 +283,7 @@ function NoCover({ x, family, go, mt }) {
     </div>}
     <ul className="sp-rows">
       {worth.length > 0 && <Row icon={House} tone="ro" title={worth.length === 1 ? `Close the ${worth[0].name}` : `Close ${worth.length} loans`}
-        sub={worth.length > 1 ? and(worth.map((d) => d.name)) : [worth[0].rate > 0 && `${worth[0].rate}%`, worth[0].emi > 0 && `EMI ${rs(worth[0].emi)} stops`].filter(Boolean).join(' · ')} value={L(tp.worthTotal)} />}
+        sub={worth.length > 1 ? upper(and(worth.map((d) => d.name))) : [worth[0].rate > 0 && `${worth[0].rate}%`, worth[0].emi > 0 && (famLoan(worth[0]) ? `${rs(worth[0].emi)} a month stops` : `EMI ${rs(worth[0].emi)} stops`)].filter(Boolean).join(' · ')} value={L(tp.worthTotal)} />}
       {tp.homeNeedAll > 1000 && <Row icon={Wallet} tone="em" title={`Pay the home until ${x.untilYear}`} sub={`${rs(tp.homeGapAll)} a month more than the rest of the income, rising 6% a year`} value={L(tp.homeNeedAll)} />}
       {x.short > 1000 && <Row icon={Target} tone="vi" title="Keep every goal on plan" sub={`Without ${nm}’s SIPs`} value={L(x.short)} />}
       {none && <Row icon={Wallet} tone="em" title="The rest of the income pays the home" sub={`${rs(x.rest)} a month carries on, and every goal stays on plan`} />}
@@ -314,6 +317,9 @@ function WhereEdit({ value, ask, onSave }) {
 /** Money: every place the family's money is, and what it owes, by kind */
 export function Money({ m, family, go, mt, answer }) {
   const { money } = m
+  const { mv } = useMask()
+  // how to reach someone the family lent to, or borrowed from: shown in full to the family (hidden only when masked)
+  const phone = (d) => (String(d.phone || '').trim() ? mv(String(d.phone).trim(), 'mobile') : '')
   const who = (id) => mt(first(m.nameOf(id)))
   const group = (title, total, rows) => rows.length > 0 && (<div key={title}>
     <div className="sp-mg"><span>{title}</span>{total > 0 && <b>{L(total)}</b>}</div><ul className="sp-rows">{rows}</ul></div>)
@@ -358,13 +364,19 @@ export function Money({ m, family, go, mt, answer }) {
       {group('Gold', sum(money.gold, v), money.gold.map((i) => other(i, Gem, 'am')))}
       {group('Property', sum(money.property, v), money.property.map((i) => other(i, Building2, 'cy')))}
       {group('Other investments', sum(money.rest, v), money.rest.map((i) => other(i, Coins, 'cy')))}
+      {group('Owed to the family', sum(money.lent, (x) => x.s.owed), money.lent.map(({ i, s }) => (
+        <Line key={i.investmentId} icon={HandCoins} tone="em" title={<>{mt(i.investmentName || 'Money lent')}{s.dyn.relation && <span className="wh"> · {mt(s.dyn.relation)}</span>}</>}
+          sub={[`Lent ${rs(s.given)}${s.givenOn ? ` on ${s.givenOn.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`, dueText(s).text, phone(s.dyn)].filter(Boolean).join(' · ')}
+          value={L(s.owed)} />
+      )))}
       {group('The family owes', money.owes, money.owe.map((l) => {
         const d = m.loans.find((x) => x.id === l.liabilityId)
-        return <Line key={l.liabilityId} icon={House} tone="ro" title={<>{mt(loanName(l))}{l.familyMemberId && <span className="wh"> · {who(l.familyMemberId)}</span>}</>}
-          sub={[Number(l.interestRate) > 0 && `${l.interestRate}%`, Number(l.emiAmount) > 0 && `EMI ${rs(l.emiAmount)}`, d?.months && (Math.round(d.months / 12) < 1 ? 'under a year left' : `about ${yearsText(d.months)} left`)].filter(Boolean).join(' · ')}
+        return <Line key={l.liabilityId} icon={famLoan(l) ? HandCoins : House} tone="ro" title={<>{mt(upper(loanName(l)))}{l.familyMemberId && <span className="wh"> · {who(l.familyMemberId)}</span>}</>}
+          sub={famLoan(l) ? (() => { const s = loanNow(l); return [s.dyn.relation && mt(s.dyn.relation), dueText(s).text, s.rate > 0 ? `${s.rate}% a year` : 'no interest', phone(s.dyn)].filter(Boolean).join(' · ') })() : [Number(l.interestRate) > 0 && `${l.interestRate}%`, Number(l.emiAmount) > 0 && `EMI ${rs(l.emiAmount)}`, d?.months && (Math.round(d.months / 12) < 1 ? 'under a year left' : `about ${yearsText(d.months)} left`)].filter(Boolean).join(' · ')}
           value={L(l.outstandingBalance)} />
       }))}
-      {!family && <div className="sp-hint"><User />Lent money to someone, or borrowed from family? Add it on Loans or Other Investments, so it shows here.<button type="button" onClick={() => go('/accounts/loans')}>Loans</button></div>}
+      {!family && !money.lent.length && !money.owe.some(famLoan) && <div className="sp-hint"><User />Lent money to someone, or borrowed from family? Add it, so your family knows.
+        <span className="sp-hb"><button type="button" onClick={() => go('/investments/other')}>Money lent</button><button type="button" onClick={() => go('/accounts/loans')}>Loans</button></span></div>}
     </section>
   )
 }

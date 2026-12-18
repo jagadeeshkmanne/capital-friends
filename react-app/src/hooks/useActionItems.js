@@ -1,5 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { Bell, ShieldCheck, ClipboardCheck, Target, PieChart, Gem } from 'lucide-react'
+import { Bell, ShieldCheck, ClipboardCheck, Target, PieChart, Gem, CreditCard } from 'lucide-react'
 import { isStale, NUDGE_MONTHS } from '../utils/stale'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
@@ -11,8 +11,9 @@ import { openPortfolios } from '../utils/mfClosed'
 import { shortFund } from '../utils/fundLabel'
 import { switchCovers } from '../utils/goalTodo'
 import { readBudget, retireYearOf, linesToCheck } from '../utils/budget'
-import { isLent, lentNow, dateText, dayText, rupees } from '../utils/moneyLent'
+import { isLent, lentNow, dateText, dayText, rupees, isFamilyLoan, loanNow } from '../utils/moneyLent'
 import { isHeld } from '../utils/held'
+import { checkItems, checkDue } from '../utils/quarterlyCheck'
 
 const DAY = 24 * 60 * 60 * 1000
 const SNOOZE_KEY = 'ActionSnooze'    // Settings: { itemKey: until (ms) }, so a snooze holds on every device and for the family
@@ -28,6 +29,7 @@ export const ACTION_GROUPS = [
   { key: 'goals', title: 'Goals', icon: Target, color: '#f472b6', to: '/goals' },
   { key: 'funds', title: 'Mutual Funds', icon: PieChart, color: '#8b5cf6', to: '/investments/mutual-funds' },
   { key: 'other', title: 'Other Investments', icon: Gem, color: '#2dd4bf', to: '/investments/other' },
+  { key: 'loans', title: 'Loans', icon: CreditCard, color: '#fb7185', to: '/accounts/loans' },
 ]
 const GROUP_AT = Object.fromEntries(ACTION_GROUPS.map((g, i) => [g.key, i]))
 
@@ -62,7 +64,7 @@ const stableText = (s) => String(s || '').replace(/₹?\s?\d[\d,.]*\s*(Cr|L|K)?\
  */
 function useComputeActionItems() {
   const { selectedMember } = useFamily()
-  const { settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers } = useData()
+  const { settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers } = useData()
   const { plan: goalsPlan, todo: goalsTodo } = useGoalsPlan()
   const bucketItems = useBucketActions()   // retirement bucket steps; it also keeps the daily email's copy up to date
   const mt = useMaskText()
@@ -200,8 +202,26 @@ function useComputeActionItems() {
         : { title: `${who} to pay back ${s.inDays === 0 ? 'today' : `in ${s.inDays} day${s.inDays === 1 ? '' : 's'}`}`, description: `${what} is due on ${dateText(s.due)}.`, action: 'Open', to: `/investments/other?edit=${i.investmentId}` })
     }
 
-    // ── Other Investments not updated for 6 months: net worth, goals and Need money use their values ──
-    const old = (otherInvList || []).filter((i) => isStale(i, NUDGE_MONTHS))
+    // ── Money borrowed from family or friends: a payment due within a week, or late ──
+    for (const l of mine((liabilityList || []).filter((x) => isFamilyLoan(x) && x.status === 'Active'), 'familyMemberId')) {
+      const s = loanNow(l, now)
+      if (!(s.owed > 0) || !s.due || !(s.late > 0 || s.soon)) continue
+      const who = l.lenderName || 'family', what = s.plan === 'monthly' ? `${rupees(s.monthly)} a month` : rupees(s.owed)
+      add('loans', s.late > 0 ? 'todo' : 'alert', s.late > 0 ? 2 : 3, `flend:${l.liabilityId}:${dayText(s.due)}`, s.late > 0
+        ? { title: `Paying ${who} back is late`, description: `${what} was due on ${dateText(s.due)}. ${rupees(s.owed)} is owed today.`, action: 'Open', to: `/accounts/loans?edit=${l.liabilityId}` }
+        : { title: `Pay ${who} back ${s.inDays === 0 ? 'today' : `in ${s.inDays} day${s.inDays === 1 ? '' : 's'}`}`, description: `${what} is due on ${dateText(s.due)}.`, action: 'Open', to: `/accounts/loans?edit=${l.liabilityId}` })
+    }
+
+    // ── The 3-month check: values, loans and policies typed in by hand, not updated or confirmed for 3 months ──
+    const toCheck = selectedMember === 'all' && otherInvList && liabilityList && insurancePolicies ? checkItems({ otherInvList, liabilityList, insurancePolicies, settings, now }) : []
+    const checking = checkDue(toCheck, settings, now)
+    if (checking) add('checkup', 'todo', 3, 'check:quarter', {
+      title: `Your 3-month check: ${toCheck.length} ${toCheck.length === 1 ? 'thing' : 'things'} to confirm`,
+      description: 'Values, loans and policies you typed in. Your net worth, goals and safety plan use them, so check they are still right.',
+      action: 'Start', to: '/check' })
+
+    // ── Other Investments not updated for 6 months: net worth, goals and Need money use their values (in the check, when it is on) ──
+    const old = checking ? [] : (otherInvList || []).filter((i) => isStale(i, NUDGE_MONTHS))
     if (old.length) add('other', 'todo', 4, 'oi:stale', {
       title: old.length === 1 ? `Update ${old[0].investmentName || old[0].investmentType}` : `Update ${old.length} investments`,
       description: `${old.length === 1 ? 'Not' : 'They have not been'} updated for 6 months or more. Your net worth, goals and Need money use these values, so keep them close to today's.`,
@@ -210,7 +230,7 @@ function useComputeActionItems() {
     return out
       .sort((a, b) => a.r - b.r || (a.kind === b.kind ? 0 : a.kind === 'todo' ? -1 : 1) || GROUP_AT[a.group] - GROUP_AT[b.group])
       .map((it) => ({ ...it, title: mt(it.title), description: mt(it.description || '') }))
-  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt])
+  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt])
 }
 
 /** Snoozes, saved in Settings (one JSON value): a snoozed item leaves Home, the bell and the list until its date,

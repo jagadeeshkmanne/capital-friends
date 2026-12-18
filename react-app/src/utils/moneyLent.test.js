@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { lentNow, withLentToday, afterReceiving, monthsBetween, addMonths, rateText, dueText, yearRate, isLent, toDay } from './moneyLent'
+import { lentNow, withLentToday, afterReceiving, monthsBetween, addMonths, rateText, dueText, yearRate, isLent, toDay, isFamilyLoan, loanNow, withFamilyLoansToday, afterPaying } from './moneyLent'
 
 const at = (s) => toDay(s)
 const lent = (dyn, extra = {}) => ({ investmentId: 'OI-9', investmentType: 'Money lent', investmentName: 'Suresh', investedAmount: 200000, status: 'Active', dynamicFields: dyn, ...extra })
@@ -106,5 +106,31 @@ describe('money lent: in the app', () => {
     expect(rateText('none', 0)).toBe('No interest')
     expect(monthsBetween(at('2026-01-31'), at('2026-02-28'))).toBe(1)
     expect(addMonths(at('2026-01-31'), 1).getDate()).toBe(28)
+  })
+})
+
+describe('money borrowed from family or friends', () => {
+  const loan = (dyn, extra = {}) => ({ liabilityId: 'L9', liabilityType: 'From family or friend', lenderName: 'Uncle Mohan', outstandingBalance: 1, status: 'Active', dynamicFields: { amount: 300000, ...dyn }, ...extra })
+  it('owed today, the same way as money lent', () => {
+    const s = loanNow(loan({ givenOn: '2026-06-18', rateKind: 'year', rate: 9, backKind: 'monthly', monthly: 15000, firstDue: '2026-07-18',
+      received: ['2026-07-18', '2026-08-18', '2026-09-18', '2026-10-18', '2026-11-18'].map((date) => ({ date, amount: 15000 })) }), at('2026-12-18'))
+    expect(s.due.getTime()).toBe(at('2026-12-18').getTime())
+    expect(s.inDays).toBe(0)
+    expect(s.owed).toBeLessThan(300000)
+    expect(isFamilyLoan(loan({}))).toBe(true)
+    expect(isFamilyLoan({ liabilityType: 'Home Loan' })).toBe(false)
+  })
+  it('the loans list shows what is owed today as the outstanding; a closed one is left as it is', () => {
+    const out = withFamilyLoansToday([{ liabilityId: 'H', liabilityType: 'Home Loan', outstandingBalance: 5 }, loan({ givenOn: '2026-12-01' }), loan({ givenOn: '2026-12-01' }, { liabilityId: 'C', status: 'Closed', outstandingBalance: 0 })], at('2026-12-18'))
+    expect(out[0].outstandingBalance).toBe(5)
+    expect(out[1].outstandingBalance).toBe(300000)
+    expect(out[2].outstandingBalance).toBe(0)
+  })
+  it('a payment that clears it closes the loan', () => {
+    const l = loan({ givenOn: '2026-12-01' })
+    expect(afterPaying(l, { date: '2026-12-18', amount: 100000 }, at('2026-12-18'))).toMatchObject({ outstandingBalance: 200000, status: 'Active' })
+    const all = afterPaying(l, { date: '2026-12-18', amount: 300000 }, at('2026-12-18'))
+    expect(all).toMatchObject({ outstandingBalance: 0, status: 'Closed' })
+    expect(all.dynamicFields.amount).toBe(300000)
   })
 })
