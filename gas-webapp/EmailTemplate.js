@@ -646,11 +646,9 @@ function buildDashboardPDFHTML(data) {
     h += '<td style="padding-left:10px;font-size:13px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:1.5px">Asset Allocation</td>';
     h += '</tr></tbody></table></div>';
     // Content
-    // two blocks that sit side by side when there is room and one under the other on a phone (no media queries:
-    // Gmail drops them)
-    h += '<div style="padding:20px;font-size:0;text-align:center">';
+    h += '<div style="padding:24px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
     // LEFT: QuickChart.io donut (PNG image, renders in Gmail) + Assets/Liabilities
-    h += '<div style="display:inline-block;width:100%;max-width:240px;vertical-align:top;text-align:left;font-size:14px"><div style="padding:0 16px 14px 0">';
+    h += '<td style="width:40%;vertical-align:top;padding-right:24px">';
     // Build QuickChart.io donut URL — PNG renders in Gmail unlike SVG
     var _qcData = [], _qcColors = [];
     for (var _qi = 0; _qi < allocItems.length; _qi++) {
@@ -688,10 +686,10 @@ function buildDashboardPDFHTML(data) {
     h += '<div style="font-size:14px;font-weight:700;color:#e11d48">' + _fmtCur(totalLiabilities) + '</div>';
     var loanCount = activeLiabilities.length;
     h += '<div style="font-size:13px;color:#64748b;margin-top:3px">' + loanCount + ' Loan' + (loanCount !== 1 ? 's' : '') + '</div></td>';
-    h += '</tr></tbody></table></div></div>';
+    h += '</tr></tbody></table></td>';
 
     // RIGHT: Breakdown rows
-    h += '<div style="display:inline-block;width:100%;max-width:320px;vertical-align:top;text-align:left;font-size:14px">';
+    h += '<td style="width:60%;vertical-align:top">';
     for (var ati = 0; ati < allocItems.length; ati++) {
       var at = allocItems[ati];
       if ((at.pct || 0) <= 0) continue;
@@ -699,8 +697,8 @@ function buildDashboardPDFHTML(data) {
       h += '<div style="background:rgba(0,0,0,0.03);border-radius:8px;padding:10px 14px;margin-bottom:6px">';
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
       h += '<td style="vertical-align:middle;width:12px"><div style="width:8px;height:8px;background:' + atColor + ';border-radius:50%"></div></td>';
-      h += '<td style="padding-left:8px;font-size:13px;color:#475569;font-weight:500">' + _escHtml(at.name) + '</td>';
-      h += '<td align="right" style="font-size:13px;color:#475569;font-weight:600;padding-right:10px">' + _fmtCur(at.value) + '</td>';
+      h += '<td style="padding-left:8px;font-size:13px;color:#475569;font-weight:500;white-space:nowrap">' + _escHtml(at.name) + '</td>';
+      h += '<td align="right" style="font-size:13px;color:#475569;font-weight:600;padding-right:10px;white-space:nowrap">' + _fmtCur(at.value) + '</td>';
       h += '<td align="right" style="width:50px"><div style="background:rgba(0,0,0,0.05);color:' + atColor + ';font-size:10px;font-weight:600;padding:2px 8px;border-radius:5px;text-align:center">' + Math.round(at.pct) + '%</div></td>';
       h += '</tr></tbody></table></div>';
     }
@@ -710,10 +708,10 @@ function buildDashboardPDFHTML(data) {
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
       h += '<td style="vertical-align:middle;width:12px"><div style="width:8px;height:8px;background:#dc2626;border-radius:50%"></div></td>';
       h += '<td style="padding-left:8px;font-size:13px;color:#dc2626;font-weight:500">' + loanCount + ' Loan' + (loanCount !== 1 ? 's' : '') + '</td>';
-      h += '<td align="right" style="font-size:13px;color:#dc2626;font-weight:600">&minus;' + _fmtCur(totalLiabilities) + '</td>';
+      h += '<td align="right" style="font-size:13px;color:#dc2626;font-weight:600;white-space:nowrap">&minus;' + _fmtCur(totalLiabilities) + '</td>';
       h += '</tr></tbody></table></div>';
     }
-    h += '</div></div></td></tr></tbody></table>';
+    h += '</td></tr></tbody></table></div></td></tr></tbody></table>';
   }
 
   // ══════════════════════════════════════════════════════════════════
@@ -758,7 +756,7 @@ function buildDashboardPDFHTML(data) {
     h += _secH('Funds below their all-time high', '#d97706');
     h += '<div style="font-size:13px;color:#64748b;line-height:1.5;margin:-4px 0 12px">Funds you hold, now well below their highest NAV. If you planned to add money to them, the price is lower now.</div>';
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate"><tbody>';
-    h += '<tr style="background:#f8fafc"><td style="padding:8px 7px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase">Fund</td><td style="padding:8px 7px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Below its high</td></tr>';
+    h += '<tr style="background:#f8fafc"><td style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase">Fund</td><td style="padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;text-align:right">Below its high</td></tr>';
     for (var boi = 0; boi < buyOpportunities.length; boi++) {
       var bo = buyOpportunities[boi];
       var boColor = bo.isStrongBuy ? '#ea580c' : '#b45309';
@@ -789,8 +787,8 @@ function buildDashboardPDFHTML(data) {
       var rg = rbGroups[rgi], rg0 = rg[0];
       var rgOwner = rg0.ownerName && String(rg0.portfolioName || '').indexOf(String(rg0.ownerName).split(' ')[0]) < 0 ? rg0.ownerName : '';
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate;margin-top:' + (rgi ? '10px' : '0') + '"><tbody>';
-      h += '<tr style="background:#f8fafc"><td style="padding:8px 7px;font-size:12px;font-weight:700;color:#334155">' + _escHtml([rg0.portfolioName, rgOwner].filter(function (x) { return x; }).join(' \u00b7 ')) + '</td>'
-        + '<td style="padding:8px 7px;font-size:11px;color:#64748b;text-align:right;white-space:nowrap">' + _escHtml([rg0.platform, rg0.threshold ? 'limit ' + rg0.threshold + '%' : ''].filter(function (x) { return x; }).join(' \u00b7 ')) + '</td></tr>';
+      h += '<tr style="background:#f8fafc"><td style="padding:8px 10px;font-size:12px;font-weight:700;color:#334155">' + _escHtml([rg0.portfolioName, rgOwner].filter(function (x) { return x; }).join(' \u00b7 ')) + '</td>'
+        + '<td style="padding:8px 10px;font-size:11px;color:#64748b;text-align:right;white-space:nowrap">' + _escHtml([rg0.platform, rg0.threshold ? 'limit ' + rg0.threshold + '%' : ''].filter(function (x) { return x; }).join(' \u00b7 ')) + '</td></tr>';
       for (var rbj = 0; rbj < rg.length; rbj++) {
         var rb = rg[rbj];
         var rbBlocked = rb.lumpsumRestricted && rb.sipRestricted;
@@ -839,9 +837,9 @@ function buildDashboardPDFHTML(data) {
 
     // Financial Summary + Personal Details box
     h += '<div style="margin-bottom:20px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc"><tbody><tr><td style="padding:16px">';
-    h += '<div style="font-size:0">';
+    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
     // LEFT: Financial Summary
-    h += '<div style="display:inline-block;width:100%;max-width:262px;vertical-align:top;font-size:14px"><div style="padding:0 8px 14px 0">';
+    h += '<td style="width:50%;vertical-align:top;padding-right:16px">';
     h += '<div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:12px">Financial Summary</div>';
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
     h += '<td style="width:50%;vertical-align:middle;padding-right:10px">';
@@ -850,12 +848,12 @@ function buildDashboardPDFHTML(data) {
     h += '<div><div style="font-size:10px;color:#64748b;font-weight:600;text-transform:uppercase;margin-bottom:3px">Term Cover</div><div style="font-size:16px;font-weight:700;color:#7c3aed">' + (mTermCover > 0 ? _fmtCur(mTermCover) : '<span style="color:#64748b;font-style:italic">None</span>') + '</div></div>';
     h += '</td>';
     h += '<td style="width:50%;vertical-align:middle;padding-left:10px;border-left:2px solid #2563eb;text-align:center">';
-    h += '<div style="font-size:13px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:6px">Net Worth</div>';
-    h += '<div style="font-size:22px;font-weight:800;color:#2563eb">' + _fmtCur(mNetWorth) + '</div>';
+    h += '<div style="font-size:13px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:6px;white-space:nowrap">Net Worth</div>';
+    h += '<div style="font-size:22px;font-weight:800;color:#2563eb;white-space:nowrap">' + _fmtCur(mNetWorth) + '</div>';
     h += '<div style="font-size:13px;color:#64748b;margin-top:6px">' + mPortCount + ' Portfolio' + (mPortCount !== 1 ? 's' : '') + '</div>';
-    h += '</td></tr></tbody></table></div></div>';
+    h += '</td></tr></tbody></table></td>';
     // RIGHT: Personal Details
-    h += '<div style="display:inline-block;width:100%;max-width:262px;vertical-align:top;font-size:14px"><div style="padding:0 0 0 0">';
+    h += '<td style="width:50%;vertical-align:top;padding-left:16px;border-left:1px solid #e2e8f0">';
     h += '<div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:12px">Personal Details</div>';
     h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody><tr>';
     h += '<td style="width:50%;vertical-align:top;padding-right:8px">';
@@ -864,8 +862,8 @@ function buildDashboardPDFHTML(data) {
     h += '</td><td style="width:50%;vertical-align:top;padding-left:8px">';
     h += '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:10px;margin-bottom:10px"><div style="font-size:13px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:4px">Mobile</div><div style="font-size:13px;color:#1e293b;font-weight:600;font-family:monospace">' + _escHtml(_maskMobile(mem.mobile)) + '</div></div>';
     h += '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:10px"><div style="font-size:13px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:4px">Aadhar</div><div style="font-size:13px;color:#1e293b;font-weight:600;font-family:monospace">' + _maskAadhar(mem.aadhar) + '</div></div>';
-    h += '</td></tr></tbody></table></div></div>';
-    h += '</div></td></tr></tbody></table></div>';
+    h += '</td></tr></tbody></table></td>';
+    h += '</tr></tbody></table></td></tr></tbody></table></div>';
     h += _maskedNote('Email, mobile, PAN and Aadhaar');
 
     // ── Mutual Funds ──
@@ -921,15 +919,15 @@ function buildDashboardPDFHTML(data) {
         }
         // Fund holdings table
         if (mpF.length > 0) {
-          var _mfThS = 'padding:8px 7px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.3px;border-bottom:1px solid #f1f5f9;background:#fafafa';
+          var _mfThS = 'padding:8px 10px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #f1f5f9;background:#fafafa';
           h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
           h += '<tr>';
           h += '<th style="' + _mfThS + ';text-align:left">Fund</th>';
-          h += '<th style="' + _mfThS + ';text-align:right">Units</th>';
+          h += '<th style="' + _mfThS + ';text-align:right' + (bp ? ';width:20%' : '') + '">Units</th>';
           if (!bp) h += '<th style="' + _mfThS + ';text-align:right">NAV (Cur/Avg)</th>';
           if (!bp) h += '<th style="' + _mfThS + ';text-align:right">All-time high / below</th>';
           if (!bp) h += '<th style="' + _mfThS + ';text-align:right">Alloc (Cur/Tgt)</th>';
-          h += '<th style="' + _mfThS + ';text-align:right">' + (bp ? 'Value' : 'Amount (Cur/Inv)') + '</th>';
+          h += '<th style="' + _mfThS + ';text-align:right' + (bp ? ';width:20%' : '') + '">' + (bp ? 'Value' : 'Amount (Cur/Inv)') + '</th>';
           if (!bp) h += '<th style="' + _mfThS + ';text-align:right">P&amp;L</th>';
           h += '</tr>';
           for (var fi = 0; fi < mpF.length; fi++) {
@@ -946,21 +944,21 @@ function buildDashboardPDFHTML(data) {
             var fATHW = fBelowATH >= 5 ? '700' : '600';
             var fPLColor = _plColor(fPL);
             h += '<tr style="border-bottom:1px solid #f8fafc;' + (fi % 2 === 1 ? 'background:#fafafa' : '') + '">';
-            h += '<td style="padding:8px 7px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(f.fundName);
+            h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(f.fundName);
             if (f.planName) h += '<div style="font-size:12px;color:#94a3b8;font-weight:400;margin-top:2px">' + _escHtml(f.planName) + '</div>';
             h += '</td>';
-            h += '<td style="padding:8px 7px;font-size:13px;color:#64748b;text-align:right">' + fU.toFixed(2) + '</td>';
-            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">\u20B9' + fCurNav.toFixed(2) + '</div><div style="font-size:12px;color:#94a3b8">\u20B9' + fAvgNav.toFixed(2) + '</div></td>';
-            if (!bp) { h += '<td style="padding:8px 7px;text-align:right">';
+            h += '<td style="padding:8px 10px;font-size:13px;color:#64748b;text-align:right">' + fU.toFixed(2) + '</td>';
+            if (!bp) h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">\u20B9' + fCurNav.toFixed(2) + '</div><div style="font-size:12px;color:#94a3b8">\u20B9' + fAvgNav.toFixed(2) + '</div></td>';
+            if (!bp) { h += '<td style="padding:8px 10px;text-align:right">';
             if (fATH > 0) {
               h += '<div style="font-size:13px;font-weight:600;color:#1e293b">\u20B9' + fATH.toFixed(2) + '</div>';
               if (fBelowATH > 0) h += '<div style="font-size:12px;font-weight:' + fATHW + ';color:' + fATHColor + '">\u2193' + fBelowATH.toFixed(1) + '%</div>';
             } else { h += '<span style="font-size:12px;color:#e2e8f0">\u2014</span>'; }
             h += '</td>'; }
-            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + fCurAlloc.toFixed(1) + '%</div><div style="font-size:12px;color:#94a3b8">' + fTgtAlloc.toFixed(1) + '%</div></td>';
-            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(fC) + '</div><div style="font-size:12px;color:#94a3b8">' + _fmtCur(fI) + '</div></td>';
-            else h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(fC) + '</td>';
-            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:' + fPLColor + '">' + _plSign(fPL) + _fmtCur(Math.abs(fPL)) + '</div><div style="font-size:12px;font-weight:600;color:' + fPLColor + '">' + _plSign(fPP) + fPP.toFixed(1) + '%</div></td>';
+            if (!bp) h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + fCurAlloc.toFixed(1) + '%</div><div style="font-size:12px;color:#94a3b8">' + fTgtAlloc.toFixed(1) + '%</div></td>';
+            if (!bp) h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _fmtCur(fC) + '</div><div style="font-size:12px;color:#94a3b8">' + _fmtCur(fI) + '</div></td>';
+            else h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(fC) + '</td>';
+            if (!bp) h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:' + fPLColor + '">' + _plSign(fPL) + _fmtCur(Math.abs(fPL)) + '</div><div style="font-size:12px;font-weight:600;color:' + fPLColor + '">' + _plSign(fPP) + fPP.toFixed(1) + '%</div></td>';
             h += '</tr>';
           }
           h += '</tbody></table>';
@@ -1017,15 +1015,15 @@ function buildDashboardPDFHTML(data) {
         }
         // Stock holdings table
         if (msH.length > 0) {
-          var _sthS = 'padding:8px 7px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.3px;border-bottom:1px solid #f1f5f9;background:#fafafa';
+          var _sthS = 'padding:8px 10px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #f1f5f9;background:#fafafa';
           h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
           h += '<tr>';
           h += '<th style="' + _sthS + ';text-align:left">Stock</th>';
-          h += '<th style="' + _sthS + ';text-align:left">Symbol</th>';
-          h += '<th style="' + _sthS + ';text-align:right">Qty</th>';
+          h += '<th style="' + _sthS + ';text-align:left' + (bp ? ';width:22%' : '') + '">Symbol</th>';
+          h += '<th style="' + _sthS + ';text-align:right' + (bp ? ';width:12%' : '') + '">Qty</th>';
           if (!bp) h += '<th style="' + _sthS + ';text-align:right">Avg Price</th>';
           if (!bp) h += '<th style="' + _sthS + ';text-align:right">LTP</th>';
-          h += '<th style="' + _sthS + ';text-align:right">Current Value</th>';
+          h += '<th style="' + _sthS + ';text-align:right' + (bp ? ';width:20%' : '') + '">' + (bp ? 'Value' : 'Current Value') + '</th>';
           if (!bp) h += '<th style="' + _sthS + ';text-align:right">P&amp;L</th>';
           h += '</tr>';
           for (var shi = 0; shi < msH.length; shi++) {
@@ -1033,13 +1031,13 @@ function buildDashboardPDFHTML(data) {
             var skPL = parseFloat(sk.unrealizedPL) || (skC - skI), skPP = parseFloat(sk.unrealizedPLPct) || (skI > 0 ? (skPL / skI * 100) : 0);
             var skPLColor = _plColor(skPL);
             h += '<tr style="border-bottom:1px solid #f8fafc;' + (shi % 2 === 1 ? 'background:#fafafa' : '') + '">';
-            h += '<td style="padding:8px 7px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(sk.companyName) + '</td>';
-            h += '<td style="padding:8px 7px;font-size:13px;font-family:monospace;font-weight:600;color:#475569">' + _escHtml(sk.symbol) + '</td>';
-            h += '<td style="padding:8px 7px;font-size:13px;color:#64748b;text-align:right">' + (parseFloat(sk.quantity) || 0) + '</td>';
-            if (!bp) h += '<td style="padding:8px 7px;font-size:13px;color:#64748b;text-align:right">\u20B9' + (parseFloat(sk.avgBuyPrice) || 0).toLocaleString('en-IN') + '</td>';
-            if (!bp) h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">\u20B9' + (parseFloat(sk.currentPrice) || 0).toLocaleString('en-IN') + '</td>';
-            h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(skC) + '</td>';
-            if (!bp) h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:' + skPLColor + '">' + _plSign(skPL) + _fmtCur(Math.abs(skPL)) + '</div><div style="font-size:12px;font-weight:600;color:' + skPLColor + '">' + _plSign(skPP) + skPP.toFixed(1) + '%</div></td>';
+            h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(sk.companyName) + '</td>';
+            h += '<td style="padding:8px 10px;font-size:13px;font-family:monospace;font-weight:600;color:#475569">' + _escHtml(sk.symbol) + '</td>';
+            h += '<td style="padding:8px 10px;font-size:13px;color:#64748b;text-align:right">' + (parseFloat(sk.quantity) || 0) + '</td>';
+            if (!bp) h += '<td style="padding:8px 10px;font-size:13px;color:#64748b;text-align:right">\u20B9' + (parseFloat(sk.avgBuyPrice) || 0).toLocaleString('en-IN') + '</td>';
+            if (!bp) h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">\u20B9' + (parseFloat(sk.currentPrice) || 0).toLocaleString('en-IN') + '</td>';
+            h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(skC) + '</td>';
+            if (!bp) h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:' + skPLColor + '">' + _plSign(skPL) + _fmtCur(Math.abs(skPL)) + '</div><div style="font-size:12px;font-weight:600;color:' + skPLColor + '">' + _plSign(skPP) + skPP.toFixed(1) + '%</div></td>';
             h += '</tr>';
           }
           h += '</tbody></table>';
@@ -1052,9 +1050,9 @@ function buildDashboardPDFHTML(data) {
     if (md2.otherInvestments.length > 0) {
       h += '<div style="font-size:11px;font-weight:700;color:#d97706;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;padding-left:2px">&#9679; Other Investments</div>';
       h += '<div style="background:#ffffff;border:1px solid #e2e8f0;border-top:3px solid #d97706;border-radius:10px;margin-bottom:16px;overflow:hidden">';
-      var _oiThS = 'padding:8px 7px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.3px;border-bottom:1px solid #f1f5f9;background:#fafafa';
+      var _oiThS = 'padding:8px 10px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #f1f5f9;background:#fafafa';
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
-      h += '<tr><th style="' + _oiThS + ';text-align:left">Type</th><th style="' + _oiThS + ';text-align:left">Name</th><th style="' + _oiThS + ';text-align:left">Category</th><th style="' + _oiThS + ';text-align:right">Current Value</th></tr>';
+      h += '<tr><th style="' + _oiThS + ';text-align:left;width:20%">Type</th><th style="' + _oiThS + ';text-align:left">Name</th><th style="' + _oiThS + ';text-align:left;width:14%">Category</th><th style="' + _oiThS + ';text-align:right;width:20%">' + (bp ? 'Value' : 'Current Value') + '</th></tr>';
       var moiTotal = 0;
       for (var moi2 = 0; moi2 < md2.otherInvestments.length; moi2++) {
         var moiv = md2.otherInvestments[moi2];
@@ -1063,15 +1061,15 @@ function buildDashboardPDFHTML(data) {
         var cat = /^money lent$/i.test(String(moiv.investmentType || '').trim()) ? 'Lent' : (moiv.assetClass || moiv.category || 'Other');
         var catColor = _ASSET_COLORS[cat] || '#94a3b8';
         h += '<tr style="border-bottom:1px solid #f8fafc;' + (moi2 % 2 === 1 ? 'background:#fafafa' : '') + '">';
-        h += '<td style="padding:8px 7px;font-size:13px;color:#64748b">' + _escHtml(moiv.investmentType) + '</td>';
+        h += '<td style="padding:8px 10px;font-size:13px;color:#64748b">' + _escHtml(moiv.investmentType) + '</td>';
         var lentR = /^money lent$/i.test(String(moiv.investmentType || '').trim()) ? _lendRow(d, 'lent', moiv.investmentId) : null;
-        h += '<td style="padding:8px 7px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(moiv.investmentName)
+        h += '<td style="padding:8px 10px;font-size:13px;color:#1e293b;font-weight:500">' + _escHtml(moiv.investmentName)
           + (lentR ? '<div style="font-size:11.5px;color:#64748b;font-weight:400;margin-top:2px;line-height:1.45">' + [lentR.relation && _escHtml(lentR.relation), 'lent ' + formatEmailRupees(lentR.given) + (lentR.givenOn ? ' on ' + _fmtDate(lentR.givenOn) : ''), _lendDue(lentR)].filter(function (x) { return x; }).join(' &middot; ') + '</div>' : '') + '</td>';
         h += '<td style="padding:8px 10px"><span style="background:' + _hexBg(catColor, 0.08) + ';color:' + catColor + ';font-size:10px;font-weight:600;padding:2px 6px;border-radius:3px">' + _escHtml(cat) + '</span></td>';
-        h += '<td style="padding:8px 7px;font-size:13px;font-weight:700;color:#1e293b;text-align:right">' + _fmtCur(moiC2) + '</td></tr>';
+        h += '<td style="padding:8px 10px;font-size:13px;font-weight:700;color:#1e293b;text-align:right">' + _fmtCur(moiC2) + '</td></tr>';
       }
-      h += '<tr style="background:#fafafa;border-top:2px solid #f1f5f9"><td colspan="3" style="padding:8px 7px;font-size:13px;font-weight:600;color:#64748b">Total Other Investments</td>';
-      h += '<td style="padding:8px 7px;font-size:14px;font-weight:700;color:#1e293b;text-align:right">' + _fmtCur(moiTotal) + '</td></tr>';
+      h += '<tr style="background:#fafafa;border-top:2px solid #f1f5f9"><td colspan="3" style="padding:8px 10px;font-size:13px;font-weight:600;color:#64748b">Total Other Investments</td>';
+      h += '<td style="padding:8px 10px;font-size:14px;font-weight:700;color:#1e293b;text-align:right">' + _fmtCur(moiTotal) + '</td></tr>';
       h += '</tbody></table></div>';
     }
 
@@ -1079,9 +1077,9 @@ function buildDashboardPDFHTML(data) {
     if (md2.liabilities.length > 0) {
       h += '<div style="font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;padding-left:2px">&#9679; Liabilities</div>';
       h += '<div style="background:#ffffff;border:1px solid #e2e8f0;border-top:3px solid #dc2626;border-radius:10px;margin-bottom:16px;overflow:hidden">';
-      var _lbThS = 'padding:8px 7px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.3px;border-bottom:1px solid #f1f5f9;background:#fafafa';
+      var _lbThS = 'padding:8px 10px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #f1f5f9;background:#fafafa';
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>';
-      h += '<tr><th style="' + _lbThS + ';text-align:left">Loan</th><th style="' + _lbThS + ';text-align:right">Outstanding</th><th style="' + _lbThS + ';text-align:right">EMI</th><th style="' + _lbThS + ';text-align:right">Interest</th></tr>';
+      h += '<tr><th style="' + _lbThS + ';text-align:left">Loan</th><th style="' + _lbThS + ';text-align:right;width:20%">Outstanding</th><th style="' + _lbThS + ';text-align:right;width:20%">EMI</th><th style="' + _lbThS + ';text-align:right;width:14%">Interest</th></tr>';
       var mLiabTot = 0, mEmiTot = 0;
       for (var mli = 0; mli < md2.liabilities.length; mli++) {
         var mlb = md2.liabilities[mli];
@@ -1096,15 +1094,15 @@ function buildDashboardPDFHTML(data) {
           : [_escHtml(mlb.lenderName), mlb.loanAccountNumber ? 'A/C ' + _escHtml(_maskId(String(mlb.loanAccountNumber))) : ''];
         h += '<td style="padding:8px 10px"><div style="font-size:13px;font-weight:600;color:#1e293b">' + (famR ? 'Borrowed' : _escHtml(mlb.liabilityType)) + '</div>'
           + '<div style="font-size:11.5px;color:#64748b;margin-top:2px;line-height:1.45">' + lSub.filter(function (x) { return x; }).join(' &middot; ') + '</div></td>';
-        h += '<td style="padding:8px 7px;font-size:13px;font-weight:700;color:#dc2626;text-align:right">' + _fmtCur(mlBal) + '</td>';
-        h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + (mlEmi > 0 ? _fmtCur(mlEmi) : '\u2014') + '</div>' + (mlEmi > 0 ? '<div style="font-size:11px;color:#94a3b8">/month</div>' : '') + '</td>';
-        h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#b45309;text-align:right">' + (mlb.interestRate ? mlb.interestRate + '%' : '\u2014') + '</td></tr>';
+        h += '<td style="padding:8px 10px;font-size:13px;font-weight:700;color:#dc2626;text-align:right">' + _fmtCur(mlBal) + '</td>';
+        h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:600;color:#1e293b">' + (mlEmi > 0 ? _fmtCur(mlEmi) : '\u2014') + '</div>' + (mlEmi > 0 ? '<div style="font-size:11px;color:#94a3b8">/month</div>' : '') + '</td>';
+        h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#b45309;text-align:right">' + (mlb.interestRate ? mlb.interestRate + '%' : '\u2014') + '</td></tr>';
       }
       h += '<tr style="background:#fafafa;border-top:2px solid #f1f5f9">';
-      h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#64748b">Total Outstanding</td>';
-      h += '<td style="padding:8px 7px;font-size:14px;font-weight:700;color:#dc2626;text-align:right">' + _fmtCur(mLiabTot) + '</td>';
-      h += '<td style="padding:8px 7px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + (mEmiTot > 0 ? _fmtCur(mEmiTot) : '\u2014') + '</td>';
-      h += '<td style="padding:8px 7px;font-size:12px;color:#94a3b8;text-align:right">' + md2.liabilities.length + ' loan' + (md2.liabilities.length !== 1 ? 's' : '') + '</td></tr>';
+      h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#64748b">Total Outstanding</td>';
+      h += '<td style="padding:8px 10px;font-size:14px;font-weight:700;color:#dc2626;text-align:right">' + _fmtCur(mLiabTot) + '</td>';
+      h += '<td style="padding:8px 10px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + (mEmiTot > 0 ? _fmtCur(mEmiTot) : '\u2014') + '</td>';
+      h += '<td style="padding:8px 10px;font-size:12px;color:#94a3b8;text-align:right">' + md2.liabilities.length + ' loan' + (md2.liabilities.length !== 1 ? 's' : '') + '</td></tr>';
       h += '</tbody></table></div>';
     }
 
@@ -1236,7 +1234,7 @@ function buildDashboardPDFHTML(data) {
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:16px"><tbody>';
 
       if (topGainers.length > 0) {
-        h += '<tr><td colspan="3" style="padding:8px 7px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;background:#f0fdf4;border-radius:8px 8px 0 0">&#x2197; Top Gainers</td></tr>';
+        h += '<tr><td colspan="3" style="padding:8px 10px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;background:#f0fdf4;border-radius:8px 8px 0 0">&#x2197; Top Gainers</td></tr>';
         for (var tgi = 0; tgi < topGainers.length; tgi++) {
           var tg = topGainers[tgi];
           var tgName = _splitFundName ? _splitFundName(tg.fundName) : tg.fundName;
@@ -1250,14 +1248,14 @@ function buildDashboardPDFHTML(data) {
             h += '</div>';
           }
           h += '</td>';
-          h += '<td style="padding:8px 7px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tg.investment) + '</td>';
-          h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:#059669">+' + tg.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#059669">+' + _fmtCur(tg.pl) + '</div></td>';
+          h += '<td style="padding:8px 10px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tg.investment) + '</td>';
+          h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:#059669">+' + tg.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#059669">+' + _fmtCur(tg.pl) + '</div></td>';
           h += '</tr>';
         }
       }
 
       if (topLosers.length > 0) {
-        h += '<tr><td colspan="3" style="padding:8px 7px;font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:0.5px;background:#fef2f2">&#x2198; Top Losers</td></tr>';
+        h += '<tr><td colspan="3" style="padding:8px 10px;font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:0.5px;background:#fef2f2">&#x2198; Top Losers</td></tr>';
         for (var tli = 0; tli < topLosers.length; tli++) {
           var tl = topLosers[tli];
           var tlName = _splitFundName ? _splitFundName(tl.fundName) : tl.fundName;
@@ -1271,8 +1269,8 @@ function buildDashboardPDFHTML(data) {
             h += '</div>';
           }
           h += '</td>';
-          h += '<td style="padding:8px 7px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tl.investment) + '</td>';
-          h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:#dc2626">' + tl.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#dc2626">' + _fmtCur(tl.pl) + '</div></td>';
+          h += '<td style="padding:8px 10px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tl.investment) + '</td>';
+          h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:#dc2626">' + tl.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#dc2626">' + _fmtCur(tl.pl) + '</div></td>';
           h += '</tr>';
         }
       }
@@ -1285,25 +1283,25 @@ function buildDashboardPDFHTML(data) {
       h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px"><tbody>';
 
       if (topPortfolios.length > 0) {
-        h += '<tr><td colspan="3" style="padding:8px 7px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;background:#f0fdf4;border-radius:8px 8px 0 0">&#x2197; Top Performing</td></tr>';
+        h += '<tr><td colspan="3" style="padding:8px 10px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;background:#f0fdf4;border-radius:8px 8px 0 0">&#x2197; Top Performing</td></tr>';
         for (var tpi = 0; tpi < topPortfolios.length; tpi++) {
           var tp = topPortfolios[tpi];
           h += '<tr' + (tpi < topPortfolios.length - 1 || bottomPortfolios.length > 0 ? ' style="' + _rowBd + '"' : '') + '>';
           h += '<td style="padding:8px 10px"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(tp.portfolioName) + '</div><div style="font-size:11px;color:#94a3b8">' + _escHtml(tp.ownerName) + '</div></td>';
-          h += '<td style="padding:8px 7px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tp.invested) + '</td>';
-          h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:#059669">+' + tp.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#059669">+' + _fmtCur(tp.pl) + '</div></td>';
+          h += '<td style="padding:8px 10px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(tp.invested) + '</td>';
+          h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:#059669">+' + tp.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#059669">+' + _fmtCur(tp.pl) + '</div></td>';
           h += '</tr>';
         }
       }
 
       if (bottomPortfolios.length > 0) {
-        h += '<tr><td colspan="3" style="padding:8px 7px;font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:0.5px;background:#fef2f2">&#x2198; Underperforming</td></tr>';
+        h += '<tr><td colspan="3" style="padding:8px 10px;font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:0.5px;background:#fef2f2">&#x2198; Underperforming</td></tr>';
         for (var bpi = 0; bpi < bottomPortfolios.length; bpi++) {
           var botP = bottomPortfolios[bpi];
           h += '<tr' + (bpi < bottomPortfolios.length - 1 ? ' style="' + _rowBd + '"' : '') + '>';
           h += '<td style="padding:8px 10px"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(botP.portfolioName) + '</div><div style="font-size:11px;color:#94a3b8">' + _escHtml(botP.ownerName) + '</div></td>';
-          h += '<td style="padding:8px 7px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(botP.invested) + '</td>';
-          h += '<td style="padding:8px 7px;text-align:right"><div style="font-size:13px;font-weight:700;color:#dc2626">' + botP.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#dc2626">' + _fmtCur(botP.pl) + '</div></td>';
+          h += '<td style="padding:8px 10px;font-size:12px;color:#64748b;text-align:right">' + _fmtCur(botP.invested) + '</td>';
+          h += '<td style="padding:8px 10px;text-align:right"><div style="font-size:13px;font-weight:700;color:#dc2626">' + botP.plPct.toFixed(1) + '%</div><div style="font-size:11px;color:#dc2626">' + _fmtCur(botP.pl) + '</div></td>';
           h += '</tr>';
         }
       }
