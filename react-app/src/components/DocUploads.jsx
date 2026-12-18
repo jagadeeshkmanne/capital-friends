@@ -25,7 +25,7 @@ function papersOf({ member, policy, loan, property, account }, data, extra) {
   if (member) return member.memberId ? { docs: memberDocs(member, extra), types: true } : { empty: 'Save the member first: then their PAN, Aadhaar and other papers can be added here.' }
   if (policy) return policy.policyId ? { docs: policyDocs(policy, data.members) } : { empty: 'Save the policy first: then the policy document can be added here.' }
   if (loan) return loan.liabilityId ? { docs: loanDocs(loan, { loans: data.liabilityList, otherInvList: data.otherInvList, members: data.members }) } : { empty: 'Save the loan first: then the sanction letter can be added here.' }
-  if (property) return { docs: propertyDocs(property) }
+  if (property) return { docs: propertyDocs(property, data.members) }
   if (account) return account.accountId ? { docs: accountDocs(account, data.members) } : { empty: 'Save the account first: then its statement can be added here.' }
   return {}
 }

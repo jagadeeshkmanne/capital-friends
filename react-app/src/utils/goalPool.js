@@ -8,7 +8,7 @@
  *      EPF, PPF, NPS, VPF, Sukanya                                   -> retirement only, never moved
  *      ESOP / RSU, SGB, digital gold / silver, 'Other', a child's own money -> left out (can be switched on;
  *        gold counts as growth money, never as safe money)
- *      real estate, physical gold / silver, unlisted shares, crypto  -> never for goals ('locked': not easy to sell
+ *      real estate, physical gold / silver, unlisted shares, crypto, money lent -> never for goals ('locked': not easy to sell
  *        at a fair price on the day). Once sold, the money is added as cash / FD in Other Investments and counts then.
  * 2. sharePool(): shares the pool across goals, no input needed —
  *      A. safe money first to the nearest goals (Emergency Fund first), up to the safe part each needs
@@ -35,7 +35,7 @@ const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
 const RET_ONLY = ['epf', 'ppf', 'nps', 'vpf', 'sukanya samriddhi', 'sukanya', 'ssy']
 const LEFT_OUT = ['esop / rsu', 'esop', 'rsu', 'other', 'sovereign gold bond', 'sgb', 'digital gold', 'digital silver']
 const LOCKED = ['real estate', 'property', 'land', 'plot', 'house', 'flat', 'apartment',
-  'physical gold', 'gold', 'physical silver', 'silver', 'unlisted shares', 'crypto']
+  'physical gold', 'gold', 'physical silver', 'silver', 'unlisted shares', 'crypto', 'money lent']
 const norm = (s) => String(s || '').trim().toLowerCase()
 
 /** How an Other Investment is treated: 'pool' | 'retirement' | 'out' (can be switched on) | 'locked' (never for goals) */
@@ -55,6 +55,7 @@ export function lockedWhy(inv) {
   if (/silver/.test(s)) return 'Silver'
   if (/unlisted/.test(s)) return 'Unlisted shares'
   if (/crypto|alternative/.test(s)) return 'Crypto'
+  if (/money lent/.test(s)) return 'Money lent: it comes back only when they pay'
   return ''
 }
 

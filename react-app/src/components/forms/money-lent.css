@@ -1,0 +1,79 @@
+/* Money lent: its form (components/forms/MoneyLentForm.jsx) and its list on Other Investments (pages/accounts/MoneyLentList.jsx) */
+
+/* a row of choices: How it was given, Interest, How it comes back, Status */
+.ml-seg { display: flex; flex-wrap: wrap; gap: 6px }
+.ml-seg button { height: 34px; padding: 0 13px; border: 1px solid var(--border-input); border-radius: 999px; background: var(--bg-input);
+  color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer }
+.ml-seg button:hover { color: var(--text-primary) }
+.ml-seg button[aria-checked="true"] { border-color: #00b386; background: rgba(0, 179, 134, .14); color: var(--text-primary) }
+.ml-rate { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 8px }
+.ml-rate > span { font-size: 12.5px; color: var(--text-muted) }
+.ml-sub { margin-top: 10px }
+.ml-hint { margin: 5px 0 0; font-size: 12px; color: var(--text-dim) }
+
+/* what is owed today, as it is filled in */
+.ml-today { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'k g' 'v g' 'l l'; align-items: center; gap: 2px 12px;
+  padding: 12px 14px; border: 1px solid rgba(0, 179, 134, .35); border-radius: 12px; background: rgba(0, 179, 134, .07) }
+.ml-today.late { border-color: rgba(251, 113, 133, .4); background: rgba(251, 113, 133, .06) }
+.ml-tk { grid-area: k; font-size: 12px; font-weight: 600; color: var(--text-muted) }
+.ml-tv { grid-area: v; font-size: 22px; font-weight: 700; line-height: 1.2; color: var(--text-primary); font-variant-numeric: tabular-nums }
+.ml-tl { grid-area: l; margin-top: 2px; font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums }
+.ml-today .ml-tag { grid-area: g; align-self: start }
+
+/* when it is due: a small tag */
+.ml-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  background: rgba(148, 163, 184, .14); color: var(--text-secondary) }
+.ml-tag.late { background: rgba(251, 113, 133, .15); color: #fb7185 }
+.ml-tag.soon { background: rgba(251, 191, 36, .15); color: #fbbf24 }
+.ml-tag.done { background: rgba(0, 179, 134, .14); color: #5fe0bd }
+
+/* money received back, on the edit form */
+.ml-recv { display: grid; gap: 6px }
+.ml-rr { display: grid; grid-template-columns: minmax(0, 1fr) auto 28px; align-items: center; gap: 10px; height: 36px; padding: 0 4px 0 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--bg-input); font-size: 13px; color: var(--text-secondary) }
+.ml-rr b { color: var(--text-primary); font-weight: 600 }
+.ml-rr button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer }
+.ml-rr button:hover { color: #fb7185; background: rgba(251, 113, 133, .1) }
+.ml-rr svg { width: 15px; height: 15px }
+.ml-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; align-items: center; gap: 8px }
+.ml-btn { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #00b386; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
+.ml-btn:disabled { opacity: .45; cursor: default }
+.ml-lk { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 4px 0; border: 0; background: none; color: #5fe0bd;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
+.ml-lk svg { width: 15px; height: 15px }
+.ml-after { margin: 0; padding: 9px 12px; border-radius: 10px; background: var(--bg-input); font-size: 13px; color: var(--text-secondary) }
+.ml-after.done { background: rgba(0, 179, 134, .1); color: #5fe0bd }
+@media (max-width: 520px) { .ml-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } .ml-rate { grid-template-columns: 90px minmax(0, 1fr) } }
+
+/* ── the list on Other Investments (laptop): who, given, interest, owed today, when it comes back ── */
+.ml-card { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); overflow: hidden }
+.ml-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border-light) }
+.ml-hic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(163, 230, 53, .14); color: #a3e635; flex: none }
+.ml-hic svg { width: 18px; height: 18px }
+.ml-ht { min-width: 0; flex: 1 }
+.ml-ht b { display: block; font-size: 14px; font-weight: 600; color: var(--text-primary) }
+.ml-ht small { display: block; font-size: 12px; color: var(--text-muted) }
+.ml-hv { text-align: right }
+.ml-hv b { display: block; font-size: 16px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums }
+.ml-hv small { display: block; font-size: 12px; color: var(--text-muted) }
+.ml-add-btn { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: transparent;
+  color: #5fe0bd; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap }
+.ml-add-btn svg { width: 14px; height: 14px }
+.ml-table { width: 100%; border-collapse: collapse; font-size: 13px }
+.ml-table th { padding: 9px 12px; background: var(--bg-inset); color: var(--text-muted); font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; text-align: left; white-space: nowrap }
+.ml-table th.r, .ml-table td.r { text-align: right }
+.ml-table td { padding: 10px 12px; border-top: 1px solid var(--border-light); vertical-align: middle }
+.ml-table tr:hover td { background: var(--bg-hover) }
+.ml-table td b { display: block; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums }
+.ml-table td small { display: block; margin-top: 1px; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums }
+.ml-table td small.up { color: #34d399 }
+.ml-table td:first-child { padding-left: 16px }
+.ml-acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px }
+.ml-got { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: #5fe0bd; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer }
+.ml-got:hover { background: rgba(0, 179, 134, .1) }
+.ml-ed { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer }
+.ml-ed:hover { color: var(--text-primary); background: var(--bg-hover) }
+.ml-ed svg { width: 14px; height: 14px }
+.ml-closed summary { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border-light); font-size: 12.5px; color: var(--text-muted); cursor: pointer; list-style: none }
+.ml-closed summary::-webkit-details-marker { display: none }
+.ml-closed summary b { font-weight: 600; color: var(--text-secondary) }

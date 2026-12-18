@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { lazy as lazyP, Suspense as SuspenseP } from 'react'
 import { useIsPhone } from '../../components/native'
 const PhoneList = lazyP(() => import('../../phone/PhoneList'))
-import { Plus, Pencil, Package, ArrowDownToLine, Wallet, TrendingUp, TrendingDown, PiggyBank, CreditCard } from 'lucide-react'
+import { Plus, Pencil, Package, ArrowDownToLine, Wallet, TrendingUp, TrendingDown, PiggyBank, CreditCard, HandCoins } from 'lucide-react'
 import PageSummary, { toneOf } from '../../components/PageSummary'
 import ReceivedForm from '../../components/forms/ReceivedForm'
 import { otherKind } from '../../utils/goalPool'
@@ -18,6 +18,9 @@ import { useMetalPrices, metalLiveValue } from '../../utils/metals'
 import PageLoading from '../../components/PageLoading'
 import { isHeld, isPast } from '../../utils/held'
 import { useEditLink } from './accountKit'
+import { isLent, afterReceiving, rupees } from '../../utils/moneyLent'
+import MoneyLentList, { lentPhoneGroups, lentRows, lentTotals } from './MoneyLentList'
+import { LentReceivedForm } from '../../components/forms/MoneyLentForm'
 
 const catBadge = {
   Debt: 'bg-blue-500/15 text-[var(--accent-blue)]',
@@ -42,6 +45,7 @@ export default function OtherInvestmentsTab() {
 
   const [modal, setModal] = useState(null)
   const [received, setReceived] = useState(null) // the EPF / PPF / NPS being marked as paid out
+  const [gotBack, setGotBack] = useState(null)   // money lent: money received back
   useEditLink(otherInvList, 'investmentId', (i) => setModal({ edit: i }))
   const cashList = (otherInvList || []).filter((x) => isHeld(x) && /cash|saving/i.test(x.investmentType || ''))
   // an EPF / PPF / NPS paying out, or an FD or RD that has matured: "Received" moves its money to a savings entry
@@ -67,23 +71,26 @@ export default function OtherInvestmentsTab() {
   }
   const metalPrices = useMetalPrices() // live gold / silver rate
 
-  const { filtered, past } = useMemo(() => {
-    if (!otherInvList) return { filtered: [], past: [] }
+  const { filtered, past, lentActive, lentClosed } = useMemo(() => {
+    if (!otherInvList) return { filtered: [], past: [], lentActive: [], lentClosed: [] }
     const mine = (i) => selectedMember === 'all' || i.familyMemberId === selectedMember
+    // money lent: its own table (still owed), and a list of the repaid or written off
+    const lent = otherInvList.filter((i) => isLent(i) && mine(i))
     // still held: in the totals. Sold or matured: listed apart, not counted (as net worth, goals and buckets do)
-    const active = otherInvList.filter((i) => isHeld(i) && mine(i)).map((i) => {
+    const active = otherInvList.filter((i) => isHeld(i) && mine(i) && !isLent(i)).map((i) => {
       // gold / silver held by weight: today's value at the live rate
       const df = dynOf(i)
       const live = metalLiveValue(i.investmentType, df, metalPrices)
       return live > 0 ? { ...i, currentValue: live, _live: true } : i
     })
-    return { filtered: active, past: otherInvList.filter((i) => isPast(i) && mine(i)) }
+    return { filtered: active, past: otherInvList.filter((i) => isPast(i) && mine(i) && !isLent(i)), lentActive: lent.filter(isHeld), lentClosed: lent.filter((i) => !isHeld(i) && i.status !== 'Inactive') }
   }, [otherInvList, selectedMember, metalPrices])
   const hasMetal = filtered.some((i) => i._live)
 
 
-  const totalInvested = filtered.reduce((s, i) => s + (Number(i.investedAmount) > 1 ? Number(i.investedAmount) : Number(i.currentValue) || 0), 0)
-  const totalCurrent = filtered.reduce((s, i) => s + (Number(i.currentValue) || 0), 0)
+  const lent = lentTotals(lentRows(lentActive))
+  const totalInvested = filtered.reduce((s, i) => s + (Number(i.investedAmount) > 1 ? Number(i.investedAmount) : Number(i.currentValue) || 0), 0) + lent.given
+  const totalCurrent = filtered.reduce((s, i) => s + (Number(i.currentValue) || 0), 0) + lent.owed
 
   // Lookup linked liabilities
   const liabilityMap = useMemo(() => {
@@ -97,6 +104,18 @@ export default function OtherInvestmentsTab() {
     const ids = i.linkedLiabilityId.split(',').map(x => x.trim()).filter(Boolean)
     return s + ids.reduce((sum, id) => sum + (liabilityMap[id]?.outstandingBalance || 0), 0)
   }, 0)
+
+  async function saveGotBack({ date, amount }) {
+    const i = gotBack
+    showBlockUI('Saving...')
+    try {
+      const next = afterReceiving(i, { date, amount })
+      await updateOtherInvestment(i.investmentId, { ...i, familyMember: i.familyMemberId, dynamicFields: next.dynamicFields, currentValue: next.currentValue, status: next.status })
+      showToast(next.status === 'Repaid' ? `${i.investmentName} has paid it all back` : `${rupees(amount)} received. ${rupees(next.owed)} is still owed.`)
+      setGotBack(null)
+    } catch (e) { showToast(e.message || 'Could not save', 'error') } finally { hideBlockUI() }
+  }
+  const lentProps = { active: lentActive, closed: lentClosed, member, mv, onEdit: (i) => setModal({ edit: i }), onGot: (i) => setGotBack(i), onAdd: () => setModal({ add: 'Money lent' }) }
 
   async function handleSave(data) {
     showBlockUI('Saving...')
@@ -154,6 +173,7 @@ export default function OtherInvestmentsTab() {
           { label: 'Invested', value: formatINR(totalInvested) },
           { label: 'Returns', value: `${totalCurrent - totalInvested >= 0 ? '+' : ''}${formatINR(totalCurrent - totalInvested)}`, sub: totalInvested > 0 ? `${totalCurrent - totalInvested >= 0 ? '+' : ''}${(((totalCurrent - totalInvested) / totalInvested) * 100).toFixed(1)}%` : null, tone: totalCurrent - totalInvested >= 0 ? 'text-emerald-400' : 'text-rose-400' },
           linkedLoanTotal > 0 && { label: 'Linked loans', value: formatINR(linkedLoanTotal), tone: 'text-rose-400' },
+          lent.owed > 0 && { label: 'Money lent', value: formatINR(lent.owed), sub: 'owed to you' },
           { label: 'Holdings', value: filtered.length },
         ].filter(Boolean)}
         onAdd={() => setModal('add')} addLabel="Add investment"
@@ -167,8 +187,8 @@ export default function OtherInvestmentsTab() {
             ...(canReceive(i) ? { menu: [{ text: 'Edit', handler: () => setModal({ edit: i }) }, { text: 'Mark as received', handler: () => setReceived(i) }] } : { onClick: () => setModal({ edit: i }) }) }
         }) })).concat(past.length ? [{ title: 'Sold or matured · not counted', items: past.map((i) => ({ key: i.investmentId, title: mv(i.investmentName, 'name'),
           sub: `${i.investmentType} · ${mv(i.familyMemberName, 'name')}`, chips: [{ text: i.status, color: '#94a3b8' }], lead: { text: i.investmentType, color: '#94a3b8' },
-          onClick: () => setModal({ edit: i }) })) }] : [])} /></SuspenseP> : (<>
-      {filtered.length === 0 ? (
+          onClick: () => setModal({ edit: i }) })) }] : []).concat(lentPhoneGroups(lentProps))} /></SuspenseP> : (<>
+      {filtered.length === 0 && lentActive.length === 0 ? (
         <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-12 flex flex-col items-center gap-3">
           <Package size={32} className="text-[var(--text-dim)]" />
           <p className="text-sm text-[var(--text-muted)]">No other investments{member ? ` for ${member.memberName}` : ''}</p>
@@ -198,6 +218,7 @@ export default function OtherInvestmentsTab() {
             items={[
               { icon: PiggyBank, color: '#38bdf8', label: 'Invested', value: formatINR(totalInvested) },
               linkedLoanTotal > 0 && { icon: CreditCard, color: '#fb7185', label: 'Linked loans', sub: 'Loans taken against these investments', value: formatINR(linkedLoanTotal), tone: 'down' },
+              lent.owed > 0 && { icon: HandCoins, color: '#a3e635', label: 'Money lent', sub: 'Owed to you today, with interest', value: formatINR(lent.owed) },
               { icon: Package, color: '#94a3b8', label: 'Holdings', value: filtered.length },
             ]} />
 
@@ -208,8 +229,8 @@ export default function OtherInvestmentsTab() {
             </button>
           </div>
 
-          {/* Data Table */}
-          <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">
+          {/* Data Table (money lent has its own, below) */}
+          {filtered.length > 0 && <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">
             <div className="hidden sm:block overflow-x-auto">
               <table className="w-full text-sm min-w-[720px]">
                 <thead>
@@ -333,9 +354,10 @@ export default function OtherInvestmentsTab() {
                 )
               })}
             </div>
-          </div>
+          </div>}
         </>
       )}
+      {!phone && <MoneyLentList {...lentProps} />}
       {past.length > 0 && (
         <details className="oi-past rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
           <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-2.5 text-xs text-[var(--text-muted)]">
@@ -358,8 +380,13 @@ export default function OtherInvestmentsTab() {
       <Modal open={!!received} onClose={() => setReceived(null)} title={`${received?.investmentType || ''} received`}>
         {received && <ReceivedForm inv={received} cashList={cashList} onSave={saveReceived} onCancel={() => setReceived(null)} />}
       </Modal>
-      <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.edit ? 'Edit Investment' : 'Add Investment'} wide>
+      <Modal open={!!gotBack} onClose={() => setGotBack(null)} title="Got money back">
+        {gotBack && <LentReceivedForm inv={gotBack} onSave={saveGotBack} onCancel={() => setGotBack(null)} />}
+      </Modal>
+      <Modal open={!!modal} onClose={() => setModal(null)} title={isLent(modal?.edit) || modal?.add === 'Money lent' ? (modal?.edit ? 'Money lent' : 'Add money lent') : modal?.edit ? 'Edit Investment' : 'Add Investment'} wide>
         <OtherInvestmentForm
+          key={modal?.edit?.investmentId || modal?.add || 'add'}
+          presetType={modal?.add && modal.add !== true ? modal.add : ''}
           initial={modal?.edit || undefined}
           onSave={handleSave}
           onDelete={modal?.edit ? handleDelete : undefined}

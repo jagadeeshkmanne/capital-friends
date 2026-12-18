@@ -8,7 +8,7 @@
 // A plan only: nothing is changed. Funds update from the next CAMS statement, FDs on Other Investments.
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { TrendingUp, TrendingDown, HelpCircle, CalendarClock, Landmark, PieChart, CandlestickChart, Wallet, Lock, Gem, Building2, Target, Package, Plus, X } from 'lucide-react'
+import { TrendingUp, TrendingDown, HelpCircle, CalendarClock, Landmark, PieChart, CandlestickChart, Wallet, Lock, Gem, Building2, Target, Package, Plus, X, HandCoins } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
 import { useMask } from '../context/MaskContext'
@@ -105,8 +105,9 @@ function notUsed(spare, skipped, market, soon) {
   add('lock', kinds.length ? kinds.join(', ') : 'Locked in', Lock, locked, "locked in, can't be taken out early")
   add('gold', 'Gold and silver', Gem, skipped.filter((s) => !mfs(s) && /^Gold/.test(s.why)), 'not used for quick money; you can sell it if you must')
   add('prop', 'Property', Building2, skipped.filter((s) => /^Property/.test(s.why)), 'takes months to sell')
+  add('lent', 'Money lent', HandCoins, skipped.filter((s) => /^Money lent/.test(s.why)), 'comes back only when they pay it')
   add('other', 'Others', Package, skipped.filter((s) => !mfs(s) && !sts(s) && /^Not something/.test(s.why)), 'not quick to take out')
-  return ['mf', 'st', 'fd', 'cash', 'goal', 'lock', 'gold', 'prop', 'other'].map((k) => rows[k]).filter((r) => r && r.value >= 1)
+  return ['mf', 'st', 'fd', 'cash', 'goal', 'lock', 'gold', 'prop', 'lent', 'other'].map((k) => rows[k]).filter((r) => r && r.value >= 1)
     .map((r) => ({ ...r, why: r.why.join(' · ') }))
 }
 

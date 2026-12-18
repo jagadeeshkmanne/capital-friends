@@ -106,12 +106,12 @@ export const FAMILY_TYPES = [
   ['will', 'Will (copy)', 'Who gets what. Where the original is: under “Where things are kept”'],
 ]
 // the family's folder: a folder for each person (their own papers), and Family with a folder for each kind of paper
-export const FAMILY_FOLDERS = { insurance: 'Insurance', loans: 'Loans', property: 'Property', investments: 'Investments', papers: 'Other papers' }
+export const FAMILY_FOLDERS = { insurance: 'Insurance', loans: 'Loans', property: 'Property', investments: 'Investments', lent: 'Money lent', papers: 'Other papers' }
 /** the folder a paper goes in: the person's (their own papers), or the kind's inside Family */
 export function folderOf(person, key) {
   if (person !== 'family') return person
   const k = String(key || '')
-  return /^(pol|card):/.test(k) ? 'insurance' : /^(loan|stmt):/.test(k) ? 'loans' : /^acct:/.test(k) ? 'investments' : k === 'property' ? 'property' : 'papers'
+  return /^(pol|card):/.test(k) ? 'insurance' : /^(loan|stmt):/.test(k) ? 'loans' : /^acct:/.test(k) ? 'investments' : /^lent:/.test(k) ? 'lent' : k === 'property' ? 'property' : 'papers'
 }
 const kindWord = (t) => (/health/i.test(t || '') ? 'health' : /term/i.test(t || '') ? 'term' : /life/i.test(t || '') ? 'life' : String(t || '').toLowerCase())
 const lakh = (v) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L` : `₹${Math.round(v).toLocaleString('en-IN')}`)
@@ -156,8 +156,12 @@ export function loanDocs(l, { loans, otherInvList, members } = {}) {
     ...(home?.page === 'loans' && home.id === l.liabilityId ? [propertyDoc(at)] : []),
   ]
 }
-/** a property's papers (an Other Investment of the property kind) */
-export const propertyDocs = (i) => (PROPERTY.test(i?.investmentType || '') ? [propertyDoc({ page: 'other', id: i.investmentId })] : [])
+/** money lent: the proof (a promissory note, the transfer receipt), optional, in Family › Money lent */
+export const lentDocs = (i, members) => (/^money lent$/i.test(String(i?.investmentType || '').trim()) && i.investmentId
+  ? [{ person: 'family', key: `lent:${i.investmentId}`, label: `Money lent to ${i.investmentName || 'someone'}: proof${of(i.familyMemberId, members)}`,
+    why: 'A promissory note or the transfer receipt, if the money has to be asked for', at: { page: 'other', id: i.investmentId } }] : [])
+/** a property's papers (an Other Investment of the property kind); money lent's proof */
+export const propertyDocs = (i, members) => (PROPERTY.test(i?.investmentType || '') ? [propertyDoc({ page: 'other', id: i.investmentId })] : lentDocs(i, members))
 /** an investment account's statement (optional; Family › Investments, named with whose account it is) */
 export const accountDocs = (a, members) => (a?.accountId ? [{ person: 'family', key: `acct:${a.accountId}`, label: `${a.platformBroker || a.accountName || 'Account'} statement${of(a.memberId, members)}`,
   why: 'Every holding in the account', at: { page: 'investment', id: a.accountId } }] : [])
@@ -183,6 +187,7 @@ export function documentList({ members, policies, loans, otherInvList, accounts,
   const home = homeOf(loans, otherInvList)
   if (home) add('property', [propertyDoc(home)])
   add('investments', (accounts || []).filter((a) => a && a.status !== 'Inactive').flatMap((a) => accountDocs(a, members)))
+  add('lent', (otherInvList || []).filter((i) => !i.status || i.status === 'Active').flatMap((i) => lentDocs(i, members)))
   add('papers', [...FAMILY_TYPES.map(([key, label, why]) => ({ person: 'family', key, label, why, at: { page: 'safety' } })),
     ...(extra.family || []).filter((d) => d && d.key && d.label).map((d) => ({ person: 'family', key: d.key, label: d.label, own: true, at: { page: 'safety' } }))])
   out.push({ key: 'family', name: 'Family', family: true, groups: fam })

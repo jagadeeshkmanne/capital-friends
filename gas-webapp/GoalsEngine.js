@@ -572,7 +572,8 @@ var CFGoals = (() => {
     "physical silver",
     "silver",
     "unlisted shares",
-    "crypto"
+    "crypto",
+    "money lent"
   ];
   var norm2 = (s) => String(s || "").trim().toLowerCase();
   function otherKind(inv) {
@@ -589,6 +590,7 @@ var CFGoals = (() => {
     if (/silver/.test(s)) return "Silver";
     if (/unlisted/.test(s)) return "Unlisted shares";
     if (/crypto|alternative/.test(s)) return "Crypto";
+    if (/money lent/.test(s)) return "Money lent: it comes back only when they pay";
     return "";
   }
   function poolItems({ mfPortfolios, mfHoldings, stockPortfolios, stockHoldings, otherInvList, eqOf, choice = {}, kidNames = [], kidGoalNames = [] }) {

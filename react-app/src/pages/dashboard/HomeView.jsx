@@ -14,7 +14,7 @@ import './home.css'
 const KIND_HEX = [
   [/mutual/i, '#8b5cf6'], [/stock|share|equity|esop|rsu/i, '#818cf8'], [/real estate|property|land|plot|flat|house/i, '#f97316'],
   [/gold|sgb/i, '#fbbf24'], [/silver|commodit/i, '#2dd4bf'], [/epf|ppf|nps|provident|pension|gratuity/i, '#60a5fa'],
-  [/\bfd\b|fixed|deposit|\brd\b|bond|nsc|ssy|debt|post office/i, '#34d399'], [/cash|saving|liquid/i, '#94a3b8'],
+  [/\bfd\b|fixed|deposit|\brd\b|bond|nsc|ssy|debt|post office/i, '#34d399'], [/cash|saving|liquid/i, '#94a3b8'], [/money lent/i, '#a3e635'],
 ]
 const SPARE = ['#f472b6', '#a3e635', '#e879f9', '#22d3ee', '#fb923c', '#c084fc']
 const kindColor = (name, i) => (KIND_HEX.find(([re]) => re.test(name)) || [null, SPARE[i % SPARE.length]])[1]

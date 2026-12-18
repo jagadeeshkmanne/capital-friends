@@ -152,6 +152,7 @@ export function moneySources({ mfHoldings, mfPortfolios, mfTransactions, stockHo
     if (LOCKED_RE.test(`${type} ${name}`)) { skipped.push({ key, name, sub: type, value, why: `${type || 'It'} is locked in, so it is left out` }); continue }
     if (/real estate|property|land|plot|flat|house/i.test(type)) { skipped.push({ key, name, sub: type, value, why: 'Property: it can take months to sell' }); continue }
     if (/gold|silver/i.test(type)) { skipped.push({ key, name, sub: type, value, why: 'Gold and silver are not used here. You can sell them if you need to.' }); continue }
+    if (/money lent/i.test(type)) { skipped.push({ key, name, sub: type, value, why: 'Money lent comes back only when they pay it' }); continue }
     skipped.push({ key, name, sub: type, value, why: 'Not something to take out quickly' })
   }
   return { sources, skipped }

@@ -46,6 +46,7 @@ const SECTION_META = {
   Crypto: { label: 'Crypto', color: 'bg-violet-400', order: 15, route: '/investments/other' },
   Alternative: { label: 'Alternative', color: 'bg-violet-400', order: 15, route: '/investments/other' },
   Equity: { label: 'Equity', color: 'bg-emerald-500', order: 16, route: '/investments/other' },
+  'Money lent': { label: 'Money lent', color: 'bg-lime-400', order: 16, route: '/investments/other' },
   Other: { label: 'Other', color: 'bg-gray-500', order: 17, route: '/investments/other' },
 }
 
@@ -89,7 +90,7 @@ const SECTION_HEX = {
   'Physical Silver': '#94a3b8', 'Digital Silver': '#cbd5e1', Silver: '#94a3b8',
   'Real Estate': '#f97316', Property: '#f97316',
   Crypto: '#a78bfa', Alternative: '#a78bfa',
-  Equity: '#10b981', Other: '#6b7280',
+  Equity: '#10b981', 'Money lent': '#a3e635', Other: '#6b7280',
 }
 
 // Generate a consistent color from any string key (for custom/unknown types)
@@ -112,7 +113,7 @@ const ASSET_CLASS_MAP = {
   'Physical Gold': 'Gold', 'Digital Gold': 'Gold', 'Sovereign Gold Bond': 'Gold', Gold: 'Gold',
   'Physical Silver': 'Gold', 'Digital Silver': 'Gold', Silver: 'Gold',
   'Real Estate': 'Real Estate', Property: 'Real Estate',
-  Crypto: 'Alternative', Alternative: 'Alternative', Equity: 'Equity', Other: 'Other',
+  Crypto: 'Alternative', Alternative: 'Alternative', Equity: 'Equity', 'Money lent': 'Other', Other: 'Other',
 }
 const ASSET_CLASS_HEX = {
   Equity: '#8b5cf6', Debt: '#3b82f6', Gold: '#fbbf24', 'Real Estate': '#f97316', Cash: '#2dd4bf', Alternative: '#a78bfa', Other: '#6b7280',

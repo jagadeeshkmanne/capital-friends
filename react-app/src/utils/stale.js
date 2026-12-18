@@ -13,6 +13,8 @@ const parseDyn = (v) => { if (v && typeof v === 'object') return v; try { return
 
 /** gold or silver kept by weight: its value follows the price by itself */
 export const valuedByWeight = (i) => /gold|silver/i.test(String(i?.investmentType || '')) && Number(parseDyn(i?.dynamicFields).weightGrams) > 0
+/** money lent: what is owed is worked out every day from what was given, the interest and what came back */
+const workedOut = (i) => /^money lent$/i.test(String(i?.investmentType || '').trim())
 
 /** whole months since it was last updated, or null when the date is not known */
 export function monthsOld(i, now = new Date()) {
@@ -31,7 +33,7 @@ export function agoText(m) {
 /** old enough to ask for an update: 3 months on the page, 6 for an Action Item */
 export const STALE_MONTHS = 3, NUDGE_MONTHS = 6
 export const isStale = (i, months = STALE_MONTHS, now = new Date()) => {
-  if (!isHeld(i) || valuedByWeight(i) || !(Number(i.currentValue) > 0)) return false
+  if (!isHeld(i) || valuedByWeight(i) || workedOut(i) || !(Number(i.currentValue) > 0)) return false
   const m = monthsOld(i, now)
   return m != null && m >= months
 }

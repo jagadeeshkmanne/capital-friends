@@ -11,6 +11,8 @@ import { openPortfolios } from '../utils/mfClosed'
 import { shortFund } from '../utils/fundLabel'
 import { switchCovers } from '../utils/goalTodo'
 import { readBudget, retireYearOf, linesToCheck } from '../utils/budget'
+import { isLent, lentNow, dateText, dayText, rupees } from '../utils/moneyLent'
+import { isHeld } from '../utils/held'
 
 const DAY = 24 * 60 * 60 * 1000
 const SNOOZE_KEY = 'ActionSnooze'    // Settings: { itemKey: until (ms) }, so a snooze holds on every device and for the family
@@ -187,6 +189,16 @@ function useComputeActionItems() {
         chk.whose > 0 && (chk.whose === 1 ? '1 income does not say whose it is.' : `${chk.whose} incomes do not say whose they are.`),
         'Your emergency fund and retirement plans use them.'].filter(Boolean).join(' '),
       action: 'Check', to: '/accounts/budget?check=1' })
+
+    // ── Money lent: money due back within a week, or late (what is owed is worked out every day) ──
+    for (const i of mine((otherInvList || []).filter((x) => isLent(x) && isHeld(x)), 'familyMemberId')) {
+      const s = lentNow(i, now)
+      if (!(s.owed > 0) || !s.due || !(s.late > 0 || s.soon)) continue
+      const who = i.investmentName || 'Money lent', what = s.plan === 'monthly' ? `${rupees(s.monthly)} a month` : rupees(s.owed)
+      add('other', s.late > 0 ? 'todo' : 'alert', s.late > 0 ? 2 : 3, `lent:${i.investmentId}:${dayText(s.due)}`, s.late > 0
+        ? { title: `${who} is late paying back`, description: `${what} was due on ${dateText(s.due)}. ${rupees(s.owed)} is owed today.`, action: 'Open', to: `/investments/other?edit=${i.investmentId}` }
+        : { title: `${who} to pay back ${s.inDays === 0 ? 'today' : `in ${s.inDays} day${s.inDays === 1 ? '' : 's'}`}`, description: `${what} is due on ${dateText(s.due)}.`, action: 'Open', to: `/investments/other?edit=${i.investmentId}` })
+    }
 
     // ── Other Investments not updated for 6 months: net worth, goals and Need money use their values ──
     const old = (otherInvList || []).filter((i) => isStale(i, NUDGE_MONTHS))

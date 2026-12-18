@@ -22,7 +22,7 @@ export default function GoalPortfolioMapping({ goal, onClose }) {
     ;(stockPortfolios || []).filter((p) => p.status !== 'Inactive').forEach((p) => {
       items.push({ id: p.portfolioId, name: p.portfolioName, value: p.currentValue || 0, type: 'Stock', owner: p.ownerName || '' })
     })
-    ;(otherInvList || []).filter((i) => i.status === 'Active').forEach((i) => {
+    ;(otherInvList || []).filter((i) => i.status === 'Active' && !/^money lent$/i.test(String(i.investmentType || '').trim())).forEach((i) => {
       items.push({ id: i.investmentId, name: i.investmentName, value: i.currentValue || 0, type: 'Other', owner: i.familyMemberName || '' })
     })
     return items

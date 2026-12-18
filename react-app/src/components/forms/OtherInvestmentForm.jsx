@@ -8,6 +8,7 @@ import { CONTRIB_TYPES_RE } from '../../utils/portfolioSip'
 import { OFFICIAL_RATES } from '../../utils/fixedIncome'
 import DocUploads from '../DocUploads'
 import AskNote from '../AskNote'
+import MoneyLentForm from './MoneyLentForm'
 
 // a date from the form (yyyy-mm-dd) or the sheet (dd/mm/yyyy) as yyyy-mm-dd, so two dates compare
 const dayKey = (v) => { const t = String(v || '').trim(), m = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : t.slice(0, 10) }
@@ -31,6 +32,7 @@ const INVESTMENT_TYPES = [
   { value: 'ESOP / RSU', category: 'Equity' },
   { value: 'Unlisted Shares', category: 'Equity' },
   { value: 'Crypto', category: 'Alternative' },
+  { value: 'Money lent', category: 'Lent' },          // to family or friends: its own form (MoneyLentForm), what is owed worked out daily
   { value: 'Other', category: 'Other' },
 ]
 
@@ -80,7 +82,7 @@ function parseDynamic(v) {
   } catch { return {} }
 }
 
-export default function OtherInvestmentForm({ initial, onSave, onDelete, onCancel }) {
+export default function OtherInvestmentForm({ initial, onSave, onDelete, onCancel, presetType = '' }) {
   const { mv } = useMask()
   const { activeMembers, liabilityList } = useData()
   const isEdit = !!initial
@@ -92,12 +94,12 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
   // Parse dynamic fields from initial data
   const initDynamic = parseDynamic(initial?.dynamicFields)
 
-  const initType = initial?.investmentType || ''
+  const initType = initial?.investmentType || presetType || ''
   const isStandardType = !initType || INVESTMENT_TYPES.some(t => t.value === initType)
 
   const [form, setForm] = useState({
     investmentType: isStandardType ? initType : 'Other',
-    investmentCategory: initial?.investmentCategory || '',
+    investmentCategory: initial?.investmentCategory || (presetType ? getCategory(presetType) : ''),
     investmentName: initial?.investmentName || '',
     customType: isStandardType ? (initial?.customType || '') : initType,
     familyMemberId: initial?.familyMemberId || '',
@@ -234,6 +236,15 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
 
   const memberOptions = (activeMembers || []).map((m) => ({ value: m.memberId, label: `${mv(m.memberName, 'name')} (${m.relationship})` }))
 
+  // money lent to family or friends: its own fields (who, when, interest, how it comes back), what is owed worked out
+  if (form.investmentType === 'Money lent') return (
+    <div className="space-y-4">
+      <AskNote id={initial?.investmentId} />
+      <MoneyLentForm initial={initial} onSave={onSave} onDelete={onDelete} onCancel={onCancel}
+        typeField={<FormField label="Investment Type"><FormSelect value={form.investmentType} onChange={setType} options={TYPE_OPTIONS} /></FormField>} />
+    </div>
+  )
+
   return (
     <div className="space-y-4">
       <AskNote id={initial?.investmentId} />
@@ -279,7 +290,7 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
 
       {/fixed deposit|^fd$/i.test(form.investmentType) && (
         <FormField label="Maturity date" required error={errors.maturityDate}>
-          <FormDateInput value={maturityDate} onChange={setMaturityDate} />
+          <FormDateInput value={maturityDate} onChange={setMaturityDate} maxDate={null} />
           <p className="text-[11px] text-[var(--text-dim)] mt-1">When the FD pays out. Plans use it to know when this money is free without the early-withdrawal penalty.</p>
         </FormField>
       )}
