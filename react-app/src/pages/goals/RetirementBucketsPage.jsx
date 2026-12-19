@@ -1,4 +1,3 @@
-import { isHeld } from '../../utils/held'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { createPortal } from 'react-dom'
@@ -13,13 +12,15 @@ import Modal from '../../components/Modal'
 import BucketHowItWorks from '../../components/buckets/BucketHowItWorks'
 import { allocateBucketWithdrawal } from '../../utils/retirementBuckets'
 import { buildBucketRefillPlan } from '../../utils/bucketRefill'
-import { attributeFamilyGoals } from '../../utils/goalAttribution'
+import { poolAttribution } from '../../utils/goalsCompute'
+import { useGoalPool } from '../../hooks/useGoalPoolSync'
+import { refillBlock } from '../../utils/bucketActions'
 import { readIncomePlan, readRefillLog, splitToSources, swpPending } from '../../utils/incomePlan'
 import * as api from '../../services/api'
 
 const BUCKET = {
   b1: { name: 'Income', long: 'Income bucket', icon: Wallet, text: 'text-sky-400', soft: 'bg-sky-500/10', bar: 'bg-sky-500/60', border: 'border-sky-500/40', holds: 'Liquid and short-term debt funds' },
-  b2: { name: 'Stability', long: 'Stability bucket', icon: ShieldCheck, text: 'text-amber-400', soft: 'bg-amber-500/10', bar: 'bg-amber-500/55', border: 'border-amber-500/40', holds: 'Hybrid and medium-term debt funds' },
+  b2: { name: 'Stability', long: 'Stability bucket', icon: ShieldCheck, text: 'text-amber-400', soft: 'bg-amber-500/10', bar: 'bg-amber-500/55', border: 'border-amber-500/40', holds: 'Debt funds, and the debt part of hybrid funds' },
   b3: { name: 'Growth', long: 'Growth bucket', icon: TrendingUp, text: 'text-emerald-400', soft: 'bg-emerald-500/10', bar: 'bg-emerald-500/60', border: 'border-emerald-500/40', holds: 'Equity funds' },
 }
 
@@ -27,11 +28,12 @@ const REASON = {
   'good-market': 'Growth funds are near their high, so growth pays.',
   'stability-surplus': 'Stability has more than 5 years, so its extra is used first.',
   'down-market': 'Growth funds are down, so Stability pays and growth is left alone.',
-  'growth-short': 'Growth did not have enough, so Stability covers the rest.',
+  'market-unknown': 'The app has no all-time-high price for your growth funds, so it can\u2019t tell if they are down: Stability pays and growth is left alone.',
+  'growth-short': 'Growth funds near their high and above what they cost were not enough, so Stability covers the rest.',
   'glide-path': 'Your equity is above the glide path for your years to retirement, so some growth moves to safer funds.',
   'build-step': 'This quarter’s small step towards your retirement buckets. Growth funds are near their high.',
   'stability-step': 'Stability is far below 5 years: this is the first of two steps a month apart, so one bad week can’t catch the whole amount.',
-  'late-start': 'There is not enough safe money for even 1 year, so 1 year of expenses comes from growth, even though it is down.',
+  'late-start': 'There is no safe money left at all, so 1 year of expenses comes from growth, even though it is down. Funds above what they cost are sold first.',
 }
 
 const fmtDate = d => (d ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
@@ -74,7 +76,11 @@ const num = (value, fallback) => {
 // each, the fund furthest below its target comes first.
 function destinationCandidates(plan, bucket, portfolioId) {
   const gap = f => (Number(f.portfolioGoalValue) || 0) * (Number(f.effectiveTargetAllocationPct ?? f.targetAllocationPct) || 0) / 100 - (Number(f.goalValue) || 0)
-  return plan.byBucket[bucket].filter(f => !f.isOther && f.portfolioId === portfolioId).sort((a, b) => gap(b) - gap(a))
+  // Income: a liquid fund. Stability: a fund that is mostly debt, the one with the least equity first (buying a hybrid
+  // would put part of the money back in Growth).
+  const role = bucket === 'b1' ? 'income' : bucket === 'b2' ? 'stability' : 'growth'
+  return (plan.allFunds || []).filter(f => !f.isOther && f.role === role && f.portfolioId === portfolioId)
+    .sort((a, b) => (bucket === 'b2' ? (a.equityPercent ?? 0) - (b.equityPercent ?? 0) : 0) || gap(b) - gap(a))
 }
 
 function groupByPortfolio(allocations) {
@@ -123,7 +129,10 @@ function StepFlow({ plan, op, before }) {
   const m = plan.expense.monthlyExpense || 1
   const target = { b1: plan.rules.incomeMonths, b2: plan.rules.stabilityMonths }
   const order = ['b3', 'b2', 'b1'] // left to right in the order money flows: Growth → Stability → Income
-  const after = { ...before, [op.from]: before[op.from] - op.fundedAmount, [op.to]: before[op.to] + op.fundedAmount }
+  // a fund counted in two buckets (its own mix) gives from both when it is sold: op.effect has the exact change
+  const after = op.effect ? { b1: before.b1 + op.effect.b1, b2: before.b2 + op.effect.b2, b3: before.b3 + op.effect.b3 }
+    : { ...before, [op.from]: before[op.from] - op.fundedAmount, [op.to]: before[op.to] + op.fundedAmount }
+  const gave = Math.max(0, before[op.from] - after[op.from])
   const cx = k => (w / 6) * (order.indexOf(k) * 2 + 1)
   const x1 = cx(op.from), x2 = cx(op.to)
   const rx = Math.abs(x2 - x1) / 2
@@ -163,7 +172,9 @@ function StepFlow({ plan, op, before }) {
         <div className="grid grid-cols-3">
           {order.map(k => {
             const b = BUCKET[k], Icon = b.icon
-            const moving = k === op.from || k === op.to
+            // a fund counted in two buckets gives from both when it is sold: that bucket changes too
+            const side = k !== op.from && k !== op.to && Math.abs(after[k] - before[k]) >= Math.max(1000, m * 0.05)
+            const moving = k === op.from || k === op.to || side
             const scale = target[k] ? target[k] * m : Math.max(before[k], after[k], 1)
             const a = Math.min(100, (before[k] / scale) * 100), z = Math.min(100, (after[k] / scale) * 100)
             const full = target[k] && after[k] >= target[k] * m - m * 0.5
@@ -178,7 +189,7 @@ function StepFlow({ plan, op, before }) {
                   {moving ? <>{yrs(before[k] / m)} <ArrowRight size={10} className="inline -mt-px" /> <b className="text-[var(--text-primary)]">{yrs(after[k] / m)}</b></> : <>{yrs(before[k] / m)}<span className="hidden sm:inline"> · no change</span></>}
                 </p>
                 <p className="text-[10px] sm:text-[11px] text-[var(--text-dim)] tabular-nums sm:whitespace-nowrap leading-snug">
-                  {k === op.from ? `gives ${formatINR(op.fundedAmount)}` : k === op.to ? (full ? 'gets it · full' : `gets it · target ${yrs(target[k])}`) : (target[k] ? `target ${yrs(target[k])}` : 'the rest')}
+                  {k === op.from ? `gives ${formatINR(gave)}` : k === op.to ? (full ? 'gets it · full' : `gets it · target ${yrs(target[k])}`) : side ? `gives ${formatINR(before[k] - after[k])} · part of the funds sold` : (target[k] ? `target ${yrs(target[k])}` : 'the rest')}
                 </p>
               </div>
             )
@@ -210,15 +221,20 @@ const FLOW_CSS = `
 .txn-arrow-x{animation:txn-ax 4s ease-in-out infinite}.txn-arrow-y{animation:txn-ay 4s ease-in-out infinite}
 @media (prefers-reduced-motion: reduce){.flow-dash{animation:none}.txn-sell,.txn-buy,.txn-arrow-x,.txn-arrow-y{animation:none}.flow-coin{animation:none;opacity:0}.flow-level{animation:none}.flow-t1,.flow-t2{animation:none;opacity:0}.flow-t3{animation:none;opacity:1}}`
 
-function RefillSteps({ plan, operations, goalId, incomePlan, onDone }) {
+function RefillSteps({ plan, operations, goalId, incomePlan, marked, onDone }) {
   const [destinations, setDestinations] = useState({})
   // money for Income: into the savings account / sweep-in FD that pays the monthly income, or into a liquid fund
   const cashSources = (incomePlan?.sources || []).filter(s => s.kind === 'cash' && s.ref)
   const [toSavings, setToSavings] = useState(cashSources.length > 0)
   const [marking, setMarking] = useState(false)
-  const [marked, setMarked] = useState(false)
+  const [error, setError] = useState('')
+  const busy = useRef(false)
+  // once: a second press (or reopening the window before the data reloads) never sends it again
   const markDone = async () => {
+    if (busy.current || marked) return
+    busy.current = true
     setMarking(true)
+    setError('')
     try {
       const ops = []
       for (const op of operations) {
@@ -226,14 +242,16 @@ function RefillSteps({ plan, operations, goalId, incomePlan, onDone }) {
         else ops.push({ from: op.from, to: op.to, amount: Math.round(op.fundedAmount) })
       }
       await api.markRefillDone({ goalId, ops })
-      setMarked(true)
       onDone?.()
+    } catch (e) {
+      busy.current = false
+      setError(e?.message || 'Could not save. Try again.')
     } finally { setMarking(false) }
   }
   // buy inside the same portfolio, so retirement money stays in the retirement portfolio
   const destinationFor = (op, portfolioId) =>
     destinations[`${op.id}::${portfolioId}`] || destinationCandidates(plan, op.to, portfolioId)[0] || null
-  const anyFund = (to) => (to === 'b1' ? 'A liquid fund of your choice' : 'A hybrid or short-term debt fund of your choice')
+  const anyFund = (to) => (to === 'b1' ? 'A liquid fund of your choice' : 'A short or medium-term debt fund of your choice')
 
   return (
     <div className="space-y-4">
@@ -242,7 +260,10 @@ function RefillSteps({ plan, operations, goalId, incomePlan, onDone }) {
       {operations.map((op, i) => {
         const from = BUCKET[op.from], to = BUCKET[op.to]
         const before = { ...plan.totals }
-        for (const prev of operations.slice(0, i)) { before[prev.from] -= prev.fundedAmount; before[prev.to] += prev.fundedAmount }
+        for (const prev of operations.slice(0, i)) {
+          if (prev.effect) for (const k of ['b1', 'b2', 'b3']) before[k] += prev.effect[k]
+          else { before[prev.from] -= prev.fundedAmount; before[prev.to] += prev.fundedAmount }
+        }
         const groups = groupByPortfolio(op.allocations)
         return (
           <div key={op.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] p-4 space-y-3">
@@ -304,7 +325,8 @@ function RefillSteps({ plan, operations, goalId, incomePlan, onDone }) {
       )}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" disabled={marking || marked} onClick={markDone} className="px-3 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white disabled:opacity-60">{marked ? 'Marked done ✓' : marking ? 'Saving…' : 'I did these: mark done'}</button>
-        <p className="text-xs text-[var(--text-dim)]">{toSavings && operations.some(op => op.to === 'b1') && cashSources.length ? 'Your savings balance goes up now. ' : ''}Fund sales and buys show after your next CAS import. This refill is not asked again this year.</p>
+        <p className="text-xs text-[var(--text-dim)]">{marked ? 'Saved. ' : ''}{toSavings && operations.some(op => op.to === 'b1') && cashSources.length ? (marked ? 'Your savings balance went up. ' : 'Your savings balance goes up now. ') : ''}Fund sales and buys show after your next CAS import. This refill is not asked again this year.</p>
+        {error && <p className="text-xs text-rose-400 w-full">{error}</p>}
       </div>
       <p className="text-[11px] text-[var(--text-dim)]">Sell in units, buy in ₹ (units depend on that day's NAV). Selling may have tax. Not investment advice.</p>
     </div>
@@ -357,57 +379,68 @@ function MonthlyWithdrawal({ plan }) {
 /** The refill plan for one retirement goal (shared by the goal card, the dashboard and the email snapshot). */
 export function computeRetirementPlan({ goal, data, goalAttribution }) {
   if (!goal) return null
-  const { goalPortfolioMappings, mfHoldings, mfPortfolios, mfTransactions, assetAllocations, otherInvList, settings } = data
+  const { mfPortfolios, mfTransactions, assetAllocations, settings, stockPortfolios } = data
   const incomePlan = readIncomePlan(settings, goal.goalId)
   const refillLog = readRefillLog(settings, goal.goalId)
   // SWPs paid since the last CAS import: the refill sees Income as lower by that much (same estimate as the card)
   const b1Pending = (incomePlan?.sources || []).filter(src => src.kind === 'swp').reduce((t, src) => t + swpPending(incomePlan, src, mfTransactions || []) * (Number(src.amount) || 0), 0)
   const yearsLeft = goal.targetDate ? Math.max(0, (new Date(goal.targetDate) - new Date()) / (365.25 * 864e5)) : 0
-  return buildBucketRefillPlan({ goal, mappings: goalPortfolioMappings, holdings: mfHoldings, portfolios: mfPortfolios, assetAllocations,
+  // the goal's money is what Money for goals gives it (funds, shares, EPF / PPF / NPS and deposits), as on the Goals page
+  return buildBucketRefillPlan({ goal, items: goalAttribution?.[goal.goalId]?.items || [], portfolios: mfPortfolios, stockPortfolios: stockPortfolios || [], assetAllocations,
     targetEquityPct: getRecommendedAllocation('Retirement', yearsLeft).equity, lastBucketMoveDate: lastBucketMove(mfTransactions, goal),
-    otherInvestments: otherInvList || [], attribution: goalAttribution?.[goal.goalId], refillLog, b1Pending })
+    refillLog, b1Pending })
 }
 
+/** Which part of every investment Money for goals gives each goal: the same as the Goals page (utils/goalsCompute.js). */
 export function useGoalAttribution() {
-  const { goalList, goalPortfolioMappings, mfHoldings, stockHoldings, otherInvList, assetAllocations } = useData()
-  return useMemo(() => {
-    const allocMap = {}
-    for (const a of (assetAllocations || [])) if (a.assetAllocation) allocMap[a.fundCode] = a.assetAllocation
-    return attributeFamilyGoals({ goals: (goalList || []).filter(g => g.isActive !== false), mappings: goalPortfolioMappings,
-      mfHoldings, stockHoldings, otherInvList: (otherInvList || []).filter(isHeld), allocMap })
-  }, [goalList, goalPortfolioMappings, mfHoldings, stockHoldings, otherInvList, assetAllocations])
+  const d = useData()
+  const pool = useGoalPool()
+  const { goalList, mfHoldings, mfPortfolios, mfTransactions, stockHoldings, otherInvList, assetAllocations, settings } = d
+  return useMemo(() => poolAttribution({ goalList, mfHoldings, mfPortfolios, mfTransactions, stockHoldings, otherInvList, assetAllocations, settings }, pool),
+    [goalList, mfHoldings, mfPortfolios, mfTransactions, stockHoldings, otherInvList, assetAllocations, settings, pool])
 }
 
 /** Is a bucket refill due for this retirement goal? (the same check RetirementActions uses for its alert row) */
 export function useRetirementDue(goal) {
   const data = useData()
   const goalAttribution = useGoalAttribution()
-  const { goalPortfolioMappings, mfHoldings, mfPortfolios, mfTransactions, assetAllocations, otherInvList, settings } = data
+  const { mfPortfolios, mfTransactions, assetAllocations, settings, stockPortfolios } = data
   return useMemo(() => {
     if (!goal || goal.goalType !== 'Retirement') return false
     const plan = computeRetirementPlan({ goal, data, goalAttribution })
     const noPlan = !plan || plan.noExpenses || plan.status === 'not-started'
-    return !noPlan && plan.operations.length > 0 && plan.status !== 'not-due'
-  }, [goal, goalPortfolioMappings, mfHoldings, mfPortfolios, mfTransactions, assetAllocations, otherInvList, goalAttribution, settings]) // eslint-disable-line react-hooks/exhaustive-deps
+    return !noPlan && ((plan.operations.length > 0 && plan.status !== 'not-due') || !!refillBlock(plan))
+  }, [goal, mfPortfolios, mfTransactions, assetAllocations, goalAttribution, settings, stockPortfolios]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export function RetirementActions({ goal, slot = 'alert', fallback }) {
   const data = useData()
-  const { goalPortfolioMappings, mfHoldings, mfPortfolios, mfTransactions, assetAllocations, otherInvList, settings } = data
+  const { mfPortfolios, mfTransactions, assetAllocations, settings, stockPortfolios } = data
   const incomePlan = goal ? readIncomePlan(settings, goal.goalId) : null
   const [open, setOpen] = useState(null) // 'refill' | 'income' | 'how'
+  const [snap, setSnap] = useState(null) // the refill as it was when its window opened: a reload doesn't change it
+  const [marked, setMarked] = useState('') // the refill marked done in this session (until the reload shows it)
   const goalAttribution = useGoalAttribution()
   const plan = useMemo(() => computeRetirementPlan({ goal, data, goalAttribution }),
-    [goal, goalPortfolioMappings, mfHoldings, mfPortfolios, mfTransactions, assetAllocations, otherInvList, goalAttribution, settings]) // eslint-disable-line react-hooks/exhaustive-deps
+    [goal, mfPortfolios, mfTransactions, assetAllocations, goalAttribution, settings, stockPortfolios]) // eslint-disable-line react-hooks/exhaustive-deps
   const noPlan = !plan || plan.noExpenses || plan.status === 'not-started'
   const ops = noPlan ? [] : plan.operations
+  const opsKey = ops.map(op => `${op.id}:${Math.round(op.fundedAmount || 0)}`).join('|')
   const showRefill = !noPlan && ops.length > 0 && plan.status !== 'not-due'
+  const doneHere = !!marked && marked === opsKey
+  const block = noPlan ? null : refillBlock(plan)
   const showIncome = !noPlan && plan.schedule.retired && plan.totals.b1 > 1
   const refillTotal = ops.reduce((t, op) => t + (op.fundedAmount || 0), 0)
   const monthly = plan?.expense?.monthlyExpense || 0
+  const openRefill = () => { setSnap({ plan, ops, key: opsKey }); setOpen('refill') }
+  const onMarked = () => {
+    setMarked(snap?.key || opsKey)
+    // the RefillLog and the savings balance changed on the server: read them again (the row then goes away)
+    Promise.resolve().then(() => Promise.all([data.refreshSettings?.(), data.refreshData?.(true)])).catch(() => {})
+  }
   // a short line on the retirement card; the full steps open in a window (like the Withdraw plan)
-  if (slot === 'alert' && !showRefill) return null
-  if (slot === 'chip') return showRefill ? <button type="button" className="g2-jump" onClick={() => document.getElementById(`goal-${goal.goalId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>🌴 {goal.goalName}: refill due {formatINR(Math.round(refillTotal))} ›</button> : null
+  if (slot === 'alert' && !showRefill && !block && !open) return null
+  if (slot === 'chip') return showRefill && !doneHere ? <button type="button" className="g2-jump" onClick={() => document.getElementById(`goal-${goal.goalId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>🌴 {goal.goalName}: refill due {formatINR(Math.round(refillTotal))} ›</button> : null
   if (slot === 'stat' && !showIncome) return fallback || null
   return (
     <>
@@ -418,16 +451,22 @@ export function RetirementActions({ goal, slot = 'alert', fallback }) {
       {slot === 'stat' && showIncome && (
         <button type="button" className="inc" onClick={() => setOpen('income')}><span>Monthly income</span><b>{formatINR(Math.round(monthly))}</b><small>from Income · plan ›</small></button>
       )}
-      {slot === 'alert' && showRefill && (
-        <button type="button" className="g2-lrow due" onClick={() => setOpen('refill')}>
+      {slot === 'alert' && showRefill && !doneHere && (
+        <button type="button" className="g2-lrow due" onClick={openRefill}>
           <span><i className="g2-dot" />Refill plan · {formatINR(Math.round(refillTotal))} due<small>{ops.map(op => `${BUCKET[op.from].name} → ${BUCKET[op.to].name}`).join(' · ')}</small></span><em>Refill now ›</em>
         </button>
+      )}
+      {slot === 'alert' && showRefill && doneHere && (
+        <div className="g2-lrow"><span><CheckCircle2 size={14} className="inline -mt-0.5 text-emerald-400" /> Refill marked done<small>The jars update after your next CAS import.</small></span></div>
+      )}
+      {slot === 'alert' && block && (
+        <div className="g2-lrow due"><span><AlertTriangle size={14} className="inline -mt-0.5 text-amber-400" /> {block.title}<small>{block.text}</small></span></div>
       )}
       {open === 'how' && createPortal(<Modal open onClose={() => setOpen(null)} title="How the 3 buckets work" maxWidth="max-w-2xl" maxHeight="max-h-[90vh]"><BucketHowItWorks /></Modal>, document.body)}
       {(open === 'refill' || open === 'income') && createPortal(<Modal open onClose={() => setOpen(null)} title={open === 'refill' ? 'Retirement buckets · refill' : "This month's income"} wide maxHeight="max-h-[90vh]">
         <div className="space-y-3">
-      {open === 'refill' && (
-        <RefillSteps key={goal.goalId} plan={plan} operations={ops} goalId={goal.goalId} incomePlan={incomePlan} />
+      {open === 'refill' && snap && (
+        <RefillSteps key={goal.goalId} plan={snap.plan} operations={snap.ops} goalId={goal.goalId} incomePlan={incomePlan} marked={marked === snap.key} onDone={onMarked} />
       )}
       {open === 'income' && (
         <MonthlyWithdrawal key={`w-${goal.goalId}`} plan={plan} />

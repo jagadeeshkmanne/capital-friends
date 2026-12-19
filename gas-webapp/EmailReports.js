@@ -415,6 +415,20 @@ function sendDashboardEmailReport(reportType, sendAsPDF = true) {
     // Build email subject with family name
     const subject = buildEmailSubject(reportType, dashData.netWorth, familyHeadName);
 
+    // The Family safety plan as a PDF (SafetyPdf.js): with the blueprint every three months, and sooner when the plan
+    // changed. Anything wrong with it only leaves it out: the email goes as before.
+    let safetyPdf = null, safetySig = '';
+    if ((dashData.mode || (dashData.blueprint === false ? 'full' : 'blueprint')) === 'blueprint') {
+      try {
+        const sp = safetyPlanForPdf_();
+        if (sp && safetyPdfDue_(reportType, sp.sig)) { safetyPdf = safetyPdfBlob_(sp); safetySig = sp.sig; }
+      } catch (pdfErr) {
+        log('Safety plan PDF skipped: ' + pdfErr.message);
+        safetyPdf = null;
+      }
+    }
+    if (safetyPdf && dashData.safety) dashData.safety.pdf = true;
+
     // Build the full dashboard HTML report (matches ref.html design)
     const fullEmailHTML = buildDashboardPDFHTML(dashData);
 
@@ -425,7 +439,9 @@ function sendDashboardEmailReport(reportType, sendAsPDF = true) {
     try {
       recipients.forEach(function(recipient) {
         try {
-          GmailApp.sendEmail(recipient.email, subject, '', {
+          GmailApp.sendEmail(recipient.email, subject, '', safetyPdf ? {
+            htmlBody: fullEmailHTML, attachments: [safetyPdf]
+          } : {
             htmlBody: fullEmailHTML
           });
 
@@ -439,6 +455,7 @@ function sendDashboardEmailReport(reportType, sendAsPDF = true) {
       });
 
       log('Sent ' + successCount + ' of ' + recipients.length + ' emails');
+      if (safetyPdf && successCount > 0) recordSafetyPdf_(safetySig);
 
       return {
         success: successCount > 0,

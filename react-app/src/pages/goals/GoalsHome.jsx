@@ -12,7 +12,7 @@ import { bucketCheck, lastsYears, bucketReminders } from '../../utils/bucketChec
 import { readIncomePlan, readIncomeLog, readRefillLog, incomeStatus, defaultIncomePlan, lastRefill } from '../../utils/incomePlan'
 import { useData } from '../../context/DataContext'
 import * as api from '../../services/api'
-import { classifyRetirementHolding, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
+import { bucketSharesOf, classifyOtherInvestment, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
 import { lockGroups } from '../../utils/goalLockView'
 import { lockNeed } from '../../utils/goalSetAside'
 import { useLastImport } from '../../hooks/useLastImport'
@@ -188,25 +188,16 @@ function JarSvg({ c, f }) {
   const y = 66 - Math.max(4, Math.min(1, f || 0) * 52)
   return <svg width="46" height="60" viewBox="0 0 54 70" aria-hidden="true"><rect x="15" y="2" width="24" height="7" rx="3" fill={c} /><path d="M12 12Q8 12 8 18L8 60Q8 66 14 66L40 66Q46 66 46 60L46 18Q46 12 42 12Z" fill="none" stroke={c} strokeWidth="2.4" /><rect x="10" y={y} width="34" height={64 - y} rx="4" fill={c} opacity=".55" /></svg>
 }
-/** Which jar an investment sits in today: savings, sweep-in FD, liquid funds → Income; regular FDs, other debt, hybrid, EPF / PPF / NPS → Stability; equity & gold → Growth */
-const LOCK_RE = /\b(epf|ppf|nps|vpf)\b|provident|pension|superannuation/i
-/** EPF / PPF / NPS and similar: money you can't move today; it comes out only by its own rules (EPF at retirement or later, PPF at maturity). */
-const isLocked = (it) => it.kind === 'other' && LOCK_RE.test(`${it.holding?.investmentType || ''} ${it.holding?.investmentName || ''}`)
+/** Which jar an investment sits in today: the same rule as the refill plan (utils/retirementBuckets.js bucketSharesOf).
+ *  Savings, sweep-in FD, liquid funds → Income; FDs, bonds, debt funds, EPF / PPF / NPS → Stability; equity, gold,
+ *  shares → Growth. A fund with a breakdown is split by its own mix (a 64% equity hybrid: 64% Growth, 36% Stability). */
 const JAR = { b1: 'inc', b2: 'stb', b3: 'gro' }
-const jarOf = (it, allocMap) => {
-  if (isLocked(it)) return 'stb' // never Income: it is not in your hand until you withdraw it
-  if (isGold(it.holding)) return 'gro'
-  // mutual funds: the same rule as the refill plan. Liquid / short debt → Income; balanced advantage, multi-asset,
-  // conservative / equity-savings hybrids and debt (30–70% equity) → Stability; equity, aggressive hybrid (70%+) → Growth
-  if (it.kind === 'mf') {
-    const c = classifyRetirementHolding(it.holding, allocMap?.[it.holding?.schemeCode || it.holding?.fundCode])
-    return JAR[c.bucket] || ((it.eq || 0) >= 0.7 ? 'gro' : 'stb')
-  }
-  if ((it.eq || 0) >= 0.65) return 'gro'
-  const t = `${it.holding?.investmentType || ''} ${it.holding?.investmentCategory || ''}`
-  if (/sweep|cash|savings/i.test(t)) return 'inc' // money you can draw every month
-  return 'stb' // regular FDs, bonds, other debt: safe money that refills Income when it matures
-}
+/** EPF / PPF / NPS and similar: money you can't move today; it comes out only by its own rules (EPF at retirement or later, PPF at maturity). */
+const isLocked = (it) => it.kind === 'other' && !!classifyOtherInvestment(it.holding).locked
+/** 0% inflation is a choice; only a missing value means 6% */
+const inflOf = (g) => (g?.expectedInflation === null || g?.expectedInflation === undefined || g?.expectedInflation === '' || !Number.isFinite(Number(g?.expectedInflation)) ? 0.06 : Number(g.expectedInflation))
+/** A fund's part this small in a jar (the cash an equity fund keeps) is shown as one line, not a row per fund. */
+const SMALL_PART = 0.15
 function BucketGaps({ tgt, sum, lockedSum, monthly, age, inflation }) {
   const { steps, warn, info } = bucketCheck({ tgt, inc: sum('inc'), stb: sum('stb'), gro: sum('gro'), locked: lockedSum, monthly })
   const total = sum('inc') + sum('stb') + sum('gro')
@@ -291,15 +282,26 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
   const b = stop?.bucket
   const tgt = b?.monthly ? { inc: b.income, stb: b.stability, gro: Math.max(0, p.target - b.income - b.stability) } : null
   const hold = { inc: [], stb: [], gro: [] }
+  const small = { inc: 0, stb: 0, gro: 0 }   // small parts of split funds, one line per jar
+  const unplaced = []                         // money the app can't place (an "Other" investment with no category)
   const locked = items.filter(isLocked)
-  for (const it of items) hold[jarOf(it, allocMap)].push(it)
+  for (const it of items) {
+    const { shares } = bucketSharesOf(it, allocMap)
+    if (!shares) { unplaced.push(it); continue }
+    for (const [b, share] of Object.entries(shares)) {
+      if (!(share > 0)) continue
+      const k = JAR[b]
+      if (share < 0.999 && share < SMALL_PART) small[k] += it.value * share
+      else hold[k].push(share >= 0.999 ? it : { ...it, value: it.value * share, part: share })
+    }
+  }
   // Monthly income plan (retired): where the money comes from, and SWPs estimated until the next CAS import
   const gid = p.goal.goalId
   const iplan = readIncomePlan(settings, gid)
   const options = incomeOptions(hold.inc, mt)
   const ist = retired && b?.monthly ? incomeStatus({ plan: iplan, options, log: readIncomeLog(settings, gid), transactions: mfTransactions || [], monthly: b.monthly }) : null
   const estCut = ist ? ist.rows.reduce((t, r) => t + (r.estimated ? r.pending * r.amount : 0), 0) : 0
-  const sum = (k) => hold[k].reduce((t, it) => t + it.value, 0) - (k === 'inc' ? estCut : 0)
+  const sum = (k) => hold[k].reduce((t, it) => t + it.value, 0) + small[k] - (k === 'inc' ? estCut : 0)
   const age = ageNow(p.goal), retAge = age != null ? age - Math.max(0, new Date().getFullYear() - yearOf(p.goal)) : null
   const reminders = retired || p.bucketMode ? bucketReminders({ items, age, retAge }) : []
   const refilled = lastRefill(readRefillLog(settings, gid))
@@ -313,10 +315,16 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
   const tot = sum('inc') + sum('stb') + sum('gro') || 1
   const name = (it) => (it.kind === 'mf' ? fname(it.holding) : it.kind === 'stock' ? (it.holding?.companyName || it.holding?.symbol || it.holding?.stockName || 'Shares') : `${isLocked(it) ? '🔒 ' : ''}${mt(it.holding?.investmentName || it.holding?.investmentType || 'Investment')}`)
   const payFund = [...hold.inc].filter((it) => it.kind === 'mf').sort((a, c) => c.value - a.value)[0]
+  // under a fund's name: how much of it is this goal's, and which part of the fund this jar holds
+  const pc = (x) => `${Math.round(x * 100)}%`
+  const jarNote = (it, k) => [
+    it.fraction != null && it.fraction < 0.995 ? `${pc(it.fraction)} of it for this goal` : '',
+    it.part ? `its ${k === 'gro' ? 'equity' : 'debt and cash'} part (${pc(it.part)})` : it.kind === 'mf' ? `${pc(it.eq || 0)} equity` : '',
+  ].filter(Boolean).join(' · ')
   const jar = (k, label, sub) => (
     <div className={`g2-jar ${k}`}>
       <div className="g2-jh"><JarSvg c={JC[k]} f={retired || p.bucketMode ? (tgt?.[k] ? shown(k) / tgt[k] : sum(k) / tot) : sum(k) / tot} /><div><div className="nm">{label}</div><div className="amt">{L(shown(k))}</div><div className="of">{tgt?.[k] && (retired || p.bucketMode) ? `of ${L(tgt[k])} · ` : ''}{sub}</div></div></div>
-      <div className="g2-jf">{hold[k].length ? hold[k].sort((a, c) => c.value - a.value).map((it, i) => <div key={i}><span>{name(it)}{it.fraction != null && it.fraction < 0.995 && <small style={{ display: 'block', opacity: 0.7, fontSize: 11 }}>{Math.round(it.fraction * 100)}% of it for this goal{it.kind === 'mf' ? ` · ${Math.round((it.eq || 0) * 100)}% equity` : ''}</small>}{(it.fraction == null || it.fraction >= 0.995) && it.kind === 'mf' && <small style={{ display: 'block', opacity: 0.7, fontSize: 11 }}>{Math.round((it.eq || 0) * 100)}% equity</small>}</span><b>{L(it.value)}</b></div>) : <div><span>{k === 'inc' ? 'A liquid fund will hold this' : 'Nothing here yet'}</span><b /></div>}</div>
+      <div className="g2-jf">{hold[k].length || small[k] > 0.5 ? <>{hold[k].sort((a, c) => c.value - a.value).map((it, i) => <div key={i}><span>{name(it)}{jarNote(it, k) && <small style={{ display: 'block', opacity: 0.7, fontSize: 11 }}>{jarNote(it, k)}</small>}</span><b>{L(it.value)}</b></div>)}{small[k] > 0.5 && <div><span>{k === 'gro' ? 'Equity inside debt funds' : 'Cash and debt inside equity funds'}<small style={{ display: 'block', opacity: 0.7, fontSize: 11 }}>small parts of funds counted by their own mix</small></span><b>{L(small[k])}</b></div>}</> : <div><span>{k === 'inc' ? 'A liquid fund will hold this' : 'Nothing here yet'}</span><b /></div>}</div>
     </div>
   )
   return (
@@ -325,7 +333,8 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
         : retired ? null : <div className="g2-btl"><div className={!p.bucketMode ? 'on' : ''}>Until {yearOf(p.goal) - 5}: one growth mix</div><div className={p.bucketMode ? 'on' : ''}>{yearOf(p.goal) - 5}–{yearOf(p.goal)}: fill the jars</div><div>From {yearOf(p.goal)} (retirement): live from them</div></div>}
       <div className="g2-jars">{jar('gro', 'Growth', 'the rest · equity')}{jar('stb', 'Stability', 'next 5 years · hybrid / debt')}{jar('inc', 'Income', '2 years of expenses · safe')}</div>
       {free > 0 && <div className="g2-pay"><b>{L(free)} free money</b><span>Cash above 2 years of expenses. It is not part of Income: it fills Stability first, then Growth (see below).</span></div>}
-      {(retired || p.bucketMode) && tgt && <BucketGaps tgt={tgt} sum={sum} lockedSum={locked.reduce((t, it) => t + it.value, 0)} monthly={b.monthly} age={ageNow(p.goal)} inflation={Number(p.goal.expectedInflation) || 0.06} />}
+      {(retired || p.bucketMode) && tgt && <BucketGaps tgt={tgt} sum={sum} lockedSum={locked.reduce((t, it) => t + it.value, 0)} monthly={b.monthly} age={ageNow(p.goal)} inflation={inflOf(p.goal)} />}
+      {unplaced.length > 0 && <p className="g2-hint">Not in a jar: {unplaced.map(name).join(', ')} ({L(unplaced.reduce((t, it) => t + it.value, 0))}). The app can't tell what kind of money it is: set its category (Cash, Debt or Equity) in Other investments.</p>}
       {reminders.length > 0 && <div className="g2-hint">{reminders.map((r, i) => <div key={i} style={r.type === 'warn' ? { color: '#fbbf24' } : null}>{r.type === 'warn' ? '⚠ ' : '📅 '}{r.text}</div>)}</div>}
       {retired && refilled && <p className="g2-hint">✓ Last refill marked done on {refilled.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. The jars show it after your next CAS import.</p>}
       {locked.length > 0 && <p className="g2-hint">🔒 EPF / PPF / NPS ({L(locked.reduce((t, it) => t + it.value, 0))}) count in Stability but are never switched and never pay your income: they stay where they are, earning interest, until you withdraw them by their own rules (EPF at retirement or later, PPF at maturity). When you do, put the money in a liquid or debt fund.</p>}
@@ -370,7 +379,7 @@ function EmptyGoals({ navigate, actions }) {
  *  about 4% a year of what you have. With a bucket plan the Income bucket's own number shows instead. */
 function RetMonthly({ p, retired }) {
   const g = p.goal
-  const exp = Number(g.monthlyExpenses) || 0, infl = Number(g.expectedInflation) || 0.06
+  const exp = Number(g.monthlyExpenses) || 0, infl = inflOf(g)
   const atRet = exp > 0 ? exp * Math.pow(1 + infl, Math.max(0, p.years)) : (p.target * 0.04) / 12
   const v = retired ? (p.has * 0.04) / 12 : atRet
   return <div className="tg"><span><i>↓</i>Monthly income</span><b>{L(v)}</b><small>{retired ? 'about 4% a year of what you have' : `from ${yearOf(g)}${exp > 0 ? ', your expenses then' : ', 4% a year'}`}</small></div>

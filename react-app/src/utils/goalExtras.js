@@ -3,6 +3,8 @@
 //   repeat   — years until the goal comes again (0 = once): closing it adds the next one automatically
 //   payYears — the amount is paid over this many years from the goal date (college fees: 4), 1 = all at once
 //   picked   — payYears was chosen in the goal form (so "All at once" on an education goal is kept as chosen)
+//   asOf     — retirement: the day its "monthly expenses (today)" were saved (yyyy-mm-dd), so its buckets grow those
+//              expenses with inflation from the same day as its target (utils/retirementBuckets.js expenseAsOf)
 
 export function readGoalExtras(settings) {
   try { const o = JSON.parse(settings?.GoalExtras || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {} } catch { return {} }
@@ -30,9 +32,10 @@ export function withGoalExtras(goalList, settings) {
     const e = ex[g.goalId]
     const repeatYears = Math.max(0, Math.round(Number(e?.repeat) || 0)), payYears = payYearsOf(g, e)
     const orig = e?.orig && Number(e.orig.amount) > 0 ? { origAmount: Number(e.orig.amount), origPayYears: Math.max(1, Number(e.orig.payYears) || 1) } : {}
-    if (!(repeatYears || payYears > 1 || orig.origAmount)) return g
+    const asOf = e?.asOf && /^\d{4}-\d{2}-\d{2}/.test(String(e.asOf)) ? { expenseAsOf: String(e.asOf).slice(0, 10) } : {}
+    if (!(repeatYears || payYears > 1 || orig.origAmount || asOf.expenseAsOf)) return g
     changed = true
-    return { ...g, repeatYears, payYears, ...orig }
+    return { ...g, repeatYears, payYears, ...orig, ...asOf }
   })
   return changed ? out : goalList
 }

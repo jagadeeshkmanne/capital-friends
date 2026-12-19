@@ -172,6 +172,7 @@ export default function SettingsPhone({ tab = 'account' }) {
           {sending && <IonSpinner slot="end" name="crescent" />}
         </IonItem>
       </IonList>
+      <p className="px-5 pt-2 text-[12px] text-[var(--ion-color-medium)]">The Family Financial Blueprint: what the family has and where it is. Every three months, and when the plan changes, it brings the family safety plan as a PDF.</p>
       {active.length === 0 && <p className="px-5 pt-2 text-[12px] text-[var(--ion-color-medium)]">Add family members to configure email recipients.</p>}
       {active.length > 0 && (
         <>

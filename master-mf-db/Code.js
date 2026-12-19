@@ -200,7 +200,15 @@ function refreshMutualFundData() {
     // Fetch all MF data from AMFI India
     let mfData = fetchFromAMFI();
 
-    if (mfData.length === 0) {
+    // AMFI's daily NAV file: every scheme's latest NAV, and the ISINs (read once, used twice below)
+    let navAll = null;
+    try {
+      navAll = fetchNavAll_();
+    } catch (e) {
+      Logger.log('NAVAll.txt skipped: ' + e.message);
+    }
+
+    if (mfData.length === 0 && !navAll) {
       Logger.log('⚠️ No data fetched, keeping existing data intact.');
       updateMetadata(0, 'No data fetched, existing data retained');
       return;
@@ -209,9 +217,11 @@ function refreshMutualFundData() {
     // SIF schemes (separate AMFI feed). Any problem here only skips SIFs: the mutual fund refresh goes on as before.
     let sifIsin = {};
     try {
-      const sif = fetchSIF_(typeof mfData[0][0]);
-      if (sif.rows.length) { mfData = mfData.concat(sif.rows); sifIsin = sif.isin; }
-      Logger.log('SIF: ' + sif.rows.length + ' schemes');
+      if (mfData.length) {
+        const sif = fetchSIF_(typeof mfData[0][0]);
+        if (sif.rows.length) { mfData = mfData.concat(sif.rows); sifIsin = sif.isin; }
+        Logger.log('SIF: ' + sif.rows.length + ' schemes');
+      }
     } catch (e) {
       Logger.log('SIF skipped (mutual funds refresh continues): ' + e.message);
     }
@@ -248,13 +258,29 @@ function refreshMutualFundData() {
 
     // Convert map back to array and write
     let mergedData = Object.values(existingMap);
+    if (mergedData.length === 0) {
+      Logger.log('⚠️ No data fetched, keeping existing data intact.');
+      updateMetadata(0, 'No data fetched, existing data retained');
+      return;
+    }
+
+    // Newer NAVs from AMFI's daily NAV file. fetchFromAMFI() stops at the first day that has 8,000 schemes, and a few
+    // hundred funds (mostly those that invest abroad) declare that day's NAV only the next morning: without this they
+    // would always stay a day behind. Only a newer date replaces a NAV, so the file can never take a fund backwards.
+    if (navAll) {
+      try {
+        Logger.log('Newer NAVs from NAVAll.txt: ' + applyNewerNavs_(mergedData, navAll.nav));
+      } catch (e) {
+        Logger.log('Newer NAVs from NAVAll.txt skipped (refresh continues): ' + e.message);
+      }
+    }
 
     // ISIN columns I-J (for CAMS/NSDL/CDSL statement import). They are written in the SAME row
     // array as A-H, so they can never drift onto another fund. If anything goes wrong here, the
     // refresh falls back to exactly the old 8-column write.
     let width = 8;
     try {
-      const withIsin = addIsinColumns_(sheet, existingRows, mergedData, sifIsin);
+      const withIsin = addIsinColumns_(sheet, existingRows, mergedData, sifIsin, navAll);
       if (withIsin) { mergedData = withIsin; width = 10; }
     } catch (e) {
       Logger.log('ISIN columns skipped (A-H refresh continues as before): ' + e.message);
@@ -285,12 +311,11 @@ function refreshMutualFundData() {
 }
 
 /**
- * ISIN for every scheme, from AMFI's official NAVAll.txt (Scheme Code;ISIN Div Payout/ISIN Growth;
- * ISIN Div Reinvestment;Scheme Name;NAV;Date). Returns rows with columns I (ISIN payout/growth) and
- * J (ISIN reinvestment) appended, or null to keep the old 8-column write.
- * If AMFI's file can't be downloaded, the ISINs already in the sheet are carried forward by fund code.
+ * ISIN for every scheme, from AMFI's official NAVAll.txt (read by fetchNavAll_). Returns rows with columns I (ISIN
+ * payout/growth) and J (ISIN reinvestment) appended, or null to keep the old 8-column write.
+ * If AMFI's file can't be downloaded (navAll null), the ISINs already in the sheet are carried forward by fund code.
  */
-function addIsinColumns_(sheet, existingRows, rows, extraIsin) {
+function addIsinColumns_(sheet, existingRows, rows, extraIsin, navAll) {
   extraIsin = extraIsin || {}; // ISINs from the SIF feed (NAVAll.txt does not list SIFs)
   // ISINs already in the sheet (carried forward if today's download fails)
   const oldIsin = {};
@@ -302,28 +327,10 @@ function addIsinColumns_(sheet, existingRows, rows, extraIsin) {
     }
   }
 
-  const fresh = {};
-  let freshCount = 0;
-  try {
-    const res = UrlFetchApp.fetch('https://www.amfiindia.com/spages/NAVAll.txt', { muteHttpExceptions: true });
-    if (res.getResponseCode() === 200) {
-      res.getContentText().split('\n').forEach(function (line) {
-        const p = line.split(';');
-        if (p.length < 6) return;
-        const code = p[0].trim();
-        if (!/^\d+$/.test(code)) return;
-        const a = (p[1] || '').trim(), b = (p[2] || '').trim();
-        const i1 = /^INF[A-Z0-9]{9}$/.test(a) ? a : '', i2 = /^INF[A-Z0-9]{9}$/.test(b) ? b : '';
-        if (i1 || i2) { fresh[code] = [i1, i2]; freshCount++; }
-      });
-    } else {
-      Logger.log('NAVAll.txt HTTP ' + res.getResponseCode() + ' - keeping existing ISINs');
-    }
-  } catch (e) {
-    Logger.log('NAVAll.txt download failed - keeping existing ISINs: ' + e.message);
-  }
+  const fresh = (navAll && navAll.isin) || {};
   // A partial/garbled download must not wipe good ISINs: trust it only if it looks complete
-  const useFresh = freshCount >= 5000;
+  const useFresh = Object.keys(fresh).length >= 5000;
+  if (!useFresh) Logger.log('NAVAll.txt not read - keeping existing ISINs');
   if (!useFresh && !Object.keys(oldIsin).length) return null; // nothing to add yet: old behaviour
 
   if (sheet.getMaxColumns() < 10) sheet.insertColumnsAfter(sheet.getMaxColumns(), 10 - sheet.getMaxColumns());
@@ -341,6 +348,84 @@ function addIsinColumns_(sheet, existingRows, rows, extraIsin) {
   });
   Logger.log('ISIN columns: ' + filled + ' of ' + out.length + ' schemes have an ISIN (' + (useFresh ? 'fresh from AMFI' : 'carried forward') + ')');
   return out;
+}
+
+/**
+ * AMFI's daily NAV file, NAVAll.txt: every scheme's latest NAV with its date, and its ISINs. A line is
+ * "Scheme Code;ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date"; a scheme name can
+ * hold ';' itself ("Fund;Direct Plan;Growth"), so the NAV and the date are read from the end of the line. Lines that
+ * are headings (a fund house, a category) have no ';' and are skipped, and so is a NAV of "N.A.".
+ * Returns { nav: { code: [nav, 'yyyy-MM-dd', 'dd-Mon-yyyy'] }, isin: { code: [payout/growth, reinvestment] }, count }
+ * or null when neither of AMFI's two addresses gives a file that looks complete (5,000 schemes or more).
+ */
+function fetchNavAll_() {
+  const urls = ['https://www.amfiindia.com/spages/NAVAll.txt', 'https://portal.amfiindia.com/spages/NAVAll.txt'];
+  for (let u = 0; u < urls.length; u++) {
+    try {
+      const res = UrlFetchApp.fetch(urls[u], { muteHttpExceptions: true });
+      if (res.getResponseCode() !== 200) { Logger.log('NAVAll.txt HTTP ' + res.getResponseCode() + ' from ' + urls[u]); continue; }
+      const parsed = parseNavAll_(res.getContentText());
+      if (parsed.count >= 5000) return parsed;
+      Logger.log('NAVAll.txt from ' + urls[u] + ' looks incomplete (' + parsed.count + ' schemes) - not used');
+    } catch (e) {
+      Logger.log('NAVAll.txt download failed from ' + urls[u] + ': ' + e.message);
+    }
+  }
+  return null;
+}
+
+var NAV_MONTHS_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function parseNavAll_(text) {
+  const out = { nav: {}, isin: {}, count: 0 };
+  const okIsin = function (x) { x = String(x || '').trim(); return /^INF[A-Z0-9]{9}$/.test(x) ? x : ''; };
+  String(text || '').split(/\r?\n/).forEach(function (line) {
+    const p = line.split(';');
+    if (p.length < 6) return;
+    const code = p[0].trim();
+    if (!/^\d+$/.test(code)) return;
+    out.count++;
+    const i1 = okIsin(p[1]), i2 = okIsin(p[2]);
+    if (i1 || i2) out.isin[code] = [i1, i2];
+    const nav = parseFloat(String(p[p.length - 2]).trim());
+    const d = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(String(p[p.length - 1]).trim());
+    const mo = d ? NAV_MONTHS_.map(function (m) { return m.toLowerCase(); }).indexOf(d[2].toLowerCase()) : -1;
+    if (!(nav > 0) || mo < 0) return;
+    const dd = ('0' + d[1]).slice(-2), mm = ('0' + (mo + 1)).slice(-2);
+    out.nav[code] = [nav, d[3] + '-' + mm + '-' + dd, dd + '-' + NAV_MONTHS_[mo] + '-' + d[3]];
+  });
+  return out;
+}
+
+/** A NAV date as 'yyyy-MM-dd': the sheet gives back a Date, the API rows hold 'dd-Mon-yyyy'. '' when it can't tell. */
+function navDayKey_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return isNaN(v.getTime()) ? '' : Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  const d = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(String(v || '').trim());
+  if (!d) return '';
+  const mo = NAV_MONTHS_.map(function (m) { return m.toLowerCase(); }).indexOf(d[2].toLowerCase());
+  return mo < 0 ? '' : d[3] + '-' + ('0' + (mo + 1)).slice(-2) + '-' + ('0' + d[1]).slice(-2);
+}
+
+/**
+ * Takes a newer NAV from AMFI's daily file into the rows (columns D NAV and E date), only when its date is later
+ * than the row's and not after tomorrow (a date in the future would be a typing slip at AMFI). Rows the file does
+ * not list (SIFs, closed schemes) stay as they are. Returns how many rows got a newer NAV.
+ */
+function applyNewerNavs_(rows, navByCode) {
+  const tomorrow = Utilities.formatDate(new Date(Date.now() + 86400000), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  let n = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const f = navByCode[String(rows[i][0])];
+    if (!f || f[1] > tomorrow) continue;
+    const have = navDayKey_(rows[i][4]);
+    if (have && f[1] <= have) continue;
+    rows[i][3] = f[0];
+    rows[i][4] = f[2];
+    n++;
+  }
+  return n;
 }
 
 /**

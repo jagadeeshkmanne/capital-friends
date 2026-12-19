@@ -630,8 +630,10 @@ export function DataProvider({ children }) {
     const e = { repeat: Math.max(0, Number(extras.repeat) || 0), payYears: Math.max(1, Number(extras.payYears) || 1) }
     // orig: the full amount and years of a goal paid over several years, so a repeat starts again from them
     if (extras.orig && Number(extras.orig.amount) > 0) e.orig = { amount: Math.round(Number(extras.orig.amount)), payYears: Math.max(1, Number(extras.orig.payYears) || 1) }
+    // asOf: the day a retirement goal's monthly expenses were saved (its buckets grow them from that day)
+    if (extras.asOf && /^\d{4}-\d{2}-\d{2}$/.test(String(extras.asOf))) e.asOf = String(extras.asOf)
     const had = !!all[goalId]
-    if (e.repeat === 0 && e.payYears === 1 && !e.orig) { if (!had) return; delete all[goalId] } else all[goalId] = e
+    if (e.repeat === 0 && e.payYears === 1 && !e.orig && !e.asOf) { if (!had) return; delete all[goalId] } else all[goalId] = e
     await updateSettings({ GoalExtras: JSON.stringify(all) })
   }, [updateSettings])
   const addGoal = useCallback(async (data) => {

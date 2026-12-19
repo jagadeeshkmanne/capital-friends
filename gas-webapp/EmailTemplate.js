@@ -283,7 +283,8 @@ function _safetyBlock(sp, holder) {
   if (rows.length) h += _sosLabel('Where things are') + _sosRows(rows);
   // the whole plan, step by step, in the app
   h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:14px;background:#fff1f2;border-radius:10px"><tbody><tr>'
-    + '<td style="padding:12px 14px;vertical-align:middle;font-size:12.5px;color:#475569;line-height:1.5"><b style="font-size:13px;color:#1e293b">The family safety plan</b><br>Step by step: a hospital stay, an income that stops, the term cover, where the money is.</td>'
+    + '<td style="padding:12px 14px;vertical-align:middle;font-size:12.5px;color:#475569;line-height:1.5"><b style="font-size:13px;color:#1e293b">The family safety plan</b><br>Step by step: a hospital stay, an income that stops, the term cover, where the money is.'
+    + (sp.pdf ? '<br><b style="color:#be123c">Attached to this email as a PDF:</b> keep it with your important papers.' : '') + '</td>'
     + '<td align="right" style="padding:12px 14px 12px 0;vertical-align:middle;white-space:nowrap"><a href="' + CF_SAFETY_URL_ + '" style="display:inline-block;background:#e11d48;color:#ffffff;padding:9px 14px;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none">Open the plan &rsaquo;</a></td>'
     + '</tr></tbody></table>';
   return h;

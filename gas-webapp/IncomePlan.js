@@ -122,27 +122,44 @@ function applyMonthlyIncomeLocked_(params) {
  */
 function markRefillDone(params) {
   if (!params || !params.goalId || !params.ops || !params.ops.length) return { success: false, error: 'Nothing to mark.' };
-  var at = params.at || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var tz = Session.getScriptTimeZone();
+  var at = params.at || Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   var key = 'RefillLog:' + params.goalId;
-  var entries = incomeJson_(getSetting(key), []);
-  var added = [];
-  params.ops.forEach(function (op) {
-    if (!op.toRef || !(Number(op.amount) > 0)) return;
-    var inv = getInvestmentById(op.toRef);
-    if (!inv || (inv.status && inv.status !== 'Active')) return;
-    var cv = parseFloat(inv.currentValue) || 0;
-    processEditInvestment({
-      investmentId: inv.investmentId, investmentType: inv.investmentType, investmentCategory: inv.investmentCategory,
-      investmentName: inv.investmentName, familyMember: inv.familyMemberId, investmentAccount: inv.investmentAccount,
-      investedAmount: inv.investedAmount, currentValue: cv + Number(op.amount), linkedLiabilityId: inv.linkedLiabilityId,
-      dynamicFields: incomeJson_(inv.dynamicFields, {}), notes: inv.notes || '', status: inv.status || 'Active'
+  var ops = params.ops.map(function (o) { return { from: o.from, to: o.to, amount: Math.round(Number(o.amount) || 0), toRef: o.toRef || '' }; });
+  // the same refill marked done again (a second press, or a second device): nothing is added twice
+  var sig = function (list) { return (list || []).map(function (o) { return [o.from, o.to, Math.round(Number(o.amount) || 0), o.toRef || ''].join(':'); }).sort().join('|'); };
+  var lock = null;
+  try { lock = LockService.getUserLock(); lock.tryLock(10000); } catch (e) { lock = null; }
+  try {
+    var entries = incomeJson_(getSetting(key), []);
+    var atMs = new Date(at + 'T00:00:00').getTime();
+    var mine = sig(ops);
+    var repeat = entries.some(function (e) {
+      var ms = new Date(String(e.at || '').slice(0, 10) + 'T00:00:00').getTime();
+      return isFinite(ms) && Math.abs(atMs - ms) < 30 * 864e5 && sig(e.ops) === mine;
     });
-    added.push(op.toRef);
-  });
-  entries.push({ at: at, ops: params.ops.map(function (o) { return { from: o.from, to: o.to, amount: Math.round(Number(o.amount) || 0), toRef: o.toRef || '' }; }) });
-  if (entries.length > 60) entries = entries.slice(-60);
-  updateSetting(key, JSON.stringify(entries));
-  return { success: true, added: added };
+    if (repeat) return { success: true, already: true, added: [] };
+    var added = [];
+    ops.forEach(function (op) {
+      if (!op.toRef || !(op.amount > 0)) return;
+      var inv = getInvestmentById(op.toRef);
+      if (!inv || (inv.status && inv.status !== 'Active')) return;
+      var cv = parseFloat(inv.currentValue) || 0;
+      processEditInvestment({
+        investmentId: inv.investmentId, investmentType: inv.investmentType, investmentCategory: inv.investmentCategory,
+        investmentName: inv.investmentName, familyMember: inv.familyMemberId, investmentAccount: inv.investmentAccount,
+        investedAmount: inv.investedAmount, currentValue: cv + op.amount, linkedLiabilityId: inv.linkedLiabilityId,
+        dynamicFields: incomeJson_(inv.dynamicFields, {}), notes: inv.notes || '', status: inv.status || 'Active'
+      });
+      added.push(op.toRef);
+    });
+    entries.push({ at: at, ops: ops });
+    if (entries.length > 60) entries = entries.slice(-60);
+    updateSetting(key, JSON.stringify(entries));
+    return { success: true, added: added };
+  } finally {
+    try { if (lock) lock.releaseLock(); } catch (e) { /* ignore */ }
+  }
 }
 
 /** One or two lines for the email's action items: this month's income, and a source running low. */

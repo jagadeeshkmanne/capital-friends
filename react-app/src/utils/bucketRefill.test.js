@@ -163,11 +163,14 @@ test('stability short mid-year but the market is still down: growth is not sold'
   assert.notEqual(plan.status, 'due')
 })
 
-test('goal marked Achieved before its target date counts as retired', () => {
-  const early = { ...goal, status: 'Achieved', targetDate: '2035-01-15T00:00:00.000Z' }
-  const plan = buildBucketRefillPlan({ ...base, goal: early, holdings: holdings({ b1: 600000, b2: 3000000, b3: 11800000 }), planDate: MID_YEAR })
-  assert.equal(plan.schedule.retired, true)
-  assert.equal(plan.status, 'due')
+test('a goal the sheet marks Achieved (fully funded) before its date is not retired: no refill', () => {
+  // the Goals sheet sets "Achieved" when the money reaches 100% of the target; someone who stops working early moves
+  // the goal's date instead
+  const funded = { ...goal, status: 'Achieved', targetDate: '2035-01-15T00:00:00.000Z' }
+  const plan = buildBucketRefillPlan({ ...base, goal: funded, holdings: holdings({ b1: 600000, b2: 3000000, b3: 11800000 }), planDate: MID_YEAR })
+  assert.equal(plan.schedule.retired, false)
+  assert.equal(plan.status, 'not-started')
+  assert.equal(plan.operations.length, 0)
 })
 
 test('last 5 years: buckets are built in quarterly steps, never in one go', () => {
@@ -253,11 +256,12 @@ test('late starter, market down, no safe money: 1 year of income from growth, no
   assert.equal(plan.warnings.some(w => w.code === 'stability-floor'), false)
 })
 
-test('late starter, market down, a little safe money: stability pays first, growth only tops up to 1 year', () => {
+test('late starter, market down, a little safe money: Stability pays (below its 2 years) for 1 year of income, growth is not sold', () => {
   const plan = buildBucketRefillPlan({ ...base, holdings: holdings({ b1: 0, b2: 1400000, b3: 8000000, nav: 70 }), planDate: ON_REFILL_DATE })
-  assert.deepEqual(ids(plan), ['b2-to-b1-down', 'b3-to-b1-late'])
-  assert.equal(amountOf(plan, 'b2-to-b1-down'), 200000)
-  assert.equal(amountOf(plan, 'b3-to-b1-late'), 400000)
+  assert.deepEqual(ids(plan), ['b2-to-b1-down'])
+  assert.equal(amountOf(plan, 'b2-to-b1-down'), 600000)
+  assert.equal(Math.round(plan.warnings.find(w => w.code === 'below-floor').amount), 400000)
+  assert.equal(plan.operations.some(op => op.from === 'b3'), false)
 })
 
 test('late starter, good market: both safe buckets are filled from growth now', () => {
@@ -273,4 +277,133 @@ test('SWPs since the last CAS import lower Income for the refill too (early refi
   const plan = buildBucketRefillPlan({ ...base, holdings: h, planDate: MID_YEAR, b1Pending: 600000 })
   assert.equal(plan.status, 'due')
   assert.equal(amountOf(plan, 'b2-to-b1-down'), 600000)
+})
+
+
+// ── Round 1: the goal's money from Money for goals, EPF / FDs never sold, no growth sold in a fall or at a loss ──
+const others = (list) => ({ otherInvestments: list, mappings: [...base.mappings, ...list.map(o => ({ goalId: 'RET-1', portfolioId: o.investmentId, allocationPct: 100 }))] })
+const epf = (value) => ({ investmentId: 'EPF1', investmentType: 'EPF', investmentName: 'EPF', investmentCategory: 'Debt', currentValue: value, status: 'Active' })
+const fd = (value) => ({ investmentId: 'FD1', investmentType: 'Fixed Deposit', investmentName: 'HDFC FD', investmentCategory: 'Debt', currentValue: value, status: 'Active' })
+
+test('good market: EPF above 5 years does not make the plan sell the sellable Stability fund', () => {
+  // Stability = EPF ₹30 L + balanced advantage ₹10 L (80 months), but only ₹10 L can be sold: under its 2 years
+  const plan = buildBucketRefillPlan({ ...base, ...others([epf(3000000)]), holdings: holdings({ b1: 600000, b2: 1000000, b3: 10000000, nav: 100 }), planDate: ON_REFILL_DATE })
+  assert.deepEqual(ids(plan), ['b3-to-b1'])
+  assert.equal(amountOf(plan, 'b3-to-b1'), 600000)
+})
+
+test('good market: a large sellable Stability above 5 years still pays Income first', () => {
+  const plan = buildBucketRefillPlan({ ...base, ...others([epf(3000000)]), holdings: holdings({ b1: 600000, b2: 5000000, b3: 10000000, nav: 100 }), planDate: ON_REFILL_DATE })
+  assert.deepEqual(ids(plan), ['b2-to-b1'])
+  assert.equal(amountOf(plan, 'b2-to-b1'), 600000)
+})
+
+test('last 2 years before retiring: Income is built even when EPF fills Income + Stability on paper', () => {
+  const soon = { ...goal, targetDate: '2028-07-20T00:00:00.000Z' }   // 18 months: 6 quarters
+  const plan = buildBucketRefillPlan({ ...base, ...others([epf(4500000)]), goal: soon, holdings: holdings({ b1: 0, b2: 0, b3: 9000000, nav: 100 }), planDate: ON_REFILL_DATE })
+  assert.equal(plan.status, 'building')
+  assert.deepEqual(ids(plan), ['build-b3-to-b1'])
+  assert.equal(amountOf(plan, 'build-b3-to-b1'), 200000)   // ₹12 L / 6 quarters
+})
+
+test('crash, Income empty, nothing to switch but EPF and an FD: growth is not sold, the plan names the safe money', async () => {
+  const { refillBlock } = await import('./bucketActions.js')
+  const plan = buildBucketRefillPlan({ ...base, ...others([epf(3000000), fd(500000)]), holdings: holdings({ b1: 0, b2: 0, b3: 8000000, nav: 70 }), planDate: ON_REFILL_DATE })
+  assert.equal(plan.market.status, 'down')
+  assert.equal(plan.operations.length, 0)
+  const w = plan.warnings.find(x => x.code === 'use-safe-money')
+  assert.equal(Math.round(w.amount), 600000)
+  assert.deepEqual(w.sources.map(x => x.name).sort(), ['EPF', 'HDFC FD'])
+  assert.equal(plan.status, 'due')
+  const block = refillBlock(plan)
+  assert.match(block.title, /₹6\.00 L/)
+  assert.match(block.text, /don't sell them now/)
+})
+
+test('late starter with no safe money at all: 1 year from growth, funds above their cost first', () => {
+  const above = { portfolioId: 'P1', schemeCode: 'E2', fundName: 'Large Cap Fund', category: 'Large Cap', units: 40000, currentNav: 80, currentValue: 3200000, athNav: 100, avgNav: 60 }
+  const plan = buildBucketRefillPlan({ ...base, holdings: [...holdings({ b1: 0, b2: 0, b3: 5000000, nav: 70 }).map(h => (h.schemeCode === 'E1' ? { ...h, avgNav: 90 } : h)), above], planDate: ON_REFILL_DATE })
+  assert.deepEqual(ids(plan), ['b3-to-b1-late'])
+  assert.equal(amountOf(plan, 'b3-to-b1-late'), 600000)
+  const sold = plan.operations[0].allocations
+  assert.deepEqual(sold.map(a => a.schemeCode), ['E2'])   // E1 is below what it cost (₹70 vs ₹90): not touched
+  assert.equal(plan.warnings.find(w => w.code === 'late-start').atLoss, 0)
+})
+
+test('good market: a growth fund below what it cost is not sold; others pay', () => {
+  const loss = { portfolioId: 'P1', schemeCode: 'E3', fundName: 'New Small Cap Fund', category: 'Small Cap', units: 10000, currentNav: 99, currentValue: 990000, athNav: 100, avgNav: 105 }
+  const plan = buildBucketRefillPlan({ ...base, holdings: [...holdings({ b1: 600000, b2: 3000000, b3: 11000000, nav: 99 }), loss], planDate: ON_REFILL_DATE })
+  const sold = plan.operations.find(op => op.id === 'b3-to-b1').allocations
+  assert.deepEqual(sold.map(a => a.schemeCode), ['E1'])
+})
+
+test('good market, every growth fund below cost: Stability pays instead (reason: growth short)', () => {
+  const h = holdings({ b1: 600000, b2: 3000000, b3: 11800000, nav: 98 }).map(x => (x.schemeCode === 'E1' ? { ...x, avgNav: 120 } : x))
+  const plan = buildBucketRefillPlan({ ...base, holdings: h, planDate: ON_REFILL_DATE })
+  assert.deepEqual(ids(plan), ['b2-to-b1-down'])
+  assert.equal(plan.operations[0].reason, 'growth-short')
+})
+
+test('no all-time-high data: Stability pays, and the reason says the market is not known (not "down")', () => {
+  const plan = buildBucketRefillPlan({ ...base, holdings: holdings({ b1: 600000, b2: 3000000, b3: 11800000, ath: 0 }), planDate: ON_REFILL_DATE })
+  assert.equal(plan.operations[0].reason, 'market-unknown')
+})
+
+test('a fund split by its own mix counts in both buckets; selling it takes from both, and the after picture says so', () => {
+  // balanced advantage fund with a breakdown: 64% equity → ₹6.4 L Growth, ₹3.6 L Stability; debt fund ₹26.4 L
+  const h = [
+    { portfolioId: 'P1', schemeCode: 'L1', fundName: 'Liquid Fund', category: 'Liquid', units: 60000, currentNav: 10, currentValue: 600000 },
+    { portfolioId: 'P1', schemeCode: 'D1', fundName: 'Corporate Bond Fund', category: 'Debt', units: 132000, currentNav: 20, currentValue: 2640000 },
+    { portfolioId: 'P1', schemeCode: 'B1', fundName: 'Balanced Advantage Fund', category: 'Hybrid', units: 50000, currentNav: 20, currentValue: 1000000, athNav: 20 },
+  ]
+  const assetAllocations = [{ fundCode: 'B1', assetAllocation: { Equity: 64, Debt: 30, Cash: 6 } }]
+  const plan = buildBucketRefillPlan({ ...base, holdings: h, assetAllocations, planDate: ON_REFILL_DATE })
+  assert.equal(Math.round(plan.totals.b2), 3000000)
+  assert.equal(Math.round(plan.totals.b3), 640000)
+  // Income needs ₹6 L: the fund is the only growth money, so ₹6 L of it is sold: ₹3.84 L of Growth, ₹2.16 L of Stability
+  assert.deepEqual(ids(plan), ['b3-to-b1', 'b3-to-b2'])
+  const toIncome = plan.operations[0]
+  assert.equal(Math.round(toIncome.fundedAmount), 600000)
+  assert.equal(Math.round(toIncome.effect.b3), -384000)
+  assert.equal(Math.round(toIncome.effect.b2), -216000)
+  // then Stability is brought back to 5 years net of the part of the fund sold with it
+  assert.equal(Math.round(plan.after.b1), 1200000)
+  assert.equal(Math.round(plan.after.b2), 3000000)
+  // never more units than the goal holds
+  const units = plan.operations.flatMap(op => op.allocations).filter(a => a.schemeCode === 'B1').reduce((t, a) => t + a.units, 0)
+  assert.ok(units <= 50000 + 1e-6)
+})
+
+test('a fund split by its own mix: a large debt fund means growth pays Income (Stability already holds 5 years)', () => {
+  const h = [
+    { portfolioId: 'P1', schemeCode: 'L1', fundName: 'Liquid Fund', category: 'Liquid', units: 60000, currentNav: 10, currentValue: 600000 },
+    { portfolioId: 'P1', schemeCode: 'D1', fundName: 'Corporate Bond Fund', category: 'Debt', units: 132000, currentNav: 20, currentValue: 2640000 },
+    { portfolioId: 'P1', schemeCode: 'B1', fundName: 'Balanced Advantage Fund', category: 'Hybrid', units: 50000, currentNav: 20, currentValue: 1000000, athNav: 20 },
+    { portfolioId: 'P1', schemeCode: 'E1', fundName: 'Flexi Cap Fund', category: 'Flexi Cap', units: 100000, currentNav: 98, currentValue: 9800000, athNav: 100 },
+  ]
+  const plan = buildBucketRefillPlan({ ...base, holdings: h, assetAllocations: [{ fundCode: 'B1', assetAllocation: { Equity: 64, Debt: 30, Cash: 6 } }], planDate: ON_REFILL_DATE })
+  assert.deepEqual(ids(plan), ['b3-to-b1'])
+  assert.equal(Math.round(plan.after.b1), 1200000)
+  assert.equal(Math.round(plan.after.b2), 3000000)
+})
+
+test('Money for goals items: shares count in Growth and are never sold; EPF counts in Stability, never sold', () => {
+  const items = [
+    { kind: 'mf', portfolioId: 'P1', key: 'P1::L1', fraction: 1, value: 600000, eq: 0, holding: { portfolioId: 'P1', schemeCode: 'L1', fundName: 'Liquid Fund', category: 'Liquid', units: 60000, currentNav: 10, currentValue: 600000 } },
+    { kind: 'mf', portfolioId: 'P1', key: 'P1::E1', fraction: 0.5, value: 5000000, eq: 1, holding: { portfolioId: 'P1', schemeCode: 'E1', fundName: 'Flexi Cap Fund', category: 'Flexi Cap', units: 100000, currentNav: 100, currentValue: 10000000, athNav: 100 } },
+    { kind: 'stock', portfolioId: 'S1', key: 'S1::TCS', fraction: 1, value: 2000000, eq: 1, holding: { portfolioId: 'S1', symbol: 'TCS', companyName: 'Tata Consultancy Services', quantity: 500, currentValue: 2000000 } },
+    { kind: 'other', portfolioId: 'EPF1', key: 'EPF1::other', fraction: 1, value: 3000000, eq: 0, holding: epf(3000000) },
+  ]
+  const plan = buildBucketRefillPlan({ goal, items, portfolios: base.portfolios, stockPortfolios: [{ portfolioId: 'S1', portfolioName: 'Shares' }], planDate: ON_REFILL_DATE })
+  assert.equal(Math.round(plan.totals.b3), 7000000)   // ₹50 L of the fund (half is this goal's) + ₹20 L shares
+  assert.equal(Math.round(plan.totals.b2), 3000000)
+  for (const op of plan.operations) for (const a of op.allocations) { assert.equal(a.isOther, false); assert.ok(a.units <= 50000 + 1e-6) }
+  assert.deepEqual(ids(plan), ['b3-to-b1'])
+})
+
+test('SWPs since the last statement: the plan\u2019s totals (the window\u2019s "now") show the lower Income', () => {
+  const plan = buildBucketRefillPlan({ ...base, holdings: holdings({ b1: 900000, b2: 3000000, b3: 10000000, nav: 99 }), planDate: MID_YEAR, b1Pending: 300000 })
+  assert.equal(Math.round(plan.totals.b1), 600000)
+  assert.equal(Math.round(plan.unitTotals.b1), 900000)
+  assert.equal(Math.round((plan.totals.b1 + plan.operations.filter(op => op.to === 'b1').reduce((t, op) => t + op.fundedAmount, 0)) / 50000), 24)
 })

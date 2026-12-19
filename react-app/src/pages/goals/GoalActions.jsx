@@ -59,7 +59,8 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
     <AsideCtx.Provider value={aside || ctx.aside || {}}>
       {count === 0 && <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-[14px] text-[var(--text-primary)]">✓ Nothing to do now.{!retired ? ' Keep your SIPs running.' : ''}</div>}
       {refillDue && (
-        <ActionCard icon={Layers} color="#f59e0b" title="Refill your Income bucket" why="your monthly income is paid from the Income bucket and it is running low. Move money into it from Stability (and Stability from Growth), as the steps show.">
+        <ActionCard icon={Layers} color="#f59e0b" title={retired ? 'Refill your Income bucket' : 'This quarter\'s bucket step'}
+          why={retired ? 'your monthly income is paid from the Income bucket, and it needs topping up for the next 2 years. What to move depends on the market today: the row below shows it.' : `you retire in ${left}: each quarter a little of your growth moves to Stability and Income, only when the market is near its high.`}>
           <div className="g2 mt-3"><style>{GOALS_HOME_CSS}</style><RetirementActions goal={g} slot="alert" /></div>
         </ActionCard>
       )}

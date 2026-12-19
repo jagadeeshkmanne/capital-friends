@@ -51,6 +51,18 @@ export function computeGoalPool(d) {
 }
 
 
+/**
+ * Which part of every investment Money for goals gives each active goal (utils/goalAttribution.js), from plain data
+ * and a computeGoalPool() result. The goals plan below and the retirement buckets (pages/goals/RetirementBucketsPage.jsx)
+ * both read it, so the buckets hold exactly the money the goals page shows for retirement.
+ */
+export function poolAttribution(raw, pool) {
+  const goals = (withGoalExtras(raw?.goalList, raw?.settings) || []).filter((g) => g.isActive !== false)
+  const mfHoldings = withPortfolioSip(raw?.mfHoldings, raw?.mfPortfolios, raw?.mfTransactions)
+  const allocMap = {}; (raw?.assetAllocations || []).forEach((a) => { if (a.assetAllocation) allocMap[a.fundCode] = a.assetAllocation })
+  return attributeFamilyGoals({ goals, mappings: pool?.mappings || [], mfHoldings, stockHoldings: raw?.stockHoldings, otherInvList: raw?.otherInvList, allocMap })
+}
+
 const YEAR = 365.25 * 864e5
 const nm = (x) => String(x || '').trim().toLowerCase()
 const c100 = (x) => Math.ceil(x / 100) * 100
@@ -58,14 +70,14 @@ const c500 = (x) => Math.ceil(x / 500) * 500   // no SIP under ₹500
 
 /** The plan for all active goals (pool mode), from plain data and a computeGoalPool() result: no steps yet. */
 function planCore(raw, pool) {
-  const { goalList: rawGoals, mfHoldings: rawHoldings, stockHoldings, otherInvList, assetAllocations, mfPortfolios, mfTransactions, settings } = raw
+  const { goalList: rawGoals, mfHoldings: rawHoldings, assetAllocations, mfPortfolios, mfTransactions, settings } = raw
   const goalList = withGoalExtras(rawGoals, settings) // repeat / paid-over-years settings
   if (!goalList) return null
   const mfHoldings = withPortfolioSip(rawHoldings, mfPortfolios, mfTransactions) // the SIPs from the statement, as on the Mutual Funds page
   const goalPortfolioMappings = pool.mappings
   const allocMap = {}; (assetAllocations || []).forEach((a) => { if (a.assetAllocation) allocMap[a.fundCode] = a.assetAllocation })
   const active = goalList.filter((g) => g.isActive !== false)
-  const attribution = attributeFamilyGoals({ goals: active, mappings: goalPortfolioMappings, mfHoldings, stockHoldings, otherInvList, allocMap })
+  const attribution = poolAttribution(raw, pool)
   const eqOf = (h) => riskFraction(h, allocMap) // gold counts as growth, not safe
   const included = new Set(pool.items.filter((i) => i.included).map((i) => i.id))
   // one stream of SIPs for all goals: every SIP running in the mutual funds that are in Money for goals, and the

@@ -24,12 +24,61 @@ test('inflates today expenses to the retirement date', () => {
   assert.ok(Math.abs(result.monthlyExpense - 53725.43) < 5)
 })
 
-test('uses allocation detail before broad category labels', () => {
-  assert.equal(classifyRetirementHolding({ category: 'Multi Asset' }, { Equity: 20, Debt: 20, Commodities: 60 }).bucket, null)
+test('uses allocation detail before broad category labels: a fund is split by its own mix', () => {
+  // mostly gold and silver: Growth, whole
+  assert.deepEqual(classifyRetirementHolding({ category: 'Multi Asset' }, { Equity: 20, Debt: 20, Commodities: 60 }).shares, { b3: 1 })
   assert.equal(classifyRetirementHolding({ category: 'Large Cap' }, null).bucket, 'b3')
   assert.equal(classifyRetirementHolding({ category: 'Liquid' }, null).bucket, 'b1')
   assert.equal(classifyRetirementHolding({ category: 'Medium Duration Debt' }, null).bucket, 'b2')
-  assert.equal(classifyRetirementHolding({ category: 'Balanced Advantage' }, { Equity: 60, Debt: 40 }).bucket, 'b2')
+  // a balanced advantage fund 60% in equity: 60% Growth, 40% Stability (the larger part names its bucket)
+  const baf = classifyRetirementHolding({ category: 'Balanced Advantage' }, { Equity: 60, Debt: 40 })
+  assert.equal(baf.bucket, 'b3')
+  assert.equal(Math.round(baf.shares.b3 * 100), 60)
+  assert.equal(Math.round(baf.shares.b2 * 100), 40)
+  // a liquid fund stays whole in Income, whatever its breakdown
+  assert.deepEqual(classifyRetirementHolding({ category: 'Liquid', fundName: 'Some Liquid Fund' }, { Debt: 96, Cash: 4 }).shares, { b1: 1 })
+  // gold with its breakdown loaded (Commodities 99%): Growth, not left out
+  assert.deepEqual(classifyRetirementHolding({ category: 'Other', fundName: 'Nippon India Gold Savings Fund' }, { Commodities: 99, Cash: 1 }).shares, { b3: 1 })
+})
+
+test('bond index funds (SDL, G-Sec, target maturity) are Stability; a money manager fund is Income', () => {
+  for (const name of ['SBI CRISIL IBX SDL Index - September 2027 Fund - Direct Growth', 'ICICI Prudential Nifty SDL Dec 2028 Index Fund - Direct Growth', 'HDFC Nifty G-Sec Dec 2026 Index Fund - Direct Growth']) {
+    assert.equal(classifyRetirementHolding({ category: 'Index', fundName: name }, null).bucket, 'b2', name)
+  }
+  assert.equal(classifyRetirementHolding({ category: 'Index', fundName: 'UTI Nifty 50 Index Fund - Direct Plan - Growth' }, null).bucket, 'b3')
+  assert.equal(classifyRetirementHolding({ category: 'Other', fundName: 'Aditya Birla Sun Life Money Manager Fund - Direct Growth' }, null).bucket, 'b1')
+})
+
+test('a savings account named "Pension" is Income money; EPF-like money is locked Stability', () => {
+  const pension = classifyOtherInvestment({ investmentType: 'Cash / Savings', investmentCategory: 'Cash', investmentName: 'SBI Pension Account' })
+  assert.equal(pension.bucket, 'b1')
+  assert.equal(!!pension.locked, false)
+  assert.equal(classifyOtherInvestment({ investmentType: 'EPF', investmentCategory: 'Debt' }).locked, true)
+  assert.equal(classifyOtherInvestment({ investmentType: 'NPS', investmentCategory: 'Debt', investmentName: 'NPS Tier 1' }).locked, true)
+  assert.equal(!!classifyOtherInvestment({ investmentType: 'Fixed Deposit', investmentCategory: 'Debt' }).locked, false)
+})
+
+test('expense basis: the day the expenses were saved (from the goal form), else read back from the target, else the created date', () => {
+  const day = (s) => new Date(`${s}T00:00:00.000Z`)
+  const years = (a, b) => (day(b) - day(a)) / (365.25 * 864e5)
+  const created = '2025-04-10', edited = '2026-12-19', retire = '2046-06-30'
+  const E = 75000, i = 0.06
+  // the form's target when saved on the edit day (retirement age 58: 4% withdrawal rate)
+  const target = Math.round((E * 12 / 0.04) * Math.pow(1 + i, years(edited, retire)))
+  const g = { monthlyExpenses: E, expectedInflation: i, createdDate: `${created}T00:00:00.000Z`, targetDate: `${retire}T00:00:00.000Z`, targetAmount: target, retirementAge: 58 }
+  const atRet = E * Math.pow(1 + i, years(edited, retire))
+  // 1. saved with the goal
+  assert.ok(Math.abs(getRetirementExpenseBasis({ ...g, expenseAsOf: edited }, day(edited)).monthlyExpense - atRet) < 1)
+  // 2. read back from the target (the same day)
+  assert.ok(Math.abs(getRetirementExpenseBasis(g, day(edited)).monthlyExpense - atRet) < 1)
+  // 3. a target not set from these expenses (the read-back day would be before the goal existed): the created date
+  const other = { ...g, targetAmount: target * 1.5 }
+  assert.ok(Math.abs(getRetirementExpenseBasis(other, day(edited)).monthlyExpense - E * Math.pow(1 + i, years(created, retire))) < 1)
+  // no inflation: today's expenses
+  assert.equal(getRetirementExpenseBasis({ ...g, expectedInflation: 0 }, day(edited)).monthlyExpense, E)
+  // after retirement it keeps growing with inflation from that day
+  const later = getRetirementExpenseBasis({ ...g, expenseAsOf: edited }, day('2047-06-30')).monthlyExpense
+  assert.ok(Math.abs(later / atRet - Math.pow(1 + i, years(retire, '2047-06-30'))) < 1e-9)
 })
 
 test('shows every fund in its bucket and limits movements to goal-owned units', () => {
@@ -129,12 +178,16 @@ test('one linked portfolio can supply a different fund to each bucket', () => {
     planDate: new Date('2026-01-01T00:00:00.000Z'),
   })
 
+  // each fund by its own mix: the hybrid (60% equity) leads Stability with its debt part, the equity fund (90%)
+  // leads Growth; the liquid fund is Income, whole
   assert.equal(plan.byBucket.b1[0].schemeCode, 'L1')
   assert.equal(plan.byBucket.b2[0].schemeCode, 'H1')
   assert.equal(plan.byBucket.b3[0].schemeCode, 'E1')
   assert.equal(plan.byBucket.b1[0].goalValue, 50000)
-  assert.equal(plan.byBucket.b2[0].goalValue, 50000)
-  assert.equal(plan.byBucket.b3[0].goalValue, 50000)
+  assert.equal(Math.round(plan.byBucket.b2[0].goalValue), 20000)
+  assert.equal(Math.round(plan.byBucket.b3[0].goalValue), 45000)
+  assert.equal(Math.round(plan.totals.b2), 25000)
+  assert.equal(Math.round(plan.totals.b3), 75000)
 })
 
 test('retirement glide path creates goal-specific fund targets', () => {

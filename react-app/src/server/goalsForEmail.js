@@ -8,6 +8,9 @@ import { withGoalMembers } from '../utils/goalExtras'
 import { withPortfolioOwners } from '../utils/portfolioOwners'
 import { isLent, lentNow, isFamilyLoan, loanNow } from '../utils/moneyLent'
 
+// the Family safety plan for the email's PDF (server/safetyForEmail.js): cfGoalsEngine_().safety(data, now, ownerEmail)
+export { safety } from './safetyForEmail'
+
 const r0 = (x) => Math.round(Number(x) || 0)
 
 /**

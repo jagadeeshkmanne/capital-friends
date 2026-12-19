@@ -388,6 +388,7 @@ function SettingsDesktop({ tab }) {
               <Select value={emailDay} onChange={setEmailDay} options={DAY_NAMES.slice(1).concat(DAY_NAMES[0])} />
             </Row>
           )}
+          <p className="text-[11.5px] leading-snug text-[var(--text-dim)]">The Family Financial Blueprint: what the family has and where it is. Every three months, and when the plan changes, it brings the family safety plan as a PDF.</p>
           <div className="flex justify-end pt-1">
             <button
               onClick={handleSave}

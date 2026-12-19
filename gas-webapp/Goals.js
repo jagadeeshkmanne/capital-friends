@@ -12,6 +12,13 @@
 /**
  * Get all active goals
  */
+/** A goal's inflation (0.06 = 6%): a blank means the 6% default, but 0% is a choice and stays 0. */
+function inflationOr6_(v) {
+  if (v === null || v === undefined || v === '') return 0.06;
+  var n = Number(v);
+  return isFinite(n) && n >= 0 ? n : 0.06;
+}
+
 function getAllGoals() {
   Logger.log('=== getAllGoals called ===');
 
@@ -111,7 +118,7 @@ function getAllGoals() {
         status: row[13] || 'Behind',        // N
         isActive: Boolean(row[14]),         // O
         notes: row[15] || '',               // P
-        expectedInflation: Number(row[16]) || 0.06,  // Q (hidden)
+        expectedInflation: inflationOr6_(row[16]),   // Q (hidden): 0% is kept, only a blank is 6%
         expectedCAGR: Number(row[17]) || 0.12,       // R (hidden)
         monthlyExpenses: Number(row[18]) || null,    // S (for Retirement/Emergency Fund)
         emergencyMonths: Number(row[19]) || null,    // T (for Emergency Fund)
@@ -168,7 +175,7 @@ function getAllGoalsWithMappings() {
         status: goal.status || 'Behind',
         isActive: Boolean(goal.isActive),
         notes: goal.notes || '',
-        expectedInflation: Number(goal.expectedInflation) || 0.06,
+        expectedInflation: inflationOr6_(goal.expectedInflation),
         expectedCAGR: Number(goal.expectedCAGR) || 0.12,
         monthlyExpenses: goal.monthlyExpenses || null,
         emergencyMonths: goal.emergencyMonths || null,
@@ -330,7 +337,7 @@ function addGoal(goalData) {
       '',                                        // N: placeholder (formula below)
       true,                                      // O: Is Active
       goalData.notes || '',                      // P: Notes
-      goalData.expectedInflation || 0.06,        // Q: Expected Inflation (hidden, default 6%)
+      inflationOr6_(goalData.expectedInflation), // Q: Expected Inflation (hidden, default 6%; 0% is kept)
       goalData.expectedCAGR || 0.12,             // R: Expected CAGR (hidden, default 12%)
       goalData.monthlyExpenses || null,          // S: Monthly Expenses (for Retirement/Emergency Fund)
       goalData.emergencyMonths || null,          // T: Emergency Months (for Emergency Fund)
@@ -424,7 +431,7 @@ function editGoal(goalId, goalData) {
     sheet.getRange(rowIndex, 15, 1, 10).setValues([[
       goalData.isActive !== undefined ? goalData.isActive : true, // O: Is Active
       goalData.notes || '',                      // P: Notes
-      goalData.expectedInflation || 0.06,        // Q: Expected Inflation
+      inflationOr6_(goalData.expectedInflation), // Q: Expected Inflation (0% is kept)
       goalData.expectedCAGR || 0.12,             // R: Expected CAGR
       goalData.monthlyExpenses || null,          // S: Monthly Expenses
       goalData.emergencyMonths || null,          // T: Emergency Months

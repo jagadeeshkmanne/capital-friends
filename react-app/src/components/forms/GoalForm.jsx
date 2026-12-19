@@ -1,4 +1,5 @@
 import { readGoalExtras, REPEAT_OPTIONS, PAY_OPTIONS, payYearsOf, defaultPayYears } from '../../utils/goalExtras'
+import { getSWR, LIFE_EXPECTANCY } from '../../utils/retirementSwr'
 import { useState, useMemo, useEffect } from 'react'
 import { ChevronRight, ChevronLeft, Target, DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Info } from 'lucide-react'
 import { FormField, FormInput, FormDateInput, FormSelect, FormTextarea, FormActions, DeleteButton } from '../Modal'
@@ -32,16 +33,8 @@ const STEPS = [
   { label: 'Review', icon: CheckCircle2 },
 ]
 
-// Safe Withdrawal Rate based on post-retirement duration (assumes life expectancy 85)
-const LIFE_EXPECTANCY = 85
-function getSWR(retirementAge) {
-  const postRet = Math.max(5, LIFE_EXPECTANCY - (retirementAge || 60))
-  if (postRet >= 40) return { rate: 0.030, pct: '3.0', multiplier: 33, label: 'Very early retirement' }
-  if (postRet >= 35) return { rate: 0.033, pct: '3.3', multiplier: 30, label: 'Early retirement' }
-  if (postRet >= 25) return { rate: 0.040, pct: '4.0', multiplier: 25, label: '30-year planning baseline' }
-  if (postRet >= 18) return { rate: 0.050, pct: '5.0', multiplier: 20, label: 'Late retirement' }
-  return { rate: 0.060, pct: '6.0', multiplier: 17, label: 'Very late retirement' }
-}
+// Safe Withdrawal Rate based on post-retirement duration (assumes life expectancy 85): utils/retirementSwr.js, shared
+// with the retirement buckets so they read the same spending back from the target
 
 // Extract DOB from member dynamicFields (checks common key names)
 const DOB_KEYS = ['dob', 'date of birth', 'dateofbirth', 'birthday', 'birth date', 'date_of_birth']
@@ -52,6 +45,9 @@ function getMemberDOB(member) {
   const d = new Date(member.dynamicFields[key])
   return isNaN(d.getTime()) ? null : d
 }
+
+// yyyy-mm-dd of a date in the person's own time zone (the day a retirement goal's expenses are "today")
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 // Age instead of date of birth: a whole age is saved as 1 January of the birth year (current year - age),
 // so retirement falls on 1 January of the retirement year. A date of birth saved earlier is kept as it is.
@@ -138,7 +134,8 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(() => {
     if (isEdit) {
-      const inflation = (initial.expectedInflation || 0.06) * 100
+      // 0% is a choice too (only a missing value means 6%)
+      const inflation = (initial.expectedInflation === null || initial.expectedInflation === undefined || initial.expectedInflation === '' || !Number.isFinite(Number(initial.expectedInflation)) ? 0.06 : Number(initial.expectedInflation)) * 100
       const cagr = (initial.expectedCAGR || 0.12) * 100
 
       // Use stored initialCost if available; fall back to reverse-calculating from inflated target
@@ -481,7 +478,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
         retirementAge: isRetirement ? (Number(form.retirementAge) || undefined) : undefined,
         dob: isRetirement ? (form.dob || undefined) : undefined,
         // (only when the saved settings are loaded, so an early save can't wipe a goal's Repeats / Paid)
-        _extras: initial && !settings ? undefined : isRetirement || isEmergency ? { repeat: 0, payYears: 1 } : { repeat: Number(repeat) || 0, payYears: Number(payYears) || 1, picked: true, ...(initEx.orig ? { orig: initEx.orig } : {}) },
+        _extras: initial && !settings ? undefined : isRetirement ? { repeat: 0, payYears: 1, asOf: localDay(new Date()) } : isEmergency ? { repeat: 0, payYears: 1 } : { repeat: Number(repeat) || 0, payYears: Number(payYears) || 1, picked: true, ...(initEx.orig ? { orig: initEx.orig } : {}) },
       })
     } finally { setSaving(false) }
   }
