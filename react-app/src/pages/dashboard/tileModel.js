@@ -1,11 +1,10 @@
 // Home's tiles: one for each place in the app, each with its key number, one line under it, and an orange count of the
-// things waiting there (the Action Items for that page and the details only you can add there). Tap a tile: its page.
+// things waiting there (what to do or decide is listed above them, in Needs you: needsModel.js) (the Action Items for that page and the details only you can add there). Tap a tile: its page.
 // Pure: the numbers come in, the tiles go out (HomeTiles.jsx draws them, tileModel.test.js checks them). Not named
 // homeTiles.js: a Mac does not tell that name from HomeTiles.jsx, and the build would take the wrong one.
 import { formatINR } from '../../data/familyData'
 import { allGoalsToday } from '../../utils/familyRoad'
 import { goalStatus } from '../../utils/goalStatus'
-import { fundTitle } from '../../utils/fundLabel'
 import { BENCH, against } from '../../utils/benchmarks'
 import { exactINR, loanMonthsLeft, monthFromNow, yearlyPremium } from '../accounts/accountKit'
 
@@ -66,10 +65,11 @@ export function vsIndexOf(nav, hs) {
  * data: Home's numbers (Dashboard.jsx); xirr: the mutual funds' XIRR (a fraction) or null;
  * budget: { t: budgetTotals, has: any income or expense line added }; plan: { items, counts, pct, ready } (usePlanChecks);
  * actions: the Action Items; goals: { plans, todo } (useGoalsPlan, for the member shown); vs: vsIndexOf's answer;
- * checkup: { yes, total, score }; upcoming: reminders due in the next 30 days [{ title, days }].
+ * checkup: { yes, total, score }; upcoming: reminders due in the next 30 days [{ title, days }];
+ * lastImport: the date of the last CAMS import (useLastImport) or null.
  * Each tile: { key, icon, color, name, label (phone), value, short (phone), sub, tone, neg, muted, act, badge, to }.
  */
-export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, actions = [], goals = {}, vs = null, checkup = null, upcoming = [], now = new Date() }) {
+export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, actions = [], goals = {}, vs = null, checkup = null, upcoming = [], lastImport = null, now = new Date() }) {
   // the orange counts: the Action Items for each page, and the details only you can add there
   const count = {}
   const add = (k, n) => { if (k && n) count[k] = (count[k] || 0) + n }
@@ -126,12 +126,6 @@ export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, act
     ? { value: L(data.otherCurrentValue), short: L(data.otherCurrentValue), ...(Math.abs(Number(data.otherPL) || 0) >= 1 ? gain(data.otherPL, data.otherInvested, null)
         : { sub: (data.otherKinds || []).length ? `${data.otherKinds.slice(0, 3).join(', ')}${data.otherKinds.length > 3 ? ` +${data.otherKinds.length - 3} more` : ''}` : 'Values as you entered them', tone: '' }) }
     : { value: 'Not added', short: 'Add', sub: 'Gold, FDs, EPF, PPF, property', muted: true })
-  const low = data.buyOpportunities || []
-  const below = tile('below', 'TrendingDown', '#f87171', 'Below their high', 'Below high', '/investments/mutual-funds?v=below', !(data.mfCurrentValue > 0)
-    ? { value: '—', short: '—', sub: 'Shows once you have funds', muted: true }
-    : low.length
-      ? { value: plural(low.length, 'fund'), short: plural(low.length, 'fund'), sub: `${fundTitle(low[0].fundName)} −${Number(low[0].belowATHPct).toFixed(1)}%` }
-      : { value: 'None', short: 'None', sub: 'No fund is 5% or more below its high' })
 
   // ── Goals: all of them together (one pot of money), the emergency fund, retirement, and debt against equity ──
   const plans = goals.plans || []
@@ -202,11 +196,17 @@ export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, act
   const chk = tile('checkup', 'ClipboardCheck', '#34d399', 'Financial Checkup', 'Checkup', '/health-check', checkup
     ? { value: `${checkup.score}% score`, short: `${checkup.score}%`, sub: `${checkup.yes} of ${checkup.total} checks passed`, tone: checkup.score >= 70 ? 'up' : '' }
     : { value: 'Take the checkup', short: 'Start', sub: '7 quick questions' })
+  // the last CAMS statement: a month or more ago, import again (the funds' units and transactions come from it)
+  const ago = lastImport ? Math.max(0, Math.floor((now - lastImport) / 86400000)) : null
+  const on = lastImport ? `${lastImport.getDate()} ${MON[lastImport.getMonth()]}` : ''
+  const imp = tile('import', 'FileUp', '#fb923c', 'Import statements', 'Import', '/import', lastImport
+    ? { value: `Last on ${on}`, short: on, sub: ago > 35 ? 'Over a month ago · import again' : 'CAMS statement · broker trades', tone: ago > 35 ? 'warn' : '' }
+    : { value: 'Import', short: 'Import', sub: 'CAMS statement · broker trades' })
 
   return [
     { key: 'family', title: 'Family', tiles: [insurance, loans, income, safety] },
-    { key: 'invest', title: 'Investments', tiles: [mf, stocks, other, below] },
+    { key: 'invest', title: 'Investments', tiles: [mf, stocks, other, vsT] },
     { key: 'goals', title: 'Goals', tiles: [goalsT, ef, retire, mix] },
-    { key: 'tools', title: 'Insights & tools', tiles: [vsT, need, rem, chk] },
+    { key: 'tools', title: 'Tools', tiles: [need, rem, chk, imp] },
   ]
 }

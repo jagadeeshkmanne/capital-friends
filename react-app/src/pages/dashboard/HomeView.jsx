@@ -1,14 +1,17 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Wallet, HandCoins, ChevronDown, ChevronUp } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { readBudget } from '../../utils/budget'
 import { useHasInvestments } from '../../hooks/useBudget'
 import { formatINR } from '../../data/familyData'
+import { usePlanChecks } from '../../hooks/usePlanChecks'
+import { progressOf } from '../../utils/planChecks'
 import HomeTiles from './HomeTiles'
+import NeedsYou from './NeedsYou'
 import './home.css'
 
-// Home: the Net Worth card (the donut and every holding, as before), then a tile for each place in the app with its
-// key number and what waits there (HomeTiles.jsx).
+// Home: the Net Worth card (the donut and every holding, as before), then what needs you, to do or to decide
+// (NeedsYou.jsx), then a tile for each place in the app with its key number and what waits there (HomeTiles.jsx).
 
 // a holding keeps the same colour for every family, by its kind
 const KIND_HEX = [
@@ -91,7 +94,7 @@ function Ring({ rows, label }) {
   )
 }
 
-function NetWorthCard({ data, mfXirr, navigate }) {
+function NetWorthCard({ data, mfXirr, navigate, onLess }) {
   const [view, setView] = useState('hold')
   const [adding, setAdding] = useState(false)
   const assets = data.totalAssets || 0
@@ -114,12 +117,15 @@ function NetWorthCard({ data, mfXirr, navigate }) {
   return (
     <div className="hm-nwbox">
       <Card icon={Wallet} title="Net Worth" className={empty ? 'is-empty' : ''}
-        right={!empty && cls.length > 0 && (
-          <div className="hm-seg" role="group" aria-label="Show the split by">
-            <button type="button" aria-pressed={!byClass} onClick={() => setView('hold')}>Holdings</button>
-            <button type="button" aria-pressed={byClass} onClick={() => setView('cls')}>Asset class</button>
-          </div>
-        )}>
+        right={(!empty && cls.length > 0) || onLess ? (<>
+          {!empty && cls.length > 0 && (
+            <div className="hm-seg" role="group" aria-label="Show the split by">
+              <button type="button" aria-pressed={!byClass} onClick={() => setView('hold')}>Holdings</button>
+              <button type="button" aria-pressed={byClass} onClick={() => setView('cls')}>Asset class</button>
+            </div>
+          )}
+          {onLess && <button type="button" className="hm-less" onClick={onLess}>Less <ChevronUp aria-hidden="true" /></button>}
+        </>) : null}>
         <div className="hm-split">
           <Ring rows={rows} label={money(data.netWorth || 0)} />
           <div className="hm-rows">
@@ -158,10 +164,11 @@ function NetWorthCard({ data, mfXirr, navigate }) {
   )
 }
 
-// Home's net worth, compact so every tile shows under it: a small donut, the amount (assets and loans under it) and each
-// holding as a chip with its value and share (a phone: its share only), each opening its page. The chips sit in equal
+// Home's net worth, compact so what needs you and the tiles show under it: a small donut, the amount (assets and loans
+// under it) and, on a laptop, each holding as a chip beside them with its value and share, each opening its page (a phone
+// and a tablet leave the chips to Full view: under the amount they would push Needs you down). The chips sit in equal
 // columns, so names, amounts and shares line up. "Full view" opens the Net Worth card with the big donut, every row
-// and Asset class, in place.
+// and Asset class, in place; Less at its top right brings this back.
 const SHORT = [[/physical gold|gold jewel/i, 'Gold'], [/fixed deposit/i, 'FD'], [/recurring deposit/i, 'RD'], [/real estate/i, 'Property']]
 const shortKind = (name) => (SHORT.find(([re]) => re.test(name)) || [null, name])[1]
 // how many columns the chips take when at most `most` fit in a row: balanced, so a last row isn't left with one chip
@@ -229,13 +236,18 @@ export default function HomeView({ data, mfXirr, actions, goals, todo, reminders
   const askBudget = !!settings && hasMoney && !budget.income.length && !budget.expenses.length
   const [full, setFull] = useState(false)   // the big Net Worth card, opened from the compact one
   const empty = !(data.allocByType || []).length   // a new family: the big card shows what to import or add
+  // the safety plan's details only you can add: counted on the tiles and listed in Needs you
+  const pc = usePlanChecks()
+  const plan = useMemo(() => ({ items: pc.items, done: pc.done, counts: pc.counts, ready: pc.ready, pct: progressOf(pc.items, pc.done).pct }), [pc])
   return (
     <div className="hm-wrap">
       <div className="hm-home">
-        {empty || full ? <NetWorthCard data={data} mfXirr={mfXirr} navigate={navigate} /> : <NetCompact data={data} navigate={navigate} onMore={() => setFull(true)} />}
-        {full && !empty && <button type="button" className="hm-less" onClick={() => setFull(false)}>Show less <ChevronUp aria-hidden="true" /></button>}
+        {empty || full
+          ? <NetWorthCard data={data} mfXirr={mfXirr} navigate={navigate} onLess={full && !empty ? () => setFull(false) : null} />
+          : <NetCompact data={data} navigate={navigate} onMore={() => setFull(true)} />}
         {askBudget && <BudgetCard navigate={navigate} />}
-        <HomeTiles data={data} xirr={mfXirr} actions={actions} goals={goals} todo={todo} upcoming={reminders} navigate={navigate} />
+        <NeedsYou actions={actions} plan={plan} below={data.buyOpportunities} hasMF={data.mfCurrentValue > 0} hasMoney={hasMoney} navigate={navigate} />
+        <HomeTiles data={data} xirr={mfXirr} actions={actions} goals={goals} todo={todo} upcoming={reminders} plan={plan} navigate={navigate} />
         <AsOf asOf={asOf} onRefresh={onRefresh} refreshing={refreshing} />
       </div>
     </div>

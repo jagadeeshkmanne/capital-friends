@@ -1,19 +1,18 @@
 // Home's tiles (tileModel.js works them out): four groups of four, each tile its page's key number, one line, and an
-// orange count of what waits there. A tap opens that page. On a phone they sit four to a row like the More menu
+// orange count of what waits there (what to do or decide is listed above them: NeedsYou.jsx). A tap opens that page. On a phone they sit four to a row like the More menu
 // (name and number); wider, two and then four to a row with the line under the number.
 import { useEffect, useMemo, useState } from 'react'
-import { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, CandlestickChart, Gem, TrendingDown, Target, LifeBuoy, TreePalm, Scale, ChartColumn, Banknote, Bell, ClipboardCheck } from 'lucide-react'
+import { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, CandlestickChart, Gem, Target, LifeBuoy, TreePalm, Scale, ChartColumn, Banknote, Bell, ClipboardCheck, FileUp } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useBudget } from '../../hooks/useBudget'
-import { usePlanChecks } from '../../hooks/usePlanChecks'
-import { progressOf } from '../../utils/planChecks'
+import { useLastImport } from '../../hooks/useLastImport'
 import { useFundNav } from '../../hooks/useFundNav'
 import { useBenchHistories } from '../../utils/benchmarks'
 import { checkupAuto, checkupAnswers, checkupScore } from '../../utils/checkupScore'
 import { buildTiles, vsIndexOf } from './tileModel'
 import './home-tiles.css'
 
-const ICONS = { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, CandlestickChart, Gem, TrendingDown, Target, LifeBuoy, TreePalm, Scale, ChartColumn, Banknote, Bell, ClipboardCheck }
+const ICONS = { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, CandlestickChart, Gem, Target, LifeBuoy, TreePalm, Scale, ChartColumn, Banknote, Bell, ClipboardCheck, FileUp }
 
 function Tile({ t, onGo }) {
   const Icon = ICONS[t.icon] || Target
@@ -47,11 +46,11 @@ function VsProbe({ onDone }) {
   return null
 }
 
-export default function HomeTiles({ data, xirr, actions, goals, todo, upcoming, navigate }) {
+export default function HomeTiles({ data, xirr, actions, goals, todo, upcoming, plan, navigate }) {
   const { insurancePolicies, goalList, otherInvList, healthCheckAnswers, healthCheckCompleted } = useData()
   const { b, t } = useBudget()
-  const { items, done, counts, ready } = usePlanChecks()
   const hasMF = data.mfCurrentValue > 0
+  const lastImport = useLastImport(hasMF)
   const later = useLater(1200)
   const [vs, setVs] = useState(null)
   // the Checkup's score once it has been taken (or answers were saved); before that the tile asks to take it
@@ -60,9 +59,9 @@ export default function HomeTiles({ data, xirr, actions, goals, todo, upcoming, 
     [taken, insurancePolicies, goalList, otherInvList, healthCheckAnswers])
   const has = !!((b?.income || []).length || (b?.expenses || []).length)
   const groups = useMemo(() => buildTiles({
-    data, xirr, budget: { t, has }, plan: { items, counts, ready, pct: progressOf(items, done).pct }, actions,
-    goals: { plans: goals || [], todo }, vs: hasMF ? (vs || { state: 'wait' }) : { state: 'none' }, checkup, upcoming,
-  }), [data, xirr, t, has, items, counts, ready, done, actions, goals, todo, hasMF, vs, checkup, upcoming])
+    data, xirr, budget: { t, has }, plan, actions,
+    goals: { plans: goals || [], todo }, vs: hasMF ? (vs || { state: 'wait' }) : { state: 'none' }, checkup, upcoming, lastImport,
+  }), [data, xirr, t, has, plan, actions, goals, todo, hasMF, vs, checkup, upcoming, lastImport])
   return (<>
     {later && hasMF && <VsProbe onDone={setVs} />}
     <div className="ht">

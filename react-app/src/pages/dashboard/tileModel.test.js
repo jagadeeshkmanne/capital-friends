@@ -14,9 +14,9 @@ const goalPlan = ({ id, type = 'Education', isRet = false, has, need, years = 10
 describe('Home tiles', () => {
   it('always gives four groups of four, in the order of the menu', () => {
     const g = buildTiles({})
-    expect(g.map((x) => x.title)).toEqual(['Family', 'Investments', 'Goals', 'Insights & tools'])
+    expect(g.map((x) => x.title)).toEqual(['Family', 'Investments', 'Goals', 'Tools'])
     expect(g.map((x) => x.tiles.length)).toEqual([4, 4, 4, 4])
-    expect(g.flatMap((x) => x.tiles).map((t) => t.key)).toEqual(['insurance', 'loans', 'income', 'safety', 'mf', 'stocks', 'other', 'below', 'goals', 'ef', 'retire', 'mix', 'vs', 'need', 'reminders', 'checkup'])
+    expect(g.flatMap((x) => x.tiles).map((t) => t.key)).toEqual(['insurance', 'loans', 'income', 'safety', 'mf', 'stocks', 'other', 'vs', 'goals', 'ef', 'retire', 'mix', 'need', 'reminders', 'checkup', 'import'])
   })
 
   it('every tile opens its own page', () => {
@@ -28,7 +28,7 @@ describe('Home tiles', () => {
     expect(t.mf.to).toBe('/investments/mutual-funds')
     expect(t.stocks.to).toBe('/investments/stocks')
     expect(t.other.to).toBe('/investments/other')
-    expect(t.below.to).toBe('/investments/mutual-funds?v=below')
+    expect(t.import.to).toBe('/import')
     expect(t.goals.to).toBe('/goals')
     expect(t.mix.to).toBe('/goals')
     expect(t.vs.to).toBe('/investments/mutual-funds?tab=perf')
@@ -58,7 +58,7 @@ describe('Home tiles', () => {
     expect(t.goals.value).toBe('No goals yet')
     expect(t.ef.value).toBe('Not set')
     expect(t.retire.value).toBe('Not set')
-    expect(t.below.value).toBe('—')
+    expect(t.import.value).toBe('Import')
     expect(t.safety.to).toBe('/accounts/safety')   // nothing to add: the plan itself
     expect(Object.values(t).every((x) => x.badge === 0)).toBe(true)
   })
@@ -111,7 +111,7 @@ describe('Home tiles', () => {
     expect(short.income.tone).toBe('warn')
   })
 
-  it('the investment tiles: value, profit and XIRR; funds below their high', () => {
+  it('the investment tiles: value, profit and XIRR (funds below their high are in Needs you, not a tile)', () => {
     const data = { mfCurrentValue: 8478000, mfPL: 2993000, mfInvested: 5485000, stkCurrentValue: 484000, stkPL: 63000, stkInvested: 421000,
       otherCurrentValue: 5101000, otherPL: 1501000, otherInvested: 3600000, buyOpportunities: [{ fundName: 'UTI Nifty 50 Index Fund', belowATHPct: 11.84 }, { fundName: 'X', belowATHPct: 6 }] }
     const t = byKey(buildTiles({ data, xirr: 0.162 }))
@@ -120,8 +120,7 @@ describe('Home tiles', () => {
     expect(t.mf.tone).toBe('up')
     expect(t.stocks.sub).toBe('+₹63K · 15.0%')
     expect(t.other.sub).toBe('+₹15.01 L · 41.7%')
-    expect(t.below.value).toBe('2 funds')
-    expect(t.below.sub).toMatch(/−11\.8%$/)
+    expect(t.below).toBeUndefined()
     const loss = byKey(buildTiles({ data: { stkCurrentValue: 90000, stkPL: -10000, stkInvested: 100000 } }))
     expect(loss.stocks.sub).toBe('−₹10K · −10.0%')
     expect(loss.stocks.tone).toBe('down')
@@ -183,5 +182,12 @@ describe('Home tiles', () => {
     expect(t.vs.value).toBe('Beat 3 of 4')
     expect(t.vs.name).toBe('vs index · % a year')
     expect(vsIndexOf({ series }, new Map())).toEqual({ state: 'none' })
+  })
+
+  it('Import statements: when the last CAMS statement came in, and a nudge after a month', () => {
+    const now = new Date(2026, 11, 19)
+    expect(byKey(buildTiles({ now })).import).toMatchObject({ value: 'Import', sub: 'CAMS statement · broker trades', tone: '' })
+    expect(byKey(buildTiles({ now, lastImport: new Date(2026, 11, 12) })).import).toMatchObject({ value: 'Last on 12 Dec', short: '12 Dec', tone: '' })
+    expect(byKey(buildTiles({ now, lastImport: new Date(2026, 9, 30) })).import).toMatchObject({ value: 'Last on 30 Oct', sub: 'Over a month ago · import again', tone: 'warn' })
   })
 })

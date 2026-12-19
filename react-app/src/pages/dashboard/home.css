@@ -268,8 +268,12 @@
 .hm-home .hm-ncm { grid-area: m; display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--hm-accent) }
 .hm-ncm svg { width: 15px; height: 15px }
 .hm-home .hm-ncm:hover, .hm-home .hm-less:hover { text-decoration: underline }
-.hm-home .hm-less { justify-self: center; display: inline-flex; align-items: center; gap: 3px; margin-top: -4px; font-size: 13px; font-weight: 600; color: var(--hm-accent) }
-.hm-less svg { width: 16px; height: 16px }
+/* the big card's top right: Holdings / Asset class, and Less back to the compact card; a phone keeps Less on the title's
+   row and puts Holdings / Asset class under it */
+.hm-head > .hm-seg { margin-left: auto }
+@container hmnw (max-width: 539.98px) { .hm-head > .hm-less { order: 1; margin-left: auto } .hm-head > .hm-seg { order: 2; margin-left: 0 } }
+.hm-home .hm-less { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--hm-accent) }
+.hm-less svg { width: 15px; height: 15px }
 @container hmncl (min-width: 650px) { .hm-ncl { grid-template-columns: repeat(var(--c3, 3), minmax(0, 1fr)) } }
 @container hmncl (min-width: 880px) { .hm-ncl { grid-template-columns: repeat(var(--c4, 4), minmax(0, 1fr)) } }
 @container hmhome (min-width: 600px) {
@@ -292,5 +296,7 @@
   .hm-home .hm-ncm { margin-top: 8px }
   .hm-ncw { align-self: stretch; display: grid; align-content: center; padding-left: 24px; border-left: 1px solid var(--border) }
 }
+/* below a laptop the chips would sit under the amount and push Needs you down: Full view has them */
+@container hmhome (max-width: 899.98px) { .hm-nc { grid-template-areas: 'r t' } .hm-nc .hm-ncw { display: none } }
 /* a phone: the income prompt after the tiles, so the tiles come first (the Income tile also says Add) */
 @container hmhome (max-width: 559.98px) { .hm-home > .hm-budget { order: 1 } .hm-home > .hm-asof { order: 2 } }
