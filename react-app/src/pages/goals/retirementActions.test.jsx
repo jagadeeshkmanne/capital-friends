@@ -59,6 +59,6 @@ it('in a fall with Income empty and only EPF and an FD as safe money: no growth 
   const { RetirementActions } = await import('./RetirementBucketsPage')
   render(<RetirementActions goal={goal} slot="alert" />)
   expect(await screen.findByText(/Income needs ₹6\.00 L more for the next 12 months/)).toBeTruthy()
-  expect(screen.getByText(/don't sell them now/).textContent).toMatch(/EPF – Ravi or HDFC Bank FD/)
+  expect(screen.getByText(/don't sell them now/).textContent).toMatch(/take ₹5\.00 L from HDFC Bank FD into your savings account, and the other ₹1\.00 L from EPF – Ravi, by their own withdrawal rules/)
   expect(screen.queryByText(/Refill now/)).toBeNull()
 })

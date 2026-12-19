@@ -15,13 +15,14 @@ import { buildBucketRefillPlan } from '../../utils/bucketRefill'
 import { poolAttribution } from '../../utils/goalsCompute'
 import { useGoalPool } from '../../hooks/useGoalPoolSync'
 import { refillBlock } from '../../utils/bucketActions'
+import { planNotes } from '../../utils/bucketCheck'
 import { readIncomePlan, readRefillLog, splitToSources, swpPending } from '../../utils/incomePlan'
 import * as api from '../../services/api'
 
 const BUCKET = {
-  b1: { name: 'Income', long: 'Income bucket', icon: Wallet, text: 'text-sky-400', soft: 'bg-sky-500/10', bar: 'bg-sky-500/60', border: 'border-sky-500/40', holds: 'Liquid and short-term debt funds' },
+  b1: { name: 'Income', long: 'Income bucket', icon: Wallet, text: 'text-sky-400', soft: 'bg-sky-500/10', bar: 'bg-sky-500/60', border: 'border-sky-500/40', holds: 'Savings, liquid and money market funds' },
   b2: { name: 'Stability', long: 'Stability bucket', icon: ShieldCheck, text: 'text-amber-400', soft: 'bg-amber-500/10', bar: 'bg-amber-500/55', border: 'border-amber-500/40', holds: 'Debt funds, and the debt part of hybrid funds' },
-  b3: { name: 'Growth', long: 'Growth bucket', icon: TrendingUp, text: 'text-emerald-400', soft: 'bg-emerald-500/10', bar: 'bg-emerald-500/60', border: 'border-emerald-500/40', holds: 'Equity funds' },
+  b3: { name: 'Growth', long: 'Growth bucket', icon: TrendingUp, text: 'text-emerald-400', soft: 'bg-emerald-500/10', bar: 'bg-emerald-500/60', border: 'border-emerald-500/40', holds: 'Equity funds, shares and gold' },
 }
 
 const REASON = {
@@ -97,7 +98,7 @@ function TxnSide({ label, tone, fund, detail, step }) {
     <div className={`min-w-0 rounded-md border-l-2 ${tone.border} ${tone.soft} px-3 py-2 ${step ? `txn-${step}` : ''}`}>
       <p className={`text-[10px] font-bold uppercase tracking-wide ${tone.text}`}>{label}</p>
       <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug truncate">{fund}</p>
-      <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate">{detail}</p>
+      <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-snug">{detail}</p>
     </div>
   )
 }
@@ -169,7 +170,7 @@ function StepFlow({ plan, op, before }) {
               style={{ offsetPath: `path('${d}')`, offsetRotate: '0deg', offsetAnchor: 'center', animationDelay: `${n * 0.16}s` }}>₹</span>
           ))}
         </div>
-        <div className="grid grid-cols-3">
+        <div className="grid grid-cols-3 gap-x-2">
           {order.map(k => {
             const b = BUCKET[k], Icon = b.icon
             // a fund counted in two buckets gives from both when it is sold: that bucket changes too
@@ -186,7 +187,7 @@ function StepFlow({ plan, op, before }) {
                 </div>
                 <p className={`mt-1.5 text-xs sm:text-sm font-bold ${b.text}`}>{b.name}</p>
                 <p className="text-[11px] sm:text-xs text-[var(--text-muted)] tabular-nums sm:whitespace-nowrap leading-snug">
-                  {moving ? <>{yrs(before[k] / m)} <ArrowRight size={10} className="inline -mt-px" /> <b className="text-[var(--text-primary)]">{yrs(after[k] / m)}</b></> : <>{yrs(before[k] / m)}<span className="hidden sm:inline"> · no change</span></>}
+                  {moving ? <>{(Math.max(0, before[k] / m) / 12).toFixed(1)} <ArrowRight size={10} className="inline -mt-px" /> <b className="text-[var(--text-primary)]">{yrs(after[k] / m)}</b></> : <>{yrs(before[k] / m)}<span className="hidden sm:inline"> · no change</span></>}
                 </p>
                 <p className="text-[10px] sm:text-[11px] text-[var(--text-dim)] tabular-nums sm:whitespace-nowrap leading-snug">
                   {k === op.from ? `gives ${formatINR(gave)}` : k === op.to ? (full ? 'gets it · full' : `gets it · target ${yrs(target[k])}`) : side ? `gives ${formatINR(before[k] - after[k])} · part of the funds sold` : (target[k] ? `target ${yrs(target[k])}` : 'the rest')}
@@ -222,6 +223,7 @@ const FLOW_CSS = `
 @media (prefers-reduced-motion: reduce){.flow-dash{animation:none}.txn-sell,.txn-buy,.txn-arrow-x,.txn-arrow-y{animation:none}.flow-coin{animation:none;opacity:0}.flow-level{animation:none}.flow-t1,.flow-t2{animation:none;opacity:0}.flow-t3{animation:none;opacity:1}}`
 
 function RefillSteps({ plan, operations, goalId, incomePlan, marked, onDone }) {
+  const building = plan?.status === 'building' || plan?.status === 'building-wait'
   const [destinations, setDestinations] = useState({})
   // money for Income: into the savings account / sweep-in FD that pays the monthly income, or into a liquid fund
   const cashSources = (incomePlan?.sources || []).filter(s => s.kind === 'cash' && s.ref)
@@ -252,6 +254,9 @@ function RefillSteps({ plan, operations, goalId, incomePlan, marked, onDone }) {
   const destinationFor = (op, portfolioId) =>
     destinations[`${op.id}::${portfolioId}`] || destinationCandidates(plan, op.to, portfolioId)[0] || null
   const anyFund = (to) => (to === 'b1' ? 'A liquid fund of your choice' : 'A short or medium-term debt fund of your choice')
+  // Income money that goes to the savings account / sweep-in FD that pays the monthly income
+  const bank = (op) => op.to === 'b1' && toSavings && cashSources.length > 0
+  const liquidShown = operations.some((op) => op.to === 'b1' && op.allocations.some((a) => destinationCandidates(plan, 'b1', a.portfolioId).length))
 
   return (
     <div className="space-y-4">
@@ -284,7 +289,7 @@ function RefillSteps({ plan, operations, goalId, incomePlan, marked, onDone }) {
               const dest = destinationFor(op, portfolioId)
               const total = allocations.reduce((t, a) => t + a.amount, 0)
               return (
-                <div key={portfolioId} className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-start">
+                <div key={portfolioId} className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch">
                   <div className={`rounded-lg border border-[var(--border)] bg-[var(--bg-card)] overflow-hidden border-t-[3px] ${from.border}`}>
                     <p className="px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-rose-400">Sell · {allocations[0].portfolioName}</p>
                     {allocations.map(a => (
@@ -296,7 +301,7 @@ function RefillSteps({ plan, operations, goalId, incomePlan, marked, onDone }) {
                   </div>
                   <div className="hidden md:flex items-center self-center text-[var(--text-dim)]">→</div>
                   <div className={`rounded-lg border border-[var(--border)] bg-[var(--bg-card)] overflow-hidden border-t-[3px] ${to.border}`}>
-                    <p className="px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-emerald-400">{op.to === 'b1' && toSavings && cashSources.length ? 'To your bank' : 'Buy · same portfolio'}</p>
+                    <p className="px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-emerald-400">{bank(op) ? 'To your bank' : 'Buy · same portfolio'}</p>
                     <div className="flex justify-between gap-3 px-3 py-2 border-t border-[var(--border-light)]">
                       <div className="min-w-0 flex-1">
                         {op.to === 'b1' && toSavings && cashSources.length ? <p className="text-sm text-[var(--text-primary)]">{cashSources.map(c => c.name).join(' + ')}</p> : candidates.length > 1 ? (
@@ -305,7 +310,7 @@ function RefillSteps({ plan, operations, goalId, incomePlan, marked, onDone }) {
                             {candidates.map(c => <option key={c.key} value={c.key}>{splitFundName(c.fundName || '').main}</option>)}
                           </select>
                         ) : <p className="text-sm text-[var(--text-primary)]">{dest ? splitFundName(dest.fundName || '').main : anyFund(op.to)}</p>}
-                        <p className="text-[11px] text-[var(--text-dim)]">{dest ? 'with the money from the sale' : `no ${to.name.toLowerCase()} fund in this portfolio yet: pick one there`}</p>
+                        <p className="text-[11px] text-[var(--text-dim)]">{bank(op) ? 'the money from the sale lands in your bank' : dest ? 'with the money from the sale' : `no ${to.name.toLowerCase()} fund in this portfolio yet: pick one there`}</p>
                       </div>
                       <p className="text-sm font-semibold text-[var(--text-primary)] tabular-nums whitespace-nowrap">{formatINR(total)}</p>
                     </div>
@@ -316,16 +321,26 @@ function RefillSteps({ plan, operations, goalId, incomePlan, marked, onDone }) {
           </div>
         )
       })}
+      {/* the plan's own warnings, in plain words: what this step can't fix */}
+      {(() => {
+        const notes = planNotes(plan)
+        return notes.length > 0 && (
+          <div className="rounded-lg border border-[var(--border-light)] bg-[var(--bg-card)] p-3 space-y-1.5">
+            <p className="text-sm font-semibold text-[var(--text-primary)]">Good to know</p>
+            {notes.map((n, i) => <p key={`${n.code}-${i}`} className={`text-xs leading-relaxed ${n.type === 'warn' ? 'text-amber-400' : 'text-[var(--text-muted)]'}`}>{n.type === 'warn' ? '⚠ ' : ''}{n.text}</p>)}
+          </div>
+        )
+      })()}
       {operations.some(op => op.to === 'b1') && cashSources.length > 0 && (
         <div className="rounded-lg border border-[var(--border-light)] bg-[var(--bg-card)] p-3 text-sm space-y-1.5">
           <p className="font-semibold text-[var(--text-primary)]">Where does the Income money go?</p>
           <label className="flex items-center gap-2"><input type="radio" checked={toSavings} onChange={() => setToSavings(true)} /> Into {cashSources.map(c => c.name).join(' and ')} (the money from the sale lands in your bank)</label>
-          <label className="flex items-center gap-2"><input type="radio" checked={!toSavings} onChange={() => setToSavings(false)} /> Into the liquid fund shown above</label>
+          <label className="flex items-center gap-2"><input type="radio" checked={!toSavings} onChange={() => setToSavings(false)} /> {liquidShown ? 'Into the liquid fund in the same portfolio' : 'Into a liquid fund of your choice'}</label>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" disabled={marking || marked} onClick={markDone} className="px-3 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white disabled:opacity-60">{marked ? 'Marked done ✓' : marking ? 'Saving…' : 'I did these: mark done'}</button>
-        <p className="text-xs text-[var(--text-dim)]">{marked ? 'Saved. ' : ''}{toSavings && operations.some(op => op.to === 'b1') && cashSources.length ? (marked ? 'Your savings balance went up. ' : 'Your savings balance goes up now. ') : ''}Fund sales and buys show after your next CAS import. This refill is not asked again this year.</p>
+        <p className="text-xs text-[var(--text-dim)]">{marked ? 'Saved. ' : ''}{toSavings && operations.some(op => op.to === 'b1') && cashSources.length ? (marked ? 'Your savings balance went up. ' : 'Your savings balance goes up now. ') : ''}Fund sales and buys show after your next CAS import. {building ? 'This step is not asked again this quarter.' : 'This refill is not asked again this year.'}</p>
         {error && <p className="text-xs text-rose-400 w-full">{error}</p>}
       </div>
       <p className="text-[11px] text-[var(--text-dim)]">Sell in units, buy in ₹ (units depend on that day's NAV). Selling may have tax. Not investment advice.</p>
@@ -334,25 +349,48 @@ function RefillSteps({ plan, operations, goalId, incomePlan, marked, onDone }) {
 }
 
 /* ── This month's income ── */
-function MonthlyWithdrawal({ plan }) {
+// With an income plan (Goals → Buckets → where it comes from), this is what pays each month: the app takes the
+// savings part itself, an SWP runs in the fund-house app. Without one: what to take out this month, savings first.
+function MonthlyWithdrawal({ plan, incomePlan }) {
+  const sources = (incomePlan?.sources || []).filter((x) => Number(x.amount) > 0)
   const [amount, setAmount] = useState(String(Math.round(plan.expense.monthlyExpense / 1000) * 1000))
   const result = allocateBucketWithdrawal(plan.byBucket.b1, num(amount, 0))
+  const head = (
+    <div className="px-4 py-3.5 flex items-center gap-3 border-b border-[var(--border-light)]">
+      <span className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0"><Landmark size={17} className="text-emerald-400" /></span>
+      <p className="text-sm text-[var(--text-primary)]">{sources.length ? 'Paid by your income plan: nothing else to do.' : 'Take it from the Income bucket only, and send it to your bank.'}</p>
+    </div>
+  )
+  if (sources.length) {
+    const total = sources.reduce((t, x) => t + (Number(x.amount) || 0), 0)
+    return (
+      <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl">
+        {head}
+        <div className="p-4 space-y-2">
+          {sources.map((x) => (
+            <TxnSide key={x.ref} label={x.kind === 'swp' ? 'SWP · Income' : 'From your bank · Income'} tone={BUCKET.b1} fund={x.name || (x.kind === 'swp' ? 'Liquid fund' : 'Savings account')}
+              detail={<><b className="text-[var(--text-primary)] tabular-nums">{formatINR(Math.round(Number(x.amount) || 0))}</b> a month · {x.kind === 'swp' ? 'runs in your fund-house app; your CAS import shows it' : 'the app takes it out on the pay day'}</>} />
+          ))}
+          <p className="text-xs text-[var(--text-dim)]">{formatINR(Math.round(total))} a month{Math.abs(total - plan.expense.monthlyExpense) > Math.max(1000, plan.expense.monthlyExpense * 0.1) ? ` (your expenses are about ${formatINR(Math.round(plan.expense.monthlyExpense))})` : ''}. Change it on the goal's Buckets tab.</p>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl">
       <style>{FLOW_CSS}</style>
-      <div className="px-4 py-3.5 flex items-center gap-3 border-b border-[var(--border-light)]">
-        <span className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0"><Landmark size={17} className="text-emerald-400" /></span>
-        <div>
-          <p className="text-sm font-bold text-[var(--text-primary)]">This month’s income</p>
-          <p className="text-xs text-[var(--text-dim)]">Sell from the Income bucket only, and send it to your bank.</p>
-        </div>
-      </div>
+      {head}
       <div className="p-4 space-y-3">
         <label htmlFor="monthly-amount" className="text-xs text-[var(--text-dim)] flex items-center gap-2">Amount you need this month ₹
           <input id="monthly-amount" type="number" min="0" step="1000" value={amount} onChange={e => setAmount(e.target.value)}
             className="w-32 text-sm font-semibold bg-[var(--bg-inset)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)]" />
         </label>
-        {result.allocations.map(a => (
+        {result.allocations.map(a => a.fromBank ? (
+          <div key={a.key} className="rounded-lg border border-[var(--border-light)] bg-[var(--bg-card)] p-3">
+            <TxnSide label="From your bank · Income" tone={BUCKET.b1} fund={a.fundName || 'Savings account'}
+              detail={<><b className="text-[var(--text-primary)] tabular-nums">≈ {formatINR(a.amount)}</b> · already in your bank, nothing to sell</>} />
+          </div>
+        ) : (
           <div key={a.key} className="rounded-lg border border-[var(--border-light)] bg-[var(--bg-card)] p-3">
             <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center md:gap-3">
               <TxnSide step="sell" label="Sell · Income" tone={BUCKET.b1} fund={splitFundName(a.fundName || '').main}
@@ -363,7 +401,7 @@ function MonthlyWithdrawal({ plan }) {
             </div>
           </div>
         ))}
-        <p className="text-xs text-[var(--text-dim)]">Set this up as a monthly SWP in your fund-house app (or redeem it each month). Your next CAS import updates the Income jar.</p>
+        <p className="text-xs text-[var(--text-dim)]">Set where it comes from each month on the goal's Buckets tab (a savings account the app takes it from, or a liquid fund SWP). Your next CAS import updates the Income jar.</p>
         {result.shortfall > 1 && <p className="text-xs text-rose-400">The Income bucket is short by {formatINR(result.shortfall)}. Refill it first.</p>}
       </div>
     </div>
@@ -400,6 +438,22 @@ export function useGoalAttribution() {
     [goalList, mfHoldings, mfPortfolios, mfTransactions, stockHoldings, otherInvList, assetAllocations, settings, pool])
 }
 
+/** Something to do on the retirement buckets now: a refill or this quarter's step, or Income short with growth down. */
+export function bucketDue(plan) {
+  const noPlan = !plan || plan.noExpenses || plan.status === 'not-started'
+  return !noPlan && ((plan.operations.length > 0 && plan.status !== 'not-due' && plan.status !== 'step-done') || !!refillBlock(plan))
+}
+
+/** The retirement goals (of the plan's goals) with something to do now: counted in "Action needed" on laptop and phone. */
+export function useRetirementDueIds(plans) {
+  const data = useData()
+  const goalAttribution = useGoalAttribution()
+  const { mfPortfolios, mfTransactions, assetAllocations, settings, stockPortfolios } = data
+  return useMemo(() => (plans || []).filter((p) => p?.goal?.goalType === 'Retirement' && p.goal.isActive !== false)
+    .filter((p) => bucketDue(computeRetirementPlan({ goal: p.goal, data, goalAttribution }))).map((p) => p.goal.goalId),
+  [plans, goalAttribution, mfPortfolios, mfTransactions, assetAllocations, settings, stockPortfolios]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 /** Is a bucket refill due for this retirement goal? (the same check RetirementActions uses for its alert row) */
 export function useRetirementDue(goal) {
   const data = useData()
@@ -407,17 +461,17 @@ export function useRetirementDue(goal) {
   const { mfPortfolios, mfTransactions, assetAllocations, settings, stockPortfolios } = data
   return useMemo(() => {
     if (!goal || goal.goalType !== 'Retirement') return false
-    const plan = computeRetirementPlan({ goal, data, goalAttribution })
-    const noPlan = !plan || plan.noExpenses || plan.status === 'not-started'
-    return !noPlan && ((plan.operations.length > 0 && plan.status !== 'not-due') || !!refillBlock(plan))
+    return bucketDue(computeRetirementPlan({ goal, data, goalAttribution }))
   }, [goal, mfPortfolios, mfTransactions, assetAllocations, goalAttribution, settings, stockPortfolios]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function RetirementActions({ goal, slot = 'alert', fallback }) {
+export function RetirementActions({ goal, slot = 'alert', fallback, onOpenChange, n }) {
   const data = useData()
   const { mfPortfolios, mfTransactions, assetAllocations, settings, stockPortfolios } = data
   const incomePlan = goal ? readIncomePlan(settings, goal.goalId) : null
   const [open, setOpen] = useState(null) // 'refill' | 'income' | 'how'
+  // the parent may keep this mounted while a window is open (the goal page's card, after Mark done)
+  useEffect(() => { if (onOpenChange) onOpenChange(!!open) }, [open, onOpenChange])
   const [snap, setSnap] = useState(null) // the refill as it was when its window opened: a reload doesn't change it
   const [marked, setMarked] = useState('') // the refill marked done in this session (until the reload shows it)
   const goalAttribution = useGoalAttribution()
@@ -426,10 +480,13 @@ export function RetirementActions({ goal, slot = 'alert', fallback }) {
   const noPlan = !plan || plan.noExpenses || plan.status === 'not-started'
   const ops = noPlan ? [] : plan.operations
   const opsKey = ops.map(op => `${op.id}:${Math.round(op.fundedAmount || 0)}`).join('|')
-  const showRefill = !noPlan && ops.length > 0 && plan.status !== 'not-due'
+  const showRefill = !noPlan && ops.length > 0 && plan.status !== 'not-due' && plan.status !== 'step-done'
+  const building = !noPlan && (plan.status === 'building' || plan.status === 'building-wait')
   const doneHere = !!marked && marked === opsKey
   const block = noPlan ? null : refillBlock(plan)
   const showIncome = !noPlan && plan.schedule.retired && plan.totals.b1 > 1
+  // what the income plan really pays a month (Goals → Buckets → where it comes from), else the expenses
+  const payMonthly = (incomePlan?.sources || []).reduce((t, x) => t + (Number(x.amount) || 0), 0)
   const refillTotal = ops.reduce((t, op) => t + (op.fundedAmount || 0), 0)
   const monthly = plan?.expense?.monthlyExpense || 0
   const openRefill = () => { setSnap({ plan, ops, key: opsKey }); setOpen('refill') }
@@ -440,36 +497,44 @@ export function RetirementActions({ goal, slot = 'alert', fallback }) {
   }
   // a short line on the retirement card; the full steps open in a window (like the Withdraw plan)
   if (slot === 'alert' && !showRefill && !block && !open) return null
-  if (slot === 'chip') return showRefill && !doneHere ? <button type="button" className="g2-jump" onClick={() => document.getElementById(`goal-${goal.goalId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>🌴 {goal.goalName}: refill due {formatINR(Math.round(refillTotal))} ›</button> : null
-  if (slot === 'stat' && !showIncome) return fallback || null
+  if (slot === 'chip' && !(showRefill && !doneHere) && !open) return null
+  if ((slot === 'stat' || slot === 'cell') && !showIncome) return fallback || null
   return (
     <>
       {/* link rows like the card's other rows; the refill row shows only when a refill is due, and draws the eye */}
       {slot === 'pills' && <>
         <button type="button" className="g2-pill" onClick={() => setOpen('how')}><CircleHelp size={14} /> How buckets work</button>
       </>}
+      {slot === 'chip' && showRefill && !doneHere && (
+        <button type="button" className="g2-jump" onClick={openRefill}>🌴 {goal.goalName}: {building ? 'bucket step' : 'refill due'} {formatINR(Math.round(refillTotal))} ›</button>
+      )}
+      {slot === 'cell' && showIncome && (
+        <button type="button" className="gl-sc gl-sc-btn" onClick={() => setOpen('income')}><span>Monthly income</span><b>{formatINR(Math.round(payMonthly > 0 ? payMonthly : monthly))}</b><small>{payMonthly > 0 ? `from ${(incomePlan.sources || []).map((x) => x.name).filter(Boolean).join(' + ') || 'your income plan'} ›` : 'from Income · this month ›'}</small></button>
+      )}
       {slot === 'stat' && showIncome && (
-        <button type="button" className="inc" onClick={() => setOpen('income')}><span>Monthly income</span><b>{formatINR(Math.round(monthly))}</b><small>from Income · plan ›</small></button>
+        <button type="button" className="inc" onClick={() => setOpen('income')}><span>Monthly income</span><b>{formatINR(Math.round(payMonthly > 0 ? payMonthly : monthly))}</b><small>{payMonthly > 0 ? `from ${(incomePlan.sources || []).map((x) => x.name).filter(Boolean).join(' + ') || 'your income plan'} ›` : 'from Income · this month ›'}</small></button>
       )}
       {slot === 'alert' && showRefill && !doneHere && (
         <button type="button" className="g2-lrow due" onClick={openRefill}>
-          <span><i className="g2-dot" />Refill plan · {formatINR(Math.round(refillTotal))} due<small>{ops.map(op => `${BUCKET[op.from].name} → ${BUCKET[op.to].name}`).join(' · ')}</small></span><em>Refill now ›</em>
+          <span className={n != null ? 'g2-lrn' : undefined}>{n != null ? <i className="g2-num">{n}</i> : <i className="g2-dot" />}<span>{building ? `This quarter's bucket step · ${formatINR(Math.round(refillTotal))}` : `Refill plan · ${formatINR(Math.round(refillTotal))} due`}<small>{ops.map(op => `${BUCKET[op.from].name} → ${BUCKET[op.to].name}`).join(' · ')}</small></span></span><em>{building ? 'See the step ›' : 'Refill now ›'}</em>
         </button>
       )}
       {slot === 'alert' && showRefill && doneHere && (
         <div className="g2-lrow"><span><CheckCircle2 size={14} className="inline -mt-0.5 text-emerald-400" /> Refill marked done<small>The jars update after your next CAS import.</small></span></div>
       )}
       {slot === 'alert' && block && (
-        <div className="g2-lrow due"><span><AlertTriangle size={14} className="inline -mt-0.5 text-amber-400" /> {block.title}<small>{block.text}</small></span></div>
+        <div className="g2-lrow due">{n != null && !(showRefill && !doneHere)
+          ? <span className="g2-lrn"><i className="g2-num">{n}</i><span>{block.title}<small>{block.text}</small></span></span>
+          : <span><AlertTriangle size={14} className="inline -mt-0.5 text-amber-400" /> {block.title}<small>{block.text}</small></span>}</div>
       )}
       {open === 'how' && createPortal(<Modal open onClose={() => setOpen(null)} title="How the 3 buckets work" maxWidth="max-w-2xl" maxHeight="max-h-[90vh]"><BucketHowItWorks /></Modal>, document.body)}
-      {(open === 'refill' || open === 'income') && createPortal(<Modal open onClose={() => setOpen(null)} title={open === 'refill' ? 'Retirement buckets · refill' : "This month's income"} wide maxHeight="max-h-[90vh]">
+      {(open === 'refill' || open === 'income') && createPortal(<Modal open onClose={() => setOpen(null)} title={open === 'refill' ? (snap?.plan?.status === 'building' ? 'This quarter\'s bucket step' : 'Refill the buckets') : "This month's income"} wide maxWidth="max-w-5xl" maxHeight="max-h-[90vh]">
         <div className="space-y-3">
       {open === 'refill' && snap && (
         <RefillSteps key={goal.goalId} plan={snap.plan} operations={snap.ops} goalId={goal.goalId} incomePlan={incomePlan} marked={marked === snap.key} onDone={onMarked} />
       )}
       {open === 'income' && (
-        <MonthlyWithdrawal key={`w-${goal.goalId}`} plan={plan} />
+        <MonthlyWithdrawal key={`w-${goal.goalId}`} plan={plan} incomePlan={incomePlan} />
       )}
         </div>
       </Modal>, document.body)}

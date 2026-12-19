@@ -226,27 +226,34 @@ function bucketActionItems_(today) {
   try { goals = (getAllGoals() || []).filter(function (g) { return g.isActive !== false && g.goalType === 'Retirement'; }); } catch (e) { log('bucketActionItems_ goals: ' + e); }
   var month = Utilities.formatDate(today, Session.getScriptTimeZone(), 'yyyy-MM');
 
+  var tz = Session.getScriptTimeZone();
+  var dayOf = function (v) { var d = v instanceof Date ? v : new Date(v); return isNaN(d) ? '' : Utilities.formatDate(d, tz, 'yyyy-MM-dd'); };
+  var logDay = function (e) { return /^\d{4}-\d{2}-\d{2}/.test(String(e && e.at || '')) ? String(e.at).slice(0, 10) : dayOf(e && e.at); };
   goals.forEach(function (g) {
     var gid = g.goalId, gname = g.goalName || 'Retirement';
     var snap = incomeJson_(settings['BucketActions:' + gid], null);
+    var snapDay = snap && snap.at ? dayOf(snap.at) : '';
     var refills = incomeJson_(settings['RefillLog:' + gid], []);
-    var lastDone = refills.reduce(function (mx, e) { var d = new Date(e.at); return !isNaN(d) && (!mx || d > mx) ? d : mx; }, null);
+    // the last refill marked done (any step), and the last one that filled Income (a Stability-only step does not)
+    var lastDoneDay = refills.reduce(function (mx, e) { var d = logDay(e); return d && d > mx ? d : mx; }, '');
+    var lastIncomeDay = refills.reduce(function (mx, e) { var d = logDay(e); return d && d > mx && (e.ops || []).some(function (o) { return o.to === 'b1'; }) ? d : mx; }, '');
     var hasAppRefill = false;
-    // 1. the app's list (dropped once a refill is marked done after it was saved)
+    // 1. the app's list (a refill or build step is dropped once a refill was marked done that day or later)
     if (snap && snap.items) snap.items.forEach(function (it) {
-      if ((it.code === 'refill' || it.code === 'build') && lastDone && new Date(snap.at) <= lastDone) return;
-      if (it.code === 'refill' || it.code === 'build') hasAppRefill = true;
+      if ((it.code === 'refill' || it.code === 'build') && lastDoneDay && snapDay && snapDay <= lastDoneDay) return;
+      if (it.code === 'refill' || it.code === 'build' || it.code === 'refill-block') hasAppRefill = true;
       add({ key: gid + ':' + it.code + ':' + month, type: it.type === 'critical' ? 'critical' : 'warning', title: it.title, description: it.description });
     });
-    // 2. yearly refill date
+    // 2. yearly refill date: only when the app has not worked it out since that date (it then knows the market and the
+    //    jars: its list above says what to do, or that nothing needs doing). Retired = the goal's date has come.
     var start = new Date(g.targetDate);
-    var retired = !isNaN(start) && (start <= today || g.status === 'Achieved');
-    if (retired && !isNaN(start) && start <= today) {
+    if (!isNaN(start) && start <= today) {
       var anniv = new Date(start); anniv.setFullYear(today.getFullYear());
       if (anniv > today) anniv.setFullYear(anniv.getFullYear() - 1);
       var since = (today - anniv) / 864e5;
-      var doneThisYear = lastDone && lastDone >= new Date(anniv.getTime() - 45 * 864e5);
-      if (since <= 45 && !doneThisYear && !hasAppRefill) add({ key: gid + ':yearly:' + anniv.getFullYear(), type: 'warning', title: gname + ': yearly bucket refill',
+      var doneThisYear = lastIncomeDay && lastIncomeDay >= dayOf(new Date(anniv.getTime() - 45 * 864e5));
+      var appChecked = snapDay && snapDay >= dayOf(anniv);
+      if (since <= 45 && !doneThisYear && !hasAppRefill && !appChecked) add({ key: gid + ':yearly:' + anniv.getFullYear(), type: 'warning', title: gname + ': yearly bucket refill',
         description: 'Your yearly refill date was ' + incomeFmtDate_(anniv) + '. Open Goals → Refill now to see the switches, do them in your fund app, then press Mark done.' });
     }
     // 3. monthly income sources
@@ -258,17 +265,20 @@ function bucketActionItems_(today) {
       var mine = ilog.filter(function (e) { return e.ref === s.ref; });
       var last = mine[mine.length - 1];
       if (last && last.m === month && (last.short > 0 || last.skip)) {
+        // the same words as the app (utils/incomePlan.js): move money within Income, or pay from another source
         add({ key: gid + ':short:' + month + ':' + s.ref, type: 'critical', title: gname + ': this month\'s income is short',
           description: last.skip ? 'This month\'s income was not taken: ' + last.skip + '. Open Goals and pick another place to pay from.'
-            : (s.name || 'Savings') + ' had only ' + formatCurrency(last.amt) + '. ' + formatCurrency(last.short) + ' of this month\'s income is still to pay: refill Income now (Goals → Refill now).' });
+            : (s.name || 'Savings') + ' had only ' + formatCurrency(last.amt) + ' on the pay day: ' + formatCurrency(last.short) + ' of this month\'s income is still to pay. Move it in from another part of Income, or pay from another source in Goals.' });
         return;
       }
       var inv = getInvestmentById(s.ref);
       var bal = inv ? parseFloat(inv.currentValue) || 0 : (last ? last.bal : null);
       if (!(amt > 0) || bal === null || bal === undefined) return;
       var months = Math.floor(bal / amt);
-      if (months <= 12 && !hasAppRefill) add({ key: gid + ':low:' + month + ':' + s.ref, type: months <= 3 ? 'critical' : 'warning', title: gname + ': Income running low',
-        description: (s.name || 'Savings') + ' has about ' + months + ' month' + (months === 1 ? '' : 's') + ' of income left (' + formatCurrency(bal) + '). Refill it from Stability: open Goals → Refill now.' });
+      // the app's limit (utils/incomePlan.js LOW_MONTHS): a source this close to empty needs money moved into it.
+      // The Income bucket as a whole is the refill plan's job (its list above).
+      if (months <= 3 && !hasAppRefill) add({ key: gid + ':low:' + month + ':' + s.ref, type: months <= 1 ? 'critical' : 'warning', title: gname + ': ' + (s.name || 'Savings') + ' is running low',
+        description: (s.name || 'Savings') + ' has about ' + months + ' month' + (months === 1 ? '' : 's') + ' of income left (' + formatCurrency(bal) + '). Move money into it from another part of Income, or open Goals to see the Refill plan.' });
     });
   });
 
@@ -310,7 +320,8 @@ function bucketActionItems_(today) {
     });
   });
 
-  // 4. FDs that matured but are still open
+  // 4. FDs that matured but are still open (the money refills Income only for someone already living from it)
+  var anyRetired = goals.some(function (g) { var d = new Date(g.targetDate); return !isNaN(d) && d <= today; });
   try {
     (getAllInvestments() || []).forEach(function (inv) {
       // marked Matured (or Received in full) is done: no more reminders
@@ -319,7 +330,7 @@ function bucketActionItems_(today) {
       var md = dyn && dyn.maturityDate ? new Date(dyn.maturityDate) : null;
       if (!md || isNaN(md) || md > today) return;
       add({ key: 'fd:' + inv.investmentId, type: 'warning', title: (inv.investmentName || 'FD') + ' has matured',
-        description: 'It matured on ' + incomeFmtDate_(md) + '. When the money reaches your bank, press Received on it in Other investments so it refills Income.' });
+        description: 'It matured on ' + incomeFmtDate_(md) + '. When the money reaches your bank, press Received on it in Other investments' + (anyRetired ? ' so it refills Income.' : ' so your plan counts the money where it is now.') });
     });
   } catch (e) { log('bucketActionItems_ FDs: ' + e); }
 

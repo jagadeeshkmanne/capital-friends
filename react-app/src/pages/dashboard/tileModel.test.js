@@ -37,6 +37,19 @@ describe('Home tiles', () => {
     expect(t.checkup.to).toBe('/health-check')
   })
 
+  it('Need money waits until there is something to take money from', () => {
+    expect(byKey(buildTiles({})).need).toMatchObject({ value: '—', muted: true, sub: 'Shows once money is added' })
+    expect(byKey(buildTiles({ data: { otherCurrentValue: 500000 } })).need).toMatchObject({ value: 'What to sell first', act: true })
+  })
+
+  it('other investments with no gain recorded say what they are, not +₹0 · 0.0%', () => {
+    const flat = byKey(buildTiles({ data: { otherCurrentValue: 32100000, otherInvested: 32100000, otherPL: 0, otherKinds: ['Property', 'EPF', 'PPF', 'Fixed Deposit'] } })).other
+    expect(flat.sub).toBe('Property, EPF, PPF +1 more')
+    expect(flat.sub).not.toMatch(/0\.0%/)
+    const grew = byKey(buildTiles({ data: { otherCurrentValue: 1200000, otherInvested: 1000000, otherPL: 200000, otherKinds: ['Gold'] } })).other
+    expect(grew.sub).toMatch(/20\.0%/)
+  })
+
   it('a new family: nothing added says so, and Mutual Funds opens Import', () => {
     const t = byKey(buildTiles({ plan: { ready: true, items: [], counts: {}, pct: 0 } }))
     for (const k of ['insurance', 'income', 'mf', 'stocks', 'other']) expect(t[k].value).toBe('Not added')

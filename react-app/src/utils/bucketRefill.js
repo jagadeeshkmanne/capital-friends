@@ -37,6 +37,7 @@ import {
   allocateFromFundsByTarget,
   buildRetirementBucketPlan,
 } from './retirementBuckets.js'
+import { getSWR } from './retirementSwr.js'
 
 export const REFILL_RULES = {
   incomeMonths: 24,
@@ -49,7 +50,8 @@ export const REFILL_RULES = {
   lateStartIncomeMonths: 12,
   goodMarketMaxBelowAthPct: 10,
   refillWindowDays: 45,
-  highWithdrawalRate: 0.05,
+  highWithdrawalRate: 0.05,     // the old fixed line; the warning now compares with the goal's own safe rate
+  highWithdrawalMargin: 0.01,   // warn when spending is more than 1 point above that safe rate
   buildYears: 5,
   incomeBuildYears: 2,
 }
@@ -224,11 +226,27 @@ function sellGrowth(growthFunds, amount, committedUnits, maxBelowAthPct, { allow
 
 // Sell until the bucket bought into has risen by `want` net: when the funds sold also had a part in that bucket
 // (a fund split by its own mix), a little more is sold to make up for it.
-function sellForNet(sellFn, want, to) {
+function sellForNet(sellFn, want, to, committed = null) {
+  const gainOf = r => r.fundedAmount + (r.effect?.[to] || 0)
   const first = sellFn(want)
-  const gain = first.fundedAmount + (first.effect?.[to] || 0)
+  const gain = gainOf(first)
   if (want - gain <= 1 || first.fundedAmount <= 1 || gain <= 0) return first
-  return merge(first, sellFn((want - gain) * first.fundedAmount / gain))
+  const snap = committed ? { ...committed } : null
+  const scaled = merge(first, sellFn((want - gain) * first.fundedAmount / gain))
+  if (!committed || gainOf(scaled) <= want + 1) return scaled
+  // the second sale hit a fund with less of the target bucket in it, so it went past the target: undo it and sell
+  // just what is still missing, a little at a time (never more than the target)
+  for (const k of Object.keys(committed)) delete committed[k]
+  Object.assign(committed, snap)
+  let result = first
+  for (let round = 0; round < 6; round++) {
+    const left = want - gainOf(result)
+    if (left <= 1) break
+    const more = sellFn(left)
+    if (!(more.fundedAmount > 1)) break
+    result = merge(result, more)
+  }
+  return result
 }
 
 export function buildBucketRefillPlan({
@@ -291,6 +309,8 @@ export function buildBucketRefillPlan({
   const lastTo = to => logged.filter(e => (e.ops || []).some(o => o.to === to)).sort((a, b) => b.date - a.date)[0] || null
   const incomeDone = lastTo('b1')
   const stabilityDone = lastTo('b2')
+  const stabilityFirst = logged.filter(e => (e.ops || []).some(o => o.from === 'b3' && o.to === 'b2' && (Number(o.amount) || 0) >= monthly * rules.stabilityStepMonths * 0.9))
+    .sort((a, b) => b.date - a.date)[0] || null
 
   // What the plan may sell: mutual funds only. Stability: the funds that are mostly debt, least equity first.
   // Growth: the funds that are mostly equity (or gold), most equity first.
@@ -306,6 +326,7 @@ export function buildBucketRefillPlan({
     const left = Math.max(0, fund.goalUnits - (committedUnits[fund.key] || 0))
     return sum + left * fund.currentNav * (fund.shares.b2 || 0)
   }, 0)
+  const sellableB3 = () => growthSources.reduce((sum, fund) => sum + Math.max(0, fund.goalUnits - (committedUnits[fund.key] || 0)) * fund.currentNav, 0)
   // Safe money the plan can't switch, but that can pay when nothing else can: FDs, bonds, EPF / PPF / NPS.
   const otherSafe = base.allFunds.filter(fund => fund.isOther && !fund.isStock && (fund.shares?.b2 || 0) > 0)
 
@@ -335,7 +356,8 @@ export function buildBucketRefillPlan({
   const yearsLeft = schedule.yearsToRetirement
   if (!schedule.retired && yearsLeft !== null && yearsLeft <= rules.buildYears) {
     const b1Gap = Math.max(0, targets.b1 - totals.b1)
-    const b2Gap = Math.max(0, targets.b2 - totals.b2)
+    const freeB1 = Math.max(0, totals.b1 - targets.b1)   // cash above Income's 2 years: it fills Stability, no sale needed
+    const b2Gap = Math.max(0, targets.b2 - totals.b2 - freeB1)
     const safeTarget = targets.b1 + targets.b2
     const safeNow = Math.min(totals.b1, targets.b1) + Math.min(totals.b2, targets.b2)
     const gap = b1Gap + b2Gap
@@ -363,14 +385,16 @@ export function buildBucketRefillPlan({
         b1Add = gap > 0 ? stepAmount * b1Gap / gap : 0
         b2Add = stepAmount - b1Add
       }
+      let buildShort = 0
       for (const [to, amount] of [['b2', b2Add], ['b1', b1Add]]) {
         if (amount < 1000) continue
-        const result = sellForNet(want => sellGrowth(growthSources, want, committedUnits, rules.goodMarketMaxBelowAthPct), amount, to)
+        const result = sellForNet(want => sellGrowth(growthSources, want, committedUnits, rules.goodMarketMaxBelowAthPct), amount, to, committedUnits)
         if (result.fundedAmount > 1) operations.push(operation(`build-b3-to-${to}`, 'b3', to, result, 'build-step'))
-        if (result.shortfall > 1) warnings.push({ code: 'growth-short-build', amount: result.shortfall })
+        if (result.shortfall > 1) buildShort += result.shortfall
       }
+      if (buildShort > 1) warnings.push({ code: 'growth-short-build', amount: buildShort })
     }
-    if (status !== 'built' && market.status === 'unknown' && base.byBucket.b3.length) warnings.push({ code: 'market-unknown' })
+    if (status !== 'built' && market.status === 'unknown' && growthSources.length) warnings.push({ code: 'market-unknown' })
     // No withdrawal-rate warning yet: the corpus is still growing until retirement.
 
     const after = { ...totals }
@@ -385,6 +409,7 @@ export function buildBucketRefillPlan({
       after,
       b1Shortfall: 0,
       build: { safeTarget, safeNow, gap, quartersLeft, stepAmount, nextQuarter, doneThisQuarter, lastMove },
+      sellable: { b2: sellableB2(), b3: sellableB3() },
     }
   }
 
@@ -421,16 +446,19 @@ export function buildBucketRefillPlan({
       if (result.fundedAmount > 1) apply(operation('b3-to-b1', 'b3', 'b1', result, 'good-market'))
     }
     // 3. Growth tops stability back up to 5 years.
-    const b2Gap = Math.max(0, targets.b2 - now.b2)
+    // cash above Income's 2 years fills Stability first (the card says so): growth is sold only for the rest
+    const b2Gap = Math.max(0, targets.b2 - now.b2 - Math.max(0, now.b1 - targets.b1))
     // A big gap is filled in two steps a month apart, so one bad week can't catch the whole amount.
     const bigGap = b2Gap > monthly * rules.stabilityStepMonths
     const sinceStep = stabilityDone ? (planDate - stabilityDone.date) / DAY_MS : null
     const waitStep = bigGap && sinceStep !== null && sinceStep < rules.stabilityStepGapDays
-    const secondStep = sinceStep !== null && sinceStep >= rules.stabilityStepGapDays && sinceStep <= 180 // the first step was done recently: finish it
+    // the first of the two steps was done recently (a real first step, not a small top-up): finish it
+    const sinceFirst = stabilityFirst ? (planDate - stabilityFirst.date) / DAY_MS : null
+    const secondStep = sinceFirst !== null && sinceFirst >= rules.stabilityStepGapDays && sinceFirst <= 180
     const stepAmount = bigGap && !secondStep ? Math.max(monthly * rules.stabilityStepMonths, b2Gap / 2) : b2Gap
     if (waitStep) warnings.push({ code: 'stability-step-wait', amount: b2Gap, nextDate: new Date(stabilityDone.date.getTime() + rules.stabilityStepGapDays * DAY_MS) })
     if (b2Gap > minMove && !waitStep) {
-      const result = sellForNet(want => sellGrowth(growthSources, want, committedUnits, rules.goodMarketMaxBelowAthPct), Math.min(b2Gap, stepAmount), 'b2')
+      const result = sellForNet(want => sellGrowth(growthSources, want, committedUnits, rules.goodMarketMaxBelowAthPct), Math.min(b2Gap, stepAmount), 'b2', committedUnits)
       if (result.fundedAmount > 1) apply(operation('b3-to-b2', 'b3', 'b2', result, 'good-market'))
       if (result.shortfall > minMove) warnings.push({ code: 'growth-short-stability', amount: result.shortfall })
     }
@@ -443,13 +471,15 @@ export function buildBucketRefillPlan({
     let fromStability = sell(stabilitySources, Math.min(b1Need(), Math.max(0, Math.min(sellableB2(), now.b2 - targets.b2Floor))), committedUnits)
     // Income would still hold less than 1 year: Stability pays more, below its 2 years (that is what it is for).
     const yearShort = () => Math.max(0, monthly * rules.lateStartIncomeMonths - (now.b1 + fromStability.fundedAmount))
-    let belowFloor = 0
+    let wentBelow = false
     if (yearShort() > minMove && sellableB2() > 1) {
       const more = sell(stabilitySources, Math.min(yearShort(), sellableB2()), committedUnits)
-      belowFloor = more.fundedAmount
+      wentBelow = more.fundedAmount > 1
       fromStability = fromStability.fundedAmount > 1 ? merge(fromStability, more) : more
     }
+    const b2Before = now.b2
     if (fromStability.fundedAmount > 1) apply(operation('b2-to-b1-down', 'b2', 'b1', fromStability, reason))
+    const belowFloor = wentBelow ? Math.max(0, Math.min(b2Before, targets.b2Floor) - now.b2) : 0
     if (belowFloor > 1) warnings.push({ code: 'below-floor', amount: belowFloor })
     // Still under 1 year, nothing left to switch: name the safe money that can pay, rather than sell growth in a fall.
     const lateNeed = Math.min(b1Need(), Math.max(0, monthly * rules.lateStartIncomeMonths - now.b1))
@@ -470,8 +500,9 @@ export function buildBucketRefillPlan({
     }
   }
 
-  if (market.status === 'unknown' && base.byBucket.b3.length) warnings.push({ code: 'market-unknown' })
-  if (withdrawalRate > rules.highWithdrawalRate) warnings.push({ code: 'high-withdrawal', rate: withdrawalRate })
+  if (market.status === 'unknown' && growthSources.length) warnings.push({ code: 'market-unknown' })
+  const safeRate = getSWR(goal?.retirementAge).rate
+  if (withdrawalRate > safeRate + rules.highWithdrawalMargin) warnings.push({ code: 'high-withdrawal', rate: withdrawalRate, safe: safeRate })
 
   // When is the refill due?
   let status
@@ -504,6 +535,7 @@ export function buildBucketRefillPlan({
   return {
     ...common,
     status,
+    sellable: { b2: sellableB2(), b3: sellableB3() },
     incomeRefilledOn: incomeDone?.date || null,
     waitingForImport,
     stabilityRefilledOn: stabilityDone?.date || null,

@@ -93,6 +93,7 @@ export default function Dashboard() {
     const otherInvested = activeOther.reduce((s, i) => s + (Number(i.investedAmount) > 1 ? Number(i.investedAmount) : Number(i.currentValue)), 0)
     const otherCurrentValue = activeOther.reduce((s, i) => s + (Number(i.currentValue) || 0), 0)
     const otherPL = otherCurrentValue - otherInvested
+    const otherKinds = [...new Set(activeOther.map((i) => String(i.investmentType || '').trim()).filter(Boolean))]
 
     // Liabilities
     const activeLiabilities = filterOwner((liabilityList || []).filter((l) => l.status === 'Active'), 'familyMemberId')
@@ -191,7 +192,7 @@ export default function Dashboard() {
     return {
       mfCurrentValue, mfInvested, mfPL,
       stkCurrentValue, stkInvested, stkPL,
-      otherCurrentValue, otherInvested, otherPL,
+      otherCurrentValue, otherInvested, otherPL, otherKinds,
       totalLiabilities, totalEMI,
       totalAssets, netWorth,
       assetClassList, allocByType,

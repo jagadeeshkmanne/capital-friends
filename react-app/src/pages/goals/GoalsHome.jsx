@@ -2,12 +2,12 @@
 // timeline (nearest first) → a compact card per goal in the same order, 2 per row.
 // Numbers come from the goals pool (Money for goals), buildGoalPlan (pool mode), familyPlan and goalTodo.
 import { goalStatus, goalIcon, monthsPast, agoText } from '../../utils/goalStatus'
-import { useState, useRef, useLayoutEffect, useEffect, createContext, useContext } from 'react'
+import { Fragment, useState, useRef, useLayoutEffect, useEffect, useMemo, createContext, useContext } from 'react'
 import { formatINR, splitFundName } from '../../data/familyData'
 import Modal from '../../components/Modal'
 import { List, Layers, Pencil, ChevronRight, ChevronDown, Wallet, Flag, Target, Repeat, Scale, PiggyBank, ArrowLeftRight, TrendingUp, ListChecks, TreePalm, TrendingDown, UserCheck, Info, ShieldCheck } from 'lucide-react'
 import PageSummary from '../../components/PageSummary'
-import { RetirementActions } from './RetirementBucketsPage'
+import { RetirementActions, computeRetirementPlan, useGoalAttribution, useRetirementDueIds } from './RetirementBucketsPage'
 import { bucketCheck, lastsYears, bucketReminders } from '../../utils/bucketCheck'
 import { readIncomePlan, readIncomeLog, readRefillLog, incomeStatus, defaultIncomePlan, lastRefill } from '../../utils/incomePlan'
 import { useData } from '../../context/DataContext'
@@ -119,6 +119,7 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
   const refill = todo.steps.filter((x) => x.t === 'refill')   // optional, good market only: the emergency fund from equity now
   const readyOf = Object.fromEntries(todo.steps.filter((x) => x.t === 'ready').map((x) => [x.goal.goalId, x]))
   const live = plans
+  const retDue = useRetirementDueIds(live)   // retirement goals with a refill / this quarter's step to do (counted below)
   const fam = plan.family
   const extra = pool.extra || 0, extraEq = extra > 0 ? Math.round(((pool.extraEq || 0) / extra) * 100) : 0
   // the list in the order the money fills the goals: the emergency fund, then the nearest date first
@@ -131,8 +132,9 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
 
   // what waits this month, for all goals: Rebalance (one line, its steps inside), Add money, Withdraw a goal
   const dueGoals = dueOf(live, readyOf)
-  const nMonth = monthCount({ steps, shortStep, readyOf, live })
-  const firstTodo = steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? `Add money: ${L(shortStep.lump)} once${shortStep.sip > 0 ? `, or ${L(shortStep.sip)} a month` : ''}` : dueGoals.length ? `Withdraw: ${mt(dueGoals[0].goal.goalName)}` : ''
+  const nMonth = monthCount({ steps, shortStep, readyOf, live, retDue: retDue.length })
+  const retName = retDue.length ? mt(live.find((p) => p.goal.goalId === retDue[0])?.goal.goalName || 'Retirement') : ''
+  const firstTodo = steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? `Add money: ${L(shortStep.lump)} once${shortStep.sip > 0 ? `, or ${L(shortStep.sip)} a month` : ''}` : dueGoals.length ? `Withdraw: ${mt(dueGoals[0].goal.goalName)}` : retName ? `${retName}: move money between its buckets` : ''
   const chips = [...Object.values(readyOf).map((r) => <button key={r.goal.goalId} type="button" className="g2-jump" onClick={() => setTab('month')}>{icon(r.goal)} {mt(r.goal.goalName)}: ready to withdraw ›</button>),
     ...live.filter((p) => p.isRet).map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="chip" />)]
 
@@ -151,7 +153,7 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
       </div>
 
       {tab === 'goals' && <GoalsTable rows={rows} all={all} mt={mt} navigate={navigate} />}
-      {tab === 'month' && <ThisMonth steps={steps} shortStep={shortStep} refill={refill} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />}
+      {tab === 'month' && <ThisMonth steps={steps} shortStep={shortStep} refill={refill} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} retDue={retDue} />}
       {tab === 'help' && <GoalsHelp live={live} fam={fam} mt={mt} />}
       {tab === 'done' && (
         <div className="gl-tbl g2-donel">
@@ -198,19 +200,21 @@ const isLocked = (it) => it.kind === 'other' && !!classifyOtherInvestment(it.hol
 const inflOf = (g) => (g?.expectedInflation === null || g?.expectedInflation === undefined || g?.expectedInflation === '' || !Number.isFinite(Number(g?.expectedInflation)) ? 0.06 : Number(g.expectedInflation))
 /** A fund's part this small in a jar (the cash an equity fund keeps) is shown as one line, not a row per fund. */
 const SMALL_PART = 0.15
-function BucketGaps({ tgt, sum, lockedSum, monthly, age, inflation }) {
-  const { steps, warn, info } = bucketCheck({ tgt, inc: sum('inc'), stb: sum('stb'), gro: sum('gro'), locked: lockedSum, monthly })
-  const total = sum('inc') + sum('stb') + sum('gro')
+function BucketGaps({ tgt, sum, lockedSum, monthly, age, inflation, plan, retired, yearsToGo = 0, retYear }) {
+  const { steps, warn, info } = bucketCheck({ tgt, inc: sum('inc'), stb: sum('stb'), gro: sum('gro'), locked: lockedSum, monthly, plan, retired })
+  const now = sum('inc') + sum('stb') + sum('gro')
+  // before retiring the money keeps growing until the spending starts (no new money counted); age: when it starts
+  const total = retired ? now : now * Math.pow(1.08, Math.max(0, yearsToGo))
   const yrs = lastsYears(total, monthly, inflation)
   const lastsLow = age && age + yrs < 85
   const what = 'What to do: spend a little less each month, add some income (part-time work, rent), keep EPF / PPF / NPS as the last backup, and talk to a fee-only adviser.'
   return (
     <div className="g2-hint">
       {!steps.length && !warn.length && !info.length && <div>✓ Every jar is on plan.</div>}
-      {info.map((t, i) => <div key={`i${i}`}>{t}</div>)}
       {steps.map((t, i) => <div key={`s${i}`}>→ {t}</div>)}
       {warn.map((t, i) => <div key={`w${i}`} style={{ color: '#fbbf24' }}>⚠ {t}</div>)}
-      {monthly > 0 && <div style={lastsLow ? { color: '#fbbf24' } : null}>{lastsLow ? '⚠ ' : ''}At {L(monthly)} a month (rising with inflation), your money lasts {yrs >= 60 ? '60+ years' : `about ${yrs} years`}{age ? `, until about age ${age + yrs}` : ''}. Assumes about 8% a year average return.</div>}
+      {info.map((t, i) => <div key={`i${i}`}>{t}</div>)}
+      {monthly > 0 && <div style={lastsLow ? { color: '#fbbf24' } : null}>{lastsLow ? '⚠ ' : ''}{retired ? '' : `From ${retYear}${age ? ` (age ${age})` : ''}, `}{retired ? 'At' : 'at'} {L(monthly)} a month (rising with inflation), your money lasts {yrs >= 60 ? '60+ years' : `about ${yrs} year${yrs === 1 ? '' : 's'}`}{age ? `, until about age ${age + yrs}` : ''}. Assumes about 8% a year average return{retired ? '' : ', and no new money from today'}.</div>}
       {(warn.length > 0 || lastsLow) && <div style={{ color: '#fbbf24' }}>{what}</div>}
     </div>
   )
@@ -228,7 +232,7 @@ function IncomePlanBox({ plan, status, options, monthly, onSave, payFund }) {
       <b>Monthly income · where it comes from</b>
       {edit.sources.map((s, i) => (
         <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-          <select value={s.ref} onChange={(e) => { const o = options.find((x) => x.ref === e.target.value); setSrc(i, { ref: o?.ref || '', kind: o?.kind || 'cash', name: o?.name || '' }) }} style={{ flex: '1 1 220px', background: 'var(--bg-inset)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px', color: 'var(--text-primary)' }}>
+          <select value={s.ref} onChange={(e) => { const o = options.find((x) => x.ref === e.target.value); setSrc(i, { ref: o?.ref || '', kind: o?.kind || 'cash', name: o?.name || '' }) }} style={{ flex: '1 1 220px', minWidth: 0, maxWidth: '100%', width: '100%', textOverflow: 'ellipsis', background: 'var(--bg-inset)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px', color: 'var(--text-primary)' }}>
             <option value="">Pick a savings account or liquid fund…</option>
             {options.map((o) => <option key={o.ref} value={o.ref}>{o.name} · {o.kind === 'cash' ? 'savings / sweep-in FD' : 'liquid fund (SWP)'} · {L(o.value)}{o.share != null && o.share < 0.995 ? ` · only ${Math.round(o.share * 100)}% for this goal` : ''}</option>)}
           </select>
@@ -276,7 +280,8 @@ const incomeOptions = (incItems, mt) => incItems.map((it) => it.kind === 'mf'
   .filter((o) => o.ref)
 
 export function Buckets({ p, items, retired, mt, pname, onOpen }) {
-  const { settings, updateSettings, mfTransactions, assetAllocations } = useData()
+  const data = useData()
+  const { settings, updateSettings, mfTransactions, assetAllocations } = data
   const allocMap = Object.fromEntries((assetAllocations || []).filter((a) => a.assetAllocation).map((a) => [a.fundCode, a.assetAllocation]))
   const stop = (p.road || []).find((r) => r.k === 'bucket') || (p.road || []).find((r) => r.k === 'goal') || (p.road || []).find((r) => r.k === 'spend')
   const b = stop?.bucket
@@ -302,8 +307,17 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
   const ist = retired && b?.monthly ? incomeStatus({ plan: iplan, options, log: readIncomeLog(settings, gid), transactions: mfTransactions || [], monthly: b.monthly }) : null
   const estCut = ist ? ist.rows.reduce((t, r) => t + (r.estimated ? r.pending * r.amount : 0), 0) : 0
   const sum = (k) => hold[k].reduce((t, it) => t + it.value, 0) + small[k] - (k === 'inc' ? estCut : 0)
-  const age = ageNow(p.goal), retAge = age != null ? age - Math.max(0, new Date().getFullYear() - yearOf(p.goal)) : null
-  const reminders = retired || p.bucketMode ? bucketReminders({ items, age, retAge }) : []
+  // age today, and at the retirement date (before or after today)
+  const age = ageNow(p.goal), retAge = age != null ? age + (yearOf(p.goal) - new Date().getFullYear()) : null
+  // the refill plan (the same one as the Refill now window): the card's steps come from it
+  const goalAttribution = useGoalAttribution()
+  const refillPlan = useMemo(() => (retired || p.bucketMode ? computeRetirementPlan({ goal: p.goal, data, goalAttribution }) : null),
+    [p.goal, retired, p.bucketMode, goalAttribution, data.settings, data.mfTransactions, data.assetAllocations, data.mfPortfolios, data.stockPortfolios]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the safe money the refill says to use now: the FDs, and EPF / PPF / NPS too when the FDs aren't enough
+  const safeUse = (refillPlan?.warnings || []).find((w) => w.code === 'use-safe-money')
+  const freeVal = (safeUse?.sources || []).filter((x) => !x.locked).reduce((t, x) => t + (Number(x.value) || 0), 0)
+  const useNow = (safeUse?.sources || []).filter((x) => !x.locked || safeUse.amount > freeVal + 1).map((x) => x.investmentId)
+  const reminders = retired || p.bucketMode ? bucketReminders({ items, age, retAge, useNow }) : []
   const refilled = lastRefill(readRefillLog(settings, gid))
   const saveIncome = async (plan) => {
     await updateSettings({ [`IncomePlan:${gid}`]: JSON.stringify(plan) })
@@ -319,7 +333,7 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
   const pc = (x) => `${Math.round(x * 100)}%`
   const jarNote = (it, k) => [
     it.fraction != null && it.fraction < 0.995 ? `${pc(it.fraction)} of it for this goal` : '',
-    it.part ? `its ${k === 'gro' ? 'equity' : 'debt and cash'} part (${pc(it.part)})` : it.kind === 'mf' ? `${pc(it.eq || 0)} equity` : '',
+    it.part ? `its ${k === 'gro' ? 'equity' : 'debt and cash'} part (${pc(it.part)})` : it.kind === 'mf' ? (isGold(it.holding) ? 'gold / silver' : `${pc(it.eq || 0)} equity`) : '',
   ].filter(Boolean).join(' · ')
   const jar = (k, label, sub) => (
     <div className={`g2-jar ${k}`}>
@@ -331,15 +345,15 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
     <div className="g2-bk">
       {retired && b?.monthly ? <IncomePlanBox plan={iplan} status={ist} options={options} monthly={b.monthly} onSave={saveIncome} payFund={payFund ? name(payFund) : ''} />
         : retired ? null : <div className="g2-btl"><div className={!p.bucketMode ? 'on' : ''}>Until {yearOf(p.goal) - 5}: one growth mix</div><div className={p.bucketMode ? 'on' : ''}>{yearOf(p.goal) - 5}–{yearOf(p.goal)}: fill the jars</div><div>From {yearOf(p.goal)} (retirement): live from them</div></div>}
-      <div className="g2-jars">{jar('gro', 'Growth', 'the rest · equity')}{jar('stb', 'Stability', 'next 5 years · hybrid / debt')}{jar('inc', 'Income', '2 years of expenses · safe')}</div>
+      <div className="g2-jars">{jar('gro', 'Growth', 'the rest · equity, gold')}{jar('stb', 'Stability', 'next 5 years · debt, FDs')}{jar('inc', 'Income', '2 years of expenses · cash, liquid')}</div>
       {free > 0 && <div className="g2-pay"><b>{L(free)} free money</b><span>Cash above 2 years of expenses. It is not part of Income: it fills Stability first, then Growth (see below).</span></div>}
-      {(retired || p.bucketMode) && tgt && <BucketGaps tgt={tgt} sum={sum} lockedSum={locked.reduce((t, it) => t + it.value, 0)} monthly={b.monthly} age={ageNow(p.goal)} inflation={inflOf(p.goal)} />}
+      {(retired || p.bucketMode) && tgt && <BucketGaps tgt={tgt} sum={sum} lockedSum={locked.reduce((t, it) => t + it.value, 0)} monthly={b.monthly} age={retired ? age : retAge} inflation={inflOf(p.goal)} plan={refillPlan} retired={!!retired} yearsToGo={Math.max(0, p.years || 0)} retYear={yearOf(p.goal)} />}
       {unplaced.length > 0 && <p className="g2-hint">Not in a jar: {unplaced.map(name).join(', ')} ({L(unplaced.reduce((t, it) => t + it.value, 0))}). The app can't tell what kind of money it is: set its category (Cash, Debt or Equity) in Other investments.</p>}
       {reminders.length > 0 && <div className="g2-hint">{reminders.map((r, i) => <div key={i} style={r.type === 'warn' ? { color: '#fbbf24' } : null}>{r.type === 'warn' ? '⚠ ' : '📅 '}{r.text}</div>)}</div>}
       {retired && refilled && <p className="g2-hint">✓ Last refill marked done on {refilled.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. The jars show it after your next CAS import.</p>}
       {locked.length > 0 && <p className="g2-hint">🔒 EPF / PPF / NPS ({L(locked.reduce((t, it) => t + it.value, 0))}) count in Stability but are never switched and never pay your income: they stay where they are, earning interest, until you withdraw them by their own rules (EPF at retirement or later, PPF at maturity). When you do, put the money in a liquid or debt fund.</p>}
-      <div className="g2-flow"><div>→ refills Stability after good years</div><div>→ refills Income once a year</div><div>↓ pays your monthly income</div></div>
-      <p className="g2-hint">{retired ? 'You spend only from Income. Once a year a Refill plan shows on this card (sell units from Stability → into your savings account or liquid fund). After a market fall it says: don\'t sell Growth this year.' : p.bucketMode ? 'In the last 5 years the app fills Stability first, then Income in the last 2 years: a little each quarter, only when the market is good (the step shows on this card).' : `Until ${yearOf(p.goal) - 5} everything grows together; then the app starts filling the jars.`}</p>
+      <div className="g2-flow"><div><b className="g2-fn">Growth</b>→ refills Income and Stability in good years</div><div><b className="g2-fn">Stability</b>→ refills Income after a fall</div><div><b className="g2-fn">Income</b>↓ pays your monthly income</div></div>
+      <p className="g2-hint">{retired ? 'You spend only from Income. Once a year a Refill plan shows on this card: from Growth when the market is near its high, from Stability after a fall (Growth is not sold then).' : p.bucketMode ? 'In the last 5 years the app fills Stability first, then Income in the last 2 years: a little each quarter, only when the market is good (the step shows on this card).' : `Until ${yearOf(p.goal) - 5} everything grows together; then the app starts filling the jars.`}</p>
     </div>
   )
 }
@@ -394,7 +408,7 @@ function TodoLine({ tone, icon: I, title, text, action, children, n }) {
       <div className="flex items-center gap-3 px-3.5 py-2">
         {n != null && <span className="g2-num">{n}</span>}
         <I size={15} className={`shrink-0 ${T.fg}`} />
-        <p className="min-w-0 flex-1 line-clamp-3 sm:truncate text-[13px] leading-snug text-[var(--text-muted)]" title={[title, text].filter(Boolean).join(' · ')}>
+        <p className="min-w-0 flex-1 sm:truncate text-[13px] leading-snug text-[var(--text-muted)]" title={[title, text].filter(Boolean).join(' · ')}>
           <span className="font-semibold text-[var(--text-primary)]">{title}</span>{text && <><span className="text-[var(--text-dim)]"> · </span>{text}</>}
         </p>
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
@@ -414,7 +428,7 @@ function TodoLine({ tone, icon: I, title, text, action, children, n }) {
 export function GoalsStrip({ cells }) {
   return (
     <div className="gl-strip">
-      {cells.filter(Boolean).map((c) => (
+      {cells.filter(Boolean).map((c) => c.el ? <Fragment key={c.label}>{c.el}</Fragment> : (
         <div key={c.label} className={`gl-sc ${c.tone || ''}`}><span>{c.label}</span><b>{c.value}</b>{c.note && <small>{c.note}</small>}</div>
       ))}
     </div>
@@ -537,7 +551,7 @@ function GoalsTable({ rows, all, mt, navigate }) {
 function GoalRow({ p, r, mt, navigate }) {
   const g = p.goal, gs = goalStatus(p), due = gs.due
   const exp = Number(g.monthlyExpenses) || 0
-  const income = !p.isRet ? null : gs.retired ? `about ${L((p.has * 0.04) / 12)} a month` : `${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month`
+  const income = !p.isRet ? null : `${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month`
   const ef = g.goalType === 'Emergency Fund'
   const dp = r.need > 0 ? Math.round((r.debt / r.need) * 100) : 0
   const full = !(gs.short > 0), cover = r.need > 0 ? Math.min(99, Math.floor((p.has / r.need) * 100)) : 0
@@ -548,7 +562,7 @@ function GoalRow({ p, r, mt, navigate }) {
       <button type="button" className="gl-main" onClick={() => navigate(`/goals/plan/${encodeURIComponent(g.goalId)}`, { state: { cfFrom: 'goals' } })} title={`${g.goalName}: open it`}>
         <span className="gl-g"><span className="gl-ic">{icon(g)}</span>
           <span className="gl-nm"><b>{mt(g.goalName)}{due && <i className={`gl-tag ${gs.tone}`}>{gs.badge}</i>}</b><small>{ef ? '' : `${monthYear(g)} · `}{gs.when} · {p.isRet ? income : `goal ${L(p.target)}${g.payYears > 1 ? ` over ${g.payYears} yrs` : ''}`}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</small></span></span>
-        <span className="gl-c"><b>{r.need >= 1 ? L(r.need) : '₹0'}</b><small>{bySip ? 'nothing yet' : r.locked > 1 && !ef ? <><em className="d">EPF / PPF {L(r.locked)}</em>{r.debt - r.locked > 1000 ? <> · <em className="d">debt {L(r.debt - r.locked)}</em></> : ''}{r.eq > 1000 ? <> · <em className="e">equity {L(r.eq)}</em></> : ''}</> : dp >= 100 ? <em className="d">all debt{ef ? ': needed any day' : ''}</em> : dp <= 0 ? <em className="e">all equity</em> : <><em className="d">{dp}% debt</em> · <em className="e">{100 - dp}% equity</em></>}</small></span>
+        <span className="gl-c"><b>{r.need >= 1 ? L(r.need) : '₹0'}</b><small title={r.locked > 1 && !ef ? `Debt includes ${L(r.locked)} in EPF / PPF / NPS, which is never sold` : undefined}>{bySip ? 'nothing yet' : dp >= 100 ? <em className="d">all debt{ef ? ': needed any day' : ''}</em> : dp <= 0 ? <em className="e">all equity</em> : <><em className="d">{dp}% debt</em> · <em className="e">{100 - dp}% equity</em></>}</small></span>
         <span className="gl-c"><b>{p.has >= 1 ? L(p.has) : '₹0'}</b><small className={full ? 'ok' : 'warn'}>{bySip ? 'your SIPs build it' : full ? (due ? 'kept for it' : 'all it needs') : `${cover}% of what it needs`}</small></span>
         <ChevronRight size={16} className="gl-go" />
       </button>
@@ -561,17 +575,18 @@ function GoalRow({ p, r, mt, navigate }) {
 /** Goals whose date has come and that need a Withdraw step (money ready, or short of its amount). */
 export const dueOf = (live, readyOf) => live.filter((p) => { const gs = goalStatus(p); return gs.due && (readyOf[p.goal.goalId] || gs.short > 0) })
 /** How many actions This month has: Rebalance (one, its steps inside), Add money, and each Withdraw. */
-export const monthCount = ({ steps, shortStep, readyOf, live }) => (steps.length ? 1 : 0) + (shortStep ? 1 : 0) + dueOf(live, readyOf).length
+export const monthCount = ({ steps, shortStep, readyOf, live, retDue = 0 }) => (steps.length ? 1 : 0) + (shortStep ? 1 : 0) + dueOf(live, readyOf).length + retDue
 
-export function ThisMonth({ steps, shortStep, refill = [], readyOf, live, fam, mt, pname, closeGoal, navigate }) {
+export function ThisMonth({ steps, shortStep, refill = [], readyOf, live, fam, mt, pname, closeGoal, navigate, retDue = [] }) {
   const due = dueOf(live, readyOf)
   const rets = live.filter((p) => p.isRet)
-  const n = (steps.length ? 1 : 0) + (shortStep ? 1 : 0) + due.length
+  // the retirement buckets' step (a refill, this quarter's step, or what to use when Income is short) is an action too
+  const n = (steps.length ? 1 : 0) + (shortStep ? 1 : 0) + due.length + retDue.length
   let k = 0
   return (
     <div className="g2-card g2-month">
       {n > 0
-        ? <div className="g2-mhd warn"><b>{n} action{n > 1 ? 's' : ''} needed this month</b><span>Do {n > 1 ? 'them in this order' : 'it'}. Each one is for all goals together, with the exact funds.</span></div>
+        ? <div className="g2-mhd warn"><b>{n} action{n > 1 ? 's' : ''} needed this month</b><span>Do {n > 1 ? 'them in this order' : 'it'}, with the exact funds. {retDue.length && n === retDue.length ? `${n > 1 ? 'They are' : 'It is'} for your retirement buckets.` : retDue.length ? 'The retirement step is for its buckets; the others are for all goals together.' : `${n > 1 ? 'Each one is' : 'It is'} for all goals together.`}</span></div>
         : <div className="g2-mhd ok"><b>✓ Nothing to do this month</b><span>All goals are covered and the money is close enough to its target. Keep your SIPs running.</span></div>}
       {steps.length > 0 && (
         <TodoLine n={++k} tone="amber" icon={ArrowLeftRight} title={`Rebalance: move ${moveText(steps)}`}
@@ -608,7 +623,7 @@ export function ThisMonth({ steps, shortStep, refill = [], readyOf, live, fam, m
           </TodoLine>
         )
       })}
-      {rets.map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="alert" />)}
+      {rets.map((p) => <RetirementActions key={p.goal.goalId} goal={p.goal} slot="alert" n={retDue.includes(p.goal.goalId) ? ++k : undefined} />)}
     </div>
   )
 }
@@ -1050,6 +1065,7 @@ export const GOALS_HOME_CSS = `
 .gl-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
 .gl-sc{display:flex;flex-direction:column;gap:2px;min-width:0;padding:12px 16px;border-left:1px solid var(--border)}
 .gl-sc:first-child{border-left:0}
+.gl-sc-btn{text-align:left;font:inherit;color:inherit;background:none;border:0;border-left:1px solid var(--border);cursor:pointer;transition:background .12s}.gl-sc-btn:hover{background:var(--bg-hover)}.gl-sc.gl-sc-btn small{color:#5fe0bd}[data-theme="light"] .gl-sc.gl-sc-btn small{color:#047857}
 .gl-sc span{font-size:11.5px;font-weight:600;color:var(--text-muted)}
 .gl-sc b{font-size:18px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
 .gl-sc small{font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1244,7 +1260,7 @@ ${SPLIT_CSS}
 .g2-jf{margin-top:10px;border-top:1px dashed var(--border);padding-top:8px}.g2-jf div{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text-secondary);padding:3px 0}.g2-jf b{color:var(--text-primary);font-weight:600;white-space:nowrap}
 .g2-pay{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,#34d399 9%,var(--bg-inset));border:1px solid color-mix(in srgb,#34d399 35%,transparent);font-size:13px;color:var(--text-secondary)}.g2-pay>b{display:block;font-size:18px;color:var(--text-primary)}.g2-pay span b{color:var(--text-primary)}
 .g2-btl{display:flex;font-size:11.5px;color:var(--text-muted)}.g2-btl div{flex:1;text-align:center;border-top:3px solid var(--border);padding-top:6px}.g2-btl div.on{border-color:#34d399;color:var(--text-primary);font-weight:600}
-.g2-flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px;font-size:11.5px;color:var(--text-muted);text-align:center}
+.g2-flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px;font-size:11.5px;color:var(--text-muted);text-align:center}.g2-fn{display:none}
 .g2-chip.sip{color:var(--e);background:color-mix(in srgb,var(--e) 14%,transparent)}
 .g2-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0 4px 36px}.g2-ask>span{font-size:13.5px;font-weight:600;color:var(--text-primary)}
 .g2-yes{font-size:13px;font-weight:600;border:0;border-radius:8px;padding:8px 14px;background:#00b386;color:#fff;cursor:pointer}
@@ -1367,6 +1383,7 @@ div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2du
 .g2-lrow em{font-style:normal;font-weight:500;color:var(--text-muted);white-space:nowrap}.g2-lrow small{display:block;font-size:11.5px;font-weight:500;color:var(--text-muted);margin-top:2px}
 .g2-lrow.due{margin-top:12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--warn) 8%,var(--bg-inset));color:var(--warn);animation:g2due 2.4s ease-in-out infinite}
 .g2-lrow.due em{color:var(--warn);font-weight:700}
+.g2-lrn{display:flex;align-items:flex-start;gap:10px;min-width:0}.g2-lrn>.g2-num{margin-top:1px}.g2-lrn>span{min-width:0}
 .g2-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:8px;vertical-align:middle;animation:g2blink 1.2s ease-in-out infinite}
 @keyframes g2due{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--warn) 0%,transparent)}50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 22%,transparent)}}
 @keyframes g2blink{0%,100%{opacity:1}50%{opacity:.25}}
@@ -1400,7 +1417,7 @@ div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2du
  .g2-sum3,.g2-sum3.one{grid-template-columns:1fr}.g2-sum3>div{padding:0;border-left:0}.g2-sum3>div+div{border-top:1px solid var(--border);margin-top:14px}.g2-sum3 .g2-lbl,.g2-sum3>div:first-child .g2-lbl,.g2-sum3>div:last-child .g2-lbl{margin:0 -16px 12px}
  .g2-card{padding:0 16px 16px}.g2-lbl{margin:0 -16px 14px;padding:12px 16px;font-size:12.5px}.g2-sum .g2-lbl{margin:0 -16px 14px}.g2-sum>div:first-child .g2-lbl{margin-right:-16px}.g2-sum>div+div .g2-lbl{margin:0 -16px 14px}
  .g2-goal{padding-top:48px}.g2-ask{margin-left:0}.g2-acts>span{width:100%}.g2-pb{padding:0 10px}
- .g2-jars{grid-template-columns:1fr}.g2-jh{display:flex;align-items:center;gap:12px;text-align:left}.g2-jh svg{margin:0}.g2-flow{grid-template-columns:1fr;text-align:left}
+ .g2-jars{grid-template-columns:1fr}.g2-jh{display:flex;align-items:center;gap:12px;text-align:left}.g2-jh svg{margin:0}.g2-flow{grid-template-columns:1fr;text-align:left}.g2-flow .g2-fn{display:inline;margin-right:6px;font-weight:600;color:var(--text-primary)}
  .g2-tot3{grid-template-columns:1fr 1fr!important}.g2-or,.g2-more{margin-left:0}
  .g2-card{padding:14px;border-radius:16px}.g2-sum{grid-template-columns:1fr}.g2-sum>div+div{border-left:0;padding-left:0;margin-left:0;border-top:1px solid var(--border);padding-top:14px;margin-top:14px}
  .g2-stats,.g2-stats.five{grid-template-columns:1fr 1fr}.g2-stats.five>div.fr{grid-column:span 2}.g2-ideas,.g2-choices{grid-template-columns:1fr}.g2-opts{grid-template-columns:1fr}.g2-opts em{text-align:center}

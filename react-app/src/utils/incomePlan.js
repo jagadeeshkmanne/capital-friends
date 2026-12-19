@@ -132,7 +132,7 @@ export function incomeStatus({ plan, options = [], log = [], transactions = [], 
       if (res) steps.push(r.kind === 'swp'
         ? `${r.name} has ${mo(r.months)} left. Start the SWP from ${res.name}, or move ${fmt(Math.min(res.value, r.amount * 12))} from ${res.name} into it.`
         : `${r.name} has ${mo(r.months)} left. Move ${fmt(Math.min(res.value, r.amount * 12))} from ${res.name} into it.`)
-      else warn.push(`${r.name} has ${mo(r.months)} left and nothing else in Income to use. Refill Income from Stability now.`)
+      else warn.push(`${r.name} has ${mo(r.months)} left and nothing else in Income to use. Refill Income now: the Refill plan on the retirement card says what to move.`)
     }
   }
   if (monthly > 0 && payMonthly > 0 && Math.abs(payMonthly - monthly) > Math.max(1000, monthly * 0.1)) info.push(`Your plan pays ${fmt(payMonthly)} a month; this goal's expenses are about ${fmt(monthly)}.`)

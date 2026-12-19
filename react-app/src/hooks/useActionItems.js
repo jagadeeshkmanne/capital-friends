@@ -125,7 +125,7 @@ function useComputeActionItems() {
       // the key leaves out the amounts (they move with prices), so a snooze holds; a step that turns critical shows again
       const key = b.code === 'refill' || b.code === 'build' ? `ret:${b.code}:${b.goalId}:${b.type}` : `ret:${b.code}:${b.goalId}:${b.type}:${stableText(what)}`
       add('goals', 'todo', b.type === 'critical' ? 1 : 2, key,
-        { title: b.title, description: what, action: b.code === 'refill' || b.code === 'build' ? 'Refill now' : 'Open', to: '/goals' })
+        { title: b.title, description: what, action: b.code === 'refill' ? 'Refill now' : b.code === 'build' ? 'See the step' : 'Open', to: '/goals' })
     }
     // a goal's date has come; a goal's money heavy in equity for the time left (the glide path); goal money in cash
     for (const st of goalsTodo?.steps || []) {

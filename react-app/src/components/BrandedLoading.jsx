@@ -49,6 +49,33 @@ const CSS = `
 
 const R = 76, CIRC = 2 * Math.PI * R   // the ring around the logo
 
+// The same logo and turning ring, small, for loading inside a page, a window or a busy overlay: one loader everywhere.
+const MINI_CSS = `
+.cfs{position:relative;display:inline-grid;place-items:center;flex:none}
+.cfs>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cfs-glow{position:absolute;inset:13%;border-radius:50%;background:radial-gradient(circle,rgba(16,185,129,.26),rgba(124,58,237,.10) 55%,transparent 72%);animation:cfs-glow 3s ease-in-out infinite}
+.cfs-logo{position:relative;width:57%;height:auto;animation:cfs-breathe 3s ease-in-out infinite;filter:drop-shadow(0 4px 10px rgba(0,0,0,.3))}
+.cfs-arc{transform-origin:84px 84px;animation:cfs-spin 1.6s linear infinite}
+@keyframes cfs-spin{to{transform:rotate(360deg)}}
+@keyframes cfs-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes cfs-glow{0%,100%{opacity:.65;transform:scale(.94)}50%{opacity:1;transform:scale(1.04)}}
+@media (prefers-reduced-motion: reduce){.cfs-glow,.cfs-logo,.cfs-arc{animation:none}}
+`
+export function BrandSpinner({ size = 64 }) {
+  return (
+    <span className="cfs" style={{ width: size, height: size }} aria-hidden="true">
+      <style>{MINI_CSS}</style>
+      <span className="cfs-glow" />
+      <svg viewBox="0 0 168 168">
+        <defs><linearGradient id="cfs-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7c3aed" /><stop offset="1" stopColor="#14b8a6" /></linearGradient></defs>
+        <circle cx="84" cy="84" r={R} fill="none" stroke="currentColor" strokeOpacity=".14" strokeWidth="6" />
+        <circle className="cfs-arc" cx="84" cy="84" r={R} fill="none" stroke="url(#cfs-g)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${CIRC * 0.28} ${CIRC}`} />
+      </svg>
+      <img className="cfs-logo" src={LOGO_ICON} alt="" />
+    </span>
+  )
+}
+
 export default function BrandedLoading({ phase }) {
   const isSetup = phase === 'data'
   const [step, setStep] = useState(0)

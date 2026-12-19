@@ -11,6 +11,7 @@ import FollowCard from '../components/FollowCard'
 import { markImported } from '../components/MFTodo'
 import AddMissingMembers from './AddMissingMembers'
 import GoalsImportGate from './goals/GoalsImportGate'
+import { BrandSpinner } from '../components/BrandedLoading'
 
 // Import a CAMS consolidated statement (beta). Steps: choose PDF -> Check (nothing is written) -> Import.
 const SAVED_KEY = 'cf_import_draft_v1'
@@ -525,7 +526,7 @@ export default function ImportStatementPage() {
       {saving && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <Card className="p-6 max-w-sm w-full text-center space-y-4 shadow-2xl">
-            <Loader2 size={32} className="animate-spin text-violet-400 mx-auto" />
+            <div className="flex justify-center"><BrandSpinner size={64} /></div>
             <p className="text-base font-semibold text-[var(--text-primary)]">
               {phase === 'wait' ? 'Waiting for a background update…' : phase === 'save' ? 'Importing your transactions…' : 'Updating your fund values…'}
             </p>

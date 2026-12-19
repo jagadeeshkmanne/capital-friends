@@ -407,3 +407,39 @@ test('SWPs since the last statement: the plan\u2019s totals (the window\u2019s "
   assert.equal(Math.round(plan.unitTotals.b1), 900000)
   assert.equal(Math.round((plan.totals.b1 + plan.operations.filter(op => op.to === 'b1').reduce((t, op) => t + op.fundedAmount, 0)) / 50000), 24)
 })
+
+test('cash above Income\'s 2 years fills Stability first: growth is sold only for the rest (retired, mid-year)', () => {
+  // Income ₹15 L (30 months: ₹3 L free), Stability ₹26 L (52 months: ₹4 L short), growth at its high
+  const plan = buildBucketRefillPlan({ ...base, holdings: holdings({ b1: 1500000, b2: 2600000, b3: 10000000, nav: 100 }), planDate: MID_YEAR })
+  assert.equal(plan.market.status, 'good')
+  assert.equal(amountOf(plan, 'b3-to-b2'), 100000)   // ₹4 L gap − ₹3 L of free cash
+  assert.equal(plan.status, 'not-due')                // ₹1 L is no reason for a mid-year step
+})
+
+test('before retiring: the build gap leaves out the cash already above Income\'s 2 years', () => {
+  const soon = { ...goal, targetDate: '2030-01-20T00:00:00.000Z' }
+  const plan = buildBucketRefillPlan({ ...base, goal: soon, holdings: holdings({ b1: 1500000, b2: 0, b3: 10000000, nav: 100 }), planDate: ON_REFILL_DATE })
+  assert.equal(Math.round(plan.build.gap), 2700000)   // Stability ₹30 L − the ₹3 L of free cash
+})
+
+test('two Stability steps: a small top-up in the log is not the first step', () => {
+  // Stability ₹20 L (40 months, 20 short): a ₹50,000 top-up 90 days ago doesn't make this the second step
+  const log = [{ at: new Date(ON_REFILL_DATE.getTime() - 90 * 864e5).toISOString().slice(0, 10), ops: [{ from: 'b3', to: 'b2', amount: 50000 }] }]
+  const plan = buildBucketRefillPlan({ ...base, holdings: holdings({ b1: 1200000, b2: 2000000, b3: 10000000, nav: 100 }), planDate: ON_REFILL_DATE, refillLog: log })
+  assert.equal(amountOf(plan, 'b3-to-b2'), 600000)    // first step: 12 months, not the whole ₹10 L
+  // a real first step (₹6 L, 40 days ago) makes this the second: the rest goes now
+  const log2 = [{ at: new Date(ON_REFILL_DATE.getTime() - 40 * 864e5).toISOString().slice(0, 10), ops: [{ from: 'b3', to: 'b2', amount: 600000 }] }]
+  const plan2 = buildBucketRefillPlan({ ...base, holdings: holdings({ b1: 1200000, b2: 2000000, b3: 10000000, nav: 100 }), planDate: ON_REFILL_DATE, refillLog: log2 })
+  assert.equal(amountOf(plan2, 'b3-to-b2'), 1000000)
+})
+
+test('the spending-rate warning compares with the goal\'s own safe rate (retiring at 70: about 6%)', () => {
+  const at70 = { ...goal, retirementAge: 70 }
+  // ₹6 L a year from ₹1 Cr = 6%: the plan for a 70-year-old, no warning
+  const ok = buildBucketRefillPlan({ ...base, goal: at70, holdings: holdings({ b1: 1200000, b2: 3000000, b3: 5800000, nav: 100 }), planDate: ON_REFILL_DATE })
+  assert.equal(ok.warnings.some(w => w.code === 'high-withdrawal'), false)
+  // ₹6 L a year from ₹75 L = 8%: warned, with the safe rate to compare
+  const high = buildBucketRefillPlan({ ...base, goal: at70, holdings: holdings({ b1: 1200000, b2: 3000000, b3: 3300000, nav: 100 }), planDate: ON_REFILL_DATE })
+  const w = high.warnings.find(x => x.code === 'high-withdrawal')
+  assert.ok(w && Math.abs(w.safe - 0.06) < 1e-9)
+})

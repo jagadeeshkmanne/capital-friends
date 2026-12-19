@@ -55,7 +55,7 @@ test('status: months left per source, estimate flag, low source with a reserve g
 
 test('status: low source and no reserve -> warning to refill now', () => {
   const st = incomeStatus({ plan, options: [{ kind: 'cash', ref: 'INV-1', name: 'HDFC savings', value: 60000 }], monthly: 30000, today: d('2027-01-02') })
-  assert.match(st.warn[0], /2 months left and nothing else in Income.*Refill Income from Stability now/)
+  assert.match(st.warn[0], /2 months left and nothing else in Income.*Refill Income now: the Refill plan/)
 })
 
 test('status: a short pay day this month and a removed source are warned', () => {

@@ -84,7 +84,8 @@ export function useGoalClose() {
             goalType: g.goalType, goalName: String(g.goalName || '').replace(String(y0), String(nextY)), familyMemberId: g.familyMemberId || '', familyMember: g.familyMemberName || 'Family',
             targetAmount: Math.round(base * Math.pow(1 + infl, steps)), targetDate: nextDate(steps), priority: g.priority || 'Medium', notes: '',
             expectedInflation: infl, expectedCAGR: Number(g.expectedCAGR) || 0.12, monthlyInvestment: 0, lumpsumInvested: 0, isRetirement: false,
-            _extras: { repeat: repeatYears, payYears: years },
+            // picked: the years are this goal's own (an education goal paid "All at once" stays at once)
+            _extras: { repeat: repeatYears, payYears: years, picked: true },
           })
           showToast(`${lead} The next one is added for ${nextY}.`, 'success')
         } catch (e) { showToast(`${g.goalName} is closed, but the next one could not be added (${e.message}). Add it in Edit goals.`, 'error', 12000) }

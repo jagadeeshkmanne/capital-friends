@@ -157,6 +157,25 @@ const arc = (from, to) => {
 const OUT = `M${JX.b1 + JW / 2 + 4},${BOT - 30} Q${JX.b1 + JW / 2 + 50},${BOT + 6} 494,174`
 const FLOW = { b3b1: ['b3', 'b1'], b3b2: ['b3', 'b2'], b2b1: ['b2', 'b1'] }
 
+// where each flow's money goes, as a small pill on its arrow
+function FlowLabels({ flows, phase }) {
+  return <>
+    {flows.filter((f) => FLOW[f]).map((f) => {
+      const [a, b] = FLOW[f], { lx, ly } = arc(a, b)
+      return (
+        <g key={f}>
+          <rect x={lx - 62} y={ly - 13} width="124" height="20" rx="10" fill="var(--bg-card)" stroke={JC[a]} strokeOpacity=".5" />
+          <text x={lx} y={ly + 1} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text-primary)">{phase === 'done' ? `✓ ${NAME[b]} refilled` : `${NAME[a]} → ${NAME[b]}`}</text>
+        </g>
+      )
+    })}
+    {flows.includes('out') && <g>
+      <rect x="480" y="118" width="96" height="20" rx="10" fill="var(--bg-card)" stroke={JC.b1} strokeOpacity=".5" />
+      <text x="528" y="132" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text-primary)">{phase === 'done' ? '✓ paid' : '1 month → bank'}</text>
+    </g>}
+  </>
+}
+
 function Stage({ scene, levels, phase }) {
   const moving = phase === 'flow'
   const flows = scene.flows
@@ -204,15 +223,13 @@ function Stage({ scene, levels, phase }) {
 
         {/* flows: curved arrow + coins moving along it + a label saying where the money goes */}
         {flows.filter((f) => FLOW[f]).map((f) => {
-          const [a, b] = FLOW[f], { d, lx, ly } = arc(a, b)
+          const [a] = FLOW[f], { d } = arc(...FLOW[f])
           return (
             <g key={scene.key + f}>
               <path d={d} fill="none" stroke={JC[a]} strokeOpacity=".35" strokeWidth="5" strokeLinecap="round" />
               <path d={d} fill="none" stroke={JC[a]} strokeWidth="2" strokeDasharray="6 6" markerEnd={`url(#hw-ar-${a})`} opacity={phase === 'done' ? 0.5 : 1}>
                 {moving && <animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.8s" repeatCount="indefinite" />}
               </path>
-              <rect x={lx - 62} y={ly - 13} width="124" height="20" rx="10" fill="var(--bg-card)" stroke={JC[a]} strokeOpacity=".5" />
-              <text x={lx} y={ly + 1} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text-primary)">{phase === 'done' ? `✓ ${NAME[b]} refilled` : `${NAME[a]} → ${NAME[b]}`}</text>
             </g>
           )
         })}
@@ -223,12 +240,10 @@ function Stage({ scene, levels, phase }) {
               <path d={d} fill="none" stroke={JC.b1} strokeWidth="2" strokeDasharray="6 6" markerEnd="url(#hw-ar-b1)">
                 {moving && <animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.8s" repeatCount="indefinite" />}
               </path>
-              
-              <rect x="480" y="118" width="96" height="20" rx="10" fill="var(--bg-card)" stroke={JC.b1} strokeOpacity=".5" />
-              <text x="528" y="132" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text-primary)">{phase === 'done' ? '✓ paid' : '1 month → bank'}</text>
             </g>
           )
         })()}
+        <FlowLabels flows={flows} phase={phase} />
       </svg>
       {moving && (
         <svg key={scene.key} viewBox="0 0 600 250" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
@@ -238,6 +253,7 @@ function Stage({ scene, levels, phase }) {
               <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.3s" begin={`${t}s`} fill="freeze" />
             </circle>
           )))}
+          <FlowLabels flows={flows} phase={phase} />
         </svg>
       )}
     </div>

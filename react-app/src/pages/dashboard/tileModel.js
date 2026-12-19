@@ -123,7 +123,8 @@ export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, act
     ? { value: L(data.stkCurrentValue), short: L(data.stkCurrentValue), ...gain(data.stkPL, data.stkInvested, null) }
     : { value: 'Not added', short: 'Add', sub: 'Trades from your broker', muted: true })
   const other = tile('other', 'Gem', '#2dd4bf', 'Other investments', 'Others', '/investments/other', data.otherCurrentValue > 0
-    ? { value: L(data.otherCurrentValue), short: L(data.otherCurrentValue), ...gain(data.otherPL, data.otherInvested, null) }
+    ? { value: L(data.otherCurrentValue), short: L(data.otherCurrentValue), ...(Math.abs(Number(data.otherPL) || 0) >= 1 ? gain(data.otherPL, data.otherInvested, null)
+        : { sub: (data.otherKinds || []).length ? `${data.otherKinds.slice(0, 3).join(', ')}${data.otherKinds.length > 3 ? ` +${data.otherKinds.length - 3} more` : ''}` : 'Values as you entered them', tone: '' }) }
     : { value: 'Not added', short: 'Add', sub: 'Gold, FDs, EPF, PPF, property', muted: true })
   const low = data.buyOpportunities || []
   const below = tile('below', 'TrendingDown', '#f87171', 'Below their high', 'Below high', '/investments/mutual-funds?v=below', !(data.mfCurrentValue > 0)
@@ -189,7 +190,10 @@ export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, act
     : vs?.state === 'wait'
       ? { value: '…', short: '…', sub: 'Comparing with the indexes' }
       : { value: '—', short: '—', sub: data.mfCurrentValue > 0 ? 'Not enough history yet' : 'Shows once you have funds', muted: true })
-  const need = tile('need', 'Banknote', '#fcd34d', 'Need money', 'Need money', '/need-money', { value: 'What to sell first', short: 'Plan it', sub: 'and when it reaches your bank', act: true })
+  const holds = (data.mfCurrentValue || 0) + (data.stkCurrentValue || 0) + (data.otherCurrentValue || 0) > 0
+  const need = tile('need', 'Banknote', '#fcd34d', 'Need money', 'Need money', '/need-money', holds
+    ? { value: 'What to sell first', short: 'Plan it', sub: 'and when it reaches your bank', act: true }
+    : { value: '—', short: '—', sub: 'Shows once money is added', muted: true })
   const up = upcoming || []
   const when = (d) => (d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`)
   const rem = tile('reminders', 'Bell', '#fbbf24', 'Reminders', 'Reminders', '/reminders', up.length

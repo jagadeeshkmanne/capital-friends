@@ -298,9 +298,17 @@ export function presentValueSeries(yearly, ret = 0.08, inflation = 0.06) {
 function lastsSeries(total, yearly, inflation = 0.06, ret = 0.08) {
   const n = yearly.length
   if (!n || !(yearly[n - 1] > 0)) return 99
-  let c = total, y = 0
-  while (c > 0 && y < 60) { c = c * (1 + ret) - (y < n ? yearly[y] : yearly[n - 1] * (1 + inflation) ** (y - n + 1)); y++ }
-  return y
+  // month by month, each month's spending at its start, the rest earning 8% a year (the same count as lastsYears)
+  const r = Math.pow(1 + ret, 1 / 12) - 1
+  let c = Math.max(0, Number(total) || 0), m = 0
+  while (m < 720) {
+    const y = Math.floor(m / 12)
+    const e = (y < n ? yearly[y] : yearly[n - 1] * (1 + inflation) ** (y - n + 1)) / 12
+    if (!(e > 0)) { m++; c *= 1 + r; continue }
+    if (c < e) return Math.round((m + c / e) / 12)
+    c = (c - e) * (1 + r); m++
+  }
+  return 60
 }
 
 /**

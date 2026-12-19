@@ -122,7 +122,7 @@ export function classifyRetirementHolding(holding, assetAllocation) {
   // B1 is intentionally limited to cash-like and short-duration funds (their breakdown is all debt and cash).
   // A generic debt label is not enough because duration and credit risk matter.
   if (includesAny(text, B1_CATEGORY_WORDS)) {
-    return whole('b1', category && category !== 'Other' ? category : 'Liquid/short debt', 0, 'category')
+    return whole('b1', category && category !== 'Other' ? category : 'Liquid fund', 0, 'category')
   }
 
   const allocation = assetAllocation || null
@@ -442,11 +442,24 @@ export function buildTargetAwareBucketPreview(plan) {
   return operations
 }
 
+/** This month's income from the Income bucket: money already in the bank (savings, sweep-in FD) first, then units of
+ *  the liquid funds. A bank entry's part has no units: it only says how much of it is used. */
 export function allocateBucketWithdrawal(bucketFunds, requestedAmount) {
-  return allocateFromFunds(
+  const want = Math.max(0, Number(requestedAmount) || 0)
+  let left = want
+  const fromBank = []
+  for (const fund of (bucketFunds || []).filter(f => f.isOther && !f.isStock).sort((a, b) => b.goalValue - a.goalValue)) {
+    if (left <= 0.01) break
+    const amount = Math.min(left, Math.max(0, Number(fund.goalValue) || 0))
+    if (amount <= 0.01) continue
+    fromBank.push({ ...fund, amount, units: 0, fromBank: true })
+    left -= amount
+  }
+  const funds = allocateFromFunds(
     (bucketFunds || []).filter(fund => !fund.isOther).sort((a, b) => b.goalValue - a.goalValue),
-    Math.max(0, Number(requestedAmount) || 0),
+    left,
   )
+  return { allocations: [...fromBank, ...funds.allocations], fundedAmount: want - funds.shortfall, shortfall: funds.shortfall }
 }
 
 // The goal's part of one holding: from the goal attribution when given (shared portfolios: the near

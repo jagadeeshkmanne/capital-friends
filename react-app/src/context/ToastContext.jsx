@@ -3,6 +3,7 @@ import { useIsPhone } from '../components/native'
 const PhoneToasts = lazy(() => import('../phone/PhoneOverlays').then((m) => ({ default: m.PhoneToasts })))
 const PhoneLoading = lazy(() => import('../phone/PhoneOverlays').then((m) => ({ default: m.PhoneLoading })))
 import { CheckCircle2, XCircle, AlertTriangle, X } from 'lucide-react'
+import { BrandSpinner } from '../components/BrandedLoading'
 
 const ToastContext = createContext()
 
@@ -42,7 +43,7 @@ export function ToastProvider({ children }) {
       {!phone && blockUI && (
         <div className="fixed inset-0 z-[200] bg-black/50 backdrop-blur-sm flex items-center justify-center">
           <div className="flex flex-col items-center gap-3 bg-[var(--bg-card)] rounded-xl px-8 py-6 border border-[var(--border)] shadow-2xl">
-            <span className="w-7 h-7 border-[2.5px] border-violet-400/30 border-t-violet-400 rounded-full animate-spin" />
+            <BrandSpinner size={56} />
             <span className="text-sm font-semibold text-[var(--text-primary)]">{blockUI}</span>
           </div>
         </div>

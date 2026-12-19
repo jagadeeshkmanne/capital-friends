@@ -4,7 +4,7 @@ import * as idb from '../services/idb'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
 import { loadPublishedHoldings, mergeAllocations } from '../utils/publishedHoldings'
 import { useAuth } from './AuthContext'
-import { withGoalMembers } from '../utils/goalExtras'
+import { withGoalMembers, nextGoalExtras } from '../utils/goalExtras'
 import { withPortfolioOwners } from '../utils/portfolioOwners'
 import { withLentToday, withFamilyLoansToday } from '../utils/moneyLent'
 
@@ -389,6 +389,7 @@ export function DataProvider({ children }) {
     if (didInitRef.current) return
     didInitRef.current = true
 
+    let slowTimer = null
     async function init() {
       // Show loading immediately — before any await to avoid blank flash
       setLoading(true)
@@ -451,8 +452,11 @@ export function DataProvider({ children }) {
           refreshSettings().catch(() => {})
           return // ProtectedRoute will redirect to /health-check
         } else {
-          // Returning user on fresh browser — load settings first so HC resolves from IDB (no extra API call)
-          setLoading(false)
+          // Returning user on fresh browser (no copy of the data here yet): the logo loader stays until the data comes
+          // (Step 3 ends it), so the family never sees "Not added" for what they have. A very slow server: the app
+          // shows after 45 s anyway, and the data still comes in.
+          slowTimer = setTimeout(() => setLoading(false), 45000)
+          // load settings first so HC resolves from IDB (no extra API call)
           if (cachedHC === null) {
             // Await settings so IDB is populated before resolveHealthCheck checks it
             refreshSettings().then(() => resolveHealthCheck()).catch(() => resolveHealthCheck())
@@ -474,6 +478,7 @@ export function DataProvider({ children }) {
       } catch (err) {
         if (!hasAppData) setError(err.message)
       } finally {
+        clearTimeout(slowTimer)
         setLoading(false)
         setIsRefreshing(false)
       }
@@ -627,14 +632,10 @@ export function DataProvider({ children }) {
     if (!goalId || !extras) return
     let all = {}
     try { all = JSON.parse(settingsRef.current?.GoalExtras || '{}') || {} } catch { all = {} }
-    const e = { repeat: Math.max(0, Number(extras.repeat) || 0), payYears: Math.max(1, Number(extras.payYears) || 1) }
-    // orig: the full amount and years of a goal paid over several years, so a repeat starts again from them
-    if (extras.orig && Number(extras.orig.amount) > 0) e.orig = { amount: Math.round(Number(extras.orig.amount)), payYears: Math.max(1, Number(extras.orig.payYears) || 1) }
-    // asOf: the day a retirement goal's monthly expenses were saved (its buckets grow them from that day)
-    if (extras.asOf && /^\d{4}-\d{2}-\d{2}$/.test(String(extras.asOf))) e.asOf = String(extras.asOf)
-    const had = !!all[goalId]
-    if (e.repeat === 0 && e.payYears === 1 && !e.orig && !e.asOf) { if (!had) return; delete all[goalId] } else all[goalId] = e
-    await updateSettings({ GoalExtras: JSON.stringify(all) })
+    // repeat / paid over years / "All at once" chosen / the day a retirement goal's expenses were saved (utils/goalExtras.js)
+    const next = nextGoalExtras(all, goalId, extras)
+    if (!next) return
+    await updateSettings({ GoalExtras: JSON.stringify(next) })
   }, [updateSettings])
   const addGoal = useCallback(async (data) => {
     const { _extras, ...goal } = data || {}

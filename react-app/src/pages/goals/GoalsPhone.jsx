@@ -12,7 +12,7 @@ import { L, icon, gapTxt, pctSaved, StepRow, GP_CSS, BucketsPanel, PlanByYear, G
 import { goalStatus, goalNeed } from '../../utils/goalStatus'
 import { allGoalsToday } from '../../utils/familyRoad'
 
-import { RetirementActions } from './RetirementBucketsPage'
+import { RetirementActions, useRetirementDueIds } from './RetirementBucketsPage'
 import Modal from '../../components/Modal'
 import { GoalActionCards, useGoalActionCount } from './GoalActions'
 import PhoneTabs from '../../phone/PhoneTabs'
@@ -25,7 +25,7 @@ function Tile({ k, v, sub, cls = '', wrap, small }) {
   return (
     <div className={`min-w-0 rounded-xl border border-[var(--ion-border-color)] bg-[var(--ion-background-color)] ${small ? 'px-2.5 py-2' : 'px-3 py-2.5'}`}>
       <div className={`${small ? 'text-[11px]' : 'text-[12px]'} truncate text-[var(--ion-color-medium)]`}>{k}</div>
-      <div className={`mt-0.5 truncate ${small ? 'text-[15px]' : 'text-[17px]'} font-bold tabular-nums ${cls || 'text-[var(--ion-text-color)]'}`}>{v}</div>
+      <div className={`mt-0.5 truncate ${small ? 'text-[clamp(13.5px,3.9vw,15px)]' : 'text-[clamp(14.5px,4.25vw,17px)]'} font-bold tabular-nums ${cls || 'text-[var(--ion-text-color)]'}`}>{v}</div>
       {sub && <div className={`${wrap ? 'leading-snug' : 'truncate'} ${small ? 'text-[10.5px]' : 'text-[11.5px]'} text-[var(--ion-color-medium)]`}>{sub}</div>}
     </div>
   )
@@ -87,6 +87,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
     return () => setPhoneBar(null)
   }, [onAdd])
   const live = shown
+  const retDue = useRetirementDueIds(live)   // the retirement buckets' step counts as an action, as on the laptop
   const extra = pool.extra || 0, extraEq = extra > 0 ? Math.round(((pool.extraEq || 0) / extra) * 100) : 0
   const fam = plan?.family
   // all goals together: needed and held, in debt and in equity (the same card as the laptop)
@@ -127,14 +128,14 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
     )
   }
   const readyOf = Object.fromEntries(ready.map((x) => [x.goal.goalId, x]))
-  const nToDo = monthCount({ steps, shortStep, readyOf, live })   // the same count as the laptop
+  const nToDo = monthCount({ steps, shortStep, readyOf, live, retDue: retDue.length })   // the same count as the laptop
   return (
     <div className="pb-6">
       <PhoneTabs value={tab} onChange={setTab} options={[['goals', `Goals (${live.length})`], ['steps', nToDo ? 'Actions' : 'This month', nToDo], ['help', 'How it works']]} />
       {tab === 'steps' && (
         <div className="g2 pt-2"><style>{GOALS_HOME_CSS}</style>
           {/* the same numbered list as the laptop: each action opens to its exact funds */}
-          <ThisMonth steps={steps} shortStep={shortStep} refill={refill} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
+          <ThisMonth steps={steps} shortStep={shortStep} refill={refill} readyOf={readyOf} live={live} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} retDue={retDue} />
         </div>
       )}
       {tab === 'help' && <div className="gp g2 pt-2"><style>{GP_CSS + GOALS_HOME_CSS}</style><GoalsHelp live={live} fam={fam} mt={mt} /></div>}
@@ -142,7 +143,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
       {/* all goals on one card: needed and held today, in debt and in equity, then the one thing to do (as on the laptop) */}
       <div className="g2 mt-2"><style>{GOALS_HOME_CSS}</style>
         <AllGoalsCard all={all} todo={todo} extra={extra} extraEq={extraEq} spare={plan?.spareSip || 0} fam={fam} nMonth={nToDo} shortStep={shortStep} onSteps={() => setTab('steps')}
-          firstTodo={steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? '' : ready.length ? 'Money is ready to withdraw' : ''} />
+          firstTodo={steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? '' : ready.length ? 'Money is ready to withdraw' : retDue.length ? `${mt(live.find((p) => p.goal.goalId === retDue[0])?.goal.goalName || 'Retirement')}: move money between its buckets` : ''} />
       </div>
       {asideNow > 1000 && <div className="mt-2 px-1 text-[12.5px] text-[var(--ion-color-medium)]">Kept for goals whose date is reached: <b className="text-[var(--ion-text-color)]">{L(asideNow)}</b></div>}
       {/* the goals' money: which investments count for them (stands out, like Install app) */}
@@ -190,20 +191,28 @@ function GoalCard({ p, mt, onOpen }) {
   const g = p.goal, gs = goalStatus(p)
   const due = new Date(g.targetDate)
   const need = goalNeed(p), full = !(gs.short > 0)
+  // a far goal with nothing needed today and nothing held: the SIPs alone build it (the same words as the laptop list)
+  const bySip = full && !gs.due && need < 1 && p.has < 1
   const pct = need > 0 ? Math.min(100, Math.floor((p.has / need) * 100)) : 100
   const c = gs.due ? '#60a5fa' : full ? '#34d399' : '#f59e0b'
+  const status = gs.due ? gs.gap[1] : bySip ? 'SIPs build it' : full ? 'all it needs' : `${Math.min(99, pct)}% of it`
+  // two lines of text with the amounts on the right, then the bar: every bar starts and ends at the same place
   return (
-    <button type="button" onClick={onOpen} className="ion-activatable relative flex w-full items-center gap-3 overflow-hidden px-3.5 py-3 text-left">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--ion-background-color)] text-[19px]">{icon(g)}</span>
+    <button type="button" onClick={onOpen} className="ion-activatable relative flex w-full items-start gap-3 overflow-hidden px-3.5 py-3 text-left">
+      <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--ion-background-color)] text-[19px]">{icon(g)}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold text-[var(--ion-text-color)]">{mt(g.goalName)}</span>
-        <span className="block truncate text-[12.5px] text-[var(--ion-color-medium)]">{g.goalType === 'Emergency Fund' ? '' : `${due.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · `}{left(p)}{g.familyMemberName ? ` · ${mt(g.familyMemberName)}` : ''}</span>
-        <span className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-[var(--ion-border-color)]"><span className="block h-full rounded-full" style={{ width: `${full ? 100 : pct}%`, background: c }} /></span>
-      </span>
-      <span className="shrink-0 text-right">
-        <span className="block text-[15px] font-semibold tabular-nums text-[var(--ion-text-color)]">{p.has > 0.5 ? L(p.has) : '₹0'}</span>
-        <span className="block text-[12px] tabular-nums text-[var(--ion-color-medium)]">of {L(need)} needed</span>
-        <span className="block text-[12px] font-semibold" style={{ color: c }}>{gs.due ? gs.gap[1] : full ? 'all it needs' : `${Math.min(99, pct)}% of it`}</span>
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="min-w-0 truncate text-[15px] font-semibold text-[var(--ion-text-color)]">{mt(g.goalName)}</span>
+          <span className="shrink-0 text-[15px] font-semibold tabular-nums text-[var(--ion-text-color)]">{p.has > 0.5 ? L(p.has) : '₹0'}</span>
+        </span>
+        <span className="mt-0.5 flex items-baseline justify-between gap-2 text-[12.5px] text-[var(--ion-color-medium)]">
+          <span className="min-w-0 truncate">{g.goalType === 'Emergency Fund' ? '' : `${due.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} · `}{left(p)}{g.familyMemberName ? ` · ${String(mt(g.familyMemberName)).split(' ')[0]}` : ''}</span>
+          <span className="shrink-0 tabular-nums">{need >= 1 ? `of ${L(need)}` : 'none yet'}</span>
+        </span>
+        <span className="mt-2 flex items-center gap-2.5">
+          <span className="block h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--ion-border-color)]"><span className="block h-full rounded-full" style={{ width: `${full ? 100 : pct}%`, background: c }} /></span>
+          <span className="w-[92px] shrink-0 truncate text-right text-[12px] font-semibold" style={{ color: c }}>{status}</span>
+        </span>
       </span>
       <IonRippleEffect />
     </button>
@@ -227,17 +236,17 @@ function StepsScreen({ todo, ctx, back }) {
 
 /** The 3 retirement jars in one glance, one line each; "How it works" opens the full explanation. */
 function BucketsGlance({ retired, onOpen, goal }) {
-  const jars = [['Income', '#38bdf8', 'Next 2 years of spending', 'safe: liquid / short debt'], ['Stability', '#f59e0b', 'Years 3–7', 'hybrid and debt funds'], ['Growth', '#10b981', 'Everything after that', 'equity: refills the other two']]
+  const jars = [['Growth', '#10b981', 'the rest', 'equity, gold'], ['Stability', '#f59e0b', '5 years', 'debt, FDs'], ['Income', '#38bdf8', '2 years', 'cash, liquid']]
   return (
     <div className="mt-1 rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] px-4 py-3.5">
       <div className="flex items-center justify-between"><span className="text-[16px] font-semibold">{retired ? 'Your 3 buckets' : 'Retirement buckets'}</span>{onOpen && <button type="button" onClick={onOpen} className="text-[13px] font-semibold text-emerald-400">{retired ? 'See jars ›' : 'See plan ›'}</button>}</div>
-      <p className="mt-1 text-[13px] leading-snug text-[var(--ion-color-medium)]">{retired ? 'Your monthly income comes from Income. When it runs low, refill it from Stability; refill Stability from Growth after good years.' : 'In the last 5 years before you retire, the money moves into 3 jars, so a market fall never touches the money you will spend soon.'}</p>
+      <p className="mt-1 text-[13px] leading-snug text-[var(--ion-color-medium)]">{retired ? 'Your monthly income comes from Income. Once a year it is refilled: from Growth when the market is near its high, from Stability after a fall.' : 'In the last 5 years before you retire, the money moves into 3 jars, so a market fall never touches the money you will spend soon.'}</p>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {jars.map(([n, c, a, b]) => (
           <div key={n} className="rounded-xl border px-2.5 py-2" style={{ borderColor: `${c}55`, background: `${c}12` }}>
             <div className="text-[13px] font-bold" style={{ color: c }}>{n}</div>
-            <div className="mt-0.5 text-[12px] leading-snug text-[var(--ion-text-color)]">{a}</div>
-            <div className="mt-0.5 text-[11px] leading-snug text-[var(--ion-color-medium)]">{b}</div>
+            <div className="mt-0.5 truncate text-[12px] leading-snug text-[var(--ion-text-color)]">{a}</div>
+            <div className="mt-0.5 truncate text-[11px] leading-snug text-[var(--ion-color-medium)]">{b}</div>
           </div>
         ))}
       </div>
@@ -290,7 +299,7 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
 
         {/* what to do now: everything for this goal in one place */}
         {nAct > 0 && <IonListHeader className="!pl-1 mt-1"><IonLabel className="cf-group">Action required · {nAct}</IonLabel></IonListHeader>}
-        <GoalActionCards p={p} todo={todo} ctx={ctx} />
+        <div className={nAct > 0 ? '' : 'mt-3'}><GoalActionCards p={p} todo={todo} ctx={ctx} /></div>
 
         {/* its plan year by year (today first), retirement's buckets, and how it works */}
         <div className="gp mt-2"><style>{GP_CSS}</style>
@@ -306,7 +315,7 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
         { text: 'Cancel', role: 'cancel' },
       ].filter(Boolean)} />
       <Modal open={bk} onClose={() => setBk(false)} title={retired ? 'Your buckets today' : 'Retirement buckets'} wide>
-        {bk && <div className="gp g2"><style>{GP_CSS + GOALS_HOME_CSS}</style>{retired || p.bucketMode ? <Buckets p={p} items={items} retired={retired} mt={mt} pname={pname} /> : <BucketsPanel p={p} />}</div>}
+        {bk && <div className="gp g2"><style>{GP_CSS + GOALS_HOME_CSS}</style>{retired || p.bucketMode ? <Buckets p={p} items={items} retired={retired} mt={mt} pname={pname} /> : <BucketsPanel p={p} bare />}</div>}
       </Modal>
     </Screen>
   )

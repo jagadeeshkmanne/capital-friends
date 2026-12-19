@@ -10,6 +10,32 @@ export function readGoalExtras(settings) {
   try { const o = JSON.parse(settings?.GoalExtras || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {} } catch { return {} }
 }
 
+/**
+ * The GoalExtras map after saving one goal's extras from the goal form ({ repeat, payYears, picked, orig, asOf }).
+ * picked is kept: "All at once" chosen for an education goal must stay 1 year (without it the goal falls back to the
+ * 4-year default). A goal with nothing to keep is dropped from the map. null: nothing changes.
+ */
+export function nextGoalExtras(all, goalId, extras) {
+  if (!goalId || !extras) return null
+  const e = { repeat: Math.max(0, Number(extras.repeat) || 0), payYears: Math.max(1, Number(extras.payYears) || 1) }
+  // orig: the full amount and years of a goal paid over several years, so a repeat starts again from them
+  if (extras.orig && Number(extras.orig.amount) > 0) e.orig = { amount: Math.round(Number(extras.orig.amount)), payYears: Math.max(1, Number(extras.orig.payYears) || 1) }
+  // asOf: the day a retirement goal's monthly expenses were saved (its buckets grow them from that day)
+  if (extras.asOf && /^\d{4}-\d{2}-\d{2}$/.test(String(extras.asOf))) e.asOf = String(extras.asOf)
+  if (extras.picked) e.picked = true
+  const next = { ...(all || {}) }
+  if (e.repeat === 0 && e.payYears === 1 && !e.orig && !e.asOf && !e.picked) {
+    if (!next[goalId]) return null
+    delete next[goalId]
+  } else {
+    // the same extras as saved: nothing to write
+    const norm = (x) => JSON.stringify([Number(x?.repeat) || 0, Math.max(1, Number(x?.payYears) || 1), x?.orig ? [Number(x.orig.amount) || 0, Number(x.orig.payYears) || 1] : null, x?.asOf || null, !!x?.picked])
+    if (next[goalId] && norm(next[goalId]) === norm(e)) return null
+    next[goalId] = e
+  }
+  return next
+}
+
 /** Years a goal is paid over when none was chosen: education (college fees) over 4 years, every other goal at once. */
 export const defaultPayYears = (g) => (/education/i.test(String(g?.goalType || '')) ? 4 : 1)
 

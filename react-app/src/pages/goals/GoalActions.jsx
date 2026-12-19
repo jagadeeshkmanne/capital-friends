@@ -48,7 +48,10 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
   const g = p.goal
   const [detail, setDetail] = useState(null)
   const { own, st, moves, cover, refill } = goalActions(p, todo)
-  const refillDue = useRetirementDue(p.isRet ? g : null)
+  const refillDue0 = useRetirementDue(p.isRet ? g : null)
+  // the refill card stays while its window is open: marking it done ends "due", but the window shows "Marked done ✓"
+  const [keepOpen, setKeepOpen] = useState(false)
+  const refillDue = refillDue0 || keepOpen
   const retired = p.isRet && p.years <= 0
   const yw = Math.round((p.years || 0) * 2) / 2
   const left = p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} months` : `${yw} year${yw === 1 ? '' : 's'}`
@@ -61,7 +64,7 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
       {refillDue && (
         <ActionCard icon={Layers} color="#f59e0b" title={retired ? 'Refill your Income bucket' : 'This quarter\'s bucket step'}
           why={retired ? 'your monthly income is paid from the Income bucket, and it needs topping up for the next 2 years. What to move depends on the market today: the row below shows it.' : `you retire in ${left}: each quarter a little of your growth moves to Stability and Income, only when the market is near its high.`}>
-          <div className="g2 mt-3"><style>{GOALS_HOME_CSS}</style><RetirementActions goal={g} slot="alert" /></div>
+          <div className="g2 mt-3"><style>{GOALS_HOME_CSS}</style><RetirementActions goal={g} slot="alert" onOpenChange={setKeepOpen} /></div>
         </ActionCard>
       )}
       {moves.map((s, i) => (s.t === 'warn'

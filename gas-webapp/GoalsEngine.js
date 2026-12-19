@@ -486,7 +486,7 @@ var CFGoals = (() => {
     const name = (holding == null ? void 0 : holding.fundName) || (holding == null ? void 0 : holding.schemeName) || "";
     const text = `${category} ${name}`;
     if (includesAny(text, B1_CATEGORY_WORDS)) {
-      return whole("b1", category && category !== "Other" ? category : "Liquid/short debt", 0, "category");
+      return whole("b1", category && category !== "Other" ? category : "Liquid fund", 0, "category");
     }
     const allocation = assetAllocation || null;
     const metal = allocation ? (Number(allocation.Gold) || 0) + (Number(allocation.Commodities) || 0) : 0;
@@ -2980,14 +2980,16 @@ var CFGoals = (() => {
 
   // src/utils/bucketCheck.js
   function lastsYears(total, monthly2, inflation = 0.06, ret = 0.08) {
-    let c = total, e = monthly2 * 12, y = 0;
-    if (!(e > 0)) return 99;
-    while (c > 0 && y < 60) {
-      c = c * (1 + ret) - e;
-      e *= 1 + inflation;
-      y++;
+    if (!(monthly2 > 0)) return 99;
+    const r = Math.pow(1 + ret, 1 / 12) - 1;
+    let c = Math.max(0, Number(total) || 0), e = monthly2, m = 0;
+    while (m < 720) {
+      if (c < e) return Math.round((m + c / e) / 12);
+      c = (c - e) * (1 + r);
+      m++;
+      if (m % 12 === 0) e *= 1 + inflation;
     }
-    return y;
+    return 60;
   }
 
   // src/utils/safetyPlan.js
@@ -3265,12 +3267,21 @@ var CFGoals = (() => {
   function lastsSeries(total, yearly, inflation = 0.06, ret = 0.08) {
     const n = yearly.length;
     if (!n || !(yearly[n - 1] > 0)) return 99;
-    let c = total, y = 0;
-    while (c > 0 && y < 60) {
-      c = c * (1 + ret) - (y < n ? yearly[y] : yearly[n - 1] * (1 + inflation) ** (y - n + 1));
-      y++;
+    const r = Math.pow(1 + ret, 1 / 12) - 1;
+    let c = Math.max(0, Number(total) || 0), m = 0;
+    while (m < 720) {
+      const y = Math.floor(m / 12);
+      const e = (y < n ? yearly[y] : yearly[n - 1] * (1 + inflation) ** (y - n + 1)) / 12;
+      if (!(e > 0)) {
+        m++;
+        c *= 1 + r;
+        continue;
+      }
+      if (c < e) return Math.round((m + c / e) / 12);
+      c = (c - e) * (1 + r);
+      m++;
     }
-    return y;
+    return 60;
   }
   function termPlan({ cover, loans, goalsShort, spend, income, sips, years = 15, series = null }) {
     let left = num5(cover);

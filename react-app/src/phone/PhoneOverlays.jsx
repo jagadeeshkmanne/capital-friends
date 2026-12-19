@@ -1,5 +1,7 @@
 // Native (Ionic) alert, toast and loading for phones. The app's Confirm / Toast contexts render these below 1024 px.
-import { IonAlert, IonToast, IonLoading } from '@ionic/react'
+import { createPortal } from 'react-dom'
+import { IonAlert, IonToast } from '@ionic/react'
+import { BrandSpinner } from '../components/BrandedLoading'
 import './ionic-setup'
 
 export function PhoneConfirm({ dialog, onConfirm, onCancel }) {
@@ -22,6 +24,16 @@ export function PhoneToasts({ toasts, dismiss, report }) {
   ))
 }
 
+// a busy wait (saving, importing): the app's own loader over the screen, above any open sheet
 export function PhoneLoading({ message }) {
-  return <IonLoading isOpen={!!message} message={message || ''} spinner="crescent" className="cf-loading" />
+  if (!message || typeof document === 'undefined') return null
+  return createPortal(
+    <div className="fixed inset-0 z-[60000] flex items-center justify-center bg-black/55 backdrop-blur-[2px] px-8" role="status" aria-live="polite">
+      <div className="flex max-w-[300px] flex-col items-center gap-3 rounded-2xl border border-[var(--ion-border-color)] bg-[var(--ion-item-background)] px-7 py-5 text-center shadow-2xl">
+        <BrandSpinner size={56} />
+        <span className="text-[14px] font-semibold leading-snug text-[var(--ion-text-color)]">{message}</span>
+      </div>
+    </div>,
+    document.body,
+  )
 }

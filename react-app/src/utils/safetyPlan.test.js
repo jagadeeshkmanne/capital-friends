@@ -103,7 +103,7 @@ describe('Family safety plan', () => {
     expect(t.kept).toBe(2e7 - 3150000 - 6713000)
     expect(t.home).toBe(123733 - 38500)
     expect(t.topUp).toBe(85233 + 20000 - 92000)
-    expect(t.lasts).toBe(12)
+    expect(t.lasts).toBe(11)   // ₹1.01 Cr at ₹85,233 a month (rising 6% a year, at 8%): about 11.3 years, spent month by month
     // a small cover: the loan first if it fits, then what is left to the goals, nothing kept
     const small = termPlan({ cover: 5e6, loans: d, goalsShort: 6713000, spend: 123733, income: 92000, sips: 20000 })
     expect([small.closeTotal, small.goals, small.kept]).toEqual([3150000, 1850000, 0])
