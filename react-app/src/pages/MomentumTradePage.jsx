@@ -160,15 +160,14 @@ export default function MomentumTradePage() {
       return { sent: { ...keep, [D]: { batches: [...(rec.batches || []), { at: now, orders: b.orders.map((o) => [o.side, o.sym, o.qty, o.limit]) }] } } }
     })
   }
-  // after a basket is opened in Kite the page asks whether it was placed. Yes: it stays counted until the tradebook is
-  // imported. No: it is removed and its orders show again. No answer counts as placed (never shows an order twice)
-  const unasked = (side) => sentBatches.filter((b) => !b.ok && b.orders?.[0]?.[0] === side)
-  const answer = (side, placed) => {
-    if (!placed && Date.now() - lastSend.current < 5000) return          // the second tap of a double tap
-    const ids = new Set(unasked(side).map((b) => `${b.day}|${b.at}`))
-    if (!ids.size) return
-    save((c) => ({ sent: Object.fromEntries(Object.entries(c.sent || {}).map(([d, rec]) => [d, !rec?.batches ? rec : { ...rec,
-      batches: placed ? rec.batches.map((b) => (ids.has(`${d}|${b.at}`) ? { ...b, ok: true } : b)) : rec.batches.filter((b) => !ids.has(`${d}|${b.at}`)) }])) }))
+  // a basket sent to Kite counts as placed (nothing to tap). If it was not placed, Undo takes back the last basket sent
+  // on that side, and its orders show again; with two baskets sent, a second Undo takes back the one before
+  const sentOf = (side) => sentBatches.filter((b) => b.orders?.[0]?.[0] === side)
+  const undoLast = (side) => {
+    if (Date.now() - lastSend.current < 5000) return          // the second tap of a double tap
+    const last = sentOf(side).reduce((m, b) => (!m || b.at > m.at ? b : m), null)
+    if (!last) return
+    save((c) => { const rec = c.sent?.[last.day]; return rec?.batches ? { sent: { ...c.sent, [last.day]: { ...rec, batches: rec.batches.filter((b) => b.at !== last.at) } } } : {} })
   }
   const undoDays = (days) => save((c) => ({ sent: Object.fromEntries(Object.entries(c.sent || {}).filter(([d]) => !days.includes(d))) }))
   const kiteBtn = (b, off, why) => (
@@ -180,9 +179,8 @@ export default function MomentumTradePage() {
 
   // the steps: sell, buy, then bring the app up to date
   const steps = []
-  const ask = (side) => (unasked(side).length > 0
-    ? <span className="lt-ask"> · Placed in Kite? <button type="button" className="lt-link" onClick={() => answer(side, true)}>Yes</button> <button type="button" className="lt-link" onClick={() => answer(side, false)}>No, undo</button></span>
-    : ' · placed')
+  const ask = (side) => { const list = sentOf(side), last = list.reduce((m, b) => (!m || b.at > m.at ? b : m), null)
+    return <span className="lt-ask"> · Not placed in Kite? <button type="button" className="lt-link" onClick={() => undoLast(side)}>Undo{list.length > 1 && last ? ` the last ${last.orders.length}` : ''}</button></span> }
   // what was sent stays listed (with its undo) above what is still to send, so a basket never placed in Kite can be undone
   if (sentSells.length) steps.push({ key: 'sold', done: true, title: `${plural(sentSells.length, 'sale')} sent to Kite`, sub: <>{lakh(sum(sentSells))} · at {lastAt(sentSells)}{ask('SELL')}</> })
   if (sellB.length) steps.push({ key: 'sell', title: `Sell ${plural(sells.length, what(sells))}`, sub: `${lakh(sum(sells))} · ${block && !waitList ? block.replace(/\.$/, '') : sellB.length > 1 ? `10 orders at a time, so ${sellB.length} taps` : 'opens Kite, orders filled in'}`, acts: sellB.map((b) => kiteBtn(b, !!block)) })
