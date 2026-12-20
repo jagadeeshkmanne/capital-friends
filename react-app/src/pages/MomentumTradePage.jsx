@@ -122,6 +122,7 @@ export default function MomentumTradePage() {
   const sentBatches = shownDays.flatMap((d) => { const r = cfg.sent?.[d]; return r && !r.none ? (r.batches || []).map((b) => ({ ...b, day: d })) : [] })
   const sentOrders = sentBatches.flatMap((b) => (b.orders || []).map(([side, sym, qty, limit]) => ({ side, sym, qty, limit, at: b.at })))
   const lastBatch = sentBatches.reduce((m, b) => (!m || b.at > m.at ? b : m), null)
+  const sentHead = `Sent to Kite · ${sentOrders.length} · counted as placed until you import the tradebook`
   const sentSells = sentOrders.filter((o) => o.side === 'SELL'), sentBuys = sentOrders.filter((o) => o.side === 'BUY')
   const lastAt = (list) => (list.length ? atLabel(Math.max(...list.map((o) => o.at))) : '')
   const oldList = rule.source === 'ahead' && rule.forDay < today
@@ -434,12 +435,14 @@ export default function MomentumTradePage() {
             {buys.length > 0 && <><tr className="grp"><td colSpan={6}>{grp('BUY', buys)}</td></tr>{buys.map(tr)}</>}
             {handRows.length > 0 && <><tr className="grp"><td colSpan={6}>By hand in Kite · {handRows.length}</td></tr>{handRows.map((o) => <tr key={'h' + o.side + o.sym} className="skip"><td colSpan={6}><span className="lt-tag k">CHECK</span><span className="lt-sym">{o.sym}</span><span className="lt-why">{o.text}</span></td></tr>)}</>}
             {plan.skipped.map((k) => <tr key={'k' + k.sym} className="skip"><td><span className="lt-tag k">SKIP</span><span className="lt-sym">{k.sym}</span><span className="lt-why">one share costs {inr(k.price)}; its part of your money is {inr(k.slot)}</span></td><td>0</td><td>0</td><td>0</td><td /><td /></tr>)}
+            {sentOrders.length > 0 && <><tr className="grp"><td colSpan={6}>{sentHead}</td></tr>{sentOrders.map((o, i) => <tr key={'s' + i} className="skip"><td><span className="lt-tag k">SENT</span><span className="lt-sym">{o.sym}</span><span className="lt-why">{o.side === 'SELL' ? 'sell' : 'buy'} · sent {atLabel(o.at)}</span></td><td /><td /><td><b>{num(o.qty)}</b></td><td>{px2(o.limit)}</td><td>{inr(o.qty * o.limit)}</td></tr>)}</>}
           </tbody></table></div>
           <div className="lt-rows">
             {sells.length > 0 && <><div className="lt-rgrp">{grp('SELL', sells)}</div>{sells.map(rw)}</>}
             {buys.length > 0 && <><div className="lt-rgrp">{grp('BUY', buys)}</div>{buys.map(rw)}</>}
             {handRows.length > 0 && <><div className="lt-rgrp">By hand in Kite · {handRows.length}</div>{handRows.map((o) => <div className="lt-row skip" key={'h' + o.side + o.sym}><div className="a"><span className="lt-tag k">CHECK</span>{o.sym}</div><div className="q" /><div className="c wide">{o.text}</div></div>)}</>}
             {plan.skipped.map((k) => <div className="lt-row skip" key={'k' + k.sym}><div className="a"><span className="lt-tag k">SKIP</span>{k.sym}</div><div className="q">0 sh</div><div className="c wide">One share costs {inr(k.price)}; its part of your money is {inr(k.slot)}.</div></div>)}
+            {sentOrders.length > 0 && <><div className="lt-rgrp">{sentHead}</div>{sentOrders.map((o, i) => <div className="lt-row skip" key={'s' + i}><div className="a"><span className="lt-tag k">SENT</span>{o.sym}</div><div className="q">{num(o.qty)} sh</div><div className="c">{o.side === 'SELL' ? 'sell' : 'buy'} · sent {atLabel(o.at)}</div><div className="d">{`${px2(o.limit)} · ${inr(o.qty * o.limit)}`}</div></div>)}</>}
           </div>
           {soonOut.length > 0 && <div className="lt-more note"><span>{soonOut.join(', ')} {soonOut.length === 1 ? 'is' : 'are'} below rank {KEEP}: not bought now, as the rule sells {soonOut.length === 1 ? 'it' : 'them'} at the next rebalance ({dayLabel(nextList)}). {soonOut.length === 1 ? 'Its' : 'Their'} part waits as cash till then.</span></div>}
           <div className="lt-more" title="If every order fills at its limit price; they usually fill nearer the last close, which leaves a little more."><span>Cash left after these orders</span><b>{inr(plan.cashAfter)}</b></div>
@@ -457,6 +460,7 @@ export default function MomentumTradePage() {
               : sentOrders.length ? `${plural(sentOrders.length, 'order')} sent at ${lastAt(sentOrders)}. Check in Kite that they filled, and import the tradebook after the market closes.`
               : <>Your account matches the rule: {pc(rule.split.FUND)} stocks, {pc(rule.split.GOLD)} gold{(rule.split.LIQ || 0) >= 0.01 ? `, ${pc(rule.split.LIQ)} liquid fund` : ''}.{plan.largest ? ` Largest difference ${inr(plan.largest.value)} (${plan.largest.sym}).` : ''}{eff.cash >= 1 && eff.cash < MIN_TOPUP ? ` Spare cash under ${inr(MIN_TOPUP)} waits for the next rule trade.` : ''}{soonOut.length ? ` ${soonOut.join(', ')} ${soonOut.length === 1 ? 'is' : 'are'} below rank ${KEEP}: not bought now, as the next rebalance sells ${soonOut.length === 1 ? 'it' : 'them'}; that part waits as cash.` : ''}{plan.skipped.length ? ` ${plan.skipped.map((k) => k.sym).join(', ')}: one share costs more than twice its part, so not bought.` : ''}</>}</div>
           </div>
+          {!orders.length && sentOrders.length > 0 && <div className="lt-scroll"><table className="lt-table"><tbody><tr className="grp"><td colSpan={4}>{sentHead}</td></tr>{sentOrders.map((o, i) => <tr key={'s' + i} className="skip"><td><span className="lt-tag k">SENT</span><span className="lt-sym">{o.sym}</span><span className="lt-why">{o.side === 'SELL' ? 'sell' : 'buy'} · sent {atLabel(o.at)}</span></td><td><b>{num(o.qty)}</b></td><td>{px2(o.limit)}</td><td>{inr(o.qty * o.limit)}</td></tr>)}</tbody></table></div>}
           <div className="lt-more"><span>Next list of stocks</span><b>{dayLabel(nextList)}, by 7:45 am</b></div>
           <div className="lt-more"><span>Next check of the stocks / gold split</span><b>{dayLabel(nextCheck)}</b></div>
           {!plan.firstDay && <button type="button" className="lt-more btn" onClick={() => setShowAll((v) => !v)}><span>Your account against the rule, holding by holding</span><b className="sky">{showAll ? 'Hide' : 'Show'} {showAll ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</b></button>}
