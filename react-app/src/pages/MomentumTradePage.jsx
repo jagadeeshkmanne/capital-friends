@@ -5,7 +5,7 @@ import PageLoading from '../components/PageLoading'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { getPaperBook } from '../services/api'
-import { ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, parseSignedRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
+import { ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
 import './momentum-trade.css'
 
 // Hidden page (/momentum-trade), the owner only: the stock rule (book H) as orders for his own Zerodha account.
@@ -46,7 +46,7 @@ export default function MomentumTradePage() {
   const [cfg, setCfg] = useState(() => ({ portfolioId: '', cash: null, sent: {}, own: {}, limitPct: 2, kiteKey: '', ts: 0, ...readLS() }))
   const [ist, setIst] = useState(() => istNow())
   const [cashText, setCashText] = useState(null)        // the cash box while it is being typed
-  const [addText, setAddText] = useState(null)          // the add-money box while it is open
+  const [investText, setInvestText] = useState('')      // Invest new money: the amount being typed
   const [keyText, setKeyText] = useState(null)          // the Kite key box while it is open
   const [showAll, setShowAll] = useState(false)
   const [tab, setTab] = useState(null)                  // 'holdings' | 'stocks' | 'today' (the orders); null = by what there is to do
@@ -59,7 +59,6 @@ export default function MomentumTradePage() {
   const lock = useRef({})
   const lastSend = useRef(0)                            // a tap right after a send never undoes it
   const cashCancel = useRef(false)                      // Escape in the cash box: nothing saved
-  const addCancel = useRef(false)
 
   // the snapshot: on opening, every 10 minutes, and when the tab comes back (a page left open gets the new list)
   const load = useCallback((quiet) => getPaperBook().then((d) => { setData(d || null); setErr('') }).catch((e) => { if (!quiet) setErr(e.message || 'Could not load') }), [])
@@ -99,7 +98,9 @@ export default function MomentumTradePage() {
     Object.entries(cfg.own || {}).forEach(([s, q]) => { if (held[s] != null) { held[s] = Math.max(0, held[s] - (Number(q) || 0)); if (!held[s]) delete held[s] } })
     return { ...e, held }
   }, [acct, cfg, listDay])
-  const plan = useMemo(() => (rule?.ok ? planOrders(rule, { held: eff.held, px: acct.px, cash: eff.cash }, { limitPct: cfg.limitPct, pending: eff.pending.length }) : null), [rule, eff, acct, cfg.limitPct])
+  // money invested today goes out in full (MIN_ORDER at a time); leftovers from rounding otherwise wait for the next rule trade
+  const investedToday = useMemo(() => { const c = cashState(cfg); return (c.day === ist.day && c.amount > 0) || (c.adds || []).some(([at, v]) => v > 0 && istNow(new Date(at)).day === ist.day) }, [cfg, ist.day])
+  const plan = useMemo(() => (rule?.ok ? planOrders(rule, { held: eff.held, px: acct.px, cash: eff.cash }, { limitPct: cfg.limitPct, pending: eff.pending.length, spendAll: investedToday }) : null), [rule, eff, acct, cfg.limitPct, investedToday])
   // the day an order sent now fills on: today until 3:30 pm on a trading day; after that (or on a holiday) the next one
   const fillDay = (t) => {
     const open = t.dow >= 1 && t.dow <= 5 && !(rule?.source === 'ahead' && rule.forDay > t.day)
@@ -191,11 +192,11 @@ export default function MomentumTradePage() {
   const pill = waitList ? ['wait', 'Waiting for today’s list']
     : oldClose ? ['wait', 'Check the morning run']
     : missingPf ? ['act', 'Choose the portfolio']
-    : noCash ? ['act', 'Type your cash to start']
+    : noCash ? ['act', 'Enter an amount to invest']
     : !orders.length && sentOrders.length ? ['ok', 'Sent to Kite · import tonight']
     : plan.mode === 'none' && !checkOrders.length ? ['ok', 'No orders today']
     : plan.mode === 'start' ? ['act', `Start · ${plural(orders.length, 'order')}`]
-    : plan.mode === 'topup' ? ['act', `Invest spare cash · ${plural(orders.length, 'order')}`]
+    : plan.mode === 'topup' ? ['act', `Invest new money · ${plural(orders.length, 'order')}`]
     : plan.mode === 'catchup' ? ['act', `Catch up · ${plural(orders.length, 'order')}`]
     : rule.kind === 'rebalance' ? ['act', `Rebalance · ${dayLabel(listDay)}`]
     : rule.kind === 'split' ? ['act', `Change of split · ${dayLabel(listDay)}`]
@@ -215,26 +216,21 @@ export default function MomentumTradePage() {
       onChange={(e) => setCashText(e.target.value.slice(0, 16))}
       onBlur={() => { if (cashCancel.current) { cashCancel.current = false; setCashText(null); return } if (cashText !== null) { if (cashText.trim() === '') setCash('0'); else setCash(cashText); setCashText(null) } }}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { cashCancel.current = true; e.currentTarget.blur() } }} />)
-  // money added to Kite for the rule (or taken out), any time: only the amount the count starts from moves
-  const saveAdd = (txt) => {
-    const v = parseSignedRupees(txt)
-    if (!Number.isFinite(v) || !v) return
-    save((c) => ({ cash: addCash(c, v, today, Date.now(), acct.txs) }))
+  // Invest new money: orders for the amount typed (the money is added to what the page counts; any time, orders out or not)
+  const investAmt = parseRupees(investText)
+  const invest = () => {
+    if (!(investAmt > 0)) return
+    if (!typed.day) setCash(String(investAmt))
+    else save((c) => ({ cash: addCash(c, investAmt, today, Date.now(), acct.txs) }))
+    setInvestText(''); setTab('today')
   }
-  const addBox = (
-    <input className="lt-cash" inputMode="decimal" autoFocus aria-label="Money added to Kite for the rule; a minus sign for money taken out" value={addText ?? ''} placeholder="₹ added"
-      onChange={(e) => setAddText(e.target.value.slice(0, 16))}
-      onBlur={() => { if (addCancel.current) { addCancel.current = false; setAddText(null); return } if (addText !== null) { saveAdd(addText); setAddText(null) } }}
-      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { addCancel.current = true; e.currentTarget.blur() } }} />)
   const addedToday = (typed.adds || []).filter(([at]) => istNow(new Date(at)).day === today).reduce((x, a) => x + a[1], 0)
   const cashTip = !typed.day ? '' : `Counted from ${typed.day === today ? 'today' : shortDay(typed.day)}: what you typed${(typed.adds || []).length ? ' and added' : ''}, less the trades and orders since${addedToday ? `. ${addedToday > 0 ? 'Added' : 'Taken out'} today: ${inr(Math.abs(addedToday))}` : ''}`
   const cashSub = () => {
-    if (addText !== null) return <span className="lt-wrap">the amount added to Kite; a minus sign for money taken out</span>
-    if (cashText !== null || noCash) return <span className="lt-wrap">the money in Kite meant for the rule</span>
-    const lockNote = 'Orders are out: Kite’s cash moves as they fill. Edit it to what Kite shows after importing the day’s tradebook; money added goes in with “+ Add money”.'
-    const add = <button type="button" className="lt-link first" onClick={() => setAddText('')}>+ Add money</button>
-    if (cashLocked) return <>{add}<span className="lt-pf lt-dim" title={lockNote}>&nbsp;· orders out</span></>
-    return <>{add}<button type="button" className="lt-link" title="Set it to the cash Kite shows" onClick={() => setCashText('')}>Edit</button></>
+    if (cashText !== null) return <span className="lt-wrap">the cash Kite shows for the rule</span>
+    const lockNote = 'Orders are out: Kite’s cash moves as they fill. To correct it to what Kite shows, import the day’s tradebook first.'
+    if (cashLocked) return <span className="lt-pf lt-dim" title={lockNote}>orders out</span>
+    return <><span className="lt-pf">{eff.cash >= 1 ? 'goes into the next orders' : noCash ? 'nothing added yet' : 'all invested'}</span>{typed.day && <button type="button" className="lt-link" title="Set it to the cash Kite shows" onClick={() => setCashText('')}>Edit</button>}</>
   }
 
   // the Momentum portfolio: made here under the owner's Zerodha account, then each day's tradebook goes into it
@@ -407,8 +403,14 @@ export default function MomentumTradePage() {
         {mini('Stocks', inr(plan.parts.stock), <>{share('stock')} now · rule <b>{pc(ruleShare.stock)}</b></>)}
         {mini('Gold', inr(plan.parts.gold), <>{share('gold')} now · rule <b>{pc(ruleShare.gold)}</b></>)}
         {hasLiquid && mini('Liquid fund', inr(plan.parts.liquid), <>{share('liquid')} now · rule <b>{pc(ruleShare.liquid)}</b></>)}
-        {mini('Cash in Kite', addText !== null ? addBox : cashText !== null || noCash ? cashBox(cashText !== null && !noCash) : <span title={cashTip}>{inr(eff.cash)}</span>, cashSub(), 'acct')}
+        {mini('Not invested yet', cashText !== null ? cashBox(true) : <span title={cashTip}>{inr(eff.cash)}</span>, cashSub(), 'acct')}
       </div>
+
+      {portfolio && <form className="lt-card lt-invest" onSubmit={(e) => { e.preventDefault(); invest() }}>
+        <div className="t">Invest new money<span>{eff.cash >= 1 ? ` · ${inr(eff.cash)} not invested yet goes in too` : ' · orders for this amount, split the rule’s way'}</span></div>
+        <div className="r"><input className="lt-input" inputMode="decimal" placeholder="₹ amount" aria-label="Amount to invest" value={investText} onChange={(e) => setInvestText(e.target.value.slice(0, 16))} />
+          <button type="submit" className="lt-btn buy" disabled={!(investAmt > 0)}>Show orders</button></div>
+      </form>}
 
       <div className="lt-tabs" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tabNow === k} className={`lt-tab${tabNow === k ? ' on' : ''}`} onClick={() => setTab(k)}>{l}{k === 'today' && orders.length + handRows.length > 0 ? <span className="lt-cnt">{orders.length + handRows.length}</span> : null}</button>)}</div>
 
@@ -452,11 +454,11 @@ export default function MomentumTradePage() {
       ) : (
         <div className="lt-card">
           <div className="lt-okbox"><div className={`tick${noCash ? ' todo' : waitList || oldClose || missingPf ? ' idle' : ''}`}>{noCash ? '₹' : waitList || oldClose || missingPf ? '…' : <Check size={18} />}</div>
-            <div className="a">{missingPf ? 'Choose the portfolio' : waitList ? 'Waiting for today’s list' : oldClose ? 'Check the morning run' : noCash ? 'Type the cash for the rule' : sentOrders.length ? 'Everything for today is sent to Kite' : 'No orders to place today'}</div>
+            <div className="a">{missingPf ? 'Choose the portfolio' : waitList ? 'Waiting for today’s list' : oldClose ? 'Check the morning run' : noCash ? 'Enter an amount to invest' : sentOrders.length ? 'Everything for today is sent to Kite' : 'No orders to place today'}</div>
             <div className="b">{missingPf ? 'The portfolio chosen for this account is not in the app any more: choose it under Account, then the orders show here.'
               : waitList ? 'The morning run makes it by 7:45 am on a trading day; the orders show here then. Nothing to send before that.'
               : oldClose ? `This list was worked out from the ${dayLabel(rule.asof)} close. The orders show once a list from the last close is in.`
-              : noCash ? 'The page then shows the buy orders for it: every holding of the rule in the rule’s shares, in whole shares.'
+              : noCash ? 'Type it in “Invest new money” above: the page then shows the buy orders for it, every holding of the rule in the rule’s shares, in whole shares.'
               : sentOrders.length ? `${plural(sentOrders.length, 'order')} sent at ${lastAt(sentOrders)}. Check in Kite that they filled, and import the tradebook after the market closes.`
               : <>Your account matches the rule: {pc(rule.split.FUND)} stocks, {pc(rule.split.GOLD)} gold{(rule.split.LIQ || 0) >= 0.01 ? `, ${pc(rule.split.LIQ)} liquid fund` : ''}.{plan.largest ? ` Largest difference ${inr(plan.largest.value)} (${plan.largest.sym}).` : ''}{eff.cash >= 1 && eff.cash < MIN_TOPUP ? ` Spare cash under ${inr(MIN_TOPUP)} waits for the next rule trade.` : ''}{soonOut.length ? ` ${soonOut.join(', ')} ${soonOut.length === 1 ? 'is' : 'are'} below rank ${KEEP}: not bought now, as the next rebalance sells ${soonOut.length === 1 ? 'it' : 'them'}; that part waits as cash.` : ''}{plan.skipped.length ? ` ${plan.skipped.map((k) => k.sym).join(', ')}: one share costs more than twice its part, so not bought.` : ''}</>}</div>
           </div>

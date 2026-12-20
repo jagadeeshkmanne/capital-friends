@@ -162,3 +162,11 @@
 .lt-cnt { font-size: 11px; font-weight: 700; background: rgba(251, 191, 36, .16); color: #fbbf24; border-radius: 9px; padding: 1px 7px }
 .lt .up { color: #34d399 }
 .lt .down { color: #fb7185 }
+
+/* Invest new money: the amount and its button, between the account and the tabs */
+.lt-invest { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px; flex-wrap: wrap }
+.lt-invest .t { font-weight: 700; color: var(--text-primary); font-size: 14px; min-width: 0 }
+.lt-invest .t span { font-weight: 400; color: var(--text-muted); font-size: 12.5px }
+.lt-invest .r { display: flex; gap: 8px; align-items: center }
+.lt-invest .lt-input { width: 150px; height: 38px; font-size: 15px }
+@media (max-width: 600px) { .lt-invest .r { width: 100% } .lt-invest .lt-input { flex: 1; width: auto } .lt-invest .lt-btn { min-width: 0 } }

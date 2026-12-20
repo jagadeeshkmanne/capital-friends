@@ -281,7 +281,9 @@ export function effectiveAccount(acct, cfg = {}, listDay = '') {
  *   rule     ruleBook(...)
  *   account  { held: { sym: whole shares }, cash, px: { sym: price } (for holdings the rule has no price for) }
  *   opts     { limitPct = 2, minTopUp = MIN_TOPUP, minOrder = MIN_ORDER, outOfLine = OUT_OF_LINE, sleeveGap = SLEEVE_GAP,
- *              pending = orders sent to Kite that the app has no trades for yet (no split correction while any are out) }
+ *              pending = orders sent to Kite that the app has no trades for yet (no split correction while any are out),
+ *              spendAll = money was invested today: all of it goes out, in orders of MIN_ORDER or more, to the holdings
+ *              furthest below their share (none of it waits for the next rule trade) }
  * → { value, cash, parts, bookParts, rows, sells, buys, byHand, skipped, foreign, noPrice, sellAmount, buyAmount, cashAfter,
  *     firstDay, largest, mode, sleeve }
  * A row: { sym, kind, rank, w, px, ideal, target, held, gap (₹, + = short), order, skip }.
@@ -372,8 +374,32 @@ export function planOrders(rule, account, opts = {}) {
       o.qty = q; left -= grossBuy(q, o.limit)
     })
   }
+  // money invested today: what is left after the top-ups goes out too, MIN_ORDER at a time, each to the holding then
+  // furthest below its share (a stock the next rebalance sells, one without a price or with a split today is left out)
+  if (opts.spendAll && left >= minOrder) {
+    const plan = new Map(wants.concat(tops).map((o) => [o.t.sym, o]))
+    const cands = rule.targets.filter((t) => t.px > 0 && !rule.ca?.[t.sym] && !(t.kind === 'stock' && (t.rank > KEEP_RANK || (ranked && t.rank == null))) && rule.ruleTrades[t.sym]?.side !== 'SELL')
+    for (let guard = 0; guard < 500 && left >= minOrder; guard++) {
+      let best = null
+      for (const t of cands) {
+        const lim = limitPrice(t.px, 'BUY', limitPct), n = Math.max(1, Math.ceil(minOrder / lim))
+        if (grossBuy(n, lim) > left + 1e-6 || !(t.w > 0)) continue
+        const ratio = ((held[t.sym] || 0) + (plan.get(t.sym)?.qty || 0)) * t.px / (t.w * value)
+        if (!best || ratio < best.ratio) best = { t, n, lim, ratio }
+      }
+      if (!best) break
+      let o = plan.get(best.t.sym)
+      if (!o) {
+        const row = rows.find((r) => r.sym === best.t.sym)
+        o = { t: best.t, row, want: 0, limit: best.lim, qty: 0, group: 'topup', why: 'new money' }; tops.push(o); plan.set(best.t.sym, o)
+        if (row.skip && !row.skip.soonOut && !row.skip.noPrice) row.skip = null
+      }
+      o.qty += best.n; left -= grossBuy(best.n, best.lim)
+      if (o.group === 'topup') o.why = 'new money'
+    }
+  }
   const buys = []
-  wants.concat(tops).forEach((o) => { if (o.qty >= 1) { o.row.order = mk('BUY', o.t, o.qty, o.group, o.why); buys.push(o.row.order) } })
+  wants.concat(tops).forEach((o) => { if (o.qty >= 1) { o.row.order = mk('BUY', o.t, o.qty, o.group, o.group === 'topup' && opts.spendAll ? 'new money' : o.why); buys.push(o.row.order) } })
   sells.concat(buys).forEach((o) => { o.amount = r2(o.qty * o.limit); o.after = o.side === 'SELL' ? o.held - o.qty : o.held + o.qty })
   // as the rule lists them: stocks by rank, then gold, then the liquid fund
   const ord = (o) => (o.kind === 'liquid' ? 3e6 : o.kind === 'gold' ? 2e6 : o.rank ?? 1e6)

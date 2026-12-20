@@ -341,3 +341,15 @@ describe('the account as money', () => {
     expect(xirr([['2026-01-01', -100], ['2027-01-01', 110]])).toBeCloseTo(0.1, 3)
   })
 })
+
+describe('money invested today', () => {
+  it('goes out in full, MIN_ORDER at a time, to the holdings furthest below their share', () => {
+    const p0 = planOrders(rule(), { held: HELD, cash: 10000 })
+    const p1 = planOrders(rule(), { held: HELD, cash: 10000 }, { spendAll: true })
+    expect(p1.cashAfter).toBeLessThan(MIN_ORDER * 1.05); expect(p1.cashAfter).toBeLessThanOrEqual(p0.cashAfter)   // less than one more order of MIN_ORDER with its charges
+    const q0 = planOrders(rule(), { held: HELD, cash: 4900 }), q1 = planOrders(rule(), { held: HELD, cash: 4900 }, { spendAll: true })
+    expect(q0.buys).toHaveLength(0); expect(q1.buys.length).toBeGreaterThan(0); expect(q1.cashAfter).toBeLessThan(MIN_ORDER * 1.05)   // under MIN_TOPUP: kept, unless invested today
+    p1.buys.forEach((o) => expect(o.qty * o.limit).toBeGreaterThanOrEqual(MIN_ORDER - 1e-6))
+    expect(p1.buys.reduce((x, o) => x + grossBuy(o.qty, o.limit), 0)).toBeLessThanOrEqual(10000 + 1e-6)
+  })
+})
