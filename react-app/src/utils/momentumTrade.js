@@ -238,7 +238,7 @@ export function addCash(cfg, v, today, now, txs = []) {
  * filled until the day's tradebook is imported), and the cash: the amount typed, less the trades since and the orders sent
  * after it was typed.
  *   cfg.sent = { [list day]: { batches: [{ at, orders: [[side, sym, qty, limit]] }], none } }
- * → { held, cash, cashRaw, typed, since, pending, unfilled, openDays }
+ * → { held, cash, cashRaw, cashBook (the cash before the orders still out), typed, since, pending, unfilled, openDays }
  */
 export function effectiveAccount(acct, cfg = {}, listDay = '') {
   const held = { ...acct.held }, sym = acct.sym || normSym
@@ -258,6 +258,7 @@ export function effectiveAccount(acct, cfg = {}, listDay = '') {
       since.push(t)
     })
   }
+  const cashBook = cash                                   // what the imported trades leave, before the orders still out
   const pending = [], unfilled = [], openDays = new Set()
   Object.entries(cfg.sent || {}).sort((x, y) => (x[0] < y[0] ? -1 : 1)).forEach(([D, rec]) => {
     if (!rec || rec.none) return
@@ -273,7 +274,7 @@ export function effectiveAccount(acct, cfg = {}, listDay = '') {
       if (D < listDay) openDays.add(D)
     }))
   })
-  return { held, cash: Math.max(0, Math.floor(cash)), cashRaw: cash, typed: c, since, pending, unfilled, openDays: [...openDays].sort() }
+  return { held, cash: Math.max(0, Math.floor(cash)), cashRaw: cash, cashBook: Math.max(0, Math.floor(cashBook)), typed: c, since, pending, unfilled, openDays: [...openDays].sort() }
 }
 
 /**

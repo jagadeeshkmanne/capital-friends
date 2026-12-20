@@ -229,7 +229,7 @@ export default function MomentumTradePage() {
   const cashSub = () => {
     if (cashText !== null) return <span className="lt-wrap">the cash Kite shows for the rule</span>
     const lockNote = 'Orders are out: Kite’s cash moves as they fill. To correct it to what Kite shows, import the day’s tradebook first.'
-    if (cashLocked) return <span className="lt-pf lt-dim" title={lockNote}>orders out</span>
+    if (cashLocked) return <span className="lt-pf lt-dim" title={lockNote}>{sentAmt > 0 ? `${inr(sentAmt)} sent to Kite` : 'orders out'}</span>
     return <><span className="lt-pf">{eff.cash >= 1 ? 'goes into the next orders' : noCash ? 'nothing added yet' : 'all invested'}</span>{typed.day && <button type="button" className="lt-link" title="Set it to the cash Kite shows" onClick={() => setCashText('')}>Edit</button>}</>
   }
 
@@ -259,9 +259,18 @@ export default function MomentumTradePage() {
   const ownList = Object.entries(cfg.own || {}).filter(([, q]) => q > 0)
   const ownChoices = Object.keys(acct.held).filter((s) => rule.everHeld.has(s) || rule.targets.some((t) => t.sym === s)).sort()
 
-  const share = (k) => (plan.value > 0 ? `${((plan.parts[k] / plan.value) * 100).toFixed(1)}%` : '0.0%')
+  // the boxes at the top: only what the imported tradebook holds (orders sent to Kite are not holdings until then)
+  const kindOfSym = (x) => (x === rule.gold ? 'gold' : x === rule.liq ? 'liquid' : 'stock')
+  const real = { stock: 0, gold: 0, liquid: 0 }
+  Object.entries(acct.held).forEach(([x, q]) => {
+    const own = Number(cfg.own?.[x]) || 0, n = Math.max(0, q - own)
+    if (n > 0 && (rule.everHeld.has(x) || rule.targets.some((t) => t.sym === x))) real[kindOfSym(x)] += n * (rule.px[x] || acct.px[x] || 0)
+  })
+  const realHeld = real.stock + real.gold + real.liquid, realValue = realHeld + eff.cashBook
+  const sentAmt = eff.pending.reduce((x, p) => x + (p.side === 'BUY' ? 1 : -1) * p.qty * p.limit, 0)
+  const share = (k) => (realHeld > 0 ? `${((real[k] / realHeld) * 100).toFixed(1)}%` : '0.0%')
   const ruleShare = { stock: rule.split.FUND, gold: rule.split.GOLD, liquid: rule.split.LIQ }
-  const hasLiquid = (rule.split.LIQ || 0) >= 0.01 || plan.parts.liquid > 0
+  const hasLiquid = (rule.split.LIQ || 0) >= 0.01 || real.liquid > 0
   const mini = (l, v, sub, cls = '') => <div className={`lt-mini ${cls}`} key={l}><div className="lt-ml">{l}</div><div className="lt-mv">{v}</div><div className="lt-ms">{sub}</div></div>
   // the split is checked on the first trading day of each week: while today's list is still to come, that can be its own day
   const nextCheck = waitList && listDay >= today && new Date(listDay + 'T00:00:00Z').getUTCDay() === 1 ? listDay : nextMonday(today > listDay ? today : listDay)
@@ -394,20 +403,20 @@ export default function MomentumTradePage() {
       </div>}
 
       <div className={`lt-card lt-strip${hasLiquid ? ' five' : ''}`}>
-        {mini('Account', inr(plan.value), pickPf
+        {mini('Account', inr(realValue), pickPf
           ? <select className="lt-sel" autoFocus aria-label="The portfolio this account is in" value={portfolio ? portfolio.portfolioId : ''} onChange={(e) => { linkPf(e.target.value); setPickPf(false) }} onBlur={() => setPickPf(false)}>
               <option value="">None yet: cash only</option>
               {portfolios.map((p) => <option key={p.portfolioId} value={p.portfolioId}>{p.portfolioName}</option>)}
             </select>
           : <><span className="lt-pf" title={portfolio?.portfolioName || ''}>{portfolio ? portfolio.portfolioName : missingPf ? 'portfolio not found' : 'no portfolio yet'}</span>{portfolios.length > 0 && <button type="button" className="lt-link" onClick={() => setPickPf(true)}>{portfolio ? 'Change' : 'Choose'}</button>}</>, 'acct')}
-        {mini('Stocks', inr(plan.parts.stock), <>{share('stock')} now · rule <b>{pc(ruleShare.stock)}</b></>)}
-        {mini('Gold', inr(plan.parts.gold), <>{share('gold')} now · rule <b>{pc(ruleShare.gold)}</b></>)}
-        {hasLiquid && mini('Liquid fund', inr(plan.parts.liquid), <>{share('liquid')} now · rule <b>{pc(ruleShare.liquid)}</b></>)}
-        {mini('Not invested yet', cashText !== null ? cashBox(true) : <span title={cashTip}>{inr(eff.cash)}</span>, cashSub(), 'acct')}
+        {mini('Stocks', inr(real.stock), <>{share('stock')} now · rule <b>{pc(ruleShare.stock)}</b></>)}
+        {mini('Gold', inr(real.gold), <>{share('gold')} now · rule <b>{pc(ruleShare.gold)}</b></>)}
+        {hasLiquid && mini('Liquid fund', inr(real.liquid), <>{share('liquid')} now · rule <b>{pc(ruleShare.liquid)}</b></>)}
+        {mini('Not invested yet', cashText !== null ? cashBox(true) : <span title={cashTip}>{inr(eff.cashBook)}</span>, cashSub(), 'acct')}
       </div>
 
       {portfolio && <form className="lt-card lt-invest" onSubmit={(e) => { e.preventDefault(); invest() }}>
-        <div className="t">Invest new money<span>{eff.cash >= 1 ? ` · ${inr(eff.cash)} not invested yet goes in too` : ' · orders for this amount, split the rule’s way'}</span></div>
+        <div className="t">Invest new money<span>{eff.cash >= 1 ? ` · ${inr(eff.cash)} still to invest goes in too` : ' · orders for this amount, split the rule’s way'}</span></div>
         <div className="r"><input className="lt-input" inputMode="decimal" placeholder="₹ amount" aria-label="Amount to invest" value={investText} onChange={(e) => setInvestText(e.target.value.slice(0, 16))} />
           <button type="submit" className="lt-btn buy" disabled={!(investAmt > 0)}>Show orders</button></div>
       </form>}
