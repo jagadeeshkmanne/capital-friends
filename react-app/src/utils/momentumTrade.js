@@ -227,54 +227,41 @@ export function cashState(cfg = {}) {
  * count starts from, so the trades and the orders already counted stay counted. With nothing counted yet it is the cash.
  *   txs: the account's trades (those of today are in Kite's cash already)
  */
-export function addCash(cfg, v, today, now, txs = []) {
+export function addCash(cfg, v, today, now) {
   const c = cashState(cfg)
-  if (!c.day) return { amount: Math.max(0, v), day: today, at: 0, known: txs.filter((t) => t.day >= today).map((t) => t.key), before: [], adds: [[now, v]] }
+  if (!c.day || c.day !== today) return { amount: Math.max(0, v), day: today, at: now, adds: [[now, v]] }   // money from an earlier day is not carried over
   return { ...c, amount: c.amount + v, adds: [...c.adds, [now, v]].slice(-30) }
 }
 
 /**
  * The account as it stands now: the portfolio, plus the orders sent to Kite that its trades do not show yet (counted as
- * filled until the day's tradebook is imported), and the cash: the amount typed, less the trades since and the orders sent
- * after it was typed.
- *   cfg.sent = { [list day]: { batches: [{ at, orders: [[side, sym, qty, limit]] }], none } }
- * → { held, cash, cashRaw, cashBook (the cash before the orders still out), typed, since, pending, unfilled, openDays }
+ * filled until the day's tradebook is imported). The money to invest counts for one trading day only (moneyDay, the
+ * day the orders placed now fill): the amount entered for it, plus what that day's sales bring, less what its buys
+ * cost (each order at its limit, filled or still out; one the imported tradebook shows did not fill is left out).
+ * Money entered for an earlier day is never carried over.
  */
-export function effectiveAccount(acct, cfg = {}, listDay = '') {
+export function effectiveAccount(acct, cfg = {}, listDay = '', moneyDay = '') {
   const held = { ...acct.held }, sym = acct.sym || normSym
   const c = cashState(cfg)
-  let cash = c.amount
-  const since = []
-  if (c.day) {                         // a typed ₹0 is a starting point too
-    const known = {}
-    c.known.forEach((k) => { known[k] = (known[k] || 0) + 1 })
-    const before = c.before.map((b) => ({ side: b[0], sym: sym(b[1]), day: b[2], used: false }))
-    acct.txs.filter((t) => t.day >= c.day).forEach((t) => {
-      if (known[t.key] > 0) { known[t.key] -= 1; return }
-      // an order sent before the cash was typed (Kite's cash already had it): matched once, on its own day only
-      const b = before.find((x) => !x.used && x.side === t.type && x.sym === t.sym && x.day === t.day)
-      if (b) { b.used = true; return }
-      cash += t.type === 'BUY' ? -grossBuy(1, t.amount) : netSale(1, t.amount)
-      since.push(t)
-    })
-  }
-  const cashBook = cash                                   // what the imported trades leave, before the orders still out
+  const typed = c.day && c.day === moneyDay ? c : cashState({})
+  let cash = typed.amount
   const pending = [], unfilled = [], openDays = new Set()
   Object.entries(cfg.sent || {}).sort((x, y) => (x[0] < y[0] ? -1 : 1)).forEach(([D, rec]) => {
     if (!rec || rec.none) return
     const after = acct.txs.filter((t) => t.day >= D)
     ;(rec.batches || []).forEach((b) => (b.orders || []).forEach(([side, s0, qty, limit]) => {
       const s = sym(s0)
-      if (after.some((t) => t.sym === s && t.type === side)) return                  // in the imported tradebook
-      if (after.length) { unfilled.push({ day: D, side, sym: s, qty }); return }     // the day was imported and this did not fill
+      const filled = after.some((t) => t.sym === s && t.type === side)               // in the imported tradebook
+      if (!filled && after.length) { unfilled.push({ day: D, side, sym: s, qty }); return }   // the day was imported and this did not fill
+      if (D === moneyDay) cash += side === 'BUY' ? -grossBuy(qty, limit) : netSale(qty, limit)   // the day's sales pay for its buys
+      if (filled) return
       pending.push({ day: D, side, sym: s, qty, limit, at: b.at })
       held[s] = Math.max(0, (held[s] || 0) + (side === 'BUY' ? qty : -qty))
       if (!held[s]) delete held[s]
-      if (!(c.at > 0) || b.at >= c.at) cash += side === 'BUY' ? -grossBuy(qty, limit) : netSale(qty, limit)   // sent at or after the typing
       if (D < listDay) openDays.add(D)
     }))
   })
-  return { held, cash: Math.max(0, Math.floor(cash)), cashRaw: cash, cashBook: Math.max(0, Math.floor(cashBook)), typed: c, since, pending, unfilled, openDays: [...openDays].sort() }
+  return { held, cash: Math.max(0, Math.floor(cash)), cashRaw: cash, typed, pending, unfilled, openDays: [...openDays].sort() }
 }
 
 /**
@@ -401,6 +388,8 @@ export function planOrders(rule, account, opts = {}) {
   }
   const buys = []
   wants.concat(tops).forEach((o) => { if (o.qty >= 1) { o.row.order = mk('BUY', o.t, o.qty, o.group, o.group === 'topup' && opts.spendAll ? 'new money' : o.why); buys.push(o.row.order) } })
+  // a holding of the rule not in the account at all and no money for it today (a buy that did not fill): what it needs
+  const missing = firstDay ? [] : wants.filter((o) => o.row.held === 0 && !(o.qty >= 1)).map((o) => ({ sym: o.t.sym, need: r2(grossBuy(o.want, o.limit)) }))
   sells.concat(buys).forEach((o) => { o.amount = r2(o.qty * o.limit); o.after = o.side === 'SELL' ? o.held - o.qty : o.held + o.qty })
   // as the rule lists them: stocks by rank, then gold, then the liquid fund
   const ord = (o) => (o.kind === 'liquid' ? 3e6 : o.kind === 'gold' ? 2e6 : o.rank ?? 1e6)
@@ -421,7 +410,7 @@ export function planOrders(rule, account, opts = {}) {
   const fixWhy = new Set(B.filter((o) => o.group === 'fix').map((o) => o.why))
   const mode = !any ? 'none' : firstDay ? 'start' : groups.has('rule') || groups.has('exit') || byHand.length ? 'rule'
     : !S.length && cash >= minTopUp && !fixWhy.has('not bought yet') ? 'topup' : groups.has('fix') ? 'catchup' : 'topup'
-  return { value, cash, parts, bookParts, rows, sells: S, buys: B, byHand, skipped, soonOut, foreign, noPrice, sleeve,
+  return { value, cash, parts, bookParts, rows, sells: S, buys: B, byHand, skipped, soonOut, missing, foreign, noPrice, sleeve,
     sellAmount: r2(sAmt), buyAmount: r2(bAmt), buyCost: r2(-net(B)), sellNet: r2(net(S)), cashAfter: r2(cash + net(S) + net(B) + handNet), firstDay, largest: far ? { sym: far.sym, value: Math.abs(far.target - far.held) * far.px } : null, mode }
 }
 

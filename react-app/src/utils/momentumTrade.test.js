@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { grid, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
-  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, txKey, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr } from './momentumTrade'
+  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr } from './momentumTrade'
 
 // A small made-up book: four stocks at 17.5% each and gold at 30% (the rule's 70 / 30), ₹10 lakh on paper.
 const HOLD = [['GOLDX', 3000, 100, 300000, null], ['AAA', 1750, 100, 175000, 1], ['BBB', 350, 500, 175000, 4], ['CCC', 87.5, 2000, 175000, 9], ['DDD', 14.5833, 12000, 175000, 30]]
@@ -133,70 +133,55 @@ describe('the account', () => {
   })
 })
 
-describe('the cash and the orders already sent', () => {
+describe('the money for the day and the orders already sent', () => {
   const acctOf = (holdings, txs) => accountFrom('P1', holdings, txs)
-  it('the cash typed counts until trades after it are imported, then less those trades', () => {
-    const a0 = acctOf([], [])
-    const cfg = { cash: { amount: 100000, day: '2027-01-01', at: 1000, known: [], before: [] } }
-    expect(effectiveAccount(a0, cfg, '2027-01-01').cash).toBe(100000)
-    const a1 = acctOf([hold('AAA', 500)], [tx('01/01/2027', 'BUY', 'AAA', 500, 150)])
-    const e = effectiveAccount(a1, cfg, '2027-01-04')
-    expect(e.cash).toBe(Math.floor(100000 - 75000 * 1.0012)); expect(e.since).toHaveLength(1)
-    // typed after the import: those trades are known and not taken off again
-    const cfg2 = { cash: { amount: 25000, day: '2027-01-01', at: 2000, known: [txKey(a1.txs[0])], before: [] } }
-    expect(effectiveAccount(a1, cfg2, '2027-01-04').cash).toBe(25000)
-    // a trade before the day the cash was typed never counts
-    const a2 = acctOf([hold('AAA', 500)], [tx('31/12/2026', 'BUY', 'AAA', 500, 150)])
-    expect(effectiveAccount(a2, cfg, '2027-01-01').cash).toBe(100000)
-    expect(cashState({ cash: 5000, cashDay: '2027-01-01' })).toMatchObject({ amount: 5000, day: '2027-01-01' })
+  const empty = acctOf([], [])
+  it('money entered counts for its own trading day only, never carried over', () => {
+    const cfg = { cash: { amount: 100000, day: '2027-01-01', at: 1000 } }
+    const e = effectiveAccount(empty, cfg, '2027-01-01', '2027-01-01')
+    expect(e.cash).toBe(100000); expect(e.typed.amount).toBe(100000)
+    const next = effectiveAccount(empty, cfg, '2027-01-04', '2027-01-04')
+    expect(next.cash).toBe(0); expect(next.typed.day).toBe('')
+    expect(cashState({ cash: 5000, cashDay: '2027-01-01' })).toMatchObject({ amount: 5000, day: '2027-01-01' })   // an older set-up
+    expect([parseSignedRupees('1,00,000'), parseSignedRupees('-20,000'), parseSignedRupees('− 5000'), parseSignedRupees('+7000'), parseSignedRupees('abc')]).toEqual([100000, -20000, -5000, 7000, NaN])
+    // more the same day adds up; on another day it starts again from what is entered
+    expect(addCash(cfg, 50000, '2027-01-01', 3000)).toMatchObject({ amount: 150000, day: '2027-01-01', adds: [[3000, 50000]] })
+    expect(addCash(cfg, 25000, '2027-01-04', 4000)).toEqual({ amount: 25000, day: '2027-01-04', at: 4000, adds: [[4000, 25000]] })
+    expect(addCash({}, 25000, '2027-01-04', 4000)).toMatchObject({ amount: 25000, day: '2027-01-04' })
+    // taken out below zero: nothing to invest, never a negative amount
+    expect(effectiveAccount(empty, { cash: addCash(cfg, -120000, '2027-01-01', 5000) }, '2027-01-01', '2027-01-01').cash).toBe(0)
   })
-  it('orders sent count as filled until the day’s tradebook is imported', () => {
+  it('the day’s orders spend its money at their limits; an earlier day’s orders count only as held', () => {
     const sent = { '2027-01-01': { batches: [{ at: 2000, orders: [['BUY', 'AAA', 500, 153], ['BUY', 'BBB', 10, 510]] }] } }
-    const cfg = { cash: { amount: 100000, day: '2027-01-01', at: 1000, known: [], before: [] }, sent }
-    const e = effectiveAccount(acctOf([], []), cfg, '2027-01-01')
-    expect(e.held).toEqual({ AAA: 500, BBB: 10 }); expect(e.cash).toBe(Math.floor(100000 - (76500 + 5100) * (1 + BUY_COST))); expect(e.pending).toHaveLength(2); expect(e.openDays).toEqual([])
-    // the next day, not imported yet: still counted, and the day is flagged
-    expect(effectiveAccount(acctOf([], []), cfg, '2027-01-04').openDays).toEqual(['2027-01-01'])
-    // imported: AAA filled, BBB did not: BBB is back as not held, the cash follows the real trade
+    const cfg = { cash: { amount: 100000, day: '2027-01-01', at: 1000 }, sent }
+    const e = effectiveAccount(empty, cfg, '2027-01-01', '2027-01-01')
+    expect(e.held).toEqual({ AAA: 500, BBB: 10 }); expect(e.pending).toHaveLength(2); expect(e.openDays).toEqual([])
+    expect(e.cash).toBe(Math.floor(100000 - grossBuy(500, 153) - grossBuy(10, 510)))
+    // the next trading day, not imported yet: still held, flagged, and the money of 1 Jan is gone
+    const n = effectiveAccount(empty, cfg, '2027-01-04', '2027-01-04')
+    expect(n.held).toEqual({ AAA: 500, BBB: 10 }); expect(n.openDays).toEqual(['2027-01-01']); expect(n.cash).toBe(0)
+    // imported: AAA filled, BBB did not; on its own day the filled one still spends the money, the unfilled one does not
     const a = acctOf([hold('AAA', 500)], [tx('01/01/2027', 'BUY', 'AAA', 500, 151)])
-    const e2 = effectiveAccount(a, cfg, '2027-01-04')
-    expect(e2.held).toEqual({ AAA: 500 }); expect(e2.unfilled.map((u) => u.sym)).toEqual(['BBB']); expect(e2.cash).toBe(Math.floor(100000 - 75500 * 1.0012))
-    // "nothing was placed": the day's orders do not count
-    expect(effectiveAccount(acctOf([], []), { ...cfg, sent: { '2027-01-01': { ...sent['2027-01-01'], none: true } } }, '2027-01-04').held).toEqual({})
+    const same = effectiveAccount(a, cfg, '2027-01-01', '2027-01-01')
+    expect(same.held).toEqual({ AAA: 500 }); expect(same.unfilled.map((u) => u.sym)).toEqual(['BBB']); expect(same.cash).toBe(Math.floor(100000 - grossBuy(500, 153)))
+    expect(effectiveAccount(a, cfg, '2027-01-04', '2027-01-04').cash).toBe(0)
+    // "nothing was placed": the day's orders do not count at all
+    const none = effectiveAccount(empty, { ...cfg, sent: { '2027-01-01': { ...sent['2027-01-01'], none: true } } }, '2027-01-01', '2027-01-01')
+    expect(none.held).toEqual({}); expect(none.cash).toBe(100000)
   })
-  it('cash typed after orders were sent is taken as Kite showed it (those orders already out)', () => {
-    const sent = { '2027-01-01': { batches: [{ at: 1000, orders: [['BUY', 'AAA', 500, 153]] }] } }
-    const cfg = { cash: { amount: 23500, day: '2027-01-01', at: 2000, known: [], before: [['BUY', 'AAA', '2027-01-01']] }, sent }
-    expect(effectiveAccount(acctOf([], []), cfg, '2027-01-01').cash).toBe(23500)
-    const a = acctOf([hold('AAA', 500)], [tx('01/01/2027', 'BUY', 'AAA', 500, 152)])
-    expect(effectiveAccount(a, cfg, '2027-01-04').cash).toBe(23500)
+  it('a rebalance: the day’s sales pay for its buys, sent the evening before or that morning, with or without new money', () => {
+    const a = acctOf([hold('AAA', 100)], [tx('01/12/2026', 'BUY', 'AAA', 100, 150)])
+    const sells = { at: 1, orders: [['SELL', 'AAA', 100, 200]] }, buys = { at: 2, orders: [['BUY', 'BBB', 40, 480]] }
+    const s1 = effectiveAccount(a, { sent: { '2027-01-04': { batches: [sells] } } }, '2027-01-04', '2027-01-04')
+    expect(s1.held).toEqual({}); expect(s1.cash).toBe(Math.floor(netSale(100, 200)))
+    const both = { '2027-01-04': { batches: [sells, buys] } }
+    expect(effectiveAccount(a, { sent: both }, '2027-01-04', '2027-01-04').cash).toBe(Math.floor(netSale(100, 200) - grossBuy(40, 480)))
+    const more = { cash: { amount: 10000, day: '2027-01-04', at: 3 }, sent: both }              // new money entered after the orders
+    expect(effectiveAccount(a, more, '2027-01-04', '2027-01-04').cash).toBe(Math.floor(10000 + netSale(100, 200) - grossBuy(40, 480)))
   })
 })
 
 describe('the orders', () => {
-  it('a typed ₹0 still counts the trades after it; an order sent before typing is matched once, on its own day', () => {
-    const a = accountFrom('P1', [hold('AAA', 0)], [tx('04/01/2027', 'BUY', 'AAA', 10, 100), tx('04/01/2027', 'SELL', 'AAA', 10, 120)])
-    expect(effectiveAccount(a, { cash: { amount: 0, day: '2027-01-01', at: 1, known: [], before: [] } }).cash).toBe(Math.floor(netSale(10, 120) - grossBuy(10, 100)))
-    const b = accountFrom('P1', [hold('AAA', 20)], [tx('01/01/2027', 'BUY', 'AAA', 10, 100), tx('04/01/2027', 'BUY', 'AAA', 10, 100)])
-    const c = { cash: { amount: 5000, day: '2027-01-01', at: 1, known: [], before: [['BUY', 'AAA', '2027-01-01']] } }
-    expect(effectiveAccount(b, c).cash).toBe(Math.floor(5000 - grossBuy(10, 100)))      // the 4 Jan buy is a new trade
-  })
-  it('money added any time, with orders out too: the orders stay counted, and the import settles it', () => {
-    expect([parseSignedRupees('1,00,000'), parseSignedRupees('-20,000'), parseSignedRupees('− 5000'), parseSignedRupees('+7000'), parseSignedRupees('abc')]).toEqual([100000, -20000, -5000, 7000, NaN])
-    const sent = { '2027-01-04': { batches: [{ at: 2000, orders: [['BUY', 'AAA', 500, 153]] }] } }
-    const cfg = { cash: { amount: 100000, day: '2027-01-04', at: 1000, known: [], before: [] }, sent }
-    const empty = accountFrom('P1', [], [])
-    expect(effectiveAccount(empty, cfg, '2027-01-04').cash).toBe(Math.floor(100000 - grossBuy(500, 153)))
-    const more = { ...cfg, cash: addCash(cfg, 50000, '2027-01-04', 3000) }                       // added while the buy is out
-    expect(more.cash).toMatchObject({ amount: 150000, day: '2027-01-04', at: 1000 }); expect(more.cash.adds).toEqual([[3000, 50000]])
-    expect(effectiveAccount(empty, more, '2027-01-04').cash).toBe(Math.floor(150000 - grossBuy(500, 153)))
-    const done = accountFrom('P1', [hold('AAA', 500)], [tx('04/01/2027', 'BUY', 'AAA', 500, 151)])  // imported: filled at ₹151
-    const e = effectiveAccount(done, more, '2027-01-05')
-    expect(e.pending).toHaveLength(0); expect(e.cash).toBe(Math.floor(150000 - grossBuy(500, 151)))
-    const out = { ...more, cash: addCash(more, -20000, '2027-01-05', 4000) }                     // taken out
-    expect(effectiveAccount(done, out, '2027-01-05').cash).toBe(Math.floor(130000 - grossBuy(500, 151)))
-    expect(addCash({}, 25000, '2027-01-05', 5000, done.txs)).toMatchObject({ amount: 25000, day: '2027-01-05', at: 0 })   // nothing counted yet: this is the cash
-  })
   it('first day: buys every holding in the book’s shares, never more than the cash', () => {
     const p = planOrders(rule(), { held: {}, cash: 1000000 })
     expect(p.firstDay).toBe(true); expect(p.mode).toBe('start'); expect(p.sells).toHaveLength(0); expect(p.buys).toHaveLength(5)
@@ -239,6 +224,16 @@ describe('the orders', () => {
     const hold2 = HOLD.filter((h) => h[0] !== 'DDD').concat([['EEE', 437.5, 400, 175000, 2]])
     const p = planOrders(rule({ hold: hold2 }), { held: { GOLDX: 3000, AAA: 1750, BBB: 350, CCC: 88 }, cash: 180000 })
     expect(p.mode).toBe('catchup'); expect(p.buys[0]).toMatchObject({ sym: 'EEE', group: 'fix', why: 'not bought yet', isNew: false })
+    expect(p.missing).toEqual([])
+    // the next day no money is entered (it is not carried over): no order, but the page is told what it needs
+    const hold3 = HOLD.concat([['FFF', 100, 500, 50000, 12]])
+    const q = planOrders(rule({ hold: hold3 }), { held: HELD, cash: 0 })
+    expect(q.buys).toHaveLength(0); expect(q.sells).toHaveLength(0); expect(q.missing.map((m) => m.sym)).toEqual(['FFF'])
+    const f = q.rows.find((r) => r.sym === 'FFF')
+    expect(q.missing[0].need).toBeCloseTo(grossBuy(f.target, limitPrice(f.px, 'BUY', 2)), 0)
+    const r = planOrders(rule({ hold: hold3 }), { held: HELD, cash: Math.ceil(q.missing[0].need) })   // that money entered
+    expect(r.buys.map((o) => o.sym)).toEqual(['FFF']); expect(r.missing).toEqual([])
+    expect(planOrders(rule(), { held: {}, cash: 1000 }).missing).toEqual([])          // the first day is the Start, not this
   })
   it('a stock the rule sold earlier is sold at today’s price; a stranger is left alone', () => {
     const p = planOrders(rule(), { held: { ...HELD, OLD: 10, HDFCBANK: 5 }, cash: 0, px: { HDFCBANK: 1700 } })

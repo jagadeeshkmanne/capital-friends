@@ -13,6 +13,8 @@
 .lt-warn b { color: #fbbf24; font-weight: 600 }
 .lt-warn.info { border-color: var(--border); background: var(--bg-inset); color: var(--text-muted) }
 .lt-link { font: inherit; font-size: 12px; font-weight: 600; color: #38bdf8; background: none; border: 0; padding: 0; margin-left: 6px; cursor: pointer; white-space: nowrap }
+.lt-ask { color: #fbbf24; font-weight: 600; white-space: nowrap }
+.lt-ask .lt-link { margin-left: 4px }
 .lt-link:hover { text-decoration: underline }
 .lt-link.first { margin-left: 0 }
 
@@ -53,6 +55,7 @@
 /* the account */
 .lt-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
 .lt-strip.five { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+.lt-strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .lt-mini { padding: 10px 12px; border-right: 1px solid var(--border-light); min-width: 0 }
 .lt-mini:last-child { border-right: 0 }
 .lt-ml { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); font-weight: 600 }
@@ -134,6 +137,8 @@
   .lt-strip.five .lt-mini:nth-child(3) { border-right: 1px solid var(--border-light) }
   .lt-strip:not(.five) .lt-mini:nth-last-child(-n+2), .lt-strip.five .lt-mini:last-child { border-bottom: 0 }
   .lt-strip.five .lt-mini:last-child { grid-column: 1 / -1; border-right: 0 }
+  .lt-strip.three .lt-mini:first-child { grid-column: 1 / -1; border-right: 0 }
+  .lt-strip.three .lt-mini:nth-child(2) { border-right: 1px solid var(--border-light) }
   .lt-table { display: none }
   .lt-rows { display: block }
   .lt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 9px 12px; border-top: 1px solid var(--border-light) }
@@ -159,6 +164,8 @@
 .lt-tab:hover { color: var(--text-secondary) }
 .lt-tab.on { color: var(--text-primary); border-bottom-color: #38bdf8 }
 .lt-tab:focus-visible { outline: 2px solid #38bdf8; outline-offset: -2px }
+.lt-tab .lt-ts { display: none }
+@media (max-width: 520px) { .lt-tab .lt-tl { display: none } .lt-tab .lt-ts { display: inline } .lt-tabs { justify-content: space-between } .lt-tab { flex: 1; justify-content: center; padding: 9px 6px } }
 .lt-cnt { font-size: 11px; font-weight: 700; background: rgba(251, 191, 36, .16); color: #fbbf24; border-radius: 9px; padding: 1px 7px }
 .lt .up { color: #34d399 }
 .lt .down { color: #fb7185 }
