@@ -1,0 +1,1 @@
+import{j as o}from"./useBudget-BXzLlYzR.js";import{bl as a}from"./main-DRfAvEfE.js";import{b as e}from"./react-2ofTjFv3.js";function s(){const t=e();return o.jsx("div",{style:{minHeight:"100vh",background:"var(--bg-main)"},children:o.jsx(a,{open:!0,onClose:()=>t("/")})})}export{s as default};
