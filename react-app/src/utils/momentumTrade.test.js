@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { grid, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
-  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, txKey, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees } from './momentumTrade'
+  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, txKey, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr } from './momentumTrade'
 
 // A small made-up book: four stocks at 17.5% each and gold at 30% (the rule's 70 / 30), ₹10 lakh on paper.
 const HOLD = [['GOLDX', 3000, 100, 300000, null], ['AAA', 1750, 100, 175000, 1], ['BBB', 350, 500, 175000, 4], ['CCC', 87.5, 2000, 175000, 9], ['DDD', 14.5833, 12000, 175000, 30]]
@@ -324,5 +324,20 @@ describe('Kite baskets', () => {
     const k = kiteOrders(p.buys.slice(0, 1), 'amo')[0]
     expect(k).toEqual({ variety: 'amo', tradingsymbol: p.buys[0].sym, exchange: 'NSE', transaction_type: 'BUY', order_type: 'LIMIT', product: 'CNC', quantity: p.buys[0].qty, price: p.buys[0].limit, validity: 'DAY', readonly: false, tag: 'cfrule' })
     expect(kiteOrders(p.sells, 'regular')[0]).toMatchObject({ variety: 'regular', transaction_type: 'SELL', tradingsymbol: 'OLD', quantity: 3 })
+  })
+})
+
+describe('the account as money', () => {
+  it('average cost, profit booked on a sale, a bonus that adds shares but no cost, and XIRR', () => {
+    const txs = [tx('01/01/2026', 'BUY', 'AAA', 100, 100), tx('01/06/2026', 'BUY', 'AAA', 100, 120), tx('01/09/2026', 'SELL', 'AAA', 50, 150), tx('01/01/2026', 'BUY', 'BBB', 10, 500)]
+    const a = accountFrom('P1', [hold('AAA', 150), hold('BBB', 20)], txs, { units: [['2026-10-01', 'BBB', 0.5]] })   // BBB 1:1 bonus
+    const v = holdingsView(a, (s) => ({ AAA: 140, BBB: 260 })[s], '2027-01-01')
+    const A = v.rows.find((r) => r.sym === 'AAA'), B = v.rows.find((r) => r.sym === 'BBB')
+    expect(A).toMatchObject({ shares: 150, cost: 16500, avg: 110, value: 21000, ret: 4500 })      // 22000 cost, 50 sold at the 110 average
+    expect(v.booked).toBeCloseTo(50 * 150 - 50 * 110, 6)
+    expect(B).toMatchObject({ shares: 20, cost: 5000, avg: 250, value: 5200 })
+    expect(v.invested).toBe(21500); expect(v.value).toBe(26200); expect(v.ret).toBe(4700)
+    expect(v.xirr).toBeGreaterThan(0.2); expect(v.xirr).toBeLessThan(0.4)
+    expect(xirr([['2026-01-01', -100], ['2027-01-01', 110]])).toBeCloseTo(0.1, 3)
   })
 })

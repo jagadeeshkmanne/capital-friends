@@ -151,3 +151,14 @@
   .lt-mini.acct .lt-ms { white-space: nowrap }
   .lt-mini .lt-sel { width: 100%; height: 30px; margin-top: 2px }
 }
+
+/* tabs: Today / This month's stocks / Your holdings */
+.lt-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-light); margin: 2px 0 10px; overflow-x: auto; scrollbar-width: none }
+.lt-tabs::-webkit-scrollbar { display: none }
+.lt-tab { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px }
+.lt-tab:hover { color: var(--text-secondary) }
+.lt-tab.on { color: var(--text-primary); border-bottom-color: #38bdf8 }
+.lt-tab:focus-visible { outline: 2px solid #38bdf8; outline-offset: -2px }
+.lt-cnt { font-size: 11px; font-weight: 700; background: rgba(251, 191, 36, .16); color: #fbbf24; border-radius: 9px; padding: 1px 7px }
+.lt .up { color: #34d399 }
+.lt .down { color: #fb7185 }

@@ -269,7 +269,7 @@ export function effectiveAccount(acct, cfg = {}, listDay = '') {
       pending.push({ day: D, side, sym: s, qty, limit, at: b.at })
       held[s] = Math.max(0, (held[s] || 0) + (side === 'BUY' ? qty : -qty))
       if (!held[s]) delete held[s]
-      if (!(c.at > 0) || b.at > c.at) cash += side === 'BUY' ? -grossBuy(qty, limit) : netSale(qty, limit)
+      if (!(c.at > 0) || b.at >= c.at) cash += side === 'BUY' ? -grossBuy(qty, limit) : netSale(qty, limit)   // sent at or after the typing
       if (D < listDay) openDays.add(D)
     }))
   })
@@ -396,6 +396,41 @@ export function planOrders(rule, account, opts = {}) {
     : !S.length && cash >= minTopUp && !fixWhy.has('not bought yet') ? 'topup' : groups.has('fix') ? 'catchup' : 'topup'
   return { value, cash, parts, bookParts, rows, sells: S, buys: B, byHand, skipped, soonOut, foreign, noPrice, sleeve,
     sellAmount: r2(sAmt), buyAmount: r2(bAmt), buyCost: r2(-net(B)), sellNet: r2(net(S)), cashAfter: r2(cash + net(S) + net(B) + handNet), firstDay, largest: far ? { sym: far.sym, value: Math.abs(far.target - far.held) * far.px } : null, mode }
+}
+
+/** XIRR of dated cash flows [[iso day, ₹]] (money in below zero, money out or the value now above zero); null if none. */
+export function xirr(flows) {
+  if (flows.length < 2) return null
+  const t0 = Date.parse(flows[0][0] + 'T00:00:00Z')
+  const f = (r) => flows.reduce((x, [d, a]) => x + a / (1 + r) ** ((Date.parse(d + 'T00:00:00Z') - t0) / 864e5 / 365), 0)
+  let lo = -0.99, hi = 10
+  if (f(lo) * f(hi) > 0) return null
+  for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m }
+  return (lo + hi) / 2
+}
+
+/**
+ * The account's holdings as money, like the Mutual Funds page: each stock's shares (after splits and bonuses), what it
+ * cost (average cost: a sale takes out its share of the cost), its value at the last price, and the whole account's
+ * invested, value, returns, profit booked on sales and XIRR (the trades as cash flows and the value today).
+ *   px: (sym) => last price
+ */
+export function holdingsView(acct, px, today) {
+  const by = {}
+  ;[...acct.txs].sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0)).forEach((t) => {
+    const r = by[t.sym] || (by[t.sym] = { qty: 0, cost: 0, booked: 0, first: t.day })
+    if (t.type === 'BUY') { r.qty += t.qty; r.cost += t.amount }
+    else if (r.qty > 0) { const q = Math.min(t.qty, r.qty), c = (r.cost * q) / r.qty; r.booked += (t.amount * q) / t.qty - c; r.cost -= c; r.qty -= q }
+  })
+  const rows = Object.entries(acct.held).filter(([, q]) => q > 0).map(([sym, shares]) => {
+    const r = by[sym] || { cost: 0, first: '' }, price = px(sym) || 0, value = shares * price
+    return { sym, shares, cost: r.cost, avg: shares ? r.cost / shares : 0, price, value, ret: value - r.cost, retPct: r.cost > 0 ? (value / r.cost - 1) * 100 : null, since: r.first }
+  })
+  const sum = (k) => rows.reduce((x, r) => x + r[k], 0)
+  const invested = sum('cost'), value = sum('value'), booked = Object.values(by).reduce((x, r) => x + r.booked, 0)
+  const flows = [...acct.txs].sort((x, y) => (x.day < y.day ? -1 : 1)).map((t) => [t.day, t.type === 'BUY' ? -t.amount : t.amount])
+  return { rows, invested, value, ret: value - invested, retPct: invested > 0 ? (value / invested - 1) * 100 : null, booked, firstDay: flows[0]?.[0] || '',
+    xirr: rows.length && flows.length ? xirr([...flows, [today, value]]) : null }
 }
 
 /** Buys that fit the money. Each starts at its whole-share target; while they cost more than the money, one share comes

@@ -5,7 +5,7 @@ import PageLoading from '../components/PageLoading'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { getPaperBook } from '../services/api'
-import { ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, istNow, marketWindow, parseRupees, parseSignedRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
+import { ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, parseSignedRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
 import './momentum-trade.css'
 
 // Hidden page (/momentum-trade), the owner only: the stock rule (book H) as orders for his own Zerodha account.
@@ -49,6 +49,7 @@ export default function MomentumTradePage() {
   const [addText, setAddText] = useState(null)          // the add-money box while it is open
   const [keyText, setKeyText] = useState(null)          // the Kite key box while it is open
   const [showAll, setShowAll] = useState(false)
+  const [tab, setTab] = useState(null)                  // 'holdings' | 'stocks' | 'today' (the orders); null = by what there is to do
   const [pickPf, setPickPf] = useState(false)
   const [ownAdd, setOwnAdd] = useState(null)            // { sym, qty } while adding own shares
   const [making, setMaking] = useState('')              // the portfolio being made: '' | 'busy' | an error
@@ -174,10 +175,11 @@ export default function MomentumTradePage() {
   // the steps: sell, buy, then bring the app up to date
   const steps = []
   const undo = (side) => lastBatch && lastBatch.orders?.[0]?.[0] === side && <> · <button type="button" className="lt-link" onClick={undoLast}>not placed in Kite? Undo</button></>
+  // what was sent stays listed (with its undo) above what is still to send, so a basket never placed in Kite can be undone
+  if (sentSells.length) steps.push({ key: 'sold', done: true, title: `${plural(sentSells.length, 'sale')} sent to Kite`, sub: <>{lakh(sum(sentSells))} · at {lastAt(sentSells)}{undo('SELL')}</> })
   if (sellB.length) steps.push({ key: 'sell', title: `Sell ${plural(sells.length, what(sells))}`, sub: `${lakh(sum(sells))} · ${block && !waitList ? block.replace(/\.$/, '') : sellB.length > 1 ? `10 orders at a time, so ${sellB.length} taps` : 'opens Kite, orders filled in'}`, acts: sellB.map((b) => kiteBtn(b, !!block)) })
-  else if (sentSells.length) steps.push({ key: 'sell', done: true, title: `${plural(sentSells.length, 'sale')} sent to Kite`, sub: <>{lakh(sum(sentSells))} · at {lastAt(sentSells)}{undo('SELL')}</> })
+  if (sentBuys.length) steps.push({ key: 'bought', done: true, title: `${plural(sentBuys.length, 'buy', 'buys')} sent to Kite`, sub: <>{lakh(sum(sentBuys))} · at {lastAt(sentBuys)}{undo('BUY')}</> })
   if (buyB.length) steps.push({ key: 'buy', title: `Buy ${plural(buys.length, what(buys))}`, sub: `${lakh(sum(buys))} · ${buyWhy || (buyB.length > 1 ? `10 orders at a time, so ${buyB.length} taps` : 'opens Kite, orders filled in')}`, acts: buyB.map((b) => kiteBtn(b, !!block || !!buyWhy, buyWhy)) })
-  else if (sentBuys.length) steps.push({ key: 'buy', done: true, title: `${plural(sentBuys.length, 'buy', 'buys')} sent to Kite`, sub: <>{lakh(sum(sentBuys))} · at {lastAt(sentBuys)}{undo('BUY')}</> })
   if (steps.length || eff.openDays.length) steps.push({ key: 'import', title: 'Update the app', sub: 'Import the day’s Zerodha tradebook after the market closes',
     acts: [<Link key="imp" to="/investments/stocks/import-trades" className="lt-btn plain">Import tradebook</Link>] })
   if (eff.openDays.length) steps.unshift(steps.pop())            // an earlier day still open: the import comes first
@@ -190,7 +192,7 @@ export default function MomentumTradePage() {
     : missingPf ? ['act', 'Choose the portfolio']
     : noCash ? ['act', 'Type your cash to start']
     : !orders.length && sentOrders.length ? ['ok', 'Sent to Kite · import tonight']
-    : plan.mode === 'none' && !checkOrders.length ? ['ok', 'Nothing to do today']
+    : plan.mode === 'none' && !checkOrders.length ? ['ok', 'No orders today']
     : plan.mode === 'start' ? ['act', `Start · ${plural(orders.length, 'order')}`]
     : plan.mode === 'topup' ? ['act', `Invest spare cash · ${plural(orders.length, 'order')}`]
     : plan.mode === 'catchup' ? ['act', `Catch up · ${plural(orders.length, 'order')}`]
@@ -227,7 +229,7 @@ export default function MomentumTradePage() {
   const cashTip = !typed.day ? '' : `Counted from ${typed.day === today ? 'today' : shortDay(typed.day)}: what you typed${(typed.adds || []).length ? ' and added' : ''}, less the trades and orders since${addedToday ? `. ${addedToday > 0 ? 'Added' : 'Taken out'} today: ${inr(Math.abs(addedToday))}` : ''}`
   const cashSub = () => {
     if (addText !== null) return <span className="lt-wrap">the amount added to Kite; a minus sign for money taken out</span>
-    if (cashText !== null || noCash) return 'the money in Kite meant for the rule'
+    if (cashText !== null || noCash) return <span className="lt-wrap">the money in Kite meant for the rule</span>
     const lockNote = 'Orders are out: Kite’s cash moves as they fill. Edit it to what Kite shows after importing the day’s tradebook; money added goes in with “+ Add money”.'
     const add = <button type="button" className="lt-link first" onClick={() => setAddText('')}>+ Add money</button>
     if (cashLocked) return <>{add}<span className="lt-pf lt-dim" title={lockNote}>&nbsp;· orders out</span></>
@@ -264,6 +266,8 @@ export default function MomentumTradePage() {
   const ruleShare = { stock: rule.split.FUND, gold: rule.split.GOLD, liquid: rule.split.LIQ }
   const hasLiquid = (rule.split.LIQ || 0) >= 0.01 || plan.parts.liquid > 0
   const mini = (l, v, sub, cls = '') => <div className={`lt-mini ${cls}`} key={l}><div className="lt-ml">{l}</div><div className="lt-mv">{v}</div><div className="lt-ms">{sub}</div></div>
+  // the split is checked on the first trading day of each week: while today's list is still to come, that can be its own day
+  const nextCheck = waitList && listDay >= today && new Date(listDay + 'T00:00:00Z').getUTCDay() === 1 ? listDay : nextMonday(today > listDay ? today : listDay)
   const nextList = !waitList && rule.kind === 'rebalance' ? monthAfter(listDay) : data.next_rebalance && data.next_rebalance >= listDay ? data.next_rebalance : monthAfter(listDay)
   const soonOut = plan.soonOut.map((x) => x.sym)
   const stay = plan.rows.filter((r) => !r.order && !r.skip)
@@ -291,6 +295,66 @@ export default function MomentumTradePage() {
       </tbody></table></div>
       <div className="lt-rows">{plan.rows.map((r) => <div className="lt-row" key={r.sym}><div className="a">{r.sym}</div><div className="q">{num(r.held)} of {num(r.target)}</div><div className="c">{kindWord(r.kind) || (r.rank ? `rank ${r.rank}` : '')}</div><div className="d">{rowWhat(r)}</div></div>)}</div>
     </div>)
+
+  // ---- this month's stocks: the rule's holdings after today's trades, with what the paper book paid and made
+  const bk = data.books?.H || {}
+  const bh = Object.fromEntries((bk.holdings || []).map((h) => [h[0], h]))
+  const ranked = rule.targets.some((t) => t.kind === 'stock' && t.rank != null)
+  const kOrd = (r) => (r.kind === 'liquid' ? 3e6 : r.kind === 'gold' ? 2e6 : r.rank ?? 1e6)
+  const month = rule.targets.map((t) => {
+    const h = bh[t.sym], last = t.px || h?.[3] || 0, buy = h?.[2] || 0
+    return { sym: t.sym, kind: t.kind, rank: t.rank, w: t.w, since: h?.[8] || '', buy, last, ret: buy > 0 && last > 0 ? (last / buy - 1) * 100 : null,
+      isNew: rule.ruleTrades[t.sym]?.side === 'BUY' && !h, goes: t.kind === 'stock' && (t.rank > KEEP || (ranked && t.rank == null)) }
+  }).sort((x, y) => kOrd(x) - kOrd(y) || (x.sym < y.sym ? -1 : 1))
+  const outToday = rule.source === 'ahead' ? (bk.holdings || []).map((h) => h[0]).filter((x) => !rule.targets.some((t) => t.sym === x) && x !== 'LIQUIDCASE') : []
+  const picked = rule.kind === 'rebalance' && !waitList ? listDay : [...(bk.trades || [])].reverse().find((t) => /monthly/i.test(t[6] || ''))?.[0] || ''
+  const nStocks = month.filter((r) => r.kind === 'stock').length
+  const tone = (v) => (v == null ? '' : v >= 0 ? 'up' : 'down')
+  const pct1 = (v) => (v == null ? '–' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`)
+  const mName = (r) => (r.kind === 'gold' ? 'gold' : r.kind === 'liquid' ? 'liquid fund' : r.rank ? `rank ${r.rank}` : 'out of the ranking')
+  const mTag = (r) => [r.isNew ? 'new today' : '', r.goes ? 'goes at the next pick' : ''].filter(Boolean).join(' · ')
+  const stocksTab = (
+    <div className="lt-card">
+      <div className="lt-hd"><h3>This month’s stocks · {nStocks}{month.some((r) => r.kind !== 'stock') ? ' + gold' : ''}</h3>
+        <span className="lt-as">{picked ? <>Picked {dayLabel(picked)} · </> : ''}next pick <b>{dayLabel(nextList)}</b></span></div>
+      <div className="lt-scroll"><table className="lt-table"><thead><tr><th>Holding</th><th>Share</th><th>Since</th><th>Bought at</th><th>Last close</th><th>Return</th></tr></thead><tbody>
+        {month.map((r) => <tr key={r.sym}><td><span className="lt-sym">{r.sym}</span><span className="lt-why">{[mName(r), mTag(r)].filter(Boolean).join(' · ')}</span></td>
+          <td>{(r.w * 100).toFixed(1)}%</td><td>{r.since ? shortDay(r.since) : r.isNew ? 'today' : '–'}</td><td>{r.buy ? px2(r.buy) : '–'}</td><td>{r.last ? px2(r.last) : '–'}</td><td className={tone(r.ret)}>{pct1(r.ret)}</td></tr>)}
+      </tbody></table></div>
+      <div className="lt-rows">{month.map((r) => <div className="lt-row" key={r.sym}><div className="a">{r.sym}</div><div className={`q ${tone(r.ret)}`}>{pct1(r.ret)}</div>
+        <div className="c">{[mName(r), `${(r.w * 100).toFixed(1)}%`, mTag(r)].filter(Boolean).join(' · ')}</div><div className="d">{r.since ? `since ${shortDay(r.since)}` : r.isNew ? 'new today' : ''}</div></div>)}</div>
+      {outToday.length > 0 && <div className="lt-more note"><span>Sold today: {outToday.join(', ')}.</span></div>}
+      <div className="lt-more note"><span>The rule’s paper book{rule.source === 'ahead' ? ` after the ${dayLabel(listDay)} trades` : ''}: return is from the price it paid to the last close. Your own prices are under Your holdings.</span></div>
+    </div>)
+
+  // ---- your holdings: the Momentum portfolio as money (imported trades only), like the Mutual Funds page
+  const hv = holdingsView(acct, (x) => rule.px[x] || acct.px[x] || 0, today)
+  const hvRows = [...hv.rows].sort((x, y) => y.value - x.value)
+  const holdingsTab = !portfolio ? (
+    <div className="lt-card"><div className="lt-okbox"><div className="tick idle">…</div><div className="a">No portfolio yet</div><div className="b">Create or choose the Momentum portfolio above; its holdings show here once the day’s tradebook is imported.</div></div></div>
+  ) : !hvRows.length ? (
+    <div className="lt-card"><div className="lt-okbox"><div className="tick idle">…</div><div className="a">No holdings yet</div><div className="b">After your first buys fill, import the day’s Zerodha tradebook into {portfolio.portfolioName} (Stocks → Import trades); they show here then.</div></div></div>
+  ) : (<>
+    <div className="lt-card lt-strip five">
+      {mini('Current value', inr(hv.value), <>{plural(hvRows.length, 'holding')}</>)}
+      {mini('Invested', inr(hv.invested), 'what they cost')}
+      {mini('Returns', <span className={tone(hv.ret)}>{hv.ret >= 0 ? '+' : '−'}{inr(Math.abs(hv.ret))}</span>, <span className={tone(hv.retPct)}>{pct1(hv.retPct)}</span>)}
+      {mini('Booked on sales', inr(hv.booked), 'profit from shares sold')}
+      {mini('XIRR', hv.xirr == null || !hv.firstDay || daysBetween(hv.firstDay, today) < 365 ? '–' : pct1(hv.xirr * 100), hv.firstDay && daysBetween(hv.firstDay, today) < 365 ? 'shown after a year' : 'a year, on the trades')}
+    </div>
+    <div className="lt-card">
+      <div className="lt-scroll"><table className="lt-table"><thead><tr><th>Stock</th><th>Shares</th><th>Avg cost</th><th>Last price</th><th>Invested</th><th>Value</th><th>Returns</th></tr></thead><tbody>
+        {hvRows.map((r) => <tr key={r.sym}><td><span className="lt-sym">{r.sym}</span><span className="lt-why">{r.since ? `since ${shortDay(r.since)}` : ''}</span></td><td>{num(r.shares)}</td><td>{px2(r.avg)}</td><td>{r.price ? px2(r.price) : '–'}</td><td>{inr(r.cost)}</td><td>{inr(r.value)}</td>
+          <td className={tone(r.ret)}>{r.ret >= 0 ? '+' : '−'}{inr(Math.abs(r.ret))} <span className="lt-dim">{pct1(r.retPct)}</span></td></tr>)}
+      </tbody></table></div>
+      <div className="lt-rows">{hvRows.map((r) => <div className="lt-row" key={r.sym}><div className="a">{r.sym}</div><div className={`q ${tone(r.ret)}`}>{r.ret >= 0 ? '+' : '−'}{inr(Math.abs(r.ret))}</div>
+        <div className="c">{num(r.shares)} sh · avg {px2(r.avg)} · now {r.price ? px2(r.price) : '–'}</div><div className={`d ${tone(r.retPct)}`}>{inr(r.value)} · {pct1(r.retPct)}</div></div>)}</div>
+      {eff.pending.length > 0 && <div className="lt-more note"><span>Orders sent to Kite show here after you import the day’s tradebook.</span></div>}
+    </div>
+  </>)
+  // opens on the orders when there is something to place, else on the holdings (this month's stocks for an empty account)
+  const tabNow = tab || (orders.length + handRows.length > 0 && !missingPf ? 'today' : hvRows.length ? 'holdings' : 'stocks')
+  const tabs = [['holdings', 'Your holdings'], ['stocks', 'This month’s stocks'], ['today', 'Orders to place']]
 
   return (
     <div className="lt">
@@ -332,14 +396,6 @@ export default function MomentumTradePage() {
           {keyText !== null && cfg.kiteKey && <button type="button" className="lt-link" onClick={() => setKeyText(null)}>Cancel</button>}</div>
       </div>}
 
-      {steps.length > 0 && !missingPf && <div className="lt-steps">
-        {steps.map((s, i) => (
-          <div key={s.key} className={`lt-step ${s.key === nowKey ? 'now' : s.done ? 'done' : 'wait'}${(s.acts || []).length > 1 ? ' multi' : ''}`}>
-            <div className="lt-num">{s.done ? <Check size={15} /> : i + 1}</div><div className="lt-st">{s.title}</div><div className="lt-ss">{s.sub}</div>
-            <div className="lt-acts">{s.done ? null : s.acts}</div>
-          </div>))}
-      </div>}
-
       <div className={`lt-card lt-strip${hasLiquid ? ' five' : ''}`}>
         {mini('Account', inr(plan.value), pickPf
           ? <select className="lt-sel" autoFocus aria-label="The portfolio this account is in" value={portfolio ? portfolio.portfolioId : ''} onChange={(e) => { linkPf(e.target.value); setPickPf(false) }} onBlur={() => setPickPf(false)}>
@@ -352,6 +408,17 @@ export default function MomentumTradePage() {
         {hasLiquid && mini('Liquid fund', inr(plan.parts.liquid), <>{share('liquid')} now · rule <b>{pc(ruleShare.liquid)}</b></>)}
         {mini('Cash in Kite', addText !== null ? addBox : cashText !== null || noCash ? cashBox(cashText !== null && !noCash) : <span title={cashTip}>{inr(eff.cash)}</span>, cashSub(), 'acct')}
       </div>
+
+      <div className="lt-tabs" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tabNow === k} className={`lt-tab${tabNow === k ? ' on' : ''}`} onClick={() => setTab(k)}>{l}{k === 'today' && orders.length + handRows.length > 0 ? <span className="lt-cnt">{orders.length + handRows.length}</span> : null}</button>)}</div>
+
+      {tabNow === 'today' && <>
+      {steps.length > 0 && !missingPf && <div className="lt-steps">
+        {steps.map((s, i) => (
+          <div key={s.key} className={`lt-step ${s.key === nowKey ? 'now' : s.done ? 'done' : 'wait'}${(s.acts || []).length > 1 ? ' multi' : ''}`}>
+            <div className="lt-num">{s.done ? <Check size={15} /> : i + 1}</div><div className="lt-st">{s.title}</div><div className="lt-ss">{s.sub}</div>
+            <div className="lt-acts">{s.done ? null : s.acts}</div>
+          </div>))}
+      </div>}
 
       {!missingPf && orders.length + handRows.length > 0 ? (
         <div className="lt-card">
@@ -382,7 +449,7 @@ export default function MomentumTradePage() {
       ) : (
         <div className="lt-card">
           <div className="lt-okbox"><div className={`tick${noCash ? ' todo' : waitList || oldClose || missingPf ? ' idle' : ''}`}>{noCash ? '₹' : waitList || oldClose || missingPf ? '…' : <Check size={18} />}</div>
-            <div className="a">{missingPf ? 'Choose the portfolio' : waitList ? 'Waiting for today’s list' : oldClose ? 'Check the morning run' : noCash ? 'Type the cash for the rule' : sentOrders.length ? 'Everything for today is sent to Kite' : 'Nothing to do today'}</div>
+            <div className="a">{missingPf ? 'Choose the portfolio' : waitList ? 'Waiting for today’s list' : oldClose ? 'Check the morning run' : noCash ? 'Type the cash for the rule' : sentOrders.length ? 'Everything for today is sent to Kite' : 'No orders to place today'}</div>
             <div className="b">{missingPf ? 'The portfolio chosen for this account is not in the app any more: choose it under Account, then the orders show here.'
               : waitList ? 'The morning run makes it by 7:45 am on a trading day; the orders show here then. Nothing to send before that.'
               : oldClose ? `This list was worked out from the ${dayLabel(rule.asof)} close. The orders show once a list from the last close is in.`
@@ -391,7 +458,7 @@ export default function MomentumTradePage() {
               : <>Your account matches the rule: {pc(rule.split.FUND)} stocks, {pc(rule.split.GOLD)} gold{(rule.split.LIQ || 0) >= 0.01 ? `, ${pc(rule.split.LIQ)} liquid fund` : ''}.{plan.largest ? ` Largest difference ${inr(plan.largest.value)} (${plan.largest.sym}).` : ''}{eff.cash >= 1 && eff.cash < MIN_TOPUP ? ` Spare cash under ${inr(MIN_TOPUP)} waits for the next rule trade.` : ''}{soonOut.length ? ` ${soonOut.join(', ')} ${soonOut.length === 1 ? 'is' : 'are'} below rank ${KEEP}: not bought now, as the next rebalance sells ${soonOut.length === 1 ? 'it' : 'them'}; that part waits as cash.` : ''}{plan.skipped.length ? ` ${plan.skipped.map((k) => k.sym).join(', ')}: one share costs more than twice its part, so not bought.` : ''}</>}</div>
           </div>
           <div className="lt-more"><span>Next list of stocks</span><b>{dayLabel(nextList)}, by 7:45 am</b></div>
-          <div className="lt-more"><span>Next check of the stocks / gold split</span><b>{dayLabel(nextMonday(today > listDay ? today : listDay))}</b></div>
+          <div className="lt-more"><span>Next check of the stocks / gold split</span><b>{dayLabel(nextCheck)}</b></div>
           {!plan.firstDay && <button type="button" className="lt-more btn" onClick={() => setShowAll((v) => !v)}><span>Your account against the rule, holding by holding</span><b className="sky">{showAll ? 'Hide' : 'Show'} {showAll ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</b></button>}
           {showAll && !plan.firstDay && detail}
         </div>
@@ -410,6 +477,10 @@ export default function MomentumTradePage() {
           {!ownList.length && !ownAdd && <span className="lt-dim">None. Add a stock only if some of its shares in this portfolio are yours, not the rule’s.</span>}
         </div>
       </div>}
+
+      </>}
+      {tabNow === 'stocks' && stocksTab}
+      {tabNow === 'holdings' && holdingsTab}
 
       <p className="lt-note">You approve every order in Kite yourself; this page never places one. Limit orders near the last close: one that does not fill shows here again the next morning. {data.ahead?.made && rule.source === 'ahead' ? `List made ${madeLabel(data.ahead.made)} from the ${dayLabel(rule.asof)} close. ` : ''}Rule output, not advice.
         {cfg.kiteKey && keyText === null && <button type="button" className="lt-link" onClick={() => { setKeyText(''); setTimeout(() => keyBox.current?.focus(), 60) }}>Change the Kite key</button>}</p>
