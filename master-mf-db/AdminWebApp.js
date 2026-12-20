@@ -34,9 +34,16 @@ function doPost(e) {
   var secret = body.secret;
   var action = body.action;
 
-  // Paper-trading snapshot from the scheduled run (see PaperBook.js): no secret, fixed shape only
+  // Paper-trading snapshot from the scheduled run (see PaperBook.js), fixed shape only. From 20 Dec 2026 the app's
+  // Live trade page turns it into orders for a real account, so once PAPER_TOKEN is set in Script properties only a post
+  // that carries it is saved (the morning job sends it from its GitHub secret). Until it is set, posts are saved as
+  // before and the snapshot is marked as not guarded, which the page shows.
   if (action === 'paperSave') {
-    return _runAction('paperSave', function() { return paperSave_(body.data); });
+    var paperToken = PropertiesService.getScriptProperties().getProperty('PAPER_TOKEN');
+    if (paperToken && body.token !== paperToken) {
+      return _jsonResponse({ success: false, error: 'Unauthorized' });
+    }
+    return _runAction('paperSave', function() { return paperSave_(body.data, !!paperToken); });
   }
 
   // --- Validate secret ---

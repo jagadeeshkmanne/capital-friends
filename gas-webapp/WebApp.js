@@ -205,7 +205,10 @@ function routeAction(action, params, userRecord) {
 
     case 'admin:paper-book':   // research page: the paper-trading books (admin + the research viewers)
       if (!isResearchViewer_()) throw new Error('Not available');
-      return getPaperBook_();
+      var paperBook = getPaperBook_();
+      // today's orders (paper.py look_ahead) are for the owner's Momentum trade page only, not for the research viewers
+      if (paperBook && Session.getActiveUser().getEmail() !== CONFIG.adminEmail) delete paperBook.ahead;
+      return paperBook;
 
     case 'admin:research-viewers':   // admin only: who else may open the research pages (comma-separated emails in a script property)
       if (Session.getActiveUser().getEmail() !== CONFIG.adminEmail) throw new Error('Not available');

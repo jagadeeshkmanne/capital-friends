@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import {
   Home, PieChart, CandlestickChart, Layers, Gem, Target, Bell, ClipboardCheck, Users, HandCoins, Banknote, ShieldCheck,
-  CreditCard, Settings, MessageSquareText, TrendingUp, CalendarCheck, BookUser, LineChart, FlaskConical, Compass, Inbox, ChevronDown, Wrench, ShieldPlus,
+  CreditCard, Settings, MessageSquareText, TrendingUp, CalendarCheck, BookUser, LineChart, FlaskConical, Compass, Inbox, ChevronDown, Wrench, ShieldPlus, ArrowLeftRight,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { openFeedback } from './FeedbackForm'
@@ -38,6 +38,7 @@ const GROUPS = [
 export { GROUPS as NAV_GROUPS }   // the phone's Menu page lists the same groups
 export const ADMIN_PAGES = [['/admin/paper', 'Stock rule', LineChart, '#a3e635'], ['/admin/fund-rule', 'Fund rule', FlaskConical, '#38bdf8'], ['/admin/found-us', 'Found us', Compass, '#34d399'], ['/admin/feedback', 'Feedback page', Inbox, '#a78bfa'], ['/admin/users', 'Users', Users, '#f472b6']]
 export const RESEARCH_PAGES = ADMIN_PAGES.slice(0, 2)   // research viewers: the two rule pages only
+export const TRADE_PAGE = ['/momentum-trade', 'Momentum trade', ArrowLeftRight, '#fbbf24']   // the owner's own account: its own menu item, never shared
 
 // ── page override: a page with its own side panel asks for the thin strip ('rail') or no menu ('hidden') ──
 let override = null
@@ -108,6 +109,7 @@ export default function SideNav() {
         <button type="button" className="sm-more" onClick={() => navRef.current?.scrollBy({ top: 220, behavior: 'smooth' })} aria-label="More pages below">More pages <ChevronDown size={14} /></button>
       )}
       <div className="sm-foot">
+        {isAdmin && <div className="sm-adm sm-trade">{row(TRADE_PAGE)}</div>}
         {admin.length > 0 && <div className="sm-adm">{row([admin[0][0], isAdmin ? 'Admin · only you' : 'Research', Wrench, '', ['/admin']])}</div>}
         <button type="button" id="cf-feedback-btn" className="sm-it" onClick={() => openFeedback('rate')} title="Help & Feedback: report a problem, share an idea or rate the app">
           <MessageSquareText size={18} /><span className="sm-t">Help &amp; Feedback</span>

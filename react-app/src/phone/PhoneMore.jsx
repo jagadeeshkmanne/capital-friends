@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext'
 import DonateDialog from '../components/DonateDialog'
 import { openFeedback } from '../components/FeedbackForm'
 import { YOUTUBE_URL, LINKEDIN_URL } from '../components/FollowCard'
-import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES, AREA_OF } from '../components/SideNav'
+import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES, TRADE_PAGE, AREA_OF } from '../components/SideNav'
 import { useCanTakeOut } from '../hooks/useBudget'
 import { usePlanChecks } from '../hooks/usePlanChecks'
 
@@ -48,6 +48,10 @@ export default function PhoneMore() {
   const group = (key) => NAV_GROUPS.find((g) => g.key === key)?.items || []
   return (
     <div className="cf-menu pb-8">
+      {isAdmin && (<>
+        <Head>Trading · only you</Head>
+        <div className="cf-menu-grid"><Tile label={TRADE_PAGE[1]} I={TRADE_PAGE[2]} c={TRADE_PAGE[3]} onClick={() => navigate(TRADE_PAGE[0])} /></div>
+      </>)}
       {admin.length > 0 && (<>
         <Head>{isAdmin ? 'Admin · only you' : 'Research · shared with you'}</Head>
         <div className="cf-menu-grid">{tiles(admin)}</div>

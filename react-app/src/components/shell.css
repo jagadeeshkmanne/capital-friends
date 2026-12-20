@@ -120,6 +120,8 @@
 .sm-set { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-light) }
 .sm-adm .sm-it, .sm-adm .sm-it svg { color: #38bdf8 }
 .sm-adm .sm-it.on { color: var(--text-primary) }
+.sm-adm.sm-trade .sm-it, .sm-adm.sm-trade .sm-it svg { color: #fbbf24 }
+.sm-adm.sm-trade .sm-it.on { color: var(--text-primary) }
 
 /* the admin pages' own tab row (one menu item opens them; this switches between them) */
 .adm-tabs { display: flex; gap: 2px; margin: -2px 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none }

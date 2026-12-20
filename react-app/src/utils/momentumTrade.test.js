@@ -1,0 +1,328 @@
+import { describe, it, expect } from 'vitest'
+import { grid, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
+  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, txKey, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees } from './momentumTrade'
+
+// A small made-up book: four stocks at 17.5% each and gold at 30% (the rule's 70 / 30), ₹10 lakh on paper.
+const HOLD = [['GOLDX', 3000, 100, 300000, null], ['AAA', 1750, 100, 175000, 1], ['BBB', 350, 500, 175000, 4], ['CCC', 87.5, 2000, 175000, 9], ['DDD', 14.5833, 12000, 175000, 30]]
+const snapOf = (ahead, over = {}) => ({
+  updated: '2026-12-31', next_rebalance: '2027-01-01',
+  books: { H: { nav: 1000000, split: { FUND: 0.7, GOLD: 0.3, LIQ: 0 }, holdings: HOLD.map((h) => [h[0], h[1], h[2], h[2], h[3], 0, h[3] / 10000, h[4], '2026-12-01']),
+    trades: [['2026-10-02', 'BUY', 'OLD', 10, 30, 300, 'monthly rebalance'], ['2026-12-01', 'BUY', 'AAA', 1750, 100, 175000, 'monthly rebalance'], ['2026-12-01', 'SELL', 'OLD', 10, 50, 500, 'rank 60 > 45']], ...over } },
+  charts: { ZZZ: [null, 40, 41] }, ahead })
+const AHEAD = (x = {}) => ({ asof: '2026-12-31', for: '2027-01-01', kind: 'none', nav: 1000000, cash: 0, split: { FUND: 0.7, GOLD: 0.3, LIQ: 0 }, split_before: { FUND: 0.7, GOLD: 0.3, LIQ: 0 },
+  gold: 'GOLDX', liq: ['LIQX', 1000], hold: HOLD, trades: [], ca: {}, px: { OLD: 55 }, units: [], renames: [], ...x })
+const sumAmt = (a) => a.reduce((x, o) => x + o.qty * o.limit, 0)
+const HELD = { GOLDX: 3000, AAA: 1750, BBB: 350, CCC: 88, DDD: 15 }   // the account as a whole-share copy of the book
+const rule = (x) => ruleBook(snapOf(AHEAD(x)))
+const tx = (date, type, symbol, quantity, pricePerShare, portfolioId = 'P1') => ({ portfolioId, date, type, symbol, quantity, pricePerShare, totalAmount: quantity * pricePerShare })
+const hold = (symbol, quantity, portfolioId = 'P1') => ({ portfolioId, symbol, quantity, currentPrice: 0 })
+
+describe('limit prices', () => {
+  it('uses a step that every NSE tick divides', () => {
+    expect([grid(84), grid(249.99), grid(250), grid(999), grid(1000), grid(4999), grid(5000), grid(12655), grid(25000)]).toEqual([0.05, 0.05, 0.1, 0.1, 0.5, 0.5, 1, 5, 10])
+  })
+  it('a buy is at most pct above the close, a sell at most pct below', () => {
+    expect(limitPrice(82.94, 'BUY', 2)).toBe(84.55)
+    expect(limitPrice(82.94, 'SELL', 2)).toBe(81.3)
+    expect(limitPrice(12655, 'BUY', 2)).toBe(12905)
+    expect(limitPrice(12655, 'SELL', 2)).toBe(12405)
+    for (const p of [21.3, 99.99, 250, 777.7, 1234.5, 7654.3, 15001, 43210, 99999]) for (const pc of [1, 2, 3, 5]) {
+      const b = limitPrice(p, 'BUY', pc), s = limitPrice(p, 'SELL', pc)
+      expect(b).toBeLessThanOrEqual(p * (1 + pc / 100) + 1e-6); expect(b).toBeGreaterThan(0)
+      expect(s).toBeGreaterThanOrEqual(p * (1 - pc / 100) - 1e-6); expect(s).toBeLessThan(p)
+      expect(Math.abs(b / grid(p) - Math.round(b / grid(p)))).toBeLessThan(1e-6)
+    }
+    expect(limitPrice(0, 'BUY', 2)).toBe(0)
+  })
+})
+
+describe('India time, the kind of order, dates and names', () => {
+  it('reads the day and the minutes in India', () => {
+    expect(istNow(new Date('2027-01-01T02:05:00Z'))).toEqual({ day: '2027-01-01', mins: 455, dow: 5 })
+    expect(istNow(new Date('2026-12-31T19:00:00Z')).day).toBe('2027-01-01')
+  })
+  it('after-market until 8:58 and from 4 pm, normal 9:00 to 3:30, none in between, after-market on a holiday', () => {
+    const w = (iso, trading) => marketWindow(istNow(new Date(iso)), trading).variety
+    expect(w('2027-01-01T03:27:00Z')).toBe('amo')        // 8:57
+    expect(w('2027-01-01T03:28:00Z')).toBe(null)         // 8:58
+    expect(w('2027-01-01T03:30:00Z')).toBe('regular')    // 9:00
+    expect(w('2027-01-01T09:59:00Z')).toBe('regular')    // 3:29 pm
+    expect(w('2027-01-01T10:00:00Z')).toBe(null)         // 3:30 pm
+    expect(w('2027-01-01T10:30:00Z')).toBe('amo')        // 4:00 pm
+    expect(w('2027-01-02T05:00:00Z')).toBe('amo')        // Saturday
+    expect(w('2027-01-26T05:00:00Z', false)).toBe('amo') // a weekday holiday
+    expect(defaultVariety(istNow(new Date('2027-01-01T03:28:00Z')))).toBe('amo')
+  })
+  it('reads the app’s dates in India', () => {
+    expect([isoDay('01/01/2027'), isoDay('2027-01-01T00:00:00.000Z'), isoDay('5/1/2027'), isoDay(''), isoDay('12/31/2026'), isoDay('2026-12-31T19:00:00.000Z'), isoDay('31.12.2026')])
+      .toEqual(['2027-01-01', '2027-01-01', '2027-01-05', '', '2026-12-31', '2027-01-01', '2026-12-31'])
+    expect(nextWeekday('2026-12-19')).toBe('2026-12-21'); expect(nextWeekday('2026-12-21')).toBe('2026-12-21')
+  })
+  it('names: exchange and series dropped, renames followed', () => {
+    expect([normSym('NSE:SBC'), normSym('raymond-be'), normSym('BSE:TFCILTD'), normSym('BAJAJ-AUTO'), normSym('M&M')]).toEqual(['SBC', 'RAYMOND', 'TFCILTD', 'BAJAJ-AUTO', 'M&M'])
+    const r = renamer([['2026-11-01', 'OLDCO', 'MIDCO'], ['2026-12-01', 'MIDCO', 'NEWCO']])
+    expect([r('OLDCO'), r('NSE:MIDCO'), r('AAA')]).toEqual(['NEWCO', 'NEWCO', 'AAA'])
+  })
+  it('cash as typed: commas, ₹, decimals', () => {
+    expect([parseRupees('1,00,000.50'), parseRupees('₹ 2,150.75'), parseRupees('100000'), parseRupees('Rs. 500'), parseRupees(''), parseRupees('abc'), parseRupees('1.2.3')]).toEqual([100000, 2150, 100000, 500, NaN, NaN, NaN])
+  })
+})
+
+describe('the rule’s book for today', () => {
+  it('takes the look-ahead when it is made from the same close, with every price it gives', () => {
+    const r = rule()
+    expect(r.source).toBe('ahead'); expect(r.forDay).toBe('2027-01-01')
+    expect(r.targets.map((t) => [t.sym, Math.round(t.w * 1000) / 1000, t.kind])).toEqual([['GOLDX', 0.3, 'gold'], ['AAA', 0.175, 'stock'], ['BBB', 0.175, 'stock'], ['CCC', 0.175, 'stock'], ['DDD', 0.175, 'stock']])
+    expect(r.everHeld.has('OLD')).toBe(true)
+    expect(r.px.OLD).toBe(55)               // the look-ahead's last close, not a trade's price
+    expect(r.px.ZZZ).toBe(41)
+  })
+  it('without a look-ahead a dropped stock is priced at its LATEST trade', () => {
+    expect(ruleBook(snapOf(undefined)).px.OLD).toBe(50)
+  })
+  it('falls back to the book at the last close when the look-ahead is missing, from another day, or failed', () => {
+    expect(ruleBook(snapOf(undefined)).source).toBe('close')
+    expect(ruleBook(snapOf(AHEAD({ asof: '2026-12-30' }))).source).toBe('close')
+    const r = ruleBook(snapOf({ asof: '2026-12-31', for: '2027-01-01', error: 'no index level' }))
+    expect(r.source).toBe('close'); expect(r.note).toMatch(/no index level/)
+    expect(ruleBook({}).ok).toBe(false)
+  })
+  it('a holding without a price in the list keeps its place (never an exit)', () => {
+    const r = rule({ hold: HOLD.map((h) => (h[0] === 'AAA' ? ['AAA', 1750, null, null, 1] : h)), px: {} })
+    expect(r.targets.find((t) => t.sym === 'AAA')).toMatchObject({ px: 100 })      // the book's holding price at the last close
+    const r2 = ruleBook({ ...snapOf(AHEAD({ hold: HOLD.concat([['NEW', 5, null, null, 2]]), px: {} })) })
+    const p = planOrders(r2, { held: { ...HELD, NEW: 5 }, cash: 0 })
+    expect(p.sells.find((o) => o.sym === 'NEW')).toBeUndefined(); expect(p.noPrice).toContain('NEW')
+  })
+  it('the liquid part becomes the liquid ETF, both ways', () => {
+    const hold2 = HOLD.map((h) => (h[0] === 'GOLDX' ? ['GOLDX', 6000, 100, 600000, null] : [h[0], h[1] * 2 / 7, h[2], 50000, h[4]]))
+    const r = rule({ kind: 'split', cash: 200000, split: { FUND: 0.2, GOLD: 0.6, LIQ: 0.2 }, hold: hold2 })
+    expect(r.targets.find((t) => t.kind === 'liquid')).toMatchObject({ sym: 'LIQX', w: 0.2, px: 1000 }); expect(r.ruleTrades.LIQX.side).toBe('BUY')
+    expect(rule({ split_before: { FUND: 0.2, GOLD: 0.6, LIQ: 0.2 } }).ruleTrades.LIQX.side).toBe('SELL')
+  })
+})
+
+describe('the account', () => {
+  it('adds up one portfolio and finds its last trade', () => {
+    const a = accountFrom('P1', [{ portfolioId: 'P1', symbol: 'AAA', quantity: 10, currentPrice: 101 }, { portfolioId: 'P1', symbol: 'NSE:BBB', quantity: 2 }, { portfolioId: 'P2', symbol: 'CCC', quantity: 9 }],
+      [tx('31/12/2026', 'BUY', 'AAA', 10, 100), tx('01/01/2027', 'BUY', 'BBB', 2, 50), tx('05/01/2027', 'BUY', 'CCC', 9, 5, 'P2')])
+    expect(a.held).toEqual({ AAA: 10, BBB: 2 }); expect(a.px).toEqual({ AAA: 101 }); expect(a.lastTrade).toBe('2027-01-01'); expect(a.txs).toHaveLength(2)
+  })
+  it('a renamed stock is counted under its new name', () => {
+    const a = accountFrom('P1', [hold('OLDCO', 10)], [tx('01/12/2026', 'BUY', 'OLDCO', 10, 100)], { renames: [['2026-12-16', 'OLDCO', 'NEWCO']] })
+    expect(a.held).toEqual({ NEWCO: 10 })
+  })
+  it('a bonus or split adds the shares the tradebook never shows', () => {
+    const ru = { units: [['2027-01-04', 'AAA', 0.5], ['2027-02-01', 'BBB', 0.2]] }
+    const a = accountFrom('P1', [hold('AAA', 111), hold('BBB', 30)],
+      [tx('01/01/2027', 'BUY', 'AAA', 111, 500), tx('01/01/2027', 'BUY', 'BBB', 10, 900), tx('15/01/2027', 'BUY', 'BBB', 20, 950)], ru)
+    expect(a.held).toEqual({ AAA: 222, BBB: 150 }); expect(a.notes.map((n) => [n.sym, n.from, n.to])).toEqual([['AAA', 111, 222], ['BBB', 30, 150]])
+    // bought on the ex-date itself: already at the new price, nothing added
+    expect(accountFrom('P1', [hold('AAA', 50)], [tx('04/01/2027', 'BUY', 'AAA', 50, 260)], ru).held).toEqual({ AAA: 50 })
+    // entered by hand as a buy at no cost: nothing added again
+    expect(accountFrom('P1', [hold('AAA', 222)], [tx('01/01/2027', 'BUY', 'AAA', 111, 500), tx('06/01/2027', 'BUY', 'AAA', 111, 0)], ru).held).toEqual({ AAA: 222 })
+    // a 1:2 bonus on 3 shares gives 1 share, and 10,000 shares 5,000 (no rounding loss)
+    expect(accountFrom('P1', [hold('AAA', 3)], [tx('01/01/2027', 'BUY', 'AAA', 3, 500)], { units: [['2027-01-04', 'AAA', 2 / 3]] }).held.AAA).toBe(4)
+    expect(accountFrom('P1', [hold('AAA', 10000)], [tx('01/01/2027', 'BUY', 'AAA', 10000, 5)], { units: [['2027-01-04', 'AAA', 0.66666667]] }).held.AAA).toBe(15000)
+    // all sold after the bonus, bonus shares included: none left; the bonus shares alone left: counted
+    expect(accountFrom('P1', [], [tx('01/01/2027', 'BUY', 'AAA', 111, 500), tx('01/02/2027', 'SELL', 'AAA', 222, 300)], ru).held).toEqual({})
+    expect(accountFrom('P1', [], [tx('01/01/2027', 'BUY', 'AAA', 111, 500), tx('01/02/2027', 'SELL', 'AAA', 111, 300)], ru).held).toEqual({ AAA: 111 })
+    // the app's count does not follow its trades: left as it is, with a warning
+    const w = accountFrom('P1', [hold('AAA', 150)], [tx('01/01/2027', 'BUY', 'AAA', 111, 500)], ru)
+    expect(w.held.AAA).toBe(150); expect(w.warns.map((x) => x.sym)).toEqual(['AAA'])
+  })
+})
+
+describe('the cash and the orders already sent', () => {
+  const acctOf = (holdings, txs) => accountFrom('P1', holdings, txs)
+  it('the cash typed counts until trades after it are imported, then less those trades', () => {
+    const a0 = acctOf([], [])
+    const cfg = { cash: { amount: 100000, day: '2027-01-01', at: 1000, known: [], before: [] } }
+    expect(effectiveAccount(a0, cfg, '2027-01-01').cash).toBe(100000)
+    const a1 = acctOf([hold('AAA', 500)], [tx('01/01/2027', 'BUY', 'AAA', 500, 150)])
+    const e = effectiveAccount(a1, cfg, '2027-01-04')
+    expect(e.cash).toBe(Math.floor(100000 - 75000 * 1.0012)); expect(e.since).toHaveLength(1)
+    // typed after the import: those trades are known and not taken off again
+    const cfg2 = { cash: { amount: 25000, day: '2027-01-01', at: 2000, known: [txKey(a1.txs[0])], before: [] } }
+    expect(effectiveAccount(a1, cfg2, '2027-01-04').cash).toBe(25000)
+    // a trade before the day the cash was typed never counts
+    const a2 = acctOf([hold('AAA', 500)], [tx('31/12/2026', 'BUY', 'AAA', 500, 150)])
+    expect(effectiveAccount(a2, cfg, '2027-01-01').cash).toBe(100000)
+    expect(cashState({ cash: 5000, cashDay: '2027-01-01' })).toMatchObject({ amount: 5000, day: '2027-01-01' })
+  })
+  it('orders sent count as filled until the day’s tradebook is imported', () => {
+    const sent = { '2027-01-01': { batches: [{ at: 2000, orders: [['BUY', 'AAA', 500, 153], ['BUY', 'BBB', 10, 510]] }] } }
+    const cfg = { cash: { amount: 100000, day: '2027-01-01', at: 1000, known: [], before: [] }, sent }
+    const e = effectiveAccount(acctOf([], []), cfg, '2027-01-01')
+    expect(e.held).toEqual({ AAA: 500, BBB: 10 }); expect(e.cash).toBe(Math.floor(100000 - (76500 + 5100) * (1 + BUY_COST))); expect(e.pending).toHaveLength(2); expect(e.openDays).toEqual([])
+    // the next day, not imported yet: still counted, and the day is flagged
+    expect(effectiveAccount(acctOf([], []), cfg, '2027-01-04').openDays).toEqual(['2027-01-01'])
+    // imported: AAA filled, BBB did not: BBB is back as not held, the cash follows the real trade
+    const a = acctOf([hold('AAA', 500)], [tx('01/01/2027', 'BUY', 'AAA', 500, 151)])
+    const e2 = effectiveAccount(a, cfg, '2027-01-04')
+    expect(e2.held).toEqual({ AAA: 500 }); expect(e2.unfilled.map((u) => u.sym)).toEqual(['BBB']); expect(e2.cash).toBe(Math.floor(100000 - 75500 * 1.0012))
+    // "nothing was placed": the day's orders do not count
+    expect(effectiveAccount(acctOf([], []), { ...cfg, sent: { '2027-01-01': { ...sent['2027-01-01'], none: true } } }, '2027-01-04').held).toEqual({})
+  })
+  it('cash typed after orders were sent is taken as Kite showed it (those orders already out)', () => {
+    const sent = { '2027-01-01': { batches: [{ at: 1000, orders: [['BUY', 'AAA', 500, 153]] }] } }
+    const cfg = { cash: { amount: 23500, day: '2027-01-01', at: 2000, known: [], before: [['BUY', 'AAA', '2027-01-01']] }, sent }
+    expect(effectiveAccount(acctOf([], []), cfg, '2027-01-01').cash).toBe(23500)
+    const a = acctOf([hold('AAA', 500)], [tx('01/01/2027', 'BUY', 'AAA', 500, 152)])
+    expect(effectiveAccount(a, cfg, '2027-01-04').cash).toBe(23500)
+  })
+})
+
+describe('the orders', () => {
+  it('a typed ₹0 still counts the trades after it; an order sent before typing is matched once, on its own day', () => {
+    const a = accountFrom('P1', [hold('AAA', 0)], [tx('04/01/2027', 'BUY', 'AAA', 10, 100), tx('04/01/2027', 'SELL', 'AAA', 10, 120)])
+    expect(effectiveAccount(a, { cash: { amount: 0, day: '2027-01-01', at: 1, known: [], before: [] } }).cash).toBe(Math.floor(netSale(10, 120) - grossBuy(10, 100)))
+    const b = accountFrom('P1', [hold('AAA', 20)], [tx('01/01/2027', 'BUY', 'AAA', 10, 100), tx('04/01/2027', 'BUY', 'AAA', 10, 100)])
+    const c = { cash: { amount: 5000, day: '2027-01-01', at: 1, known: [], before: [['BUY', 'AAA', '2027-01-01']] } }
+    expect(effectiveAccount(b, c).cash).toBe(Math.floor(5000 - grossBuy(10, 100)))      // the 4 Jan buy is a new trade
+  })
+  it('money added any time, with orders out too: the orders stay counted, and the import settles it', () => {
+    expect([parseSignedRupees('1,00,000'), parseSignedRupees('-20,000'), parseSignedRupees('− 5000'), parseSignedRupees('+7000'), parseSignedRupees('abc')]).toEqual([100000, -20000, -5000, 7000, NaN])
+    const sent = { '2027-01-04': { batches: [{ at: 2000, orders: [['BUY', 'AAA', 500, 153]] }] } }
+    const cfg = { cash: { amount: 100000, day: '2027-01-04', at: 1000, known: [], before: [] }, sent }
+    const empty = accountFrom('P1', [], [])
+    expect(effectiveAccount(empty, cfg, '2027-01-04').cash).toBe(Math.floor(100000 - grossBuy(500, 153)))
+    const more = { ...cfg, cash: addCash(cfg, 50000, '2027-01-04', 3000) }                       // added while the buy is out
+    expect(more.cash).toMatchObject({ amount: 150000, day: '2027-01-04', at: 1000 }); expect(more.cash.adds).toEqual([[3000, 50000]])
+    expect(effectiveAccount(empty, more, '2027-01-04').cash).toBe(Math.floor(150000 - grossBuy(500, 153)))
+    const done = accountFrom('P1', [hold('AAA', 500)], [tx('04/01/2027', 'BUY', 'AAA', 500, 151)])  // imported: filled at ₹151
+    const e = effectiveAccount(done, more, '2027-01-05')
+    expect(e.pending).toHaveLength(0); expect(e.cash).toBe(Math.floor(150000 - grossBuy(500, 151)))
+    const out = { ...more, cash: addCash(more, -20000, '2027-01-05', 4000) }                     // taken out
+    expect(effectiveAccount(done, out, '2027-01-05').cash).toBe(Math.floor(130000 - grossBuy(500, 151)))
+    expect(addCash({}, 25000, '2027-01-05', 5000, done.txs)).toMatchObject({ amount: 25000, day: '2027-01-05', at: 0 })   // nothing counted yet: this is the cash
+  })
+  it('first day: buys every holding in the book’s shares, never more than the cash', () => {
+    const p = planOrders(rule(), { held: {}, cash: 1000000 })
+    expect(p.firstDay).toBe(true); expect(p.mode).toBe('start'); expect(p.sells).toHaveLength(0); expect(p.buys).toHaveLength(5)
+    expect(sumAmt(p.buys)).toBeLessThanOrEqual(1000000); expect(p.cashAfter).toBeGreaterThanOrEqual(0); expect(p.cashAfter).toBeLessThan(12000)
+    p.buys.forEach((o) => { expect(Number.isInteger(o.qty)).toBe(true); expect(o.after).toBe(o.qty) })
+  })
+  it('a share dearer than twice its part of the money is skipped, and said so', () => {
+    const p = planOrders(rule(), { held: {}, cash: 30000 })
+    expect(p.buys.map((o) => o.sym).sort()).toEqual(['AAA', 'BBB', 'CCC', 'GOLDX'])
+    expect(p.skipped).toEqual([{ sym: 'DDD', price: 12000, slot: 5250 }])
+    expect(sumAmt(p.buys)).toBeLessThanOrEqual(30000)
+  })
+  it('a quiet day: a copy of the book has nothing to do; small drifts are left alone', () => {
+    const p = planOrders(rule(), { held: HELD, cash: 300 })
+    expect(p.mode).toBe('none'); expect(p.sells.concat(p.buys)).toHaveLength(0)
+    expect(planOrders(rule(), { held: { ...HELD, AAA: 1900, BBB: 320 }, cash: 300 }).mode).toBe('none')
+  })
+  it('stocks, gold or liquid more than 4 points from the book’s are put right; 3 points are not', () => {
+    // stocks 75% against the book's 70%: every stock trimmed, gold bought
+    const p = planOrders(rule(), { held: { GOLDX: 2500, AAA: 1900, BBB: 380, CCC: 95, DDD: 16 }, cash: 0 })
+    expect(p.sleeve.stock.why).toMatch(/^stocks 7\d% → 70%$/); expect(p.sleeve.stock.over).toBe(true); expect(p.sells.length).toBeGreaterThanOrEqual(3)
+    expect(p.buys.map((o) => o.sym)).toEqual(['GOLDX']); expect(sumAmt(p.buys)).toBeLessThanOrEqual(sumAmt(p.sells))
+    expect(planOrders(rule(), { held: { GOLDX: 2700, AAA: 1800, BBB: 360, CCC: 90, DDD: 15 }, cash: 0 }).mode).toBe('none')
+  })
+  it('a holding well above its share is trimmed; one below waits for cash', () => {
+    const p = planOrders(rule(), { held: { ...HELD, AAA: 2300 }, cash: 0 })
+    expect(p.sells).toHaveLength(1); expect(p.sells[0]).toMatchObject({ sym: 'AAA', group: 'fix', why: 'above its share' })
+    expect(planOrders(rule(), { held: { ...HELD, BBB: 200 }, cash: 0 }).buys).toHaveLength(0)
+  })
+  it('rebalance: sells what the rule drops, buys the new ones with that money', () => {
+    const hold2 = HOLD.filter((h) => h[0] !== 'DDD').concat([['EEE', 437.5, 400, 175000, 2]])
+    const r = rule({ kind: 'rebalance', hold: hold2, px: { DDD: 12000 }, trades: [['SELL', 'DDD', 14.5833, 12000, 175000, 'rank 62 > 45'], ['BUY', 'EEE', 437.5, 400, 175000, 'monthly rebalance']] })
+    const p = planOrders(r, { held: HELD, cash: 500 })
+    expect(p.mode).toBe('rule')
+    expect(p.sells).toEqual([expect.objectContaining({ sym: 'DDD', qty: 15, group: 'exit', why: 'rank 62 · out of the top 45', after: 0, limit: 11760 })])
+    expect(p.buys).toHaveLength(1); expect(p.buys[0]).toMatchObject({ sym: 'EEE', group: 'rule', isNew: true, rank: 2 })
+    expect(sumAmt(p.buys)).toBeLessThanOrEqual(500 + sumAmt(p.sells))
+  })
+  it('a new buy that did not fill shows again the next day', () => {
+    const hold2 = HOLD.filter((h) => h[0] !== 'DDD').concat([['EEE', 437.5, 400, 175000, 2]])
+    const p = planOrders(rule({ hold: hold2 }), { held: { GOLDX: 3000, AAA: 1750, BBB: 350, CCC: 88 }, cash: 180000 })
+    expect(p.mode).toBe('catchup'); expect(p.buys[0]).toMatchObject({ sym: 'EEE', group: 'fix', why: 'not bought yet', isNew: false })
+  })
+  it('a stock the rule sold earlier is sold at today’s price; a stranger is left alone', () => {
+    const p = planOrders(rule(), { held: { ...HELD, OLD: 10, HDFCBANK: 5 }, cash: 0, px: { HDFCBANK: 1700 } })
+    expect(p.sells).toEqual([expect.objectContaining({ sym: 'OLD', qty: 10, group: 'exit', limit: limitPrice(55, 'SELL', 2) })])
+    expect(p.foreign).toEqual([{ sym: 'HDFCBANK', qty: 5 }])
+  })
+  it('spare cash under the minimum waits; more goes to the holdings furthest below their share, no tiny orders', () => {
+    expect(planOrders(rule(), { held: HELD, cash: MIN_TOPUP - 1 }).mode).toBe('none')
+    const p = planOrders(rule(), { held: HELD, cash: 100000 })
+    expect(p.mode).toBe('topup'); expect(p.sells).toHaveLength(0); expect(p.buys.length).toBeGreaterThanOrEqual(4)
+    expect(sumAmt(p.buys)).toBeLessThanOrEqual(100000); expect(p.cashAfter).toBeLessThan(15000)
+    p.buys.forEach((o) => { expect(o.group).toBe('topup'); expect(o.qty * o.limit).toBeGreaterThanOrEqual(MIN_ORDER) })
+    const small = planOrders(rule(), { held: HELD, cash: 6000 })
+    small.buys.forEach((o) => expect(o.qty * o.limit).toBeGreaterThanOrEqual(MIN_ORDER))
+  })
+  it('a change of split: trims every stock, buys gold and the liquid ETF, inside the sale money', () => {
+    const hold2 = [['GOLDX', 6000, 100, 600000, null]].concat(HOLD.filter((h) => h[0] !== 'GOLDX').map((h) => [h[0], h[1] * 2 / 7, h[2], 50000, h[4]]))
+    const why = "G's rule: 20% stocks / 60% gold / 20% liquid"
+    const trades = HOLD.filter((h) => h[0] !== 'GOLDX').map((h) => ['SELL', h[0], h[1] * 5 / 7, h[2], 125000, why]).concat([['BUY', 'GOLDX', 3000, 100, 300000, why]])
+    const p = planOrders(rule({ kind: 'split', cash: 200000, split: { FUND: 0.2, GOLD: 0.6, LIQ: 0.2 }, hold: hold2, trades }), { held: HELD, cash: 300 })
+    expect(p.sells.map((o) => o.sym).sort()).toEqual(['AAA', 'BBB', 'CCC', 'DDD']); expect(p.sells[0].why).toBe('stocks 70% → 20%')
+    expect(p.buys.map((o) => o.sym)).toEqual(['GOLDX', 'LIQX']); expect(p.buys[1].why).toBe('liquid fund 0% → 20%')
+    expect(sumAmt(p.buys)).toBeLessThanOrEqual(300 + sumAmt(p.sells))
+    const pb = planOrders(rule({ kind: 'split', split_before: { FUND: 0.2, GOLD: 0.6, LIQ: 0.2 }, trades: [['BUY', 'AAA', 1250, 100, 125000, why]] }), { held: { GOLDX: 6000, AAA: 500, BBB: 100, CCC: 25, DDD: 4, LIQX: 200 }, cash: 0 })
+    expect(pb.sells.find((o) => o.sym === 'LIQX')).toMatchObject({ qty: 200, group: 'exit', why: 'liquid fund 20% → 0%' })
+  })
+  it('a split or bonus today: that order is by hand, as money, out of the basket', () => {
+    const hold2 = HOLD.filter((h) => h[0] !== 'DDD').concat([['EEE', 437.5, 400, 175000, 2]])
+    const r = rule({ kind: 'rebalance', hold: hold2, ca: { EEE: 'split, bonus or similar today: check the price' }, trades: [['SELL', 'DDD', 14.58, 12000, 175000, 'rank 62 > 45'], ['BUY', 'EEE', 437.5, 400, 175000, 'monthly rebalance']] })
+    const p = planOrders(r, { held: HELD, cash: 500 })
+    expect(p.buys).toHaveLength(0); expect(p.byHand).toEqual([expect.objectContaining({ side: 'BUY', sym: 'EEE' })])
+    expect(p.cashAfter).toBeCloseTo(500 + netSale(15, 11760) - grossBuy(1, p.byHand[0].amount), 1)
+  })
+  it('no split correction on a day the rule trades or while orders are out, and only the way that brings it nearer', () => {
+    const off = { GOLDX: 2500, AAA: 1900, BBB: 380, CCC: 95, DDD: 16 }
+    expect(planOrders(rule(), { held: off, cash: 0 }, { pending: 2 }).sells.filter((o) => o.group === 'fix' && /→/.test(o.why))).toHaveLength(0)
+    const r = rule({ trades: [['BUY', 'AAA', 10, 100, 1000, 'weekly split check']] })
+    expect(planOrders(r, { held: off, cash: 0 }).sleeve).toEqual({})
+    const p = planOrders(rule(), { held: off, cash: 0 })
+    p.sells.filter((o) => o.group === 'fix').forEach((o) => expect(o.kind).toBe('stock'))      // stocks over: only stocks sold
+    p.buys.filter((o) => o.group === 'fix').forEach((o) => expect(o.kind).toBe('gold'))        // gold under: only gold bought
+  })
+  it('after a fill a little off the limit, a rule order of under ₹2,000 on a holding already held is not offered', () => {
+    const hold2 = HOLD.filter((h) => h[0] !== 'DDD').concat([['EEE', 437.5, 400, 175000, 2]])
+    const r = rule({ kind: 'rebalance', hold: hold2, trades: [['SELL', 'DDD', 14.5833, 12000, 175000, 'rank 62 > 45'], ['BUY', 'EEE', 437.5, 400, 175000, 'monthly rebalance']] })
+    const p = planOrders(r, { held: { GOLDX: 3000, AAA: 1750, BBB: 350, CCC: 88, EEE: 435 }, cash: 900 })
+    expect(p.buys.filter((o) => o.sym === 'EEE')).toHaveLength(0); expect(p.mode).toBe('none')
+  })
+  it('buys with their charges fit inside the cash and the sales after theirs', () => {
+    for (const cash of [5000, 123456, 1000000]) {
+      const p = planOrders(rule(), { held: {}, cash })
+      expect(p.buys.reduce((x, o) => x + grossBuy(o.qty, o.limit), 0)).toBeLessThanOrEqual(cash + 1e-6)
+    }
+  })
+  it('new money never tops up a stock ranked below 45 (the next rebalance sells it): its part waits as cash', () => {
+    const hold2 = HOLD.filter((h) => h[0] !== 'DDD').concat([['DDD', 14.5833, 12000, 175000, 62]])
+    const p = planOrders(rule({ hold: hold2 }), { held: HELD, cash: 200000 })
+    expect(p.buys.map((o) => o.sym)).not.toContain('DDD'); expect(p.soonOut).toEqual([{ sym: 'DDD', rank: 62 }])
+    expect(p.buys.length).toBeGreaterThan(0); expect(p.skipped.map((k) => k.sym)).not.toContain('DDD')
+    const hold3 = HOLD.filter((h) => h[0] !== 'DDD').concat([['DDD', 14.5833, 12000, 175000, null]])          // out of the ranking
+    expect(planOrders(rule({ hold: hold3 }), { held: HELD, cash: 200000 }).soonOut).toEqual([{ sym: 'DDD', rank: null }])
+    expect(planOrders(rule({ hold: hold2 }), { held: HELD, cash: 1000 }).soonOut).toEqual([])                   // no spare cash: nothing to say
+    const r = rule({ hold: hold2, trades: [['BUY', 'DDD', 2, 12000, 24000, 'weekly split check']] })   // the rule itself buys it: bought
+    expect(planOrders(r, { held: { ...HELD, DDD: 10 }, cash: 200000 }).buys.map((o) => o.sym)).toContain('DDD')
+  })
+  it('never spends more than the cash and the sales, whatever the amount', () => {
+    for (const cash of [1, 999, 5000, 12345, 99999, 250000, 3333333, 98765432]) {
+      const p = planOrders(rule(), { held: {}, cash })
+      expect(sumAmt(p.buys)).toBeLessThanOrEqual(cash + 1e-6); expect(p.cashAfter).toBeGreaterThanOrEqual(-1e-6)
+      p.buys.forEach((o) => expect(o.qty).toBeGreaterThanOrEqual(1))
+    }
+  })
+})
+
+describe('Kite baskets', () => {
+  const r = rule({ hold: HOLD.concat(Array.from({ length: 11 }, (_, i) => ['S' + i, 100, 100, 10000, 10 + i])), nav: 1110000 })
+  const p = planOrders(r, { held: { OLD: 3 }, cash: 1000000 })
+  it('ten orders at a time, sells before buys', () => {
+    const b = baskets(p.sells.concat(p.buys))
+    expect(b.map((x) => [x.side, x.orders.length, x.n, x.of])).toEqual([['SELL', 1, 1, 1], ['BUY', BASKET_MAX, 1, 2], ['BUY', 6, 2, 2]])
+  })
+  it('each order as Kite wants it', () => {
+    const k = kiteOrders(p.buys.slice(0, 1), 'amo')[0]
+    expect(k).toEqual({ variety: 'amo', tradingsymbol: p.buys[0].sym, exchange: 'NSE', transaction_type: 'BUY', order_type: 'LIMIT', product: 'CNC', quantity: p.buys[0].qty, price: p.buys[0].limit, validity: 'DAY', readonly: false, tag: 'cfrule' })
+    expect(kiteOrders(p.sells, 'regular')[0]).toMatchObject({ variety: 'regular', transaction_type: 'SELL', tradingsymbol: 'OLD', quantity: 3 })
+  })
+})

@@ -147,7 +147,7 @@ const DIALOG_TITLES = { buyopp: 'Funds below their high', rebalance: 'Rebalance 
 const TAB_PATHS = ['/dashboard', '/investments/mutual-funds', '/investments/funds', '/investments/stocks', '/goals', '/more']
 const TITLES = [
   ['/dashboard', 'Home'], ['/action-items', 'Action Items'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
-  ['/accounts', 'Members & accounts'], ['/accounts/insurance', 'Insurance'], ['/accounts/loans', 'Loans'], ['/accounts/budget', 'Income & expenses'], ['/accounts/safety', 'Safety plan'], ['/goals', 'Goals'], ['/more', 'More'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/need-money', 'Need money'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'],
+  ['/accounts', 'Members & accounts'], ['/accounts/insurance', 'Insurance'], ['/accounts/loans', 'Loans'], ['/accounts/budget', 'Income & expenses'], ['/accounts/safety', 'Safety plan'], ['/goals', 'Goals'], ['/more', 'More'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/need-money', 'Need money'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/momentum-trade', 'Momentum trade'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'],
   ['/health-check', 'Financial Checkup'], ['/check', '3-month check'], ['/about', 'About'],
 ]
 export function mobileTitle(pathname) {
@@ -155,7 +155,7 @@ export function mobileTitle(pathname) {
   return hit ? hit[1] : ''
 }
 // Web top bar: the page's name (phones use mobileTitle, where the dashboard is 'Home')
-const DESKTOP_TITLES = [['/dashboard', 'Home'], ['/investments/funds', 'Mutual Funds'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/import', 'Import statement']]
+const DESKTOP_TITLES = [['/dashboard', 'Home'], ['/investments/funds', 'Mutual Funds'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/momentum-trade', 'Momentum trade'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'], ['/import', 'Import statement']]
 export function desktopTitle(pathname) {
   const hit = DESKTOP_TITLES.find(([p]) => pathname === p || pathname.startsWith(p + '/'))
   return hit ? hit[1] : mobileTitle(pathname)

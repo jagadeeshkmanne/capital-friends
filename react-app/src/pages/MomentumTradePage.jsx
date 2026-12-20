@@ -1,0 +1,418 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate, Link } from 'react-router-dom'
+import { ArrowUpRight, Check, ChevronDown, ChevronUp, X } from 'lucide-react'
+import PageLoading from '../components/PageLoading'
+import { useAuth } from '../context/AuthContext'
+import { useData } from '../context/DataContext'
+import { getPaperBook } from '../services/api'
+import { ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, istNow, marketWindow, parseRupees, parseSignedRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
+import './momentum-trade.css'
+
+// Hidden page (/momentum-trade), the owner only: the stock rule (book H) as orders for his own Zerodha account.
+// The morning job (paper.py look_ahead) says what the paper book will hold after today's close; this page turns that into
+// whole-share orders for the account (utils/momentumTrade.js) and opens Kite with them filled in (Kite Publisher basket).
+// It never places an order: every order is approved in Kite. The account is one stock portfolio in the app (the day's
+// Zerodha tradebook imported into it), plus the cash typed here and the orders sent today. Rule output, not advice.
+const LS = 'cf-momentum-trade'
+const KEEP = 45                       // paper.py book_buf: a held stock stays while in the top 45
+const inr = (v) => '₹' + Math.round(v || 0).toLocaleString('en-IN')
+const lakh = (v) => { const a = Math.abs(v || 0); return a >= 9999500 ? `₹${(v / 1e7).toFixed(2)} Cr` : a >= 99995 ? `₹${(v / 1e5).toFixed(2)} L` : inr(v) }
+const px2 = (v) => '₹' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const num = (v) => Number(v || 0).toLocaleString('en-IN')
+const pc = (v) => `${Math.round((v || 0) * 100)}%`
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const dayLabel = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); return isNaN(d) ? '' : `${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}` }
+const clock = (mins) => `${((Math.floor(mins / 60) + 11) % 12) + 1}:${String(mins % 60).padStart(2, '0')} ${mins < 720 ? 'am' : 'pm'}`
+const atLabel = (ms) => { const t = istNow(new Date(ms)); return clock(t.mins) }
+const madeLabel = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const t = istNow(d); return `${dayLabel(t.day)} ${clock(t.mins)}` }
+const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5)
+const monthAfter = (iso) => { const d = new Date(iso + 'T00:00:00Z'); return nextWeekday(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10)) }
+const shortDay = (iso) => { const d = new Date(iso + 'T00:00:00Z'); return isNaN(d) ? '' : `${d.getUTCDate()} ${MON[d.getUTCMonth()]}` }
+const addDay = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const nextMonday = (iso) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7)); return d.toISOString().slice(0, 10) }
+const readLS = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {} } catch { return {} } }
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
+const kindWord = (k) => (k === 'gold' ? 'gold' : k === 'liquid' ? 'liquid fund' : '')
+const label = (o) => {
+  const k = kindWord(o.kind) || (o.rank && o.group !== 'exit' ? `rank ${o.rank}` : '')
+  return [o.why && k && o.why.startsWith(k) ? '' : k, o.isNew ? 'new' : '', o.why].filter(Boolean).join(' · ')
+}
+
+export default function MomentumTradePage() {
+  const { isAdmin, user } = useAuth()
+  const { stockPortfolios, stockHoldings, stockTransactions, settings, updateSettings, activeMembers, activeInvestmentAccounts, addStockPortfolio } = useData()
+  const [data, setData] = useState(undefined)
+  const [err, setErr] = useState('')
+  const [cfg, setCfg] = useState(() => ({ portfolioId: '', cash: null, sent: {}, own: {}, limitPct: 2, kiteKey: '', ts: 0, ...readLS() }))
+  const [ist, setIst] = useState(() => istNow())
+  const [cashText, setCashText] = useState(null)        // the cash box while it is being typed
+  const [addText, setAddText] = useState(null)          // the add-money box while it is open
+  const [keyText, setKeyText] = useState(null)          // the Kite key box while it is open
+  const [showAll, setShowAll] = useState(false)
+  const [pickPf, setPickPf] = useState(false)
+  const [ownAdd, setOwnAdd] = useState(null)            // { sym, qty } while adding own shares
+  const [making, setMaking] = useState('')              // the portfolio being made: '' | 'busy' | an error
+  const [acctPick, setAcctPick] = useState('')
+  const keyBox = useRef(null)
+  const savedTs = useRef(cfg.ts)
+  const lock = useRef({})
+  const lastSend = useRef(0)                            // a tap right after a send never undoes it
+  const cashCancel = useRef(false)                      // Escape in the cash box: nothing saved
+  const addCancel = useRef(false)
+
+  // the snapshot: on opening, every 10 minutes, and when the tab comes back (a page left open gets the new list)
+  const load = useCallback((quiet) => getPaperBook().then((d) => { setData(d || null); setErr('') }).catch((e) => { if (!quiet) setErr(e.message || 'Could not load') }), [])
+  useEffect(() => {
+    if (!isAdmin) return undefined
+    load(false)
+    const t = setInterval(() => load(true), 600000)
+    const v = () => { if (document.visibilityState === 'visible') { setIst(istNow()); load(true) } }
+    document.addEventListener('visibilitychange', v)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', v) }
+  }, [isAdmin, load])
+  useEffect(() => { const t = setInterval(() => setIst(istNow()), 20000); return () => clearInterval(t) }, [])
+  // the set-up is kept in the family sheet too, so the phone and the laptop agree: the newer copy wins
+  useEffect(() => {
+    if (!settings?.MomentumTrade) return
+    try { const s = JSON.parse(settings.MomentumTrade); if (s && (s.ts || 0) > savedTs.current) { savedTs.current = s.ts; setCfg((c) => ((s.ts || 0) > (c.ts || 0) ? { ...c, ...s } : c)) } } catch { /* an unreadable copy is ignored */ }
+  }, [settings?.MomentumTrade])
+  useEffect(() => {
+    if (!cfg.ts || cfg.ts === savedTs.current) return undefined
+    try { localStorage.setItem(LS, JSON.stringify(cfg)) } catch { /* private window */ }
+    const t = setTimeout(() => { savedTs.current = cfg.ts; Promise.resolve(updateSettings?.({ MomentumTrade: JSON.stringify(cfg) })).catch(() => { /* kept on this device */ }) }, 700)
+    return () => clearTimeout(t)
+  }, [cfg, updateSettings])
+  const save = (patch) => setCfg((c) => ({ ...c, ...(typeof patch === 'function' ? patch(c) : patch), ts: Date.now() }))
+
+  const rule = useMemo(() => (data ? ruleBook(data) : null), [data])
+  const portfolios = useMemo(() => (stockPortfolios || []).filter((p) => p.status !== 'Inactive'), [stockPortfolios])
+  const portfolio = portfolios.find((p) => p.portfolioId === cfg.portfolioId) || null
+  const missingPf = !!cfg.portfolioId && !portfolio
+  const today = ist.day
+  const listDay = rule?.source === 'ahead' && rule.forDay ? rule.forDay : nextWeekday(today)
+  const trading = ist.dow >= 1 && ist.dow <= 5 && !(rule?.source === 'ahead' && rule.forDay > today)   // a weekday the list is not for: a holiday
+  const acct = useMemo(() => accountFrom(portfolio?.portfolioId || '', stockHoldings, stockTransactions, rule || {}), [portfolio, stockHoldings, stockTransactions, rule])
+  const eff = useMemo(() => {
+    const e = effectiveAccount(acct, cfg, listDay)
+    const held = { ...e.held }
+    Object.entries(cfg.own || {}).forEach(([s, q]) => { if (held[s] != null) { held[s] = Math.max(0, held[s] - (Number(q) || 0)); if (!held[s]) delete held[s] } })
+    return { ...e, held }
+  }, [acct, cfg, listDay])
+  const plan = useMemo(() => (rule?.ok ? planOrders(rule, { held: eff.held, px: acct.px, cash: eff.cash }, { limitPct: cfg.limitPct, pending: eff.pending.length }) : null), [rule, eff, acct, cfg.limitPct])
+  // the day an order sent now fills on: today until 3:30 pm on a trading day; after that (or on a holiday) the next one
+  const fillDay = (t) => {
+    const open = t.dow >= 1 && t.dow <= 5 && !(rule?.source === 'ahead' && rule.forDay > t.day)
+    if (open && t.mins < 930) return t.day
+    return rule?.source === 'ahead' && rule.forDay > t.day ? rule.forDay : nextWeekday(addDay(t.day, 1))
+  }
+
+  if (!isAdmin) return <Navigate to="/dashboard" replace />
+  if (err) return <p className="text-sm text-[var(--accent-rose)] p-4">{err}</p>
+  if (data === undefined || stockPortfolios === null) return <PageLoading title="Loading today’s orders" />
+  if (!rule?.ok || !plan) return <p className="text-sm text-[var(--text-dim)] p-4">{rule?.note || 'No snapshot of the stock rule yet. It appears after the next morning run.'}</p>
+
+  const win = marketWindow(ist, trading)
+  const how = win.variety || 'amo'
+  const warnSet = new Set(acct.warns.map((w) => w.sym))
+  const checkOrders = plan.sells.concat(plan.buys).filter((o) => warnSet.has(o.sym))       // a share count that does not add up: by hand
+  const sells = plan.sells.filter((o) => !warnSet.has(o.sym)), buys = plan.buys.filter((o) => !warnSet.has(o.sym))
+  const orders = sells.concat(buys)
+  const shownDays = [...new Set([listDay, fillDay(ist)])]               // today's orders, and any sent after the close for the next day
+  const sentBatches = shownDays.flatMap((d) => { const r = cfg.sent?.[d]; return r && !r.none ? (r.batches || []).map((b) => ({ ...b, day: d })) : [] })
+  const sentOrders = sentBatches.flatMap((b) => (b.orders || []).map(([side, sym, qty, limit]) => ({ side, sym, qty, limit, at: b.at })))
+  const lastBatch = sentBatches.reduce((m, b) => (!m || b.at > m.at ? b : m), null)
+  const sentSells = sentOrders.filter((o) => o.side === 'SELL'), sentBuys = sentOrders.filter((o) => o.side === 'BUY')
+  const lastAt = (list) => (list.length ? atLabel(Math.max(...list.map((o) => o.at))) : '')
+  const oldList = rule.source === 'ahead' && rule.forDay < today
+  const oldClose = rule.source === 'ahead' && daysBetween(rule.asof, rule.forDay) > 5
+  const waitList = rule.source !== 'ahead' || oldList
+  const block = rule.source !== 'ahead' ? 'Today’s list is not in, so nothing can be sent from this page.'
+    : oldList ? `This list was for ${dayLabel(rule.forDay)}. Today’s comes by 7:45 am on a trading day.`
+    : oldClose ? `This list was worked out from the ${dayLabel(rule.asof)} close, more than 5 days before ${dayLabel(rule.forDay)}: check the morning run.`
+    : missingPf ? 'The portfolio chosen for this account is not in the app any more: choose it again under Account.'
+    : !win.variety ? `${win.note}.` : ''
+  const bks = baskets(orders)
+  const sellB = bks.filter((b) => b.side === 'SELL'), buyB = bks.filter((b) => b.side === 'BUY')
+  // the sales go first. A buy that needs their money waits until they can have filled: 9:15 am to 3:30 pm on a trading day
+  // (an after-market buy is checked against the cash when it is placed, before any sale has filled)
+  const saleMoney = eff.pending.filter((p) => p.side === 'SELL').reduce((x, p) => x + netSale(p.qty, p.limit), 0)
+  const marketOpen = trading && ist.mins >= 555 && ist.mins < 930
+  const buyWait = saleMoney > 0 && plan.buyCost > eff.cash - saleMoney + 1 && !marketOpen
+  const buyWhy = sellB.length ? 'send the sales first' : buyWait ? (trading && ist.mins < 555 ? 'after 9:15 am, once the sales have filled' : `when the market opens (${dayLabel(fillDay(ist))}, after 9:15 am), once the sales have filled`) : ''
+  const noKey = !cfg.kiteKey
+
+  const send = (b) => {
+    if (noKey) { setKeyText(''); setTimeout(() => keyBox.current?.focus(), 60); return }
+    const now = Date.now()
+    if (lock.current[b.id] && now - lock.current[b.id] < 4000) return      // a double tap sends once
+    const t = istNow()                                                      // the clock as of the tap, not of the last refresh
+    const w = marketWindow(t, trading)
+    if (!w.variety || block || (b.side === 'BUY' && (sellB.length || buyWait))) return
+    lock.current[b.id] = now; lastSend.current = now
+    openKite(b.orders, cfg.kiteKey, w.variety)
+    const D = fillDay(t)
+    save((c) => {
+      const keep = Object.fromEntries(Object.entries(c.sent || {}).filter(([d]) => daysBetween(d, D) <= 14))
+      const rec = keep[D] && !keep[D].none ? keep[D] : { batches: [] }
+      return { sent: { ...keep, [D]: { batches: [...(rec.batches || []), { at: now, orders: b.orders.map((o) => [o.side, o.sym, o.qty, o.limit]) }] } } }
+    })
+  }
+  const undoLast = () => {
+    if (Date.now() - lastSend.current < 5000 || !lastBatch) return          // the second tap of a double tap
+    save((c) => {
+      const rec = c.sent?.[lastBatch.day]; if (!rec?.batches?.length) return {}
+      return { sent: { ...c.sent, [lastBatch.day]: { ...rec, batches: rec.batches.filter((b) => b.at !== lastBatch.at) } } }
+    })
+  }
+  const kiteBtn = (b, off, why) => (
+    <button key={b.id} type="button" className={`lt-btn ${b.side === 'SELL' ? 'sell' : 'buy'}`} disabled={off} onClick={() => send(b)} title={off ? why || block : 'Opens Kite in a new tab with these orders filled in'}>
+      {b.side === 'SELL' ? 'Sell' : 'Buy'} {b.of > 1 ? `${b.n === 1 ? 'first' : 'next'} ${b.orders.length}` : b.orders.length} in Kite<ArrowUpRight size={15} />
+    </button>)
+  const sum = (list) => list.reduce((x, o) => x + (o.amount ?? o.qty * o.limit), 0)
+  const what = (list) => (list.every((o) => (o.kind || 'stock') === 'stock') ? 'stock' : 'holding')
+
+  // the steps: sell, buy, then bring the app up to date
+  const steps = []
+  const undo = (side) => lastBatch && lastBatch.orders?.[0]?.[0] === side && <> · <button type="button" className="lt-link" onClick={undoLast}>not placed in Kite? Undo</button></>
+  if (sellB.length) steps.push({ key: 'sell', title: `Sell ${plural(sells.length, what(sells))}`, sub: `${lakh(sum(sells))} · ${block && !waitList ? block.replace(/\.$/, '') : sellB.length > 1 ? `10 orders at a time, so ${sellB.length} taps` : 'opens Kite, orders filled in'}`, acts: sellB.map((b) => kiteBtn(b, !!block)) })
+  else if (sentSells.length) steps.push({ key: 'sell', done: true, title: `${plural(sentSells.length, 'sale')} sent to Kite`, sub: <>{lakh(sum(sentSells))} · at {lastAt(sentSells)}{undo('SELL')}</> })
+  if (buyB.length) steps.push({ key: 'buy', title: `Buy ${plural(buys.length, what(buys))}`, sub: `${lakh(sum(buys))} · ${buyWhy || (buyB.length > 1 ? `10 orders at a time, so ${buyB.length} taps` : 'opens Kite, orders filled in')}`, acts: buyB.map((b) => kiteBtn(b, !!block || !!buyWhy, buyWhy)) })
+  else if (sentBuys.length) steps.push({ key: 'buy', done: true, title: `${plural(sentBuys.length, 'buy', 'buys')} sent to Kite`, sub: <>{lakh(sum(sentBuys))} · at {lastAt(sentBuys)}{undo('BUY')}</> })
+  if (steps.length || eff.openDays.length) steps.push({ key: 'import', title: 'Update the app', sub: 'Import the day’s Zerodha tradebook after the market closes',
+    acts: [<Link key="imp" to="/investments/stocks/import-trades" className="lt-btn plain">Import tradebook</Link>] })
+  if (eff.openDays.length) steps.unshift(steps.pop())            // an earlier day still open: the import comes first
+  const nowKey = (steps.find((s) => !s.done) || {}).key
+
+  const firstDay = plan.firstDay && !sentOrders.length
+  const noCash = firstDay && !(cfg.cash && (cfg.cash.amount ?? cfg.cash) > 0)
+  const pill = waitList ? ['wait', 'Waiting for today’s list']
+    : oldClose ? ['wait', 'Check the morning run']
+    : missingPf ? ['act', 'Choose the portfolio']
+    : noCash ? ['act', 'Type your cash to start']
+    : !orders.length && sentOrders.length ? ['ok', 'Sent to Kite · import tonight']
+    : plan.mode === 'none' && !checkOrders.length ? ['ok', 'Nothing to do today']
+    : plan.mode === 'start' ? ['act', `Start · ${plural(orders.length, 'order')}`]
+    : plan.mode === 'topup' ? ['act', `Invest spare cash · ${plural(orders.length, 'order')}`]
+    : plan.mode === 'catchup' ? ['act', `Catch up · ${plural(orders.length, 'order')}`]
+    : rule.kind === 'rebalance' ? ['act', `Rebalance · ${dayLabel(listDay)}`]
+    : rule.kind === 'split' ? ['act', `Change of split · ${dayLabel(listDay)}`]
+    : ['act', plural(orders.length, 'order')]
+
+  // the cash: as typed, less the trades and the orders sent since
+  const typed = eff.typed
+  const cashLocked = eff.pending.length > 0
+  const setCash = (txt) => {
+    const v = parseRupees(txt)
+    if (!Number.isFinite(v)) return
+    const before = eff.pending.map((p) => [p.side, p.sym, p.day])
+    save({ cash: { amount: v, day: today, at: Date.now(), known: acct.txs.filter((t) => t.day >= today).map((t) => t.key), before } })
+  }
+  const cashBox = (auto) => (
+    <input className="lt-cash" inputMode="decimal" autoFocus={auto} aria-label="Cash in Kite for the rule" value={cashText ?? (typed.amount ? String(Math.round(eff.cash)) : '')} placeholder="0"
+      onChange={(e) => setCashText(e.target.value.slice(0, 16))}
+      onBlur={() => { if (cashCancel.current) { cashCancel.current = false; setCashText(null); return } if (cashText !== null) { if (cashText.trim() === '') setCash('0'); else setCash(cashText); setCashText(null) } }}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { cashCancel.current = true; e.currentTarget.blur() } }} />)
+  // money added to Kite for the rule (or taken out), any time: only the amount the count starts from moves
+  const saveAdd = (txt) => {
+    const v = parseSignedRupees(txt)
+    if (!Number.isFinite(v) || !v) return
+    save((c) => ({ cash: addCash(c, v, today, Date.now(), acct.txs) }))
+  }
+  const addBox = (
+    <input className="lt-cash" inputMode="decimal" autoFocus aria-label="Money added to Kite for the rule; a minus sign for money taken out" value={addText ?? ''} placeholder="₹ added"
+      onChange={(e) => setAddText(e.target.value.slice(0, 16))}
+      onBlur={() => { if (addCancel.current) { addCancel.current = false; setAddText(null); return } if (addText !== null) { saveAdd(addText); setAddText(null) } }}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { addCancel.current = true; e.currentTarget.blur() } }} />)
+  const addedToday = (typed.adds || []).filter(([at]) => istNow(new Date(at)).day === today).reduce((x, a) => x + a[1], 0)
+  const cashTip = !typed.day ? '' : `Counted from ${typed.day === today ? 'today' : shortDay(typed.day)}: what you typed${(typed.adds || []).length ? ' and added' : ''}, less the trades and orders since${addedToday ? `. ${addedToday > 0 ? 'Added' : 'Taken out'} today: ${inr(Math.abs(addedToday))}` : ''}`
+  const cashSub = () => {
+    if (addText !== null) return <span className="lt-wrap">the amount added to Kite; a minus sign for money taken out</span>
+    if (cashText !== null || noCash) return 'the money in Kite meant for the rule'
+    const lockNote = 'Orders are out: Kite’s cash moves as they fill. Edit it to what Kite shows after importing the day’s tradebook; money added goes in with “+ Add money”.'
+    const add = <button type="button" className="lt-link first" onClick={() => setAddText('')}>+ Add money</button>
+    if (cashLocked) return <>{add}<span className="lt-pf lt-dim" title={lockNote}>&nbsp;· orders out</span></>
+    return <>{add}<button type="button" className="lt-link" title="Set it to the cash Kite shows" onClick={() => setCashText('')}>Edit</button></>
+  }
+
+  // the Momentum portfolio: made here under the owner's Zerodha account, then each day's tradebook goes into it
+  const self = (activeMembers || []).find((m) => m.relationship === 'Self') || (activeMembers || []).find((m) => user?.email && m.email === user.email) || (activeMembers || [])[0]
+  const demat = (activeInvestmentAccounts || []).filter((a) => a.memberId === self?.memberId && /demat|trading|broker/i.test(a.accountType || '') && !/mutual|amc/i.test(a.accountType || ''))
+    .sort((x, y) => (/zerodha/i.test(y.platformBroker || y.accountName || '') ? 1 : 0) - (/zerodha/i.test(x.platformBroker || x.accountName || '') ? 1 : 0))
+  const named = portfolios.find((p) => /^momentum$/i.test(String(p.portfolioName || '').trim()))
+  const linkPf = (id) => {
+    const patch = { portfolioId: id }
+    if (id && !cashState(cfg).day) patch.cash = { amount: 0, day: today, at: Date.now(), known: accountFrom(id, stockHoldings, stockTransactions, rule).txs.filter((t) => t.day >= today).map((t) => t.key), before: [] }
+    save(patch)
+  }
+  const makePortfolio = async () => {
+    const acc = demat.find((a) => a.accountId === acctPick) || demat[0]
+    if (!acc || !self) return
+    setMaking('busy')
+    try {
+      const r = await addStockPortfolio({ portfolioName: 'Momentum', investmentAccountId: acc.accountId, ownerId: self.memberId })
+      const id = r?.portfolioId || r?.data?.portfolioId
+      if (!id) throw new Error(r?.error || 'The portfolio was not made')
+      linkPf(id); setMaking('')
+    } catch (e) { setMaking(e.message || 'The portfolio was not made') }
+  }
+
+  // own shares: the owner's, not the rule's; the page leaves them out
+  const ownList = Object.entries(cfg.own || {}).filter(([, q]) => q > 0)
+  const ownChoices = Object.keys(acct.held).filter((s) => rule.everHeld.has(s) || rule.targets.some((t) => t.sym === s)).sort()
+
+  const share = (k) => (plan.value > 0 ? `${((plan.parts[k] / plan.value) * 100).toFixed(1)}%` : '0.0%')
+  const ruleShare = { stock: rule.split.FUND, gold: rule.split.GOLD, liquid: rule.split.LIQ }
+  const hasLiquid = (rule.split.LIQ || 0) >= 0.01 || plan.parts.liquid > 0
+  const mini = (l, v, sub, cls = '') => <div className={`lt-mini ${cls}`} key={l}><div className="lt-ml">{l}</div><div className="lt-mv">{v}</div><div className="lt-ms">{sub}</div></div>
+  const nextList = !waitList && rule.kind === 'rebalance' ? monthAfter(listDay) : data.next_rebalance && data.next_rebalance >= listDay ? data.next_rebalance : monthAfter(listDay)
+  const soonOut = plan.soonOut.map((x) => x.sym)
+  const stay = plan.rows.filter((r) => !r.order && !r.skip)
+  const keyOk = /^[a-z0-9]{6,40}$/i.test((keyText || '').trim())
+
+  const tr = (o) => (
+    <tr key={o.side + o.sym}>
+      <td><span className={`lt-tag ${o.side === 'SELL' ? 's' : 'b'}`}>{o.side}</span><span className="lt-sym">{o.sym}</span><span className="lt-why">{label(o)}</span></td>
+      <td>{num(o.held)}</td><td>{num(o.after)}</td><td><b>{num(o.qty)}</b></td><td>{px2(o.limit)}</td><td>{inr(o.amount)}</td>
+    </tr>)
+  const rw = (o) => (
+    <div className="lt-row" key={o.side + o.sym}>
+      <div className="a"><span className={`lt-tag ${o.side === 'SELL' ? 's' : 'b'}`}>{o.side}</span>{o.sym}</div><div className="q">{num(o.qty)} sh</div>
+      <div className="c">{[label(o), o.held > 0 && o.after > 0 ? `hold ${num(o.held)} → ${num(o.after)}` : ''].filter(Boolean).join(' · ')}</div><div className="d">{`${px2(o.limit)} · ${inr(o.amount)}`}</div>
+    </div>)
+  const handRows = plan.byHand.map((o) => ({ ...o, text: `${o.side === 'SELL' ? 'sell' : 'buy'} about ${inr(o.amount)} by hand · ${o.note}` }))
+    .concat(checkOrders.map((o) => ({ side: o.side, sym: o.sym, amount: o.amount, text: `the app’s share count does not add up after a split or bonus: check it in Kite, then ${o.side === 'SELL' ? 'sell' : 'buy'} by hand` })))
+  const grp = (side, list) => `${side === 'SELL' ? 'Sell first' : sells.length ? 'Then buy' : 'Buy'} · ${list.length} · ${inr(sum(list))}`
+  const gapText = (r) => (r.skip?.noPrice ? 'no price' : r.skip?.soonOut ? 'not bought: below rank 45' : r.skip ? 'one share is too dear' : r.target === r.held ? 'in line' : `${inr(Math.abs(r.target - r.held) * r.px)} ${r.target > r.held ? 'short' : 'over'}`)
+  const rowWhat = (r) => (r.order ? `${r.order.side === 'SELL' ? 'sell' : 'buy'} ${num(r.order.qty)} today` : gapText(r))
+  const detail = (
+    <div className="lt-detail">
+      <div className="lt-scroll"><table className="lt-table"><thead><tr><th>Holding</th><th>You hold</th><th>The rule’s share</th><th>Difference</th></tr></thead><tbody>
+        {plan.rows.map((r) => <tr key={r.sym}><td><span className="lt-sym">{r.sym}</span><span className="lt-why">{kindWord(r.kind) || (r.rank ? `rank ${r.rank}` : '')}</span></td><td>{num(r.held)}</td><td>{num(r.target)} <span className="lt-dim">· {inr(r.w * plan.value)}</span></td><td>{rowWhat(r)}</td></tr>)}
+      </tbody></table></div>
+      <div className="lt-rows">{plan.rows.map((r) => <div className="lt-row" key={r.sym}><div className="a">{r.sym}</div><div className="q">{num(r.held)} of {num(r.target)}</div><div className="c">{kindWord(r.kind) || (r.rank ? `rank ${r.rank}` : '')}</div><div className="d">{rowWhat(r)}</div></div>)}</div>
+    </div>)
+
+  return (
+    <div className="lt">
+      <div className="lt-head">
+        <h2>Momentum trade <span>· your Zerodha account · only you</span></h2>
+        <span className={`lt-pill ${pill[0]}`}>{pill[1]}</span>
+      </div>
+
+      {eff.openDays.length > 0 && <div className="lt-warn">
+        <span>You sent orders to Kite for <b>{dayLabel(eff.openDays[eff.openDays.length - 1])}</b>, and the app has no trades from that day yet. Import that day’s tradebook{!portfolio ? ' into the Momentum portfolio' : ''}; until then they count as filled.</span>
+        <button type="button" className="lt-link" onClick={() => save((c) => ({ sent: { ...c.sent, ...Object.fromEntries(eff.openDays.map((d) => [d, { ...(c.sent?.[d] || {}), none: true }])) } }))}>Nothing was placed</button>
+      </div>}
+      {block && <div className="lt-warn"><span>{block}{rule.source !== 'ahead' ? ` What follows is the paper book as it stood at the ${dayLabel(rule.asof)} close${rule.note ? ` (${rule.note})` : ''}, for reference.` : ''}</span></div>}
+      {!data.guarded && <div className="lt-warn"><span><b>Not protected yet.</b> The list reaches the app through an address that still takes a post from anyone. Set PAPER_TOKEN (GitHub and the master script) before you trade on it.</span></div>}
+      {eff.unfilled.length > 0 && <div className="lt-warn info"><span>Did not fill on {dayLabel(eff.unfilled[eff.unfilled.length - 1].day)}: {[...new Set(eff.unfilled.map((u) => u.sym))].join(', ')}. {orders.length ? 'In today’s orders again where still needed.' : ''}</span></div>}
+      {acct.notes.length > 0 && <div className="lt-warn info"><span>{acct.notes.map((n) => `${n.sym}: ${num(n.to)} shares after the split or bonus of ${dayLabel(n.day)} (the tradebook shows ${num(n.from)})`).join('; ')}.</span></div>}
+      {plan.foreign.length > 0 && <div className="lt-warn info"><span>{plan.foreign.map((f) => f.sym).join(', ')} {plan.foreign.length === 1 ? 'is' : 'are'} in this portfolio and never came from the rule: left alone and not counted.</span></div>}
+      {plan.noPrice.length > 0 && <div className="lt-warn"><span>No price for {plan.noPrice.join(', ')}: left as {plan.noPrice.length === 1 ? 'it is' : 'they are'}. Check {plan.noPrice.length === 1 ? 'it' : 'them'} in Kite.</span></div>}
+
+      {!portfolio && !missingPf && <div className="lt-card lt-key">
+        <div className="t">{named ? 'Link the Momentum portfolio' : 'One-time set-up: the Momentum portfolio'}</div>
+        <div className="s">This page reads your holdings from one portfolio in Stocks. Each evening, import the day’s Zerodha tradebook into it (Stocks → Import trades).{named ? '' : demat.length ? ` It is made under ${self?.memberName || 'you'}, ${demat[0].accountName || 'your Zerodha account'}.` : ''}</div>
+        <div className="r">
+          {named ? <button type="button" className="lt-btn plain" onClick={() => linkPf(named.portfolioId)}>Link “{named.portfolioName}”</button>
+            : demat.length ? <>
+              {demat.length > 1 && <select className="lt-sel big" value={acctPick || demat[0].accountId} onChange={(e) => setAcctPick(e.target.value)} aria-label="The demat account">{demat.map((a) => <option key={a.accountId} value={a.accountId}>{a.accountName}</option>)}</select>}
+              <button type="button" className="lt-btn plain" disabled={making === 'busy'} onClick={makePortfolio}>{making === 'busy' ? 'Making it…' : 'Create the Momentum portfolio'}</button></>
+            : <Link to="/accounts" className="lt-btn plain">Add your Zerodha account first</Link>}
+          {portfolios.length > 0 && <button type="button" className="lt-link" onClick={() => setPickPf(true)}>or choose another portfolio</button>}
+        </div>
+        {making && making !== 'busy' && <div className="s err">{making}</div>}
+      </div>}
+
+      {(keyText !== null || noKey) && <div className="lt-card lt-key">
+        <div className="t">{cfg.kiteKey ? 'Change the Kite key' : 'One-time set-up: the Kite button needs your Kite Publisher key'}</div>
+        <div className="s">Free from Zerodha. On developers.kite.trade create an app of type <b>Publisher</b> with the redirect URL <code>https://capitalfriends.in/momentum-trade</code>, then paste its API key here (never the secret). It only lets this page open Kite with orders filled in; you approve every order in Kite.</div>
+        <div className="r"><input ref={keyBox} className="lt-input" placeholder="API key" value={keyText ?? ''} onChange={(e) => setKeyText(e.target.value.trim().slice(0, 40))} autoComplete="off" spellCheck={false} />
+          <button type="button" className="lt-btn plain" disabled={!keyOk} onClick={() => { save({ kiteKey: keyText.trim() }); setKeyText(null) }}>Save</button>
+          {keyText !== null && cfg.kiteKey && <button type="button" className="lt-link" onClick={() => setKeyText(null)}>Cancel</button>}</div>
+      </div>}
+
+      {steps.length > 0 && !missingPf && <div className="lt-steps">
+        {steps.map((s, i) => (
+          <div key={s.key} className={`lt-step ${s.key === nowKey ? 'now' : s.done ? 'done' : 'wait'}${(s.acts || []).length > 1 ? ' multi' : ''}`}>
+            <div className="lt-num">{s.done ? <Check size={15} /> : i + 1}</div><div className="lt-st">{s.title}</div><div className="lt-ss">{s.sub}</div>
+            <div className="lt-acts">{s.done ? null : s.acts}</div>
+          </div>))}
+      </div>}
+
+      <div className={`lt-card lt-strip${hasLiquid ? ' five' : ''}`}>
+        {mini('Account', inr(plan.value), pickPf
+          ? <select className="lt-sel" autoFocus aria-label="The portfolio this account is in" value={portfolio ? portfolio.portfolioId : ''} onChange={(e) => { linkPf(e.target.value); setPickPf(false) }} onBlur={() => setPickPf(false)}>
+              <option value="">None yet: cash only</option>
+              {portfolios.map((p) => <option key={p.portfolioId} value={p.portfolioId}>{p.portfolioName}</option>)}
+            </select>
+          : <><span className="lt-pf" title={portfolio?.portfolioName || ''}>{portfolio ? portfolio.portfolioName : missingPf ? 'portfolio not found' : 'no portfolio yet'}</span>{portfolios.length > 0 && <button type="button" className="lt-link" onClick={() => setPickPf(true)}>{portfolio ? 'Change' : 'Choose'}</button>}</>, 'acct')}
+        {mini('Stocks', inr(plan.parts.stock), <>{share('stock')} now · rule <b>{pc(ruleShare.stock)}</b></>)}
+        {mini('Gold', inr(plan.parts.gold), <>{share('gold')} now · rule <b>{pc(ruleShare.gold)}</b></>)}
+        {hasLiquid && mini('Liquid fund', inr(plan.parts.liquid), <>{share('liquid')} now · rule <b>{pc(ruleShare.liquid)}</b></>)}
+        {mini('Cash in Kite', addText !== null ? addBox : cashText !== null || noCash ? cashBox(cashText !== null && !noCash) : <span title={cashTip}>{inr(eff.cash)}</span>, cashSub(), 'acct')}
+      </div>
+
+      {!missingPf && orders.length + handRows.length > 0 ? (
+        <div className="lt-card">
+          <div className="lt-hd">
+            <h3>Orders {block ? '' : 'today '}· {orders.length + handRows.length}</h3>
+            <div className="r">
+              <label title="How far from the last close the limit price may be"><span>Limit price, from the last close</span><select className="lt-sel" value={cfg.limitPct} onChange={(e) => save({ limitPct: Number(e.target.value) })}>{LIMIT_CHOICES.map((p) => <option key={p} value={p}>{p}%</option>)}</select></label>
+              <span className="lt-as" title="Before 8:58 am and from 4 pm Zerodha takes an after-market order and places it when the market opens. From 9:00 am to 3:30 pm it is a normal order.">Sends as <b>{!win.variety ? '—' : how === 'amo' ? 'after-market' : 'normal'}</b></span>
+            </div>
+          </div>
+          <div className="lt-scroll"><table className="lt-table"><thead><tr><th>Stock</th><th>You hold</th><th>After</th><th>Order</th><th>Limit price</th><th>Amount</th></tr></thead><tbody>
+            {sells.length > 0 && <><tr className="grp"><td colSpan={6}>{grp('SELL', sells)}</td></tr>{sells.map(tr)}</>}
+            {buys.length > 0 && <><tr className="grp"><td colSpan={6}>{grp('BUY', buys)}</td></tr>{buys.map(tr)}</>}
+            {handRows.length > 0 && <><tr className="grp"><td colSpan={6}>By hand in Kite · {handRows.length}</td></tr>{handRows.map((o) => <tr key={'h' + o.side + o.sym} className="skip"><td colSpan={6}><span className="lt-tag k">CHECK</span><span className="lt-sym">{o.sym}</span><span className="lt-why">{o.text}</span></td></tr>)}</>}
+            {plan.skipped.map((k) => <tr key={'k' + k.sym} className="skip"><td><span className="lt-tag k">SKIP</span><span className="lt-sym">{k.sym}</span><span className="lt-why">one share costs {inr(k.price)}; its part of your money is {inr(k.slot)}</span></td><td>0</td><td>0</td><td>0</td><td /><td /></tr>)}
+          </tbody></table></div>
+          <div className="lt-rows">
+            {sells.length > 0 && <><div className="lt-rgrp">{grp('SELL', sells)}</div>{sells.map(rw)}</>}
+            {buys.length > 0 && <><div className="lt-rgrp">{grp('BUY', buys)}</div>{buys.map(rw)}</>}
+            {handRows.length > 0 && <><div className="lt-rgrp">By hand in Kite · {handRows.length}</div>{handRows.map((o) => <div className="lt-row skip" key={'h' + o.side + o.sym}><div className="a"><span className="lt-tag k">CHECK</span>{o.sym}</div><div className="q" /><div className="c wide">{o.text}</div></div>)}</>}
+            {plan.skipped.map((k) => <div className="lt-row skip" key={'k' + k.sym}><div className="a"><span className="lt-tag k">SKIP</span>{k.sym}</div><div className="q">0 sh</div><div className="c wide">One share costs {inr(k.price)}; its part of your money is {inr(k.slot)}.</div></div>)}
+          </div>
+          {soonOut.length > 0 && <div className="lt-more note"><span>{soonOut.join(', ')} {soonOut.length === 1 ? 'is' : 'are'} below rank {KEEP}: not bought now, as the rule sells {soonOut.length === 1 ? 'it' : 'them'} at the next rebalance ({dayLabel(nextList)}). {soonOut.length === 1 ? 'Its' : 'Their'} part waits as cash till then.</span></div>}
+          <div className="lt-more" title="If every order fills at its limit price; they usually fill nearer the last close, which leaves a little more."><span>Cash left after these orders</span><b>{inr(plan.cashAfter)}</b></div>
+          {stay.length > 0 && <button type="button" className="lt-more btn" onClick={() => setShowAll((v) => !v)}><span>{plural(stay.length, 'holding')} {stay.length === 1 ? 'stays as it is' : 'stay as they are'}</span><b className="sky">{showAll ? 'Hide' : 'Show'} {showAll ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</b></button>}
+          {showAll && detail}
+        </div>
+      ) : (
+        <div className="lt-card">
+          <div className="lt-okbox"><div className={`tick${noCash ? ' todo' : waitList || oldClose || missingPf ? ' idle' : ''}`}>{noCash ? '₹' : waitList || oldClose || missingPf ? '…' : <Check size={18} />}</div>
+            <div className="a">{missingPf ? 'Choose the portfolio' : waitList ? 'Waiting for today’s list' : oldClose ? 'Check the morning run' : noCash ? 'Type the cash for the rule' : sentOrders.length ? 'Everything for today is sent to Kite' : 'Nothing to do today'}</div>
+            <div className="b">{missingPf ? 'The portfolio chosen for this account is not in the app any more: choose it under Account, then the orders show here.'
+              : waitList ? 'The morning run makes it by 7:45 am on a trading day; the orders show here then. Nothing to send before that.'
+              : oldClose ? `This list was worked out from the ${dayLabel(rule.asof)} close. The orders show once a list from the last close is in.`
+              : noCash ? 'The page then shows the buy orders for it: every holding of the rule in the rule’s shares, in whole shares.'
+              : sentOrders.length ? `${plural(sentOrders.length, 'order')} sent at ${lastAt(sentOrders)}. Check in Kite that they filled, and import the tradebook after the market closes.`
+              : <>Your account matches the rule: {pc(rule.split.FUND)} stocks, {pc(rule.split.GOLD)} gold{(rule.split.LIQ || 0) >= 0.01 ? `, ${pc(rule.split.LIQ)} liquid fund` : ''}.{plan.largest ? ` Largest difference ${inr(plan.largest.value)} (${plan.largest.sym}).` : ''}{eff.cash >= 1 && eff.cash < MIN_TOPUP ? ` Spare cash under ${inr(MIN_TOPUP)} waits for the next rule trade.` : ''}{soonOut.length ? ` ${soonOut.join(', ')} ${soonOut.length === 1 ? 'is' : 'are'} below rank ${KEEP}: not bought now, as the next rebalance sells ${soonOut.length === 1 ? 'it' : 'them'}; that part waits as cash.` : ''}{plan.skipped.length ? ` ${plan.skipped.map((k) => k.sym).join(', ')}: one share costs more than twice its part, so not bought.` : ''}</>}</div>
+          </div>
+          <div className="lt-more"><span>Next list of stocks</span><b>{dayLabel(nextList)}, by 7:45 am</b></div>
+          <div className="lt-more"><span>Next check of the stocks / gold split</span><b>{dayLabel(nextMonday(today > listDay ? today : listDay))}</b></div>
+          {!plan.firstDay && <button type="button" className="lt-more btn" onClick={() => setShowAll((v) => !v)}><span>Your account against the rule, holding by holding</span><b className="sky">{showAll ? 'Hide' : 'Show'} {showAll ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</b></button>}
+          {showAll && !plan.firstDay && detail}
+        </div>
+      )}
+
+      {(ownList.length > 0 || ownAdd || ownChoices.length > 0) && <div className="lt-card lt-own">
+        <div className="t">Your own shares <span>· in this portfolio but not the rule’s; the page leaves them out</span></div>
+        <div className="r">
+          {ownList.map(([s, q]) => <span key={s} className="lt-chip">{s} {num(q)}<button type="button" aria-label={`Remove ${s}`} onClick={() => save((c) => { const o = { ...(c.own || {}) }; delete o[s]; return { own: o } })}><X size={12} /></button></span>)}
+          {ownAdd ? <>
+            <select className="lt-sel big" value={ownAdd.sym} onChange={(e) => setOwnAdd({ ...ownAdd, sym: e.target.value })} aria-label="Stock">{ownChoices.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+            <input className="lt-input small" inputMode="numeric" placeholder="shares" value={ownAdd.qty} onChange={(e) => setOwnAdd({ ...ownAdd, qty: e.target.value.replace(/[^0-9]/g, '').slice(0, 8) })} />
+            <button type="button" className="lt-btn plain" disabled={!ownAdd.sym || !(Number(ownAdd.qty) > 0)} onClick={() => { save((c) => ({ own: { ...(c.own || {}), [ownAdd.sym]: Number(ownAdd.qty) } })); setOwnAdd(null) }}>Save</button>
+            <button type="button" className="lt-link" onClick={() => setOwnAdd(null)}>Cancel</button>
+          </> : ownChoices.length > 0 && <button type="button" className="lt-link" onClick={() => setOwnAdd({ sym: ownChoices[0], qty: '' })}>Add</button>}
+          {!ownList.length && !ownAdd && <span className="lt-dim">None. Add a stock only if some of its shares in this portfolio are yours, not the rule’s.</span>}
+        </div>
+      </div>}
+
+      <p className="lt-note">You approve every order in Kite yourself; this page never places one. Limit orders near the last close: one that does not fill shows here again the next morning. {data.ahead?.made && rule.source === 'ahead' ? `List made ${madeLabel(data.ahead.made)} from the ${dayLabel(rule.asof)} close. ` : ''}Rule output, not advice.
+        {cfg.kiteKey && keyText === null && <button type="button" className="lt-link" onClick={() => { setKeyText(''); setTimeout(() => keyBox.current?.focus(), 60) }}>Change the Kite key</button>}</p>
+    </div>
+  )
+}

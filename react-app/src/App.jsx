@@ -37,6 +37,7 @@ const FoundUsAdminPage = lazy(() => import('./pages/FoundUsAdminPage'))
 const FeedbackAdminPage = lazy(() => import('./pages/FeedbackAdminPage'))
 const UsersAdminPage = lazy(() => import('./pages/UsersAdminPage'))
 const FundRulePage = lazy(() => import('./pages/FundRulePage'))
+const MomentumTradePage = lazy(() => import('./pages/MomentumTradePage'))
 const NeedMoneyPage = lazy(() => import('./pages/NeedMoneyPage'))
 // Import stocks (beta): every stock file in one page, open to every signed-in user
 const StockTradesImportPage = lazy(() => import('./pages/investments/StockTradesImportPage'))
@@ -101,6 +102,7 @@ export default function App() {
           <Route path="admin/feedback" element={<Suspense fallback={<PageLoading />}><FeedbackAdminPage /></Suspense>} />
           <Route path="admin/users" element={<Suspense fallback={<PageLoading />}><UsersAdminPage /></Suspense>} />
           <Route path="admin/fund-rule" element={<Suspense fallback={<PageLoading />}><FundRulePage /></Suspense>} />
+          <Route path="momentum-trade" element={<Suspense fallback={<PageLoading />}><MomentumTradePage /></Suspense>} />
 
           {/* More (mobile) */}
           <Route path="more" element={<MorePage />} />
