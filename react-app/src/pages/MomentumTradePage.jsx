@@ -403,7 +403,7 @@ export default function MomentumTradePage() {
       </div>}
 
       <div className={`lt-card lt-strip${hasLiquid ? ' five' : ''}`}>
-        {mini('Account', inr(realValue), pickPf
+        {mini('Shares + cash', inr(realValue), pickPf
           ? <select className="lt-sel" autoFocus aria-label="The portfolio this account is in" value={portfolio ? portfolio.portfolioId : ''} onChange={(e) => { linkPf(e.target.value); setPickPf(false) }} onBlur={() => setPickPf(false)}>
               <option value="">None yet: cash only</option>
               {portfolios.map((p) => <option key={p.portfolioId} value={p.portfolioId}>{p.portfolioName}</option>)}
