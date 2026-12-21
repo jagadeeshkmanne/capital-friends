@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { GetHelpNewCard } from '../../components/GetHelp'
 import { Wallet, HandCoins, ChevronDown, ChevronUp } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { readBudget } from '../../utils/budget'
@@ -241,6 +242,7 @@ export default function HomeView({ data, mfXirr, actions, goals, todo, reminders
   const plan = useMemo(() => ({ items: pc.items, done: pc.done, counts: pc.counts, ready: pc.ready, pct: progressOf(pc.items, pc.done).pct }), [pc])
   return (
     <div className="hm-wrap">
+      <GetHelpNewCard />
       <div className="hm-home">
         {empty || full
           ? <NetWorthCard data={data} mfXirr={mfXirr} navigate={navigate} onLess={full && !empty ? () => setFull(false) : null} />

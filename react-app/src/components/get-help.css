@@ -1,0 +1,84 @@
+/* Get help (Instagram) – the panel, the top-bar pill, the phone's More row and the one-time New card on Home */
+.gh-layer { position: fixed; inset: 0; z-index: 1000; background: rgba(3, 6, 12, .35); animation: ghFade .25s both }
+.gh-layer.phone { background: rgba(3, 6, 12, .55); display: flex; align-items: flex-end }
+.gh-panel { position: absolute; top: 58px; right: 16px; width: 340px; max-width: calc(100vw - 32px); background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); padding: 8px; animation: ghDrop .35s cubic-bezier(.2, .8, .2, 1) both }
+.gh-layer.phone .gh-panel { position: relative; top: auto; right: auto; width: 100%; max-width: none; border-radius: 20px 20px 0 0; border-bottom: 0;
+  padding: 6px 12px calc(16px + env(safe-area-inset-bottom, 0px)); animation: ghUp .35s cubic-bezier(.2, .8, .2, 1) both }
+.gh-grab { width: 40px; height: 4px; border-radius: 4px; background: var(--border); margin: 4px auto 8px }
+.gh-head { display: flex; align-items: center; gap: 10px; padding: 6px 8px 10px; border-bottom: 1px solid var(--border-light); margin-bottom: 6px }
+.gh-logo { width: 34px; height: 34px; border-radius: 9px; flex: none; object-fit: contain }
+.gh-x { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--text-dim); cursor: pointer; flex: none }
+.gh-x:hover { background: var(--bg-hover); color: var(--text-primary) }
+.gh-tx { min-width: 0; text-align: left }
+.gh-tx b { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--text-primary) }
+.gh-tx span { display: block; font-size: 12px; color: var(--text-muted) }
+.gh-row { width: 100%; display: grid; grid-template-columns: 36px 1fr 16px; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; border: 1px solid transparent;
+  background: none; color: var(--text-primary); text-decoration: none; font: inherit; cursor: pointer }
+.gh-row:hover { background: var(--bg-hover) }
+.gh-row.main { background: linear-gradient(90deg, rgba(221, 42, 123, .16), rgba(81, 91, 212, .10)); border-color: rgba(221, 42, 123, .35) }
+.gh-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; position: relative }
+.gh-ic.ig { color: #fff; background: linear-gradient(45deg, #f58529 0%, #dd2a7b 45%, #8134af 75%, #515bd4 100%) }
+.gh-ic.form { color: #34d399; background: rgba(52, 211, 153, .14) }
+.gh-ic.yt { color: #f87171; background: rgba(239, 68, 68, .14) }
+.gh-chev { color: var(--text-dim) }
+.gh-foot { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 10px 10px 4px; margin-top: 6px; border-top: 1px solid var(--border-light); font-size: 12.5px; color: var(--text-dim); white-space: nowrap }
+.gh-foot a { display: inline-flex; align-items: center; gap: 6px; color: #f472b6; font-weight: 600; text-decoration: none }
+
+/* the pill in the laptop top bar */
+.gh-pill { position: relative; height: 34px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 5px; border-radius: 999px; border: 1px solid rgba(221, 42, 123, .45);
+  background: rgba(129, 52, 175, .14); color: var(--text-primary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex: none; margin-right: 4px }
+.gh-pill:hover { background: rgba(129, 52, 175, .24) }
+.gh-pill-ic { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff; position: relative;
+  background: linear-gradient(45deg, #f58529 0%, #dd2a7b 45%, #8134af 75%, #515bd4 100%) }
+.gh-pill-ic::after, .gh-ic.pulse::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid #dd2a7b; opacity: 0; animation: ghPulse 3.6s ease-out infinite }
+.gh-newdot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 2px var(--bg-base) }
+
+/* the first row on the phone's More page */
+.gh-mrow { width: 100%; display: grid; grid-template-columns: 36px 1fr 16px; gap: 12px; align-items: center; padding: 12px 14px; margin: 4px 0 6px; border-radius: 14px;
+  border: 1px solid rgba(221, 42, 123, .35); background: linear-gradient(110deg, rgba(129, 52, 175, .18), rgba(81, 91, 212, .08)); color: var(--text-primary); font: inherit; cursor: pointer }
+.gh-new { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #3b2500; background: #fbbf24; padding: 0 5px; border-radius: 5px; animation: ghGlow 2.4s ease-in-out infinite }
+
+/* the one-time New card on Home */
+.gh-card { position: relative; display: grid; grid-template-columns: 56px 1fr auto 28px; gap: 16px; align-items: center; padding: 14px 16px; margin-bottom: 12px; border-radius: 14px;
+  background: linear-gradient(100deg, rgba(129, 52, 175, .22) 0%, var(--bg-card) 60%); border: 1px solid rgba(221, 42, 123, .35); overflow: hidden; animation: ghSlide .6s cubic-bezier(.2, .8, .2, 1) both }
+.gh-card::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, .07) 50%, transparent 65%);
+  background-size: 250% 100%; animation: ghSheen 6s ease-in-out infinite 1.2s }
+.gh-ring { position: relative; width: 56px; height: 56px; flex: none }
+.gh-ring i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#f58529, #dd2a7b, #8134af, #515bd4, #f58529); animation: ghSpin 6s linear infinite }
+.gh-ring span { position: absolute; inset: 3px; border-radius: 50%; background: var(--bg-card); display: grid; place-items: center; color: var(--text-primary) }
+.gh-ring em { position: absolute; right: -6px; bottom: -2px; height: 20px; padding: 0 6px; border-radius: 10px 10px 10px 3px; background: #fff; display: flex; gap: 3px; align-items: center; box-shadow: 0 4px 10px rgba(0, 0, 0, .35) }
+.gh-ring em b { width: 4px; height: 4px; border-radius: 50%; background: #8134af; animation: ghDots 1.3s infinite ease-in-out }
+.gh-ring em b:nth-child(2) { animation-delay: .18s }
+.gh-ring em b:nth-child(3) { animation-delay: .36s }
+.gh-ctx { min-width: 0 }
+.gh-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted) }
+.gh-tag span { background: #fbbf24; color: #3b2500; padding: 1px 6px; border-radius: 5px; font-weight: 800; animation: ghGlow 2.4s ease-in-out infinite }
+.gh-ct { font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 2px 0 }
+.gh-ctx p { margin: 0; font-size: 13px; color: var(--text-muted) }
+.gh-ctx p b { color: var(--text-primary); font-weight: 600 }
+.gh-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; color: #fff; font-weight: 600;
+  font-size: 13.5px; text-decoration: none; white-space: nowrap; overflow: hidden; background: linear-gradient(45deg, #f58529 0%, #dd2a7b 45%, #8134af 75%, #515bd4 100%); box-shadow: 0 6px 18px rgba(221, 42, 123, .3) }
+.gh-btn::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .35), transparent); animation: ghShine 4.5s ease-in-out infinite 1.5s }
+.gh-cx { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--text-dim); cursor: pointer; align-self: start }
+.gh-cx:hover { background: var(--bg-hover); color: var(--text-primary) }
+@media (max-width: 720px) {
+  .gh-card { grid-template-columns: 48px 1fr 24px; gap: 12px; padding: 14px }
+  .gh-ring { width: 48px; height: 48px }
+  .gh-btn { grid-column: 1 / -1; height: 42px }
+  .gh-cx { grid-row: 1; grid-column: 3 }
+}
+
+@keyframes ghFade { from { opacity: 0 } }
+@keyframes ghDrop { from { opacity: 0; transform: translateY(-8px) scale(.98) } }
+@keyframes ghUp { from { transform: translateY(100%) } }
+@keyframes ghSlide { from { opacity: 0; transform: translateY(-12px) } }
+@keyframes ghSheen { 0% { background-position: 150% 0 } 35%, 100% { background-position: -150% 0 } }
+@keyframes ghShine { 0% { left: -60% } 30%, 100% { left: 130% } }
+@keyframes ghSpin { to { transform: rotate(360deg) } }
+@keyframes ghDots { 0%, 60%, 100% { transform: translateY(0); opacity: .45 } 30% { transform: translateY(-3px); opacity: 1 } }
+@keyframes ghPulse { 0% { transform: scale(.9); opacity: .7 } 70% { transform: scale(1.6); opacity: 0 } 100% { opacity: 0 } }
+@keyframes ghGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, .45) } 50% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0) } }
+@media (prefers-reduced-motion: reduce) {
+  .gh-layer, .gh-panel, .gh-card, .gh-card::before, .gh-btn::after, .gh-ring i, .gh-ring em b, .gh-pill-ic::after, .gh-ic.pulse::after, .gh-new, .gh-tag span { animation: none }
+}

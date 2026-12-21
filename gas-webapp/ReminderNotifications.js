@@ -331,11 +331,11 @@ function buildReminderEmailHTML(reminders) {
     }
   }
 
-  // ── Donate Footer ──
+  // ── Footer: where to reach us (Instagram; replaced Donate, 21 Dec 2026) ──
   html += '<tr><td style="padding:0 24px;"><div style="height:1px;background:#1e2d4a;"></div></td></tr>';
   html += '<tr><td style="padding:14px 24px 16px;text-align:center;">';
-  html += '<div style="font-size:11px;color:#7a8ba5;">If Capital Friends helps your family, consider supporting the developer</div>';
-  html += '<div style="font-size:11px;color:#b0bdd0;margin-top:6px;">&#10084;&#65039; Donate via UPI: <span style="color:#e888aa;font-weight:500;">jagadeeshmanne.hdfc@kphdfc</span></div>';
+  html += '<div style="font-size:11px;color:#7a8ba5;">A question, a problem or an idea? I read and reply to every message.</div>';
+  html += '<div style="font-size:11px;color:#b0bdd0;margin-top:6px;">Message us on Instagram: <a href="https://www.instagram.com/capitalfriends.in/" style="color:#f472b6;font-weight:600;text-decoration:none;">@capitalfriends.in</a></div>';
   html += '</td></tr>';
 
   // Close main card

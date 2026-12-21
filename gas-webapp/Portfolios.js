@@ -172,7 +172,7 @@ function createPortfolioSheet(portfolioName, portfolioId) {
   portfolioSheet.insertRowBefore(1);
   const watermarkCell = portfolioSheet.getRange(1, 1, 1, 16);  // Span all 16 columns (A-P)
   watermarkCell.merge();
-  watermarkCell.setValue('Developed by Jagadeesh Manne | 📧 jagadeesh.k.manne@gmail.com | 💰 UPI: jagadeeshmanne.hdfc@kphdfc');
+  watermarkCell.setValue('Developed by Jagadeesh Manne | 📧 jagadeesh.k.manne@gmail.com | Questions? Instagram: @capitalfriends.in');
   watermarkCell.setFontSize(9);
   watermarkCell.setFontColor('#6b7280');
   watermarkCell.setFontWeight('bold');

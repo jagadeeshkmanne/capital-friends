@@ -2584,7 +2584,7 @@ ${actionList}
         </div>
         <div style="text-align: right;">
           <p style="margin: 0; font-size: 14px; color: #1f2937; font-weight: 600;">Jagadeesh Manne</p>
-          <p style="margin: 4px 0 0 0; font-size: 12px; color: #6b7280;">💰 UPI: jagadeeshmanne.hdfc@kphdfc</p>
+          <p style="margin: 4px 0 0 0; font-size: 12px; color: #6b7280;">Questions? Instagram: <a href="https://www.instagram.com/capitalfriends.in/" style="color:#db2777;text-decoration:none">@capitalfriends.in</a></p>
         </div>
       </div>
       <p style="margin: 16px 0 0 0; font-size: 13px; color: #6b7280; text-align: center;">${greeting} · ${date}</p>
@@ -2630,7 +2630,7 @@ ${actionList}
       </p>
       <p style="margin: 0; font-size: 13px; color: #1f2937;">
         Made with ❤️ in India by <strong>Jagadeesh Manne</strong><br>
-        💝 Donate via UPI: <strong>jagadeeshmanne.hdfc@kphdfc</strong>
+        Questions? Message us on Instagram: <a href="https://www.instagram.com/capitalfriends.in/" style="color:#db2777;font-weight:600;text-decoration:none">@capitalfriends.in</a>
       </p>
     </div>
 

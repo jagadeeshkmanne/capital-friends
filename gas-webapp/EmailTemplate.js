@@ -450,7 +450,7 @@ function _cfFooterHTML(why, manage) {
   h += '<div><a href="https://www.youtube.com/@capitalfriendsin" style="' + pill + '">YouTube</a>'
     + '<a href="https://www.linkedin.com/in/jagadeesh-manne/" style="' + pill + '">LinkedIn</a>'
     + '<a href="https://github.com/jagadeeshkmanne/capital-friends" style="' + pill + '">GitHub</a>'
-    + '<a href="' + CF_SITE_ + '/donate" style="' + pill + ';border-color:#065f46;color:#34d399">&#9829; Support the project</a></div>';
+    + '<a href="https://www.instagram.com/capitalfriends.in/" style="' + pill + ';border-color:#9d174d;color:#f472b6">Questions? Message us on Instagram</a></div>';
   h += '<a href="' + CF_SITE_ + '/about-me/" style="display:inline-block;margin-top:8px;padding:5px 14px 5px 5px;border-radius:999px;background:#0f172a;border:1px solid #1f2937;text-decoration:none">'
     + '<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tbody><tr>'
     + '<td style="vertical-align:middle;padding-right:9px"><img src="' + CF_SITE_ + '/about-me/jagadeesh-manne.jpg" alt="" width="30" height="30" style="display:block;border:0;width:30px;height:30px;border-radius:50%"></td>'

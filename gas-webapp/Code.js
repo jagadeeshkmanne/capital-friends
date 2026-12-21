@@ -296,7 +296,7 @@ function addDeveloperCredit(sheet, columnCount) {
   sheet.appendRow(['']);
   var creditCell = sheet.getRange(1, 1, 1, columnCount);
   creditCell.merge();
-  creditCell.setValue('Developed by Jagadeesh Manne | jagadeesh.k.manne@gmail.com | UPI: jagadeeshmanne.hdfc@kphdfc');
+  creditCell.setValue('Developed by Jagadeesh Manne | jagadeesh.k.manne@gmail.com | Questions? Instagram: @capitalfriends.in');
   creditCell.setFontSize(9);
   creditCell.setFontColor('#6b7280');
   creditCell.setFontWeight('bold');

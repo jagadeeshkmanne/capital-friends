@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Landmark, Briefcase, Shield, Wallet, Layers, BarChart3, Package, CreditCard, Target, Bell,
-  Settings, FileUp, Palmtree, Zap, Info, Heart, LogOut, X, ChevronRight, Sun, Moon, Eye, EyeOff,
+  Settings, FileUp, Palmtree, Zap, Info, Instagram, LogOut, X, ChevronRight, Sun, Moon, Eye, EyeOff,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useMask } from '../context/MaskContext'
-import DonateDialog from './DonateDialog'
+import { openGetHelp } from './getHelpLinks'
 const LOGO_ICON = `${import.meta.env.BASE_URL}logo-mark.png`
 
 // Phone menu: a drawer from the left with every page, opened by the ☰ button (top bar on the main tabs, and the
@@ -46,7 +46,6 @@ export function openMobileMenu() { window.dispatchEvent(new Event('cf:menu')) }
 
 export default function MobileMenu() {
   const [open, setOpen] = useState(false)
-  const [donate, setDonate] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
   const { user, signOut, isAdmin, isResearch } = useAuth()
@@ -123,9 +122,9 @@ export default function MobileMenu() {
               {masked ? <Eye size={19} className="text-[var(--text-muted)]" /> : <EyeOff size={19} className="text-[var(--text-muted)]" />}
               <span className="text-[14.5px] font-medium">{masked ? 'Show amounts' : 'Hide amounts'}</span>
             </button>
-            <button onClick={() => setDonate(true)} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left active:bg-[var(--bg-hover)]">
-              <Heart size={19} className="text-amber-400" />
-              <span className="text-[14.5px] font-semibold text-amber-400">Support the developer</span>
+            <button onClick={() => { close(); openGetHelp() }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left active:bg-[var(--bg-hover)]">
+              <Instagram size={19} className="text-pink-400" />
+              <span className="text-[14.5px] font-semibold text-pink-400">Get help · message us</span>
             </button>
             {signOut && (
               <button onClick={() => { close(); signOut() }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-[var(--accent-rose)] active:bg-[var(--bg-hover)]">
@@ -140,7 +139,6 @@ export default function MobileMenu() {
           </div>
         </nav>
       </aside>
-      <DonateDialog open={donate} onClose={() => setDonate(false)} />
     </>
   )
 }

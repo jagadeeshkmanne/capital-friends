@@ -2,12 +2,12 @@
 // so the whole app is visible at a glance. The pages come from the laptop's side menu (NAV_GROUPS), so both always
 // list the same pages. App (settings, feedback) and Capital Friends (channel, support, about) are tiles too.
 // Your own things (Viewing as, Hide amounts, Sign out) are on your avatar, not here.
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './ionic-setup'
-import { FileUp, Layers, Settings, Info, Heart, Youtube, Linkedin, Lock, FileText, CircleAlert, Lightbulb, Smile } from 'lucide-react'
+import { FileUp, Layers, Settings, Info, Instagram, Youtube, Linkedin, Lock, FileText, CircleAlert, Lightbulb, Smile } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import DonateDialog from '../components/DonateDialog'
+import { GetHelpRow } from '../components/GetHelp'
+import { INSTAGRAM_URL } from '../components/getHelpLinks'
 import { openFeedback } from '../components/FeedbackForm'
 import { YOUTUBE_URL, LINKEDIN_URL } from '../components/FollowCard'
 import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES, TRADE_PAGE, AREA_OF } from '../components/SideNav'
@@ -37,7 +37,6 @@ const Head = ({ children }) => <h2 className="cf-menu-head">{children}</h2>
 
 export default function PhoneMore() {
   const navigate = useNavigate()
-  const [donate, setDonate] = useState(false)
   const { isAdmin, isResearch } = useAuth()
   const canTake = useCanTakeOut()          // Need money: only with money that can be taken out quickly
   const { counts } = usePlanChecks()      // a dot on the pages with details the plans still need
@@ -48,6 +47,7 @@ export default function PhoneMore() {
   const group = (key) => NAV_GROUPS.find((g) => g.key === key)?.items || []
   return (
     <div className="cf-menu pb-8">
+      <GetHelpRow />
       {isAdmin && (<>
         <Head>Trading · only you</Head>
         <div className="cf-menu-grid"><Tile label={TRADE_PAGE[1]} I={TRADE_PAGE[2]} c={TRADE_PAGE[3]} onClick={() => navigate(TRADE_PAGE[0])} /></div>
@@ -79,14 +79,13 @@ export default function PhoneMore() {
       <div className="cf-menu-grid">
         <Tile label="YouTube" I={Youtube} c="#ef4444" href={YOUTUBE_URL} />
         <Tile label="LinkedIn" I={Linkedin} c="#4a9be8" href={LINKEDIN_URL} />
-        <Tile label="Support us" I={Heart} c="#f59e0b" onClick={() => setDonate(true)} />
+        <Tile label="Instagram" I={Instagram} c="#f472b6" href={INSTAGRAM_URL} />
         <Tile label="About" I={Info} c="#c4b5fd" onClick={() => navigate('/about')} />
         <Tile label="Privacy" I={Lock} c="#94a3b8" onClick={() => navigate('/privacy')} />
         <Tile label="Terms" I={FileText} c="#94a3b8" onClick={() => navigate('/terms')} />
       </div>
 
       <p className="cf-menu-foot">Capital Friends v1.0 · Your data, your Drive</p>
-      <DonateDialog open={donate} onClose={() => setDonate(false)} />
     </div>
   )
 }

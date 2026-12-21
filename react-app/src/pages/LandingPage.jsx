@@ -497,7 +497,7 @@ export const LANDING_FAQ = [
   ['Can I import my CAMS / KFintech CAS statement?', 'Yes. Download the Detailed CAMS + KFintech consolidated statement (CAS) PDF and import it. Every purchase, SIP, switch, STP and redemption is added with its real date, so invested amount, profit, XIRR and CAGR are correct.'],
   ['How is XIRR calculated for my mutual funds?', 'XIRR uses the date and amount of every purchase, SIP and redemption, plus today\'s value. Switches between your own funds are not counted as new money. You see XIRR for each fund, each portfolio and the whole family.'],
   ['Is my financial data safe?', 'Your data stays in your own Google Drive. Capital Friends never asks for bank or broker passwords, has no server database, and the developer cannot see your data. The code is open source on GitHub.'],
-  ['Is Capital Friends really free?', 'Yes, free forever with no ads. It is a personal project shared openly; you can support it with a voluntary donation if it helps you.'],
+  ['Is Capital Friends really free?', 'Yes, free forever, with no ads and no paid plan. It is a personal project shared openly. A question or a problem? Message us on Instagram, @capitalfriends.in.'],
 ]
 export const YOUTUBE_URL = 'https://www.youtube.com/@capitalfriendsin'
 // Demo video: the full app walkthrough on YouTube (the id is the part after watch?v=). Shown as the last step of the hero story.

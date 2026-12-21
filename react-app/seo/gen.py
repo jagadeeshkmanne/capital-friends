@@ -380,6 +380,7 @@ SITE_MENU = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__
 # Same social links and live count as the app's landing header (src/pages/LandingPage.jsx)
 YOUTUBE = 'https://www.youtube.com/@capitalfriendsin'
 LINKEDIN = 'https://www.linkedin.com/in/jagadeesh-manne/'
+INSTAGRAM = 'https://www.instagram.com/capitalfriends.in/'   # where people message us (replaced Donate, 21 Dec 2026)
 MASTER = '1pSvGDFTgcCkW6Fk9P2mZ5FSpROVClz7Vu0sW9JnPz9s'
 def _bust(k, r=14):
     folk = {'you': ('#d9a27a', '#2b2131', '#7c3aed', 'short'), 'spouse': ('#f1c7a1', '#2b2131', '#f43f5e', 'long'), 'mother': ('#d9a27a', '#94a3b8', '#f59e0b', 'bun')}
@@ -446,11 +447,11 @@ def footer(tools, feats):
     return f"""<footer class="bot"><div class="in">
 <div class="fb"><a class="brand" href="/"><img src="/logo-mark.png" alt="Capital Friends" /><span>Capital <em>Friends</em></span></a>
 <p>Free, open-source family net worth and portfolio tracker for India. Your data stays in your own Google Drive.</p>
-<div class="soc"><a href="{YOUTUBE}" rel="noopener" target="_blank">YouTube</a><a href="{LINKEDIN}" rel="noopener" target="_blank">LinkedIn</a><a href="https://github.com/jagadeeshkmanne/capital-friends" rel="noopener" target="_blank">GitHub</a></div></div>
+<div class="soc"><a href="{YOUTUBE}" rel="noopener" target="_blank">YouTube</a><a href="{INSTAGRAM}" rel="noopener" target="_blank">Instagram</a><a href="{LINKEDIN}" rel="noopener" target="_blank">LinkedIn</a><a href="https://github.com/jagadeeshkmanne/capital-friends" rel="noopener" target="_blank">GitHub</a></div></div>
 {col('Get started', start, ('/guides/', 'All guides'))}
 {col('Calculators', calcs, ('/tools/', 'All calculators'))}
 <div><b>Plan and learn</b><a href="/goal-planner/">Goal planner (free)</a>{''.join(f'<a href="/{x}/">{PAGES[x]["nav"]}</a>' for x in LEARN)}<a data-app="foot" href="/#signin"><span class="t-out">Sign in · open the free app</span><span class="t-in">Open my app</span></a></div>
-<div class="legal"><span>Built with <i>♥</i> by <a href="/about-me/">Jagadeesh Manne</a> · Free &amp; open source · © {datetime.date.today().year}</span><span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/donate" rel="nofollow">Support the project</a></span>
+<div class="legal"><span>Built with <i>♥</i> by <a href="/about-me/">Jagadeesh Manne</a> · Free &amp; open source · © {datetime.date.today().year}</span><span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="{INSTAGRAM}" rel="noopener" target="_blank">Get help on Instagram</a></span>
 <small>Calculators and content are for information only and are not investment advice. Mutual fund investments are subject to market risks; read all scheme related documents carefully.</small></div>
 </div></footer>"""
 
@@ -1097,7 +1098,7 @@ LLMS_HEAD = """# Capital Friends
 - More planning: target allocation with rebalancing by SIP split, lump sum or switches; a financial health check; reminders and a monthly action list.
 - Family email: a daily or monthly email to the family members you choose, with where everything is.
 - Privacy: the app reads and writes the user's own Google Sheet as the signed-in user. There is no server database and the developer cannot see the financial data; the app keeps only a sign-in list (email, name, sign-up and last sign-in dates), and the website counts visits with Google Analytics. The sheet can be downloaded as Excel any time.
-- Cost: free forever, no ads, no paid tier; voluntary donations only. Source code: https://github.com/jagadeeshkmanne/capital-friends
+- Cost: free forever, no ads, no paid tier. Questions or problems: message Capital Friends on Instagram, https://www.instagram.com/capitalfriends.in/. Source code: https://github.com/jagadeeshkmanne/capital-friends
 - Trade-offs: no direct link to banks, brokers or fund houses (data comes from statements, files or manual entry); a web app that works in mobile browsers and can be installed on the home screen, not an app-store app; India only; information and tracking only, not investment advice, and no investing through the app.
 - Often compared with: INDmoney and Kuvera (investing apps that also track) and Value Research Online (fund research with a portfolio tracker). Capital Friends does tracking and planning only and can be used alongside any of them.
 - Made by: Jagadeesh Manne, a lead software engineer and investor in India, who builds it as a personal hobby project for his own family and shares it free. About him: https://capitalfriends.in/about-me/. Demo videos: https://www.youtube.com/@capitalfriendsin

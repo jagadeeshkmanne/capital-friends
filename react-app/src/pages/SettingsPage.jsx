@@ -2,9 +2,9 @@ import { useState, useEffect, lazy, Suspense } from 'react'
 import { useIsPhone } from '../components/native'
 const SettingsPhone = lazy(() => import('./SettingsPhone'))
 import { useNavigate, useParams, Navigate } from 'react-router-dom'
-import { Moon, Sun, Mail, BellRing, ChevronDown, ChevronRight, RefreshCw, Database, User, LogOut, Zap, EyeOff, Eye, CloudDownload, Heart, Send, Palette, FileUp, ExternalLink } from 'lucide-react'
+import { Moon, Sun, Mail, BellRing, ChevronDown, ChevronRight, RefreshCw, Database, User, LogOut, Zap, EyeOff, Eye, CloudDownload, Instagram, Send, Palette, FileUp, ExternalLink } from 'lucide-react'
 import SettingsTabs, { SETTINGS_TABS } from './SettingsTabs'
-import DonateDialog from '../components/DonateDialog'
+import { openGetHelp } from '../components/getHelpLinks'
 import { useTheme } from '../context/ThemeContext'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
@@ -43,7 +43,6 @@ function SettingsDesktop({ tab }) {
   const { user, signOut } = useAuth()
   const { masked, toggleMask, mv } = useMask()
   const { showToast } = useToast()
-  const [showDonate, setShowDonate] = useState(false)
 
   const activeMembers = (members || []).filter((m) => m.status === 'Active')   // members is null until the family's data has loaded
 
@@ -208,18 +207,19 @@ function SettingsDesktop({ tab }) {
 
       {/* Support Developer */}
       <button
-        onClick={() => setShowDonate(true)}
-        className="w-full text-left rounded-xl border border-amber-500/25 p-4 hover:border-amber-500/40 transition-colors"
-        style={{ background: 'linear-gradient(135deg, rgba(245,158,11,0.06) 0%, rgba(139,92,246,0.04) 100%)' }}
+        onClick={openGetHelp}
+        className="w-full text-left rounded-xl border border-pink-500/25 p-4 hover:border-pink-500/45 transition-colors"
+        style={{ background: 'linear-gradient(135deg, rgba(236,72,153,0.07) 0%, rgba(139,92,246,0.05) 100%)' }}
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/15">
-            <Heart size={20} className="text-amber-400" />
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-pink-500/15">
+            <Instagram size={20} className="text-pink-400" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-amber-400">Support the Developer</p>
-            <p className="text-xs text-[var(--text-dim)] mt-0.5">Capital Friends is free. If it helps your family, consider a small donation!</p>
+            <p className="text-sm font-semibold text-pink-400">Get help · message us</p>
+            <p className="text-xs text-[var(--text-dim)] mt-0.5">A question, a problem or an idea? Message Capital Friends on Instagram. I read and reply to every message.</p>
           </div>
+          <ChevronRight size={14} className="text-pink-400/60 shrink-0" />
         </div>
       </button>
 
@@ -458,8 +458,6 @@ function SettingsDesktop({ tab }) {
       <AlertsCard />
 
       </div>}
-
-      <DonateDialog open={showDonate} onClose={() => setShowDonate(false)} />
     </div>
   )
 }

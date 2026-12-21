@@ -1,4 +1,4 @@
-import { useEffect, useState, lazy, Suspense } from 'react'
+import { useEffect, lazy, Suspense } from 'react'
 import PageLoading from './PageLoading'
 import { prefetchPages } from '../pageImports'
 import { useIsPhone } from './native'
@@ -13,7 +13,7 @@ import { ActionItemsProvider } from '../hooks/useActionItems'
 import BottomNav from './BottomNav'
 import MobileMenu from './MobileMenu'
 import BrandedLoading from './BrandedLoading'
-import DonateDialog from './DonateDialog'
+import GetHelpHost from './GetHelp'
 import FoundUsDialog from './FoundUsDialog'
 import FeedbackHost from './FeedbackForm'
 import FeedbackAsk from './FeedbackAsk'
@@ -25,7 +25,6 @@ import GoalsReachBanner from './GoalsReachBanner'
 import KeepUpToDate from './KeepUpToDate'
 import FolderShare from '../pages/accounts/safety/useFolderShare'
 import { useData } from '../context/DataContext'
-import { Heart, X } from 'lucide-react'
 
 export default function Layout() {
   // pages scroll inside <main>, not the window: go back to the top whenever the page (path) changes
@@ -39,17 +38,6 @@ export default function Layout() {
 
   const { loading, error, settling } = useData()
   const phone = useIsPhone()
-  const [showDonate, setShowDonate] = useState(false)
-
-  // Show donate banner once per browser session
-  const [bannerDismissed, setBannerDismissed] = useState(() => {
-    try { return sessionStorage.getItem('cf_donate_dismissed') === '1' } catch { return false }
-  })
-
-  function dismissBanner() {
-    setBannerDismissed(true)
-    try { sessionStorage.setItem('cf_donate_dismissed', '1') } catch {}
-  }
 
   if (loading) {
     return <BrandedLoading />
@@ -73,7 +61,7 @@ export default function Layout() {
   }
 
   // phones: Ionic app shell (native app bar, tab bar, sheets)
-  if (phone) return <ActionItemsProvider><Suspense fallback={<BrandedLoading />}><PhoneLayout /></Suspense><FoundUsDialog /><FeedbackAsk /><FeedbackHost /><FeedbackTip /></ActionItemsProvider>
+  if (phone) return <ActionItemsProvider><Suspense fallback={<BrandedLoading />}><PhoneLayout /></Suspense><FoundUsDialog /><FeedbackAsk /><FeedbackHost /><FeedbackTip /><GetHelpHost /></ActionItemsProvider>
 
   return (
     <ActionItemsProvider>
@@ -103,35 +91,9 @@ export default function Layout() {
       <BottomNav />
       <MobileMenu />
 
-      {/* Floating banner — shows on every session, dismiss hides for this session */}
-      {!bannerDismissed && (
-        <div className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-md">
-          <div className="relative overflow-hidden rounded-xl border border-amber-500/25 p-3.5 shadow-lg backdrop-blur-sm"
-               style={{ background: 'var(--bg-card)' }}>
-            <button
-              onClick={(e) => { e.stopPropagation(); dismissBanner() }}
-              className="absolute top-2 right-2 p-1 rounded-full hover:bg-[var(--bg-hover)] transition-colors"
-            >
-              <X size={14} className="text-[var(--text-dim)]" />
-            </button>
-            <div className="flex items-center gap-3 cursor-pointer" onClick={() => { setShowDonate(true); dismissBanner() }}>
-              <div className="w-10 h-10 rounded-xl bg-amber-500/15 flex items-center justify-center shrink-0">
-                <Heart size={20} className="text-amber-400" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-[var(--text-dim)]">
-                  Built with <span className="text-amber-400">{'\u2764'}</span> by Jagadeesh Manne
-                </p>
-                <p className="text-sm font-semibold text-amber-400 mt-0.5">Support the Developer</p>
-                <p className="text-xs text-[var(--text-dim)] mt-0.5">If Capital Friends helps you, consider buying me a chai!</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       </div>
-      <DonateDialog open={showDonate} onClose={() => setShowDonate(false)} />
+      <GetHelpHost />
       <FoundUsDialog />
       <FeedbackAsk />
       <FeedbackHost />

@@ -1,12 +1,6 @@
-import { useNavigate } from 'react-router-dom'
-import DonateDialog from '../components/DonateDialog'
+import { Navigate } from 'react-router-dom'
 
+// Donate was replaced by Get help (21 Dec 2026): an old /donate link lands on Home
 export default function DonatePage() {
-  const navigate = useNavigate()
-
-  return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-main)' }}>
-      <DonateDialog open={true} onClose={() => navigate('/')} />
-    </div>
-  )
+  return <Navigate to="/" replace />
 }

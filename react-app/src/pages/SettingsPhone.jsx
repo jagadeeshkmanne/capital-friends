@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../phone/ionic-setup'
 import { IonList, IonListHeader, IonItem, IonLabel, IonToggle, IonSelect, IonSelectOption, IonNote, IonSpinner, IonBadge } from '@ionic/react'
-import { Moon, Eye, CloudDownload, RefreshCw, Clock, FileUp, Mail, Send, BellRing, Target, CalendarDays, Users, Zap, Heart, LogOut, FileSpreadsheet } from 'lucide-react'
+import { Moon, Eye, CloudDownload, RefreshCw, Clock, FileUp, Mail, Send, BellRing, Target, CalendarDays, Users, Zap, Instagram, LogOut, FileSpreadsheet } from 'lucide-react'
 import SettingsTabs from './SettingsTabs'
 import { useTheme } from '../context/ThemeContext'
 import { useData } from '../context/DataContext'
@@ -16,7 +16,7 @@ import { useConfirm } from '../context/ConfirmContext'
 import * as api from '../services/api'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
 import { suggestCasDay } from '../utils/incomePlan'
-import DonateDialog from '../components/DonateDialog'
+import { openGetHelp } from '../components/getHelpLinks'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const Ico = ({ I, c = '#a78bfa' }) => <span slot="start" className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: `${c}22`, color: c }}><I size={18} /></span>
@@ -44,7 +44,6 @@ export default function SettingsPhone({ tab = 'account' }) {
   const [importBeta, setImportBeta] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [sending, setSending] = useState(false)
-  const [donate, setDonate] = useState(false)
   const sug = suggestCasDay(mfTransactions || [])
   const s = settings || {}
   const freq = s.EmailFrequency || 'Daily'
@@ -116,7 +115,7 @@ export default function SettingsPhone({ tab = 'account' }) {
 
       <IonList inset lines="inset" className="cf-inset">
         <IonItem button detail onClick={() => navigate('/health-check')}><Ico I={Zap} c="#fbbf24" /><IonLabel><h3 className="!text-[15px] !font-semibold">Financial Health Check</h3><p>{healthCheckCompleted && !healthCheckSkipped ? 'Update your answers any time' : 'Take the health check questionnaire'}</p></IonLabel>{healthCheckCompleted && !healthCheckSkipped && <IonNote slot="end" color="success">Done</IonNote>}</IonItem>
-        <IonItem button detail onClick={() => setDonate(true)}><Ico I={Heart} c="#f59e0b" /><IonLabel><h3 className="!text-[15px] !font-semibold">Support the Developer</h3><p className="!whitespace-normal">Capital Friends is free. If it helps your family, consider a small donation!</p></IonLabel></IonItem>
+        <IonItem button detail onClick={openGetHelp}><Ico I={Instagram} c="#f472b6" /><IonLabel><h3 className="!text-[15px] !font-semibold">Get help</h3><p className="!whitespace-normal">A question, a problem or an idea? Message us on Instagram.</p></IonLabel></IonItem>
       </IonList>
       <IonList inset lines="none" className="cf-inset">
         <IonItem button detail={false} onClick={async () => { if (await confirm('Sign out of Capital Friends? Your data stays in your Google Drive.', { title: 'Sign out', confirmLabel: 'Sign out' })) signOut() }}>
@@ -206,7 +205,6 @@ export default function SettingsPhone({ tab = 'account' }) {
       <p className="px-5 pt-2 text-[12px] text-[var(--ion-color-medium)]">One Action required email, only when something needs doing and at most once a day: dates coming up, your reminders, goal steps, these alerts and the checkup. Something still open comes back after a week, never daily. Turn a part off below. It needs Daily updates ON.</p>
 
       </>}
-      <DonateDialog open={donate} onClose={() => setDonate(false)} />
       </div>
     </>
   )

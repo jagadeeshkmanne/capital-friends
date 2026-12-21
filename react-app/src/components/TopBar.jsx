@@ -7,12 +7,13 @@ import { useMask } from '../context/MaskContext'
 import { useInstall } from './InstallApp'
 import { desktopTitle } from './Header'
 import useActionItems, { useUnseenActions } from '../hooks/useActionItems'
-import DonateDialog from './DonateDialog'
+import { GetHelpPill } from './GetHelp'
+import { openGetHelp, INSTAGRAM_URL } from './getHelpLinks'
 import { YOUTUBE_URL, LINKEDIN_URL } from './FollowCard'
 import './shell.css'
 
 // Web top bar: the page's name, then whose money you are viewing, Install app, the bell (opens the Action Items page,
-// its count is the same list as on Home) and your avatar (Hide Amounts, Sign Out, About · Privacy · Terms · Donate). The pages are in the side menu.
+// its count is the same list as on Home), Get help (Instagram) and your avatar (Hide Amounts, Sign Out, About · Privacy · Terms · Get help). The pages are in the side menu.
 export default function TopBar() {
   const { pathname } = useLocation()
   const { selectedMember, setSelectedMember, familyMembers = [] } = useFamily()
@@ -22,7 +23,6 @@ export default function TopBar() {
   const actions = useActionItems()
   const unseen = useUnseenActions(actions)   // something not yet seen on the Action Items page: the bell rings
   const [open, setOpen] = useState(null)        // 'who' | 'me'
-  const [donate, setDonate] = useState(false)
 
   // one pop-up at a time; a click outside, Esc or a new page closes it
   useEffect(() => { setOpen(null) }, [pathname])
@@ -69,6 +69,8 @@ export default function TopBar() {
         <button type="button" className="tb-inst" onClick={inst.install}><Download size={15} />Install app <small>· free, no ads</small></button>
       )}
 
+      <GetHelpPill />
+
       <Link to="/action-items" className={`tb-ib${pathname === '/action-items' ? ' on' : ''}`} aria-label={actions.length ? `Action items: ${actions.length}` : 'Action items'}>
         <span key={unseen} className={`cf-bell${unseen ? ' ring' : ''}`}><Bell size={19} /></span>{actions.length > 0 && <b>{actions.length}</b>}
       </Link>
@@ -86,16 +88,15 @@ export default function TopBar() {
             </button>
             <button type="button" className="tb-mi out" onClick={signOut}><LogOut size={17} /><span>Sign Out</span></button>
             <p className="tb-legal">
-              <Link to="/about">About</Link> · <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <button type="button" onClick={() => { setOpen(null); setDonate(true) }}>Donate</button>
+              <Link to="/about">About</Link> · <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <button type="button" onClick={() => { setOpen(null); openGetHelp() }}>Get help</button>
             </p>
             <p className="tb-legal">
-              <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer">YouTube</a> · <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+              <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer">YouTube</a> · <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">Instagram</a> · <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">LinkedIn</a>
             </p>
           </div>
         )}
       </div>
 
-      <DonateDialog open={donate} onClose={() => setDonate(false)} />
     </header>
   )
 }

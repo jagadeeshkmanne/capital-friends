@@ -1,9 +1,9 @@
-import { useState, lazy, Suspense } from 'react'
+import { lazy, Suspense } from 'react'
 import { useIsPhone } from '../components/native'
 const PhoneMore = lazy(() => import('../phone/PhoneMore'))
 import { useNavigate } from 'react-router-dom'
-import { Bell, Settings, Info, Heart, Zap, Users, Briefcase, Shield, BarChart3, Package, CreditCard, ChevronRight, FileUp } from 'lucide-react'
-import DonateDialog from '../components/DonateDialog'
+import { Bell, Settings, Info, Instagram, Zap, Users, Briefcase, Shield, BarChart3, Package, CreditCard, ChevronRight, FileUp } from 'lucide-react'
+import { openGetHelp } from '../components/getHelpLinks'
 import FollowCard from '../components/FollowCard'
 
 const navItems = [
@@ -43,7 +43,6 @@ function NavItem({ item, onClick }) {
 
 export default function MorePage() {
   const navigate = useNavigate()
-  const [showDonate, setShowDonate] = useState(false)
   const phone = useIsPhone()
   if (phone) return <Suspense fallback={null}><PhoneMore /></Suspense>
 
@@ -73,21 +72,21 @@ export default function MorePage() {
 
       <FollowCard />
 
-      {/* Support Developer — highlighted, opens donate dialog */}
+      {/* Get help: message us on Instagram (replaced Donate, 21 Dec 2026) */}
       <button
-        onClick={() => setShowDonate(true)}
-        className="w-full text-left rounded-xl border border-amber-500/25 p-4 hover:border-amber-500/40 transition-colors"
-        style={{ background: 'linear-gradient(135deg, rgba(245,158,11,0.06) 0%, rgba(139,92,246,0.04) 100%)' }}
+        onClick={openGetHelp}
+        className="w-full text-left rounded-xl border border-pink-500/25 p-4 hover:border-pink-500/45 transition-colors"
+        style={{ background: 'linear-gradient(135deg, rgba(236,72,153,0.07) 0%, rgba(139,92,246,0.05) 100%)' }}
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/15">
-            <Heart size={20} className="text-amber-400" />
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-pink-500/15">
+            <Instagram size={20} className="text-pink-400" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-amber-400">Support the Developer</p>
-            <p className="text-xs text-[var(--text-dim)] mt-0.5">Capital Friends is free. If it helps, consider a small donation!</p>
+            <p className="text-sm font-semibold text-pink-400">Get help · message us</p>
+            <p className="text-xs text-[var(--text-dim)] mt-0.5">A question, a problem or an idea? Message Capital Friends on Instagram. I read and reply to every message.</p>
           </div>
-          <ChevronRight size={14} className="text-amber-400/60 shrink-0" />
+          <ChevronRight size={14} className="text-pink-400/60 shrink-0" />
         </div>
       </button>
 
@@ -97,8 +96,6 @@ export default function MorePage() {
         <a href="#/terms" onClick={(e) => { e.preventDefault(); navigate('/terms') }}>Terms</a>
         <span>Capital Friends v1.0</span>
       </div>
-
-      <DonateDialog open={showDonate} onClose={() => setShowDonate(false)} />
     </div>
   )
 }

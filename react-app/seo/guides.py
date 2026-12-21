@@ -70,7 +70,7 @@ def register(add, feat):
           ('Why does it ask to send email on my behalf?', 'So the daily family summary can go out from your own Gmail to the family members you choose. You pick who receives it and how often, or leave it off.'),
           ('What does "run when you are not present" mean?', 'It lets the daily update (prices, below-high alerts, the family email) run from a schedule in your own Google account even when the app is closed. You turn it on in Settings and can turn it off there.'),
           ('Can I open the data in Excel?', 'Yes. The Google Sheet is yours; open it in Drive or download it as .xlsx any time.'),
-          ('Is it really free?', 'Yes, free and open source for any family. There are no ads. A voluntary donation page keeps the lights on.')],
+          ('Is it really free?', 'Yes, free and open source for any family, with no ads and no paid plan.')],
      related=['family-financial-blueprint-email', 'cams-cas-import', 'family-net-worth-tracker'])
 
     # ───────────────────────── 2. family members & accounts ─────────────────────────
@@ -214,7 +214,7 @@ def register(add, feat):
 <h2 id="import">How the funds get in</h2>
 <p>From one CAMS consolidated statement per family member; the <a href="/cams-cas-import/">CAS import guide</a> has the steps. Fresh statements merge, so a monthly import keeps the history complete while NAVs update daily on their own.</p>""",
      cta='xirr', preview=(['funds', 'goal'], 'The whole family, one page', 'Real money-in, XIRR and CAGR, funds below their high, and goals funded from the same money.'),
-     faq=[('Is the mutual fund tracker free?', 'Yes, free with no ads and open source. You can support the project with a voluntary donation.'),
+     faq=[('Is the mutual fund tracker free?', 'Yes, free with no ads and open source, with no paid plan.'),
           ('Which statements can I import?', 'The detailed CAMS + KFintech consolidated account statement (CAS) PDF, which covers all AMCs. One statement per PAN; import one for each family member.'),
           ('What is the difference between money-in and holdings cost?', 'Money-in is the cash that left your bank. Holdings cost is what the units you hold today cost, which includes profit moved in by switches. The gap between them is profit you already made and moved along.'),
           ('Does it track SIPs automatically?', 'Yes. Every SIP instalment is a transaction in the CAS, so the app knows your running SIPs, their amounts and dates, and reminds you before the next one.'),
@@ -478,7 +478,7 @@ def register(add, feat):
 <h2 id="email">And the family gets it every morning</h2>
 <p>The same dashboard, as one email, to the members you choose: the <a href="/family-financial-blueprint-email/">family financial blueprint</a>.</p>""",
      preview=(['networth', 'mail'], 'The dashboard and the email', 'The same numbers, on screen for you and in the inbox for the family.'),
-     faq=[('Is the family net worth tracker free?', 'Yes, free and open source for any family, with no ads. Donations are voluntary.'),
+     faq=[('Is the family net worth tracker free?', 'Yes, free and open source for any family, with no ads and no paid plan.'),
           ('Does it need bank logins?', 'No. Funds come from a CAMS statement, stocks from a broker file, and everything else you enter once. Bank accounts are a list.'),
           ('Can I track my parents\' money too?', 'Yes. Add them as members, import their CAMS statements, add their FDs and policies. Each has their own section in the email.'),
           ('How is gold valued?', 'By weight and purity at the live rate, refreshed daily.'),
@@ -565,5 +565,5 @@ def register(add, feat):
           ('Is Capital Friends an alternative to INDmoney, Kuvera or Value Research?', 'For tracking and planning, yes. For investing or fund research, no: Capital Friends does not sell or recommend funds. Many families use it alongside the app they invest with.'),
           ('Does Capital Friends need my bank or broker login?', 'No. It never asks for passwords and does not link accounts. Holdings come from your CAMS + KFintech CAS, a broker Excel or CDSL/NSDL statement, or what you type in.'),
           ('Can I track my whole family in one place?', 'Yes. Add each member, import each member\'s CAS, and see every portfolio on its own and the family total together, with goals and insurance for each person.'),
-          ('Why is Capital Friends free?', 'It was built by an investor for his own family and shared openly. There are no ads and no paid tier; you can support it with a voluntary donation.')],
+          ('Why is Capital Friends free?', 'It was built by an investor for his own family and shared openly. There are no ads and no paid tier.')],
      related=['mutual-fund-portfolio-tracker', 'family-net-worth-tracker', 'cams-cas-import', 'your-data-in-your-google-drive'])
