@@ -634,7 +634,14 @@ function getMyDailyJobsStatus() {
     var stuck = hasSync && oldEnough && (now - lastOk > H36);
     var lastEmail = parse('EmailLastRun'), hasEmail = names.indexOf('sendScheduledDailyEmail') !== -1;
     var lastEmailOk = lastEmail && lastEmail.ok ? new Date(lastEmail.at).getTime() : 0;
-    var emailStuck = hasEmail && emailOn && oldEnough && (now - lastEmailOk > H36);
+    // The family email runs on its own schedule: Daily, Weekly, or Monthly (every family moved to Monthly in Dec 2026).
+    // It is "stuck" only when a whole gap of its schedule plus 36 h has passed with no good run. Judged on 36 h alone,
+    // a monthly email looked stuck 36 h after every install, so the "daily updates have stopped" banner came back daily.
+    var freq = 'Daily';
+    try { freq = String(getSetting('EmailFrequency') || 'Daily'); } catch (e) {}
+    var EMAIL_GAP = (freq === 'Monthly' ? 31 : freq === 'Weekly' ? 7 : 0) * 24 * 3600 * 1000 + H36;
+    var emailOldEnough = installedAt && !isNaN(installedAt.getTime()) ? (now - installedAt.getTime() > EMAIL_GAP) : !!lastEmail;
+    var emailStuck = hasEmail && emailOn && emailOldEnough && (now - lastEmailOk > EMAIL_GAP);
     return {
       sync: hasSync,
       lastSync: lastSync,
