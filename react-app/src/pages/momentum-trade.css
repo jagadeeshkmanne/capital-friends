@@ -11,6 +11,7 @@
 .lt-warn { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(251, 191, 36, .3);
   background: rgba(251, 191, 36, .08); color: var(--text-secondary); font-size: 13px; line-height: 1.45 }
 .lt-warn b { color: #fbbf24; font-weight: 600 }
+.lt-two { display: inline-flex; gap: 8px; flex-wrap: wrap } .lt-btn.sm { flex: 0 0 auto; width: auto; height: 34px; padding: 0 14px; min-width: 104px }
 .lt-warn.info { border-color: var(--border); background: var(--bg-inset); color: var(--text-muted) }
 .lt-link { font: inherit; font-size: 12px; font-weight: 600; color: #38bdf8; background: none; border: 0; padding: 0; margin-left: 6px; cursor: pointer; white-space: nowrap }
 .lt-ask { color: #fbbf24; font-weight: 600; white-space: nowrap }

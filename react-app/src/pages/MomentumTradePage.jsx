@@ -5,7 +5,7 @@ import PageLoading from '../components/PageLoading'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { getPaperBook } from '../services/api'
-import { kiteName, ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
+import { kiteName, idleSales, ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
 import './momentum-trade.css'
 
 // Hidden page (/momentum-trade), the owner only: the stock rule (book H) as orders for his own Zerodha account.
@@ -128,10 +128,14 @@ export default function MomentumTradePage() {
   const oldList = rule.source === 'ahead' && rule.forDay < today
   const oldClose = rule.source === 'ahead' && daysBetween(rule.asof, rule.forDay) > 5
   const waitList = rule.source !== 'ahead' || oldList
+  // sold on an earlier day and not bought back yet: asked once, before any order of today (one stock is about 4% of the account, so from 2% of it)
+  const idle = portfolio ? idleSales(acct, cfg, moneyDay, 0.02 * Object.entries(eff.held).reduce((x, [s, q]) => x + q * (rule.px[s] || acct.px[s] || 0), 0)) : null
+  const useIdle = () => { save((c) => ({ cash: addCash(c, idle.amount, moneyDay, Date.now()), idleOff: idle.day })); setTab('today') }
   const block = rule.source !== 'ahead' ? 'Today’s list is not in, so nothing can be sent from this page.'
     : oldList ? `This list was for ${dayLabel(rule.forDay)}. Today’s comes by 7:45 am on a trading day.`
     : oldClose ? `This list was worked out from the ${dayLabel(rule.asof)} close, more than 5 days before ${dayLabel(rule.forDay)}: check the morning run.`
     : missingPf ? 'The portfolio chosen for this account is not in the app any more: choose it again under Account.'
+    : idle ? 'First choose above what to do with the money from your last sales: the orders depend on it.'
     : !win.variety ? `${win.note}.` : ''
   const bks = baskets(orders)
   const sellB = bks.filter((b) => b.side === 'SELL'), buyB = bks.filter((b) => b.side === 'BUY')
@@ -197,6 +201,7 @@ export default function MomentumTradePage() {
   const pill = waitList ? ['wait', 'Waiting for today’s list']
     : oldClose ? ['wait', 'Check the morning run']
     : missingPf ? ['act', 'Choose the portfolio']
+    : idle ? ['act', 'Sale money not used yet']
     : noCash ? ['act', 'Enter an amount to invest']
     : !orders.length && missing.length ? ['act', `Not bought yet · ${missing.length}`]
     : !orders.length && sentOrders.length ? ['ok', 'Sent to Kite · import tonight']
@@ -375,7 +380,9 @@ export default function MomentumTradePage() {
         <span>Orders sent to Kite for <b>{dayLabel(eff.openDays[eff.openDays.length - 1])}</b> are not in your tradebook yet. Import that day’s tradebook{!portfolio ? ' into the Momentum portfolio' : ''}; until then they count as placed.</span>
         <button type="button" className="lt-link" onClick={() => undoDays(eff.openDays)}>Didn’t place them? Undo</button>
       </div>}
-      {block && <div className="lt-warn"><span>{block}{rule.source !== 'ahead' ? ` What follows is the paper book as it stood at the ${dayLabel(rule.asof)} close${rule.note ? ` (${rule.note})` : ''}, for reference.` : ''}</span></div>}
+      {idle && <div className="lt-warn"><span><b>{inr(idle.amount)} from your {dayLabel(idle.day)} sales is not used yet.</b> It should still be in your Kite cash.</span>
+        <span className="lt-two"><button type="button" className="lt-btn buy sm" onClick={useIdle}>Use it now</button><button type="button" className="lt-btn plain sm" onClick={() => save({ idleOff: idle.day })}>Leave it out</button></span></div>}
+      {block && !idle && <div className="lt-warn"><span>{block}{rule.source !== 'ahead' ? ` What follows is the paper book as it stood at the ${dayLabel(rule.asof)} close${rule.note ? ` (${rule.note})` : ''}, for reference.` : ''}</span></div>}
       {!data.guarded && <div className="lt-warn"><span><b>Not protected yet.</b> The list reaches the app through an address that still takes a post from anyone. Set PAPER_TOKEN (GitHub and the master script) before you trade on it.</span></div>}
       {eff.unfilled.length > 0 && <div className="lt-warn info"><span>Did not fill on {dayLabel(eff.unfilled[eff.unfilled.length - 1].day)}: {[...new Set(eff.unfilled.map((u) => u.sym))].join(', ')}. {orders.length ? 'In today’s orders again where still needed.' : missing.length ? 'Its money is back in your Kite cash: enter it in “Invest new money” to buy again.' : ''}</span></div>}
       {acct.notes.length > 0 && <div className="lt-warn info"><span>{acct.notes.map((n) => `${n.sym}: ${num(n.to)} shares after the split or bonus of ${dayLabel(n.day)} (the tradebook shows ${num(n.from)})`).join('; ')}.</span></div>}
@@ -422,9 +429,10 @@ export default function MomentumTradePage() {
           <button type="submit" className="lt-btn buy" disabled={!(investAmt > 0)}>Show orders</button></div>
       </form>}
 
-      <div className="lt-tabs" role="tablist">{tabs.map(([k, l, sl]) => <button key={k} type="button" role="tab" aria-label={l} aria-selected={tabNow === k} className={`lt-tab${tabNow === k ? ' on' : ''}`} onClick={() => setTab(k)}><span className="lt-tl">{l}</span><span className="lt-ts">{sl}</span>{k === 'today' && orders.length + handRows.length + missing.length > 0 ? <span className="lt-cnt">{orders.length + handRows.length || missing.length}</span> : null}</button>)}</div>
+      <div className="lt-tabs" role="tablist">{tabs.map(([k, l, sl]) => <button key={k} type="button" role="tab" aria-label={l} aria-selected={tabNow === k} className={`lt-tab${tabNow === k ? ' on' : ''}`} onClick={() => setTab(k)}><span className="lt-tl">{l}</span><span className="lt-ts">{sl}</span>{k === 'today' && !idle && orders.length + handRows.length + missing.length > 0 ? <span className="lt-cnt">{orders.length + handRows.length || missing.length}</span> : null}</button>)}</div>
 
       {tabNow === 'today' && <>
+      {idle ? <div className="lt-card"><div className="lt-more note"><span>Your orders show here once you choose what to do with that money.</span></div></div> : <>
       {steps.length > 0 && !missingPf && <div className="lt-steps">
         {steps.map((s, i) => (
           <div key={s.key} className={`lt-step ${s.key === nowKey ? 'now' : s.done ? 'done' : 'wait'}${(s.acts || []).length > 1 ? ' multi' : ''}`}>
@@ -495,6 +503,7 @@ export default function MomentumTradePage() {
         </div>
       </div>}
 
+      </>}
       </>}
       {tabNow === 'stocks' && stocksTab}
       {tabNow === 'holdings' && holdingsTab}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { grid, kiteName, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
+import { grid, kiteName, idleSales, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
   effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr, whyText } from './momentumTrade'
 
 // A small made-up book: four stocks at 17.5% each and gold at 30% (the rule's 70 / 30), ₹10 lakh on paper.
@@ -192,6 +192,28 @@ describe('the money for the day and the orders already sent', () => {
     expect(effectiveAccount(a, { sent: both }, '2027-01-04', '2027-01-04').cash).toBe(Math.floor(netSale(100, 200) - grossBuy(40, 480)))
     const more = { cash: { amount: 10000, day: '2027-01-04', at: 3 }, sent: both }              // new money entered after the orders
     expect(effectiveAccount(a, more, '2027-01-04', '2027-01-04').cash).toBe(Math.floor(10000 + netSale(100, 200) - grossBuy(40, 480)))
+  })
+})
+
+describe('sale money not used yet', () => {
+  const T = (day, type, sym, qty, price) => ({ day, type, sym, qty, price, amount: qty * price })
+  const sold = { lastTrade: '2027-01-06', txs: [T('2027-01-04', 'BUY', 'AAA', 10, 1000), T('2027-01-06', 'SELL', 'AAA', 10, 1100)] }
+  it('is asked about the next trading day, not on the day of the sale', () => {
+    expect(idleSales(sold, {}, '2027-01-06')).toBeNull()
+    const i = idleSales(sold, {}, '2027-01-07'); expect(i.day).toBe('2027-01-06'); expect(i.amount).toBeGreaterThan(10900); expect(i.amount).toBeLessThan(11000)      // after its charges
+  })
+  it('is nothing when the buys went in the same day, or when only a little is left', () => {
+    expect(idleSales({ ...sold, txs: [...sold.txs, T('2027-01-06', 'BUY', 'BBB', 10, 1090)] }, {}, '2027-01-07')).toBeNull()
+    expect(idleSales(sold, {}, '2027-01-07', 20000)).toBeNull()
+  })
+  it('comes from the orders sent when the tradebook is not imported yet', () => {
+    const sent = { '2027-01-06': { batches: [{ at: 1, orders: [['SELL', 'AAA', 10, 1100]] }] } }
+    expect(idleSales({ lastTrade: '2027-01-04', txs: sold.txs.slice(0, 1) }, { sent }, '2027-01-07').amount).toBeGreaterThan(10900)
+    expect(idleSales({ lastTrade: '2027-01-04', txs: sold.txs.slice(0, 1) }, { sent: { '2027-01-06': { ...sent['2027-01-06'], none: true } } }, '2027-01-07')).toBeNull()      // not placed after all
+  })
+  it('ends once used or left out, and once today’s orders are out', () => {
+    expect(idleSales(sold, { idleOff: '2027-01-06' }, '2027-01-07')).toBeNull()
+    expect(idleSales(sold, { sent: { '2027-01-07': { batches: [{ at: 1, orders: [['BUY', 'BBB', 10, 1000]] }] } } }, '2027-01-07')).toBeNull()
   })
 })
 

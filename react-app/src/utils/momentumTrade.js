@@ -235,6 +235,21 @@ export function addCash(cfg, v, today, now) {
 }
 
 /**
+ * Sale money still lying in Kite: on the last day with trades (the imported tradebook, else the orders sent that day) more was sold than bought,
+ * and nothing has gone out since. The page counts money for one day only, so it asks once whether to use it: without that the
+ * other holdings look too big and pieces of them would be sold. → { day, amount } or null. `least`: smaller leftovers are not worth asking about.
+ */
+export function idleSales(acct, cfg = {}, moneyDay = '', least = MIN_TOPUP) {
+  const days = Object.entries(cfg.sent || {}).filter(([, r]) => r && !r.none && (r.batches || []).some((b) => (b.orders || []).length)).map(([d]) => d)
+  const day = [acct.lastTrade || '', ...days].sort().pop()
+  if (!day || !moneyDay || day >= moneyDay || cfg.idleOff === day) return null
+  const tx = (acct.txs || []).filter((t) => t.day === day)
+  const net = tx.length ? tx.reduce((x, t) => x + (t.type === 'SELL' ? netSale(t.qty, t.price) : -grossBuy(t.qty, t.price)), 0)
+    : (cfg.sent[day]?.batches || []).flatMap((b) => b.orders || []).reduce((x, [side, , qty, limit]) => x + (side === 'SELL' ? netSale(qty, limit) : -grossBuy(qty, limit)), 0)
+  return net >= Math.max(MIN_ORDER, least) ? { day, amount: Math.floor(net) } : null
+}
+
+/**
  * The account as it stands now: the portfolio, plus the orders sent to Kite that its trades do not show yet (counted as
  * filled until the day's tradebook is imported). The money to invest counts for one trading day only (moneyDay, the
  * day the orders placed now fill): the amount entered for it, plus what that day's sales bring, less what its buys
