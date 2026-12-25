@@ -127,7 +127,7 @@ export function whyText(side, why, rule, kind) {
 /**
  * The rule's book for today, from the snapshot the morning job pushes.
  * → { ok, source: 'ahead' | 'close', forDay, asof, kind, restart (the paper book starts again that day: all of it is bought then), keep, weekly, next, split, splitBefore, nav, targets: [{ sym, w, px, rank, kind }],
- *     ruleTrades: { sym: { side, why } }, everHeld: Set, px: { sym: price }, ca: { sym: note }, units, renames, gold, liq, note }
+ *     ser: { sym: 'BE' } (stocks outside NSE's EQ group), ruleTrades: { sym: { side, why } }, everHeld: Set, px: { sym: price }, ca: { sym: note }, units, renames, gold, liq, note }
  */
 export function ruleBook(snap, book = 'H') {
   const b = snap?.books?.[book]
@@ -158,7 +158,7 @@ export function ruleBook(snap, book = 'H') {
       if (Math.abs(lq1 - lq0) > 0.001) ruleTrades[a.liq[0]] = { side: lq1 > lq0 ? 'BUY' : 'SELL', why: "G's rule" }
     } else if (a.liq?.[0] && lq0 >= 0.01) ruleTrades[a.liq[0]] = { side: 'SELL', why: "G's rule" }   // the liquid part goes back into stocks or gold
     return { ok: true, source: 'ahead', forDay: a.for, asof: a.asof, kind: a.kind || 'none', restart: !!a.restart, keep, weekly, next: a.next || '', split: a.split || {}, splitBefore: a.split_before || a.split || {},
-      nav: a.nav, targets, ruleTrades, everHeld, px, ca: a.ca || {}, units: a.units || [], renames: a.renames || [], gold, liq: a.liq?.[0] || 'LIQUIDCASE', note: '' }
+      nav: a.nav, targets, ruleTrades, everHeld, px, ca: a.ca || {}, units: a.units || [], renames: a.renames || [], gold, liq: a.liq?.[0] || 'LIQUIDCASE', ser: snap.ser || {}, note: '' }
   }
   // no look-ahead for these books: the paper book as it stood at the last close (for reference only)
   const nav = b.nav > 0 ? b.nav : (b.holdings || []).reduce((x, h) => x + h[4], 0)
@@ -166,7 +166,7 @@ export function ruleBook(snap, book = 'H') {
   const ruleTrades = {}
   ;(b.trades || []).filter((t) => t[0] === snap.updated).forEach((t) => { ruleTrades[t[2]] = { side: t[1], why: t[6] } })
   return { ok: true, source: 'close', forDay: null, asof: snap.updated, kind: Object.keys(ruleTrades).length ? 'late' : 'none', keep, weekly, next: '', split: b.split || {}, splitBefore: b.split || {},
-    nav, targets, ruleTrades, everHeld, px, ca: {}, units: [], renames: [], gold, liq: 'LIQUIDCASE',
+    nav, targets, ruleTrades, everHeld, px, ca: {}, units: [], renames: [], gold, liq: 'LIQUIDCASE', ser: snap.ser || {},
     note: a?.error ? `Today’s list could not be worked out (${a.error}).` : '' }
 }
 
@@ -316,7 +316,8 @@ export function planOrders(rule, account, opts = {}) {
   const rows = [], sells = [], wants = [], tops = [], skipped = [], soonOut = []
   const ranked = rule.targets.some((t) => t.kind === 'stock' && t.rank != null)     // ranks known: a stock without one is out of the ranking
   const mk = (side, t, qty, group, why) => ({ side, sym: t.sym, qty, limit: limitPrice(t.px, side, limitPct), held: held[t.sym] || 0, group, why, kind: t.kind, rank: t.rank ?? null,
-    isNew: side === 'BUY' && rule.ruleTrades[t.sym]?.side === 'BUY' && !(held[t.sym] > 0) && rule.source === 'ahead' && rule.kind === 'rebalance', ca: rule.ca?.[t.sym] || '' })
+    isNew: side === 'BUY' && rule.ruleTrades[t.sym]?.side === 'BUY' && !(held[t.sym] > 0) && rule.source === 'ahead' && rule.kind === 'rebalance', ca: rule.ca?.[t.sym] || '',
+    ...(rule.ser?.[t.sym] ? { ser: rule.ser[t.sym] } : {}) })      // NSE's group, only when it is not EQ
   const big = (n, p) => n * p >= minOrder
   const sellLim = (t) => limitPrice(t.px, 'SELL', limitPct)
 
@@ -482,9 +483,13 @@ export function baskets(orders, max = BASKET_MAX) {
   return out
 }
 
+/** The name Kite has for an order's stock: a stock NSE moved out of its EQ group carries the group's name behind it (RAYMOND-BE), and an order under
+ * the plain name is rejected then. */
+export function kiteName(o) { return o.ser && o.ser !== 'EQ' ? `${o.sym}-${o.ser}` : o.sym }
+
 /** The basket as Kite Publisher takes it (https://kite.trade/docs/connect/v3/publisher/). */
 export function kiteOrders(orders, variety) {
-  return orders.map((o) => ({ variety: variety === 'amo' ? 'amo' : 'regular', tradingsymbol: o.sym, exchange: 'NSE', transaction_type: o.side, order_type: 'LIMIT',
+  return orders.map((o) => ({ variety: variety === 'amo' ? 'amo' : 'regular', tradingsymbol: kiteName(o), exchange: 'NSE', transaction_type: o.side, order_type: 'LIMIT',
     product: 'CNC', quantity: o.qty, price: o.limit, validity: 'DAY', readonly: false, tag: 'cfrule' }))
 }
 

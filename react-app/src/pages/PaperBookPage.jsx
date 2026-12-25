@@ -308,6 +308,7 @@ export default function PaperBookPage() {
   // the picks: the paper book's target list (kept even while the rule has 0% in stocks), else what it holds
   const rankNow = Object.fromEntries((data.ranks || []).map((r) => [r[0], r[1]]))
   const ranksN = (data.ranks || []).length || 40   // how far the snapshot's rank list goes (top 50 from 12 Nov 2026)
+  const twoRanks = (b.holdings || []).some((h) => h[9] != null)        // the rank on the day each stock was bought, sent since 25 Dec 2026
   const picks = (b.target?.length ? b.target.map((t) => ({ s: t[0], rank: t[2] })) : view.hold.filter((h) => isStock(h.row[0])).map((h) => ({ s: h.row[0], rank: h.row[7] })))
     .sort((x, y) => (rankNow[x.s] ?? 999) - (rankNow[y.s] ?? 999) || (x.rank ?? 999) - (y.rank ?? 999))   // strongest today first
   const each = picks.length ? (amount * tgt.fund) / picks.length : 0
@@ -408,7 +409,7 @@ export default function PaperBookPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
             {picks.map((p) => { const price = livePx(p.s) ?? lastClose(data, p.s); const rn = rankNow[p.s]; return (
               <button key={p.s} onClick={() => setChartSym(p.s)} className="flex items-center gap-3 px-4 py-2 text-left border-b border-[var(--border-row)] hover:bg-[var(--bg-hover)] min-w-0">
-                <span className={`w-8 shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${rn == null || rn > KEEP ? 'text-amber-400' : 'text-[var(--text-dim)]'}`} title={`Momentum rank today (kept while in the top ${KEEP})`}>{rn ?? `>${ranksN}`}</span>
+                <span className={`w-8 shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${rn == null || rn > KEEP ? 'text-amber-400' : 'text-[var(--text-dim)]'}`} title={`Momentum rank today (kept while in the top ${KEEP})`}>{rn ?? (data.ser?.[p.s] ? 'out' : `>${ranksN}`)}</span>
                 <span className="text-sm font-semibold text-[var(--text-primary)] truncate">{p.s}</span>
                 <span className="ml-auto shrink-0 text-xs text-[var(--text-dim)] tabular-nums">{price ? `₹${num(price)}` : ''}{tgt.fund > 1e-9 && price ? ` · ≈ ${Math.floor(each / price)} sh` : ''}</span>
               </button>) })}
@@ -437,7 +438,7 @@ export default function PaperBookPage() {
 
         <div className={`${CARD} overflow-hidden`}>
           <div className={HEAD}>
-            <h3 className="text-sm font-bold text-[var(--text-primary)]">Holdings <span className="text-xs font-medium text-[var(--text-dim)]">· {view.nStocks} stocks + gold + liquid</span></h3>
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">Holdings <span className="text-xs font-medium text-[var(--text-dim)]">· {view.nStocks} stocks + gold + liquid{twoRanks && <span className="max-sm:hidden"> · rank: when bought → now</span>}</span></h3>
             <div className="flex items-center gap-2 text-xs">
               {open && live && <span className="flex items-center gap-1.5 text-emerald-400 font-semibold"><span className="relative flex w-2 h-2"><span className="absolute inline-flex w-full h-full rounded-full bg-emerald-400 opacity-60 animate-ping" /><span className="relative inline-flex w-2 h-2 rounded-full bg-emerald-400" /></span>Live</span>}
               <span className="text-[var(--text-dim)]">{liveAt ? `${open ? 'Updated' : 'Last price'} ${liveAt}${open ? ' · every minute' : ''}` : `Closing prices ${day(data.updated)}`}</span>
@@ -451,7 +452,7 @@ export default function PaperBookPage() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-[var(--border-light)] bg-[var(--bg-inset)]">
-                  <SortTh k="rank" sort={sort} setSort={setSort} cls="text-right sm:w-12" title={`Momentum rank today (replaced at the next picks if below ${KEEP})`}><span className="max-sm:hidden">Rank</span><span className="sm:hidden">#</span></SortTh>
+                  <SortTh k="rank" sort={sort} setSort={setSort} cls="text-right sm:w-12" title={`${twoRanks ? 'Momentum rank on the day it was bought → now' : 'Momentum rank today'} (replaced at the next picks if below ${KEEP})`}><span className="max-sm:hidden">Rank</span><span className="sm:hidden">#</span></SortTh>
                   <SortTh k="stock" sort={sort} setSort={setSort} cls="text-left">Stock</SortTh><th className={`${TH} ${PH} text-right`}>Qty</th><th className={`${TH} ${PH} text-right`}>Avg</th>
                   <th className={`${TH} text-right`}>Price</th><SortTh k="today" sort={sort} setSort={setSort} cls="text-right">Today</SortTh>
                   <SortTh k="value" sort={sort} setSort={setSort} cls={`${PH} text-right`}>Value</SortTh><SortTh k="pnl" sort={sort} setSort={setSort} cls={`${PH} text-right`} title="Sorts by rupee gain or loss (▲ biggest gain first, ▼ biggest loss first); click % to sort by percent">P&amp;L</SortTh><SortTh k="pnlPct" sort={sort} setSort={setSort} cls="text-right" title="Sorts by % gain or loss">%</SortTh>
@@ -459,15 +460,15 @@ export default function PaperBookPage() {
                 </tr>
               </thead>
               <tbody>
-                {view.hold.map(({ row: [s, q, avg, , , , , rank], price, value, todayPct }) => {
+                {view.hold.map(({ row: [s, q, avg, , , , , rank, , rank0], price, value, todayPct }) => {
                   const g = s === 'GOLDBEES', lq = s === 'LIQUIDCASE'
                   const pnl = avg ? (price / avg - 1) * 100 : null
                   const pnlAmt = avg && !lq ? q * (price - avg) : null
                   const w = Math.round((value / tot) * 1000) / 10
                   return (
                     <tr key={s} onClick={() => !lq && setChartSym(s)} className={`border-b border-[var(--border-row)] last:border-0 hover:bg-[var(--bg-hover)] ${lq ? '' : 'cursor-pointer'} ${g ? 'bg-amber-500/5' : lq ? 'bg-sky-500/5' : ''}`}>
-                      <td className={`${TD} text-right font-semibold ${g || lq ? 'text-[var(--text-dim)]' : rank == null || rank > KEEP ? 'text-[var(--accent-rose)]' : rank > KEEP - 10 ? 'text-amber-400' : 'text-[var(--text-primary)]'}`}>{g || lq ? '—' : rank == null ? 'out' : rank}</td>
-                      <td className={`${TD} text-left font-semibold ${g ? 'text-amber-400' : lq ? 'text-sky-400' : 'text-[var(--text-primary)]'}`}>{s}{lq && <span className="ml-1.5 text-[10px] font-medium text-[var(--text-dim)] max-sm:hidden">liquid</span>}</td>
+                      <td className={`${TD} text-right font-semibold ${g || lq ? 'text-[var(--text-dim)]' : rank == null || rank > KEEP ? 'text-[var(--accent-rose)]' : rank > KEEP - 10 ? 'text-amber-400' : 'text-[var(--text-primary)]'} whitespace-nowrap`} title={!g && !lq && rank == null ? (data.ser?.[s] ? `Not ranked: NSE moved it to its ${data.ser[s]} group, and the rule ranks only the normal EQ group` : 'Not ranked: no longer in the rule’s 1,000 stocks') : undefined}>{!g && !lq && twoRanks && rank0 != null && <span className="font-normal text-[var(--text-dim)] max-sm:hidden">{rank0} → </span>}{g || lq ? '—' : rank == null ? 'out' : rank}</td>
+                      <td className={`${TD} text-left font-semibold ${g ? 'text-amber-400' : lq ? 'text-sky-400' : 'text-[var(--text-primary)]'}`}>{s}{lq && <span className="ml-1.5 text-[10px] font-medium text-[var(--text-dim)] max-sm:hidden">liquid</span>}{!g && !lq && twoRanks && rank0 != null && <span className="block text-[11px] font-normal text-[var(--text-dim)] sm:hidden">was rank {rank0}</span>}</td>
                       <td className={`${TDS} ${PH} text-right`}>{num(q)}</td>
                       <td className={`${TDS} ${PH} text-right`}>{num(avg)}</td>
                       <td className={`${TD} text-right transition-colors duration-700 ${flash[s] === 'up' ? 'bg-emerald-500/20 text-emerald-300' : flash[s] === 'down' ? 'bg-rose-500/20 text-rose-300' : 'text-[var(--text-secondary)]'}`}>{num(price)}</td>

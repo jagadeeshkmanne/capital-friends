@@ -5,7 +5,7 @@ import PageLoading from '../components/PageLoading'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { getPaperBook } from '../services/api'
-import { ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
+import { kiteName, ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
 import './momentum-trade.css'
 
 // Hidden page (/momentum-trade), the owner only: the stock rule (book H) as orders for his own Zerodha account.
@@ -34,7 +34,7 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const kindWord = (k) => (k === 'gold' ? 'gold' : k === 'liquid' ? 'liquid fund' : '')
 const label = (o) => {
   const k = kindWord(o.kind) || (o.rank && o.group !== 'exit' ? `rank ${o.rank}` : '')
-  return [o.why && k && o.why.startsWith(k) ? '' : k, o.isNew ? 'new' : '', o.why].filter(Boolean).join(' · ')
+  return [o.why && k && o.why.startsWith(k) ? '' : k, o.isNew ? 'new' : '', o.why, o.ser ? `${kiteName(o)} in Kite` : ''].filter(Boolean).join(' · ')
 }
 
 export default function MomentumTradePage() {
@@ -283,7 +283,7 @@ export default function MomentumTradePage() {
   const handRows = plan.byHand.map((o) => ({ ...o, text: `${o.side === 'SELL' ? 'sell' : 'buy'} about ${inr(o.amount)} by hand · ${o.note}` }))
     .concat(checkOrders.map((o) => ({ side: o.side, sym: o.sym, amount: o.amount, text: `the app’s share count does not add up after a split or bonus: check it in Kite, then ${o.side === 'SELL' ? 'sell' : 'buy'} by hand` })))
   const grp = (side, list) => `${side === 'SELL' ? 'Sell first' : sells.length ? 'Then buy' : 'Buy'} · ${list.length} · ${inr(sum(list))}`
-  const gapText = (r) => (r.skip?.noPrice ? 'no price' : r.skip?.soonOut ? 'not bought: below rank 45' : r.skip ? 'one share is too dear' : r.target === r.held ? 'in line' : `${inr(Math.abs(r.target - r.held) * r.px)} ${r.target > r.held ? 'short' : 'over'}`)
+  const gapText = (r) => (r.skip?.noPrice ? 'no price' : r.skip?.soonOut ? `not bought: below rank ${KEEP}` : r.skip ? 'one share is too dear' : r.target === r.held ? 'in line' : `${inr(Math.abs(r.target - r.held) * r.px)} ${r.target > r.held ? 'short' : 'over'}`)
   const rowWhat = (r) => (r.order ? `${r.order.side === 'SELL' ? 'sell' : 'buy'} ${num(r.order.qty)} today` : gapText(r))
   const detail = (
     <div className="lt-detail">
@@ -300,7 +300,8 @@ export default function MomentumTradePage() {
   const kOrd = (r) => (r.kind === 'liquid' ? 3e6 : r.kind === 'gold' ? 2e6 : r.rank ?? 1e6)
   const month = rule.targets.map((t) => {
     const h = bh[t.sym], last = t.px || h?.[3] || 0, buy = h?.[2] || 0
-    return { sym: t.sym, kind: t.kind, rank: t.rank, w: t.w, since: h?.[8] || '', buy, last, ret: buy > 0 && last > 0 ? (last / buy - 1) * 100 : null,
+    // rank0: its place in the ranking when it was bought (a stock bought today: the same ranking as now)
+    return { sym: t.sym, kind: t.kind, rank: t.rank, rank0: h ? h[9] ?? null : t.kind === 'stock' ? t.rank : null, group: rule.ser?.[t.sym] || '', w: t.w, since: h?.[8] || '', buy, last, ret: buy > 0 && last > 0 ? (last / buy - 1) * 100 : null,
       isNew: rule.ruleTrades[t.sym]?.side === 'BUY' && !h, goes: t.kind === 'stock' && (t.rank > KEEP || (ranked && t.rank == null)) }
   }).sort((x, y) => kOrd(x) - kOrd(y) || (x.sym < y.sym ? -1 : 1))
   const outToday = rule.source === 'ahead' && !rule.restart ? (bk.holdings || []).map((h) => h[0]).filter((x) => !rule.targets.some((t) => t.sym === x) && x !== 'LIQUIDCASE') : []
@@ -308,18 +309,28 @@ export default function MomentumTradePage() {
   const nStocks = month.filter((r) => r.kind === 'stock').length
   const tone = (v) => (v == null ? '' : v >= 0 ? 'up' : 'down')
   const pct1 = (v) => (v == null ? '–' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`)
-  const mName = (r) => (r.kind === 'gold' ? 'gold' : r.kind === 'liquid' ? 'liquid fund' : r.rank ? `rank ${r.rank}` : 'out of the ranking')
+  // the two ranks side by side, once the bot sends the rank of the day it was bought
+  const moved = month.filter((r) => r.kind === 'stock' && r.rank == null && r.group)
+  const twoRanks = month.some((r) => r.kind === 'stock' && r.rank0 != null)
+  const why0 = (r) => (r.kind !== 'stock' || r.rank != null ? '' : r.group ? `NSE moved it to ${r.group}` : 'no longer in the 1,000 stocks')
+  const mName = (r) => (r.kind === 'gold' ? 'gold' : r.kind === 'liquid' ? 'liquid fund' : r.rank == null ? why0(r) : twoRanks ? '' : `rank ${r.rank}`)
+  const mPhone = (r) => (r.kind !== 'stock' || !twoRanks || r.rank0 == null ? mName(r) : r.rank == null ? `rank ${r.rank0} → out` : r.rank0 === r.rank ? `rank ${r.rank}` : `rank ${r.rank0} → ${r.rank}`)
+  const mTagPhone = (r) => [r.isNew ? 'new today' : '', r.goes ? 'goes next pick' : ''].filter(Boolean).join(' · ')
+  const rankNowCell = (r) => (r.kind !== 'stock' ? '' : r.rank == null ? <span className="lt-out">out</span>
+    : <span className="lt-rk"><i className={r.rank0 == null || r.rank0 === r.rank ? '' : r.rank < r.rank0 ? 'up' : 'down'}>{r.rank0 == null || r.rank0 === r.rank ? '' : `${r.rank < r.rank0 ? '▲' : '▼'} ${Math.abs(r.rank - r.rank0)}`}</i><b>{r.rank}</b></span>)
   const mTag = (r) => [r.isNew ? 'new today' : '', r.goes ? 'goes at the next pick' : ''].filter(Boolean).join(' · ')
   const stocksTab = (
     <div className="lt-card">
       <div className="lt-hd"><h3>{rule.weekly ? 'This week’s stocks' : 'This month’s stocks'} · {nStocks}{month.some((r) => r.kind !== 'stock') ? ' + gold' : ''}</h3>
         <span className="lt-as">{picked ? <>Picked {dayLabel(picked)} · </> : ''}next pick <b>{dayLabel(nextList)}</b></span></div>
-      <div className="lt-scroll"><table className="lt-table"><thead><tr><th>Holding</th><th>Share</th><th>Since</th><th>Bought at</th><th>Last close</th><th>Return</th></tr></thead><tbody>
+      <div className="lt-scroll"><table className="lt-table"><thead><tr><th>Holding</th><th>Share</th><th>Since</th>{twoRanks && <><th>Rank when bought</th><th>Rank now</th></>}<th>Bought at</th><th>Last close</th><th>Return</th></tr></thead><tbody>
         {month.map((r) => <tr key={r.sym}><td><span className="lt-sym">{r.sym}</span><span className="lt-why">{[mName(r), mTag(r)].filter(Boolean).join(' · ')}</span></td>
-          <td>{(r.w * 100).toFixed(1)}%</td><td>{r.since ? shortDay(r.since) : r.isNew ? 'today' : '–'}</td><td>{r.buy ? px2(r.buy) : '–'}</td><td>{r.last ? px2(r.last) : '–'}</td><td className={tone(r.ret)}>{pct1(r.ret)}</td></tr>)}
+          <td>{(r.w * 100).toFixed(1)}%</td><td>{r.since ? shortDay(r.since) : r.isNew ? 'today' : '–'}</td>{twoRanks && <><td>{r.kind === 'stock' ? r.rank0 ?? '–' : ''}</td><td>{rankNowCell(r)}</td></>}<td>{r.buy ? px2(r.buy) : '–'}</td><td>{r.last ? px2(r.last) : '–'}</td><td className={tone(r.ret)}>{pct1(r.ret)}</td></tr>)}
       </tbody></table></div>
-      <div className="lt-rows">{month.map((r) => <div className="lt-row" key={r.sym}><div className="a">{r.sym}</div><div className={`q ${tone(r.ret)}`}>{pct1(r.ret)}</div>
-        <div className="c">{[mName(r), `${(r.w * 100).toFixed(1)}%`, mTag(r)].filter(Boolean).join(' · ')}</div><div className="d">{r.since ? `since ${shortDay(r.since)}` : r.isNew ? 'new today' : ''}</div></div>)}</div>
+      <div className="lt-rows">{twoRanks && <div className="lt-rgrp">Rank when bought → rank now · share</div>}{month.map((r) => <div className="lt-row" key={r.sym}><div className="a">{r.sym}</div><div className={`q ${tone(r.ret)}`}>{pct1(r.ret)}</div>
+        <div className="c">{[mPhone(r), `${(r.w * 100).toFixed(1)}%`, mTagPhone(r)].filter(Boolean).join(' · ')}</div><div className="d">{r.since ? `since ${shortDay(r.since)}` : r.isNew ? 'new today' : ''}</div></div>)}</div>
+      {ranked && <div className="lt-more note"><span>Rank 1 is the strongest of the 1,000 most traded stocks, worked out again every day. The ranks you don’t see here belong to stocks the rule does not hold: most of them were already strong three months ago (it buys only fresh ones), or have moved up since the last picks.</span></div>}
+      {moved.length > 0 && <div className="lt-more note"><span>{moved.map((r) => r.sym).join(', ')}: NSE moved {moved.length === 1 ? 'it' : 'them'} to its trade-to-trade group ({[...new Set(moved.map((r) => r.group))].join(', ')}). The rule ranks only NSE’s normal group (EQ), so {moved.length === 1 ? 'it has' : 'they have'} no rank now and {moved.length === 1 ? 'goes' : 'go'} at the next pick.</span></div>}
       {outToday.length > 0 && <div className="lt-more note"><span>Sold today: {outToday.join(', ')}.</span></div>}
       <div className="lt-more note"><span>The rule’s paper book{rule.source === 'ahead' ? ` after the ${dayLabel(listDay)} trades` : ''}: return is from the price it paid to the last close. Your own prices are under Your holdings.</span></div>
     </div>)

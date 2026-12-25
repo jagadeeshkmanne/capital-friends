@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { grid, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
+import { grid, kiteName, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
   effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr, whyText } from './momentumTrade'
 
 // A small made-up book: four stocks at 17.5% each and gold at 30% (the rule's 70 / 30), ₹10 lakh on paper.
@@ -104,6 +104,15 @@ describe('the rule’s book for today', () => {
     const r = rule({ kind: 'split', cash: 200000, split: { FUND: 0.2, GOLD: 0.6, LIQ: 0.2 }, hold: hold2 })
     expect(r.targets.find((t) => t.kind === 'liquid')).toMatchObject({ sym: 'LIQX', w: 0.2, px: 1000 }); expect(r.ruleTrades.LIQX.side).toBe('BUY')
     expect(rule({ split_before: { FUND: 0.2, GOLD: 0.6, LIQ: 0.2 } }).ruleTrades.LIQX.side).toBe('SELL')
+  })
+})
+
+describe('stocks outside NSE’s normal group', () => {
+  const books = { H: { nav: 1000, holdings: [['RAYMOND', 1, 1200, 1100, 1100, -8, 100, null, '2026-11-09', 14]], trades: [] } }
+  it('come with the snapshot, with today’s list or without it', () => {
+    expect(ruleBook({ updated: '2026-12-24', books, ser: { RAYMOND: 'BE' } }).ser).toEqual({ RAYMOND: 'BE' })
+    expect(ruleBook({ updated: '2026-12-24', books, ser: { RAYMOND: 'BE' }, ahead: { asof: '2026-12-24', for: '2026-12-28', nav: 1000, cash: 0, hold: [['RAYMOND', 1, 1100, 1100, null]] } }).ser).toEqual({ RAYMOND: 'BE' })
+    expect(ruleBook({ updated: '2026-12-24', books }).ser).toEqual({})      // a snapshot from before 25 Dec 2026
   })
 })
 
@@ -324,6 +333,14 @@ describe('Kite baskets', () => {
     const k = kiteOrders(p.buys.slice(0, 1), 'amo')[0]
     expect(k).toEqual({ variety: 'amo', tradingsymbol: p.buys[0].sym, exchange: 'NSE', transaction_type: 'BUY', order_type: 'LIMIT', product: 'CNC', quantity: p.buys[0].qty, price: p.buys[0].limit, validity: 'DAY', readonly: false, tag: 'cfrule' })
     expect(kiteOrders(p.sells, 'regular')[0]).toMatchObject({ variety: 'regular', transaction_type: 'SELL', tradingsymbol: 'OLD', quantity: 3 })
+  })
+  it('a stock NSE moved to its trade-to-trade group goes to Kite under that name (RAYMOND-BE)', () => {
+    const be = planOrders({ ...r, ser: { OLD: 'BE' } }, { held: { OLD: 3 }, cash: 1000000 })
+    expect(be.sells.map((o) => [o.sym, o.ser])).toEqual([['OLD', 'BE']])
+    expect(kiteOrders(be.sells, 'regular')[0]).toMatchObject({ transaction_type: 'SELL', tradingsymbol: 'OLD-BE', quantity: 3 })
+    expect(kiteOrders(be.buys, 'regular').every((k) => !/-BE$/.test(k.tradingsymbol))).toBe(true)      // the others keep their plain name
+    expect(baskets(be.sells)[0].id).toBe(baskets(p.sells)[0].id)      // the record of what was sent does not change
+    expect([kiteName({ sym: 'SBC' }), kiteName({ sym: 'SBC', ser: 'EQ' }), kiteName({ sym: 'SBC', ser: 'BZ' })]).toEqual(['SBC', 'SBC', 'SBC-BZ'])
   })
 })
 

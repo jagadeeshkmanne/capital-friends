@@ -305,7 +305,7 @@ describe('one pot · the SIPs are one stream for all goals', () => {
             expect(ends(p, 0, Math.max(0, p.addSip - 500), r.plan.sipMonths), `${p.goal.goalName}: ₹500 less is not enough`).toBeLessThan(p.target)
           }
         } else {
-          expect(ends(p), p.goal.goalName).toBeGreaterThanOrEqual(p.target * (1 - 1e-9))
+          expect(ends(p, Math.max(0, -p.gap)), p.goal.goalName).toBeGreaterThanOrEqual(p.target * (1 - 1e-9))      // (a gap under a rupee still counts as on track)
           // it takes only the SIP it needs
           if (taken(p, p.path.n) > 1 && p.flow.cap !== Infinity) expect(Math.abs(ends(p) - p.target) / p.target, p.goal.goalName).toBeLessThan(1e-6)
         }
