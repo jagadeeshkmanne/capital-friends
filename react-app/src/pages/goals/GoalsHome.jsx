@@ -7,11 +7,12 @@ import { formatINR, splitFundName } from '../../data/familyData'
 import Modal from '../../components/Modal'
 import { List, Layers, Pencil, ChevronRight, ChevronDown, Wallet, Flag, Target, Repeat, Scale, PiggyBank, ArrowLeftRight, TrendingUp, ListChecks, TreePalm, TrendingDown, UserCheck, Info, ShieldCheck } from 'lucide-react'
 import PageSummary from '../../components/PageSummary'
-import { RetirementActions, computeRetirementPlan, useGoalAttribution, useRetirementDueIds } from './RetirementBucketsPage'
-import { bucketCheck, lastsYears, bucketReminders } from '../../utils/bucketCheck'
+import { RetirementActions, computeRetirementPlan, useGoalAttribution, useRetirementDueIds, useFreeSafe } from './RetirementBucketsPage'
+import { bucketCheck, lastsYears, bucketReminders, retiredShort, NO_SAVINGS } from '../../utils/bucketCheck'
 import { readIncomePlan, readIncomeLog, readRefillLog, incomeStatus, defaultIncomePlan, lastRefill } from '../../utils/incomePlan'
 import { useData } from '../../context/DataContext'
 import * as api from '../../services/api'
+import CountIncome from './CountIncome'
 import { bucketSharesOf, classifyOtherInvestment, getRetirementExpenseBasis } from '../../utils/retirementBuckets'
 import { lockGroups } from '../../utils/goalLockView'
 import { lockNeed } from '../../utils/goalSetAside'
@@ -146,6 +147,9 @@ export default function GoalsHome({ actions, plan, todo, pool, plans, closed = [
           thing to do. The money is one pot, so enough / short and where new money goes are decided here */}
       <AllGoalsCard all={all} todo={todo} extra={extra} extraEq={extraEq} spare={plan.spareSip || 0} fam={fam} nMonth={nMonth} firstTodo={firstTodo} shortStep={shortStep} onSteps={() => setTab('month')} />
 
+      {/* 2. rent or a pension that the retirement goal does not count yet: one tap counts it */}
+      <CountIncome />
+
       {/* 3. tabs, the page's buttons on the right of the tab line */}
       <div className="g2-tabs">
         <GoalTabs value={tab} onChange={setTab} options={[['goals', 'Goals', live.length], ['month', nMonth ? 'Action needed' : 'This month', nMonth || null, nMonth ? 'warn' : ''], closed.length > 0 && ['done', 'Completed', closed.length], ['help', 'How it works']]} />
@@ -200,12 +204,13 @@ const isLocked = (it) => it.kind === 'other' && !!classifyOtherInvestment(it.hol
 const inflOf = (g) => (g?.expectedInflation === null || g?.expectedInflation === undefined || g?.expectedInflation === '' || !Number.isFinite(Number(g?.expectedInflation)) ? 0.06 : Number(g.expectedInflation))
 /** A fund's part this small in a jar (the cash an equity fund keeps) is shown as one line, not a row per fund. */
 const SMALL_PART = 0.15
-function BucketGaps({ tgt, sum, lockedSum, monthly, age, inflation, plan, retired, yearsToGo = 0, retYear }) {
-  const { steps, warn, info } = bucketCheck({ tgt, inc: sum('inc'), stb: sum('stb'), gro: sum('gro'), locked: lockedSum, monthly, plan, retired })
+function BucketGaps({ tgt, sum, lockedSum, monthly, age, inflation, plan, retired, yearsToGo = 0, retYear, at = null, freeSafe = 0 }) {
+  const { steps, warn, info } = bucketCheck({ tgt, inc: sum('inc'), stb: sum('stb'), gro: sum('gro'), locked: lockedSum, monthly, plan, retired, freeSafe })
   const now = sum('inc') + sum('stb') + sum('gro')
+  if (retired && now < 1) return <div className="g2-hint"><div style={{ color: '#fbbf24' }}>No savings are counted for this goal yet. {NO_SAVINGS}</div></div>
   // before retiring the money keeps growing until the spending starts (no new money counted); age: when it starts
   const total = retired ? now : now * Math.pow(1.08, Math.max(0, yearsToGo))
-  const yrs = lastsYears(total, monthly, inflation)
+  const yrs = lastsYears(total, monthly, inflation, 0.08, at)   // at: what ends later (school fees) counts only while it lasts
   const lastsLow = age && age + yrs < 85
   const what = 'What to do: spend a little less each month, add some income (part-time work, rent), keep EPF / PPF / NPS as the last backup, and talk to a fee-only adviser.'
   return (
@@ -221,7 +226,7 @@ function BucketGaps({ tgt, sum, lockedSum, monthly, age, inflation, plan, retire
 }
 const KIND = { cash: 'taken by the app on the pay day', swp: 'monthly SWP · the CAS import updates it' }
 /** Retired: "₹30,000 a month · paid from HDFC savings". Edit in place: sources (fixed amounts), pay day. */
-function IncomePlanBox({ plan, status, options, monthly, onSave, payFund }) {
+function IncomePlanBox({ plan, status, options, monthly, onSave, payFund, ret }) {
   const [edit, setEdit] = useState(null)
   const [saving, setSaving] = useState(false)
   const start = () => setEdit(JSON.parse(JSON.stringify(plan || defaultIncomePlan(options, monthly))))
@@ -254,11 +259,11 @@ function IncomePlanBox({ plan, status, options, monthly, onSave, payFund }) {
     </div>
   )
   if (!plan?.sources?.length) return (
-    <div className="g2-pay"><b>{L(monthly)} every month</b><span>{options.length ? <>Set where it comes from: a savings account (the app takes it out each month) or a liquid fund SWP{payFund ? <> like <b>{payFund}</b></> : ''}. <a className="g2-link" onClick={start}>Set up ›</a></> : 'Keep 2 years of expenses in a savings account, sweep-in FD or liquid fund (the Income jar), then set where it comes from.'}</span></div>
+    <div className="g2-pay"><b>{L(monthly)} every month{ret?.inc > 0 ? ' from your savings' : ''}</b>{ret?.inc > 0 && <span>You spend {L(ret.spend)}, and {L(ret.inc)} rent or pension comes in: these buckets hold and refill only the rest. </span>}<span>{options.length ? <>Set where it comes from: a savings account (the app takes it out each month) or a liquid fund SWP{payFund ? <> like <b>{payFund}</b></> : ''}. <a className="g2-link" onClick={start}>Set up ›</a></> : 'Keep 2 years of expenses in a savings account, sweep-in FD or liquid fund (the Income jar), then set where it comes from.'}</span></div>
   )
   return (
     <div className="g2-pay" style={{ display: 'block' }}>
-      <b>{L(status?.payMonthly || 0)} every month</b> <a className="g2-link" style={{ fontSize: 12, marginLeft: 6 }} onClick={start}>Edit</a>
+      <b>{L(status?.payMonthly || 0)} every month{ret?.inc > 0 ? ` from your savings, + ${L(ret.inc)} rent or pension` : ''}</b> <a className="g2-link" style={{ fontSize: 12, marginLeft: 6 }} onClick={start}>Edit</a>
       {(status?.rows || []).map((r, i) => (
         <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginTop: 6 }}>
           <span>{r.name}{r.missing ? ' (removed)' : ''} · {L(r.amount)} · <span style={{ color: 'var(--text-dim)' }}>{KIND[r.kind]}</span></span>
@@ -309,6 +314,7 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
   const sum = (k) => hold[k].reduce((t, it) => t + it.value, 0) + small[k] - (k === 'inc' ? estCut : 0)
   // age today, and at the retirement date (before or after today)
   const age = ageNow(p.goal), retAge = age != null ? age + (yearOf(p.goal) - new Date().getFullYear()) : null
+  const freeSafe = useFreeSafe(p.goal)   // savings no goal needs: they can go to Growth
   // the refill plan (the same one as the Refill now window): the card's steps come from it
   const goalAttribution = useGoalAttribution()
   const refillPlan = useMemo(() => (retired || p.bucketMode ? computeRetirementPlan({ goal: p.goal, data, goalAttribution }) : null),
@@ -343,15 +349,15 @@ export function Buckets({ p, items, retired, mt, pname, onOpen }) {
   )
   return (
     <div className="g2-bk">
-      {retired && b?.monthly ? <IncomePlanBox plan={iplan} status={ist} options={options} monthly={b.monthly} onSave={saveIncome} payFund={payFund ? name(payFund) : ''} />
+      {retired && b?.monthly ? <IncomePlanBox plan={iplan} status={ist} options={options} monthly={b.monthly} onSave={saveIncome} payFund={payFund ? name(payFund) : ''} ret={p.goal.retPay} />
         : retired ? null : <div className="g2-btl"><div className={!p.bucketMode ? 'on' : ''}>Until {yearOf(p.goal) - 5}: one growth mix</div><div className={p.bucketMode ? 'on' : ''}>{yearOf(p.goal) - 5}–{yearOf(p.goal)}: fill the jars</div><div>From {yearOf(p.goal)} (retirement): live from them</div></div>}
       <div className="g2-jars">{jar('gro', 'Growth', 'the rest · equity, gold')}{jar('stb', 'Stability', 'next 5 years · debt, FDs')}{jar('inc', 'Income', '2 years of expenses · cash, liquid')}</div>
       {free > 0 && <div className="g2-pay"><b>{L(free)} free money</b><span>Cash above 2 years of expenses. It is not part of Income: it fills Stability first, then Growth (see below).</span></div>}
-      {(retired || p.bucketMode) && tgt && <BucketGaps tgt={tgt} sum={sum} lockedSum={locked.reduce((t, it) => t + it.value, 0)} monthly={b.monthly} age={retired ? age : retAge} inflation={inflOf(p.goal)} plan={refillPlan} retired={!!retired} yearsToGo={Math.max(0, p.years || 0)} retYear={yearOf(p.goal)} />}
+      {(retired || p.bucketMode) && tgt && <BucketGaps tgt={tgt} sum={sum} lockedSum={locked.reduce((t, it) => t + it.value, 0)} monthly={b.monthly} age={retired ? age : retAge} inflation={inflOf(p.goal)} plan={refillPlan} retired={!!retired} yearsToGo={Math.max(0, p.years || 0)} retYear={yearOf(p.goal)} at={getRetirementExpenseBasis(p.goal).at} freeSafe={freeSafe} />}
       {unplaced.length > 0 && <p className="g2-hint">Not in a jar: {unplaced.map(name).join(', ')} ({L(unplaced.reduce((t, it) => t + it.value, 0))}). The app can't tell what kind of money it is: set its category (Cash, Debt or Equity) in Other investments.</p>}
       {reminders.length > 0 && <div className="g2-hint">{reminders.map((r, i) => <div key={i} style={r.type === 'warn' ? { color: '#fbbf24' } : null}>{r.type === 'warn' ? '⚠ ' : '📅 '}{r.text}</div>)}</div>}
       {retired && refilled && <p className="g2-hint">✓ Last refill marked done on {refilled.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. The jars show it after your next CAS import.</p>}
-      {locked.length > 0 && <p className="g2-hint">🔒 EPF / PPF / NPS ({L(locked.reduce((t, it) => t + it.value, 0))}) count in Stability but are never switched and never pay your income: they stay where they are, earning interest, until you withdraw them by their own rules (EPF at retirement or later, PPF at maturity). When you do, put the money in a liquid or debt fund.</p>}
+      {locked.length > 0 && <p className="g2-hint">🔒 EPF / PPF / NPS ({L(locked.reduce((t, it) => t + it.value, 0))}) count in Stability but are never switched and never pay your income: they stay where they are, earning interest, until you withdraw them by their own rules (EPF at retirement or later, PPF at maturity){retired ? '. You have retired, so you can take EPF out whenever you need it' : ''}. When you do, put the money in a liquid or debt fund.</p>}
       <div className="g2-flow"><div><b className="g2-fn">Growth</b>→ refills Income and Stability in good years</div><div><b className="g2-fn">Stability</b>→ refills Income after a fall</div><div><b className="g2-fn">Income</b>↓ pays your monthly income</div></div>
       <p className="g2-hint">{retired ? 'You spend only from Income. Once a year a Refill plan shows on this card: from Growth when the market is near its high, from Stability after a fall (Growth is not sold then).' : p.bucketMode ? 'In the last 5 years the app fills Stability first, then Income in the last 2 years: a little each quarter, only when the market is good (the step shows on this card).' : `Until ${yearOf(p.goal) - 5} everything grows together; then the app starts filling the jars.`}</p>
     </div>
@@ -444,6 +450,11 @@ export function GoalsStrip({ cells }) {
 export function AllGoalsCard({ all, todo, extra, extraEq, spare = 0, fam, nMonth, firstTodo, shortStep, onSteps }) {
   const short = all.short > 1000
   const tiny = Math.max(1000, all.need * 0.005)
+  // only a retired goal is short: no salary to add money from, so the card says how long the money lasts instead
+  const rets = all.rows.filter((r) => r.p.isRet), retiredNow = rets.length > 0 && rets.every((r) => r.p.years <= 0)
+  const opens = retiredNow && all.rows.some((r) => (r.p.att?.items || []).some((it) => /^(epf|vpf|ppf)$/i.test(String(it.holding?.investmentType || '').trim())))
+  const onlyRet = short && retiredNow && all.rows.every((r) => r.p.isRet || !((goalStatus(r.p).short || 0) > 1000))
+  const retWords = onlyRet ? retiredShort(rets.slice().sort((a, b) => (goalStatus(b.p).short || 0) - (goalStatus(a.p).short || 0))[0].p) : null
   const kinds = [
     { k: 'd', name: 'Debt', sub: all.locked > 1 ? 'debt funds, FDs, cash, EPF / PPF / NPS' : 'debt and liquid funds, FDs, cash', need: all.debtNeed, have: all.debtHave },
     { k: 'e', name: 'Equity', sub: 'equity funds and stocks', need: all.eqNeed, have: all.eqHave },
@@ -461,6 +472,8 @@ export function AllGoalsCard({ all, todo, extra, extraEq, spare = 0, fam, nMonth
   const move = /^Rebalance/.test(firstTodo || '')
   const lump = shortStep?.lump ?? all.short, sipMore = shortStep?.sip || 0
   const todoText = move ? <>{firstTodo}.{short ? <> Then add money to {where}: <b>{L(lump)}</b> once{sipMore > 0 ? <>, or <b>{L(sipMore)}</b> a month</> : ''}.</> : ''}</>
+    : all.has < 1 ? <>No savings are counted for your goals yet. {NO_SAVINGS}</>
+    : retWords ? <>{retWords.lasts}. About <b>{L(retWords.less)}</b> a month less spending, or more income, closes the gap.</>
     : short ? <>Add money to {where}: <b>{L(lump)}</b> once{sipMore > 0 ? <>, or <b>{L(sipMore)}</b> a month</> : ''}.{eqShort < tiny && all.eqHave - all.eqNeed > tiny ? ' Equity has enough.' : ''}</>
       : firstTodo ? <>{firstTodo}.</> : null
   return (
@@ -471,7 +484,7 @@ export function AllGoalsCard({ all, todo, extra, extraEq, spare = 0, fam, nMonth
           <b className="ag-big">{L(all.has)}<small>of {L(all.need)} needed</small></b>
           {short ? (
             <div className="ag-req" role="group" aria-label="What your goals need">
-              <div><span>Lump sum needed today</span><b>{L(lump)}</b></div>
+              <div><span>{onlyRet ? 'Retirement is short by' : 'Lump sum needed today'}</span><b>{L(lump)}</b></div>
               {sipMore > 0 && <div><span>or SIP needed, more a month</span><b>+{L(sipMore)}</b></div>}
             </div>
           ) : <span className="ag-pill ok">On track</span>}
@@ -499,7 +512,7 @@ export function AllGoalsCard({ all, todo, extra, extraEq, spare = 0, fam, nMonth
               })}
             </tbody>
           </table>
-          {all.locked > tiny && <p className="ag-tnote">Debt includes {L(all.locked)} in EPF / PPF / NPS: it is for retirement only and is never sold.</p>}
+          {all.locked > tiny && <p className="ag-tnote">Debt includes {L(all.locked)} in EPF / PPF / NPS: {!retiredNow ? 'it is for retirement only and is never sold' : opens ? 'it goes to retirement first, and to another goal only when your other money is not enough (NPS stays with retirement)' : 'NPS stays with retirement, because part of it must buy a pension'}.</p>}
         </div>
       </div>
       {nMonth > 0
@@ -509,6 +522,8 @@ export function AllGoalsCard({ all, todo, extra, extraEq, spare = 0, fam, nMonth
               ? 'Debt is below what is needed because retirement is still building its buckets: its own steps move a little from equity each quarter, when the market is good.'
             : all.need > 0 && (Math.abs(all.eqHave - all.eqNeed) / all.need) * 100 < FAMILY_BAND
               ? `${all.eqHave < all.eqNeed ? 'Equity is below and debt above' : 'Equity is above and debt below'} what is needed, by less than ${FAMILY_BAND}%: the app moves money only from ${FAMILY_BAND}%${all.eqHave < all.eqNeed && todo.runningSip > 0 ? ', and your SIPs into equity funds close it' : ''}.`
+            : retiredNow && all.bucketGoals?.length > 0
+              ? 'Your goals are covered. Retirement follows its 3 buckets: open it to see them, and what could go to Growth (equity) for your later years.'
             : all.bucketGoals?.length > 0
               ? 'Retirement is in its last 5 years: its money follows its 3 buckets, and their own steps (on the retirement page) move it each quarter, not here.'
             : all.eqHave < all.eqNeed
@@ -544,14 +559,14 @@ function GoalsTable({ rows, all, mt, navigate }) {
         </div>
       )}
     </div>
-    <p className="gl-how"><Info size={15} aria-hidden="true" /><span><b>How this works:</b> each goal says what it needs today to reach its amount on its date, with your SIPs counted. A near goal needs mostly debt (safe money), a far goal mostly equity; the emergency fund is all debt. Your money and your SIPs are one pot for all goals: safe money goes first to goals due in the next 5 years, then to the emergency fund, and equity to the far goals. So enough or short, and what to do, are for all goals together, at the top.</span></p>
+    <p className="gl-how"><Info size={15} aria-hidden="true" /><span><b>How this works:</b> each goal says what it needs today to reach its amount on its date, with your SIPs counted. A near goal needs mostly debt (safe money), a far goal mostly equity; the emergency fund is all debt. Your money and your SIPs are one pot for all goals: safe money goes first to goals due in the next 5 years, then to the emergency fund, and equity to the far goals. {rows.some((p) => p.isRet && rows.some((x) => !x.isRet && !x.ef && new Date(x.goal.targetDate) > new Date(p.goal.targetDate))) ? 'Retirement is paid month by month, so what you live on until a later goal is paid comes first, then that goal, then your later years. ' : ''}So enough or short, and what to do, are for all goals together, at the top.</span></p>
   </>)
 }
 
 function GoalRow({ p, r, mt, navigate }) {
   const g = p.goal, gs = goalStatus(p), due = gs.due
-  const exp = Number(g.monthlyExpenses) || 0
-  const income = !p.isRet ? null : `${L(exp > 0 ? getRetirementExpenseBasis(g).monthlyExpense : (p.target * 0.04) / 12)} a month`
+  const pays = p.isRet ? getRetirementExpenseBasis(g).monthlyExpense : 0
+  const income = !p.isRet ? null : `${L(pays > 0 ? pays : (p.target * 0.04) / 12)} a month${g.retPay?.inc > 0 ? ` + ${L(g.retPay.inc)} rent or pension` : ''}`
   const ef = g.goalType === 'Emergency Fund'
   const dp = r.need > 0 ? Math.round((r.debt / r.need) * 100) : 0
   const full = !(gs.short > 0), cover = r.need > 0 ? Math.min(99, Math.floor((p.has / r.need) * 100)) : 0
@@ -582,6 +597,9 @@ export function ThisMonth({ steps, shortStep, refill = [], readyOf, live, fam, m
   const rets = live.filter((p) => p.isRet)
   // the retirement buckets' step (a refill, this quarter's step, or what to use when Income is short) is an action too
   const n = (steps.length ? 1 : 0) + (shortStep ? 1 : 0) + due.length + retDue.length
+  // only retired goals are short: what helps is spending less or more income, not "add money" from a salary
+  const shortNow = live.filter((p) => (goalStatus(p).short || 0) > 1000)
+  const retWords = shortStep && shortNow.length > 0 && shortNow.every((p) => p.isRet && p.years <= 0) ? retiredShort(shortNow[0]) : null
   let k = 0
   return (
     <div className="g2-card g2-month">
@@ -594,7 +612,12 @@ export function ThisMonth({ steps, shortStep, refill = [], readyOf, live, fam, m
           <RebalancePlan steps={steps} fam={fam} mt={mt} pname={pname} closeGoal={closeGoal} navigate={navigate} />
         </TodoLine>
       )}
-      {shortStep && (
+      {shortStep && retWords && (
+        <TodoLine n={++k} tone="amber" icon={TrendingUp} title="Retirement is below its goal" text={`${retWords.lasts}`} action="What helps">
+          <div className="g2-card g2-in"><p className="g2-hint" style={{ margin: 0, fontSize: 13 }}><b>{retWords.lasts}</b>{retWords.none ? '. ' : ' (rising with inflation, growing about 8% a year). '}{retWords.how} Or add {L(shortStep.lump)} once, for example when a property is sold.</p></div>
+        </TodoLine>
+      )}
+      {shortStep && !retWords && (
         <TodoLine n={++k} tone="amber" icon={TrendingUp} title="Add money" text={`Lump sum ${L(shortStep.lump)} once${shortStep.sip > 0 ? `, or SIP +${L(shortStep.sip)} a month` : ''}`} action="See options">
           <div className="g2-card g2-all g2-in"><ShortStep s={shortStep} pname={pname} mt={mt} /></div>
         </TodoLine>
@@ -710,7 +733,10 @@ export function GoalsHelp({ live, fam, mt = (x) => x }) {
     ] },
     { title: 'Retirement', icon: TreePalm, items: [
       ['How do the 3 buckets work?', <p>From 5 years before retiring, its money moves into <b>Income</b> (2 years of expenses, in liquid funds), <b>Stability</b> (the next 5 years: hybrid and debt funds, FDs, EPF / PPF / NPS) and <b>Growth</b> (equity, for later years). They fill a little each quarter when the market is good, Stability first and Income in the last 2 years. After retiring, monthly income comes from Income; once a year Income is refilled from Stability, and Stability from Growth after good years.</p>],
-      ['Why do EPF / PPF / NPS have their own line?', <p>They are retirement's money, counted as debt, and they can't be sold. The steps never move them; they only mean retirement needs less debt elsewhere.</p>],
+      ['Why do EPF / PPF / NPS have their own line?', <p>They are retirement's money, counted as debt, and they can't be sold. The steps never move them; they only mean retirement needs less debt elsewhere. Once you have retired, EPF and PPF can be taken out: they still go to retirement first, and pay for another goal only when your other money is not enough.</p>],
+      ['Is my rent or pension counted?', <p>Yes. Add it in <b>Income & expenses</b>; the retirement goal then plans only for what your savings must pay. You spend ₹20,000 and ₹12,000 rent comes in: savings pay ₹8,000 a month, the goal is that much smaller, and Income and Stability hold and refill only that. Interest on your savings is not taken off, because it comes from the same money.</p>],
+      ['What about costs that end, like school fees or an EMI?', <p>They count only while they last. School fees until 2032 add those years' fees to the goal, not fees for life. The same with another person's salary: it helps until they retire.</p>],
+      ['I have retired and my children still study. Who gets the money first?', <p>Retirement is paid month by month, not on one day. So the order is: what you live on until the last college payment, then the college fees, then your later years. If the money is short, it shows as how many years your money lasts, and the fees are not left with nothing.</p>],
     ] },
     { title: 'When markets move', icon: TrendingDown, items: [
       ['What if the market falls?', <p>Money you need soon is already in debt, so it is safe. Money needed later has years to recover, and the app doesn't ask you to sell equity in a fall to fix a short goal. If a goal ends up short, Add money shows what to add. In retirement, Growth is left alone in a fall and income comes from Income and Stability.</p>],
@@ -1383,6 +1409,10 @@ div:has(> .g2-grp .g2-lrow.due) > .g2-yr{border-color:var(--warn);animation:g2du
 .g2-lrow em{font-style:normal;font-weight:500;color:var(--text-muted);white-space:nowrap}.g2-lrow small{display:block;font-size:11.5px;font-weight:500;color:var(--text-muted);margin-top:2px}
 .g2-lrow.due{margin-top:12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--warn) 8%,var(--bg-inset));color:var(--warn);animation:g2due 2.4s ease-in-out infinite}
 .g2-lrow.due em{color:var(--warn);font-weight:700}
+.ci-opt{border:1px solid rgba(16,185,129,.28);background:rgba(16,185,129,.07);border-radius:14px;padding:0 16px 12px}
+.ci-opt .g2-lrow,.g2-month>.g2-lrow:not(.due){cursor:default}
+.ci-opt .g2-lrow{margin-top:0;padding-top:12px;border-top:0;font-size:14px;color:var(--text-primary)}
+.ci-opt .g2-lrow small{font-size:12.5px;line-height:1.5;margin-top:3px}
 .g2-lrn{display:flex;align-items:flex-start;gap:10px;min-width:0}.g2-lrn>.g2-num{margin-top:1px}.g2-lrn>span{min-width:0}
 .g2-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:8px;vertical-align:middle;animation:g2blink 1.2s ease-in-out infinite}
 @keyframes g2due{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--warn) 0%,transparent)}50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 22%,transparent)}}

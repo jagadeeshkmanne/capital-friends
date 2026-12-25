@@ -18,6 +18,7 @@ import MoneyForGoals from './MoneyForGoals'
 import GoalsHome, { Step, GOALS_HOME_CSS, AsideCtx, Buckets, GoalsStrip, Split, SPLIT_CSS, GoalTabs, Faq, GlideTable } from './GoalsHome'
 import { goalYears, lockedShare, BIG_MOVE, goalToday, payPlan, partsOf } from '../../utils/familyRoad'
 import { GoalActionCards, useGoalActionCount } from './GoalActions'
+import CountIncome from './CountIncome'
 import { RetirementActions } from './RetirementBucketsPage'
 import Modal from '../../components/Modal'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -481,6 +482,7 @@ function GoalDetail({ p, ctx, todo, onEdit }) {
           : { label: 'Allocated today', value: L(p.has), note: short ? 'not enough yet' : 'all it needs', tone: short ? 'warn' : '' },
         { label: 'Status', value: gs.gap[1], note: short ? 'see Add money, for all goals' : gs.gapNote, tone: gs.gap[0] },
       ]} />
+      {p.isRet && <CountIncome goalId={g.goalId} />}
       {/* 3. what to do now: a panel when there is something to do, one green line when not */}
       {/* one place in the page for the cards (a window opened from them stays open when the count changes) */}
       <div className={nAct > 0 ? 'gp-panel gd-act' : ''}>

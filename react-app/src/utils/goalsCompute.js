@@ -36,7 +36,10 @@ export function computeGoalPool(d) {
   const withGoal = new Set(goals.map((g) => String(g.familyMemberName || '').trim().toLowerCase()))
   const kidNames = people.filter((m) => /^(son|daughter)$/i.test(String(m.relationship || '').trim()) && !withGoal.has(String(m.memberName || '').trim().toLowerCase())).map((m) => m.memberName)
   const kidGoalNames = people.filter((m) => /^(son|daughter)$/i.test(String(m.relationship || '').trim()) && withGoal.has(String(m.memberName || '').trim().toLowerCase())).map((m) => m.memberName)
-  const items = poolItems({ mfPortfolios: mfP, mfHoldings, stockPortfolios: stP, stockHoldings, otherInvList, eqOf, choice, kidNames, kidGoalNames })
+  // who has retired: by their own retirement goal; someone without one, once every retirement goal's date has passed
+  const rets = goals.filter((g) => g.goalType === 'Retirement' && Number.isFinite(new Date(g.targetDate).getTime())), today = new Date()
+  const retired = (owner) => { const own = rets.filter((g) => nm(g.familyMemberName) && nm(g.familyMemberName) === nm(owner)), l = own.length ? own : rets; return l.length > 0 && l.every((g) => new Date(g.targetDate) <= today) }
+  const items = poolItems({ mfPortfolios: mfP, mfHoldings, stockPortfolios: stP, stockHoldings, otherInvList, eqOf, choice, kidNames, kidGoalNames, retired })
   const reserved = savedLinks || [] // goals past their date keep the shares saved in the sheet
   const setAside = readSetAside(settings) // ... or, once locked a month before their date, exactly those units
   // what the statement shows since then: sold (withdrawn) or moved to another fund (still locked)

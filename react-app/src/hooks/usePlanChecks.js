@@ -10,11 +10,11 @@ export function usePlanChecks() {
   const { settings, liabilityList, insurancePolicies, otherInvList, members, goalList } = useData()
   const { user, isOwner } = useAuth() || {}
   // what the family spends (the emergency fund and retirement goals are checked against it), and the lines to check
-  const { b, t, check, retireYear, auto } = useBudget()
+  const { b, t, need, check, retireYear, auto } = useBudget()
   return useMemo(() => {
     if (!settings || !members) return { items: [], done: [], counts: {}, ready: false }
-    const { items, done } = planCheck({ budget: b, check, retireYear, totals: t, auto, goals: goalList, loans: liabilityList, policies: insurancePolicies,
+    const { items, done } = planCheck({ budget: b, check, retireYear, totals: t, need, auto, goals: goalList, loans: liabilityList, policies: insurancePolicies,
       otherInvList, members, safety: readSafety(settings), me: user?.email || '', isOwner: isOwner !== false })
     return { items, done, counts: areaCounts(items), ready: true }
-  }, [settings, liabilityList, insurancePolicies, otherInvList, members, goalList, b, t, auto, check, retireYear, user, isOwner])
+  }, [settings, liabilityList, insurancePolicies, otherInvList, members, goalList, b, t, need, auto, check, retireYear, user, isOwner])
 }

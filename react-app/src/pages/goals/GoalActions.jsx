@@ -7,6 +7,8 @@ import { Step, ShortStep, GOALS_HOME_CSS, AsideCtx, WithdrawStep } from './Goals
 import { L, StepRow, GP_CSS, realSteps } from './GoalsPlanPage'
 import { RetirementActions, useRetirementDue } from './RetirementBucketsPage'
 import { switchCovers } from '../../utils/goalTodo'
+import { goalStatus } from '../../utils/goalStatus'
+import { retiredShort } from '../../utils/bucketCheck'
 
 export function ActionCard({ icon: I, color, title, why, button, onClick, children }) {
   return (
@@ -58,9 +60,14 @@ export function GoalActionCards({ p, todo, ctx, aside }) {
   const count = own.length + st.length + (refillDue ? 1 : 0) + moves.length + (cover > 0 ? 1 : 0)
   const toSteps = () => navigate('/goals?tab=month')   // the steps themselves are on the Goals page, for all goals together
   const due = new Date(g.targetDate)
+  // retired with less than the goal amount: how long the money lasts, not "nothing to do"
+  const retShort = retired && (goalStatus(p).short || 0) >= 1000 ? retiredShort(p) : null
   return (
     <AsideCtx.Provider value={aside || ctx.aside || {}}>
-      {count === 0 && <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-[14px] text-[var(--text-primary)]">✓ Nothing to do now.{!retired ? ' Keep your SIPs running.' : ''}</div>}
+      {retShort && <div className="mb-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[14px] leading-snug text-[var(--text-primary)]"><b className="font-semibold">{retShort.lasts}</b>{retShort.none ? '. ' : ' (rising with inflation, growing about 8% a year). '}{retShort.how}</div>}
+      {count === 0 && !retShort && <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-[14px] text-[var(--text-primary)]">✓ Nothing to do now.{!retired ? ' Keep your SIPs running.' : ''}</div>}
+      {/* all of it in FDs and savings, Growth empty: a choice, not an action (RetirementActions shows the row only then) */}
+      {retired && !refillDue && <div className="g2 ci-opt mt-3 empty:hidden"><RetirementActions goal={g} slot="alert" /></div>}
       {refillDue && (
         <ActionCard icon={Layers} color="#f59e0b" title={retired ? 'Refill your Income bucket' : 'This quarter\'s bucket step'}
           why={retired ? 'your monthly income is paid from the Income bucket, and it needs topping up for the next 2 years. What to move depends on the market today: the row below shows it.' : `you retire in ${left}: each quarter a little of your growth moves to Stability and Income, only when the market is near its high.`}>

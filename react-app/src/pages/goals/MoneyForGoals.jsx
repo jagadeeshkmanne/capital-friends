@@ -15,7 +15,9 @@ const KID = (i) => !!(i.kid || i.kidGoal)
 const GROUPS = [
   { key: 'MF', title: 'Mutual funds', badge: 'Counted', has: (i) => POOL(i) && i.type === 'MF' },
   { key: 'Stock', title: 'Stocks', badge: 'Counted', has: (i) => POOL(i) && i.type === 'Stock' },
-  { key: 'Cash', title: 'Cash, FDs and bonds', badge: 'Counted', has: (i) => POOL(i) && i.type === 'Other' && i.eq < 0.5 },
+  { key: 'Cash', title: 'Cash, FDs and bonds', badge: 'Counted', has: (i) => POOL(i) && !i.opened && i.type === 'Other' && i.eq < 0.5 },
+  { key: 'Open', title: 'EPF and PPF, now open', badge: 'Counted', has: (i) => i.opened,
+    note: 'You have retired, so this money can be taken out. It goes to retirement first, and pays for another goal only when your other money is not enough. It earns the most among safe money, so it is used last.' },
   { key: 'Eq', title: 'Other equity', badge: 'Counted', has: (i) => POOL(i) && i.type === 'Other' && i.eq >= 0.5 },
   { key: 'Kids', title: "Kids' own money", badge: 'You decide', has: KID,
     note: "Each child's portfolio, together. A ticked one counts for that child's own goal first. A child with no goal in their name is left out until you tick it. Untick any that are just for long-term growth." },

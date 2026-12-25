@@ -137,9 +137,9 @@ export function isLive(r, retireYear, now = new Date(), by = null) {
   if (/^\d{4}$/.test(String(r.till || ''))) return y <= +r.till
   return true
 }
-/** Does it still go on after retiring? With no retirement goal yet, a line that ends (school fees until 2030) is taken
-    to end before then: what carries on is what has no end. */
-const goesOn = (till, retireYear) => (till === 'retire' ? false : /^\d{4}$/.test(String(till || '')) ? !!retireYear && +till > retireYear : true)
+/** Does it go on for life? What has an end (school fees until 2030, an EMI) never counts as for life: when it ends after
+    retiring, the retirement goal counts it for the years it lasts (utils/retireNeed.js). */
+const goesOn = (till) => !(till === 'retire' || /^\d{4}$/.test(String(till || '')))
 
 // policies whose premium stops when work stops (term and life cover is bought for the working years)
 const WORK_COVER = /term|life/i
@@ -147,9 +147,9 @@ const PER_YEAR = { Monthly: 12, Quarterly: 4, 'Half-Yearly': 2, 'Half Yearly': 2
 
 /**
  * What the app fills in by itself, each { key, group, name, sub, month, till, after }:
- *   after: the part of it that goes on after retiring (a month)
+ *   after: the part of it that goes on for life after retiring (a month). An EMI that ends is not for life.
  */
-export function autoRows({ liabilityList, insurancePolicies, mfTransactions, mfHoldings, mfPortfolios, otherInvList, retireYear, now = new Date() }) {
+export function autoRows({ liabilityList, insurancePolicies, mfTransactions, mfHoldings, mfPortfolios, otherInvList, now = new Date() }) {
   const rows = []
   // EMIs, each until the month it ends at this EMI
   for (const l of liabilityList || []) {
@@ -159,9 +159,7 @@ export function autoRows({ liabilityList, insurancePolicies, mfTransactions, mfH
     const fam = /^from family or friend$/i.test(String(l.liabilityType || '').trim())
     rows.push({ key: `emi:${l.liabilityId}`, group: 'emi', name: fam ? `Loan from ${l.lenderName || 'family'}` : l.liabilityType || 'Loan', sub: fam ? 'Paid back monthly' : l.lenderName || '', month: num(l.emiAmount),
       till: end ? String(end.getFullYear()) : 'always', endMonth: end ? end.getFullYear() * 12 + end.getMonth() : null, endText: end ? `until ${MON[end.getMonth()]} ${end.getFullYear()}` : 'no end date at this EMI',
-      // after retiring: a loan that never ends at this EMI goes on; one that ends is taken to end before retiring when there
-      // is no retirement goal yet
-      after: !end || (retireYear && end.getFullYear() > retireYear) ? num(l.emiAmount) : 0 })
+      after: !end ? num(l.emiAmount) : 0 })   // a loan that never ends at this EMI goes on for life
   }
   // insurance premiums, spread over the year
   for (const p of insurancePolicies || []) {
@@ -209,8 +207,8 @@ export function budgetTotals(b, auto, retireYear, now = new Date(), { by = null,
   const premium = sum(auto.filter((r) => r.group === 'premium'))
   const invest = sum(auto.filter((r) => r.group === 'invest'))
   const out = spend + emi + premium
-  // what carries on after the first person retires: your expenses that do, health and other cover, loans still running
-  const after = sum(live(b.expenses).filter((r) => goesOn(r.till, retireYear)), perMonth) + sum(auto, (r) => r.after || 0)
+  // what the home spends for life after retiring: your expenses without an end, health and other cover
+  const after = sum(live(b.expenses).filter((r) => goesOn(r.till)), perMonth) + sum(auto, (r) => r.after || 0)
   const spare = income - out - invest
   const cap = income * EMI_COMFORT - emi
   const emiOk = income > 0 ? Math.max(0, Math.min(spare, cap)) : 0

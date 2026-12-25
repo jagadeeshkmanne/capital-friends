@@ -249,15 +249,29 @@ describe('corner cases (ages, timelines, shortages)', () => {
   const SF = (v, o = '') => ({ id: 'SF' + o, type: 'Other', value: v, eq: 0, kind: 'pool', included: true, owner: o })
   const EPF = (v, o = '') => ({ id: 'EPF' + o, type: 'Other', value: v, eq: 0, kind: 'retirement', locked: true, included: true, owner: o })
   it('money short: the nearest goal is filled first, the farthest carries the gap', () => {
-    const goals = [g('EDU', 'Education', 9.6, 1.5e7), g('RET', 'Retirement', 4.3, 3.84e7), g('HOUSE', 'House Purchase', 1, 2e6)]
+    const goals = [g('EDU', 'Education', 9.6, 1.5e7), g('CAR', 'Car', 4.3, 3.84e7), g('HOUSE', 'House Purchase', 1, 2e6)]
     const r = sharePool({ goals, items: [EQ(2e7), SF(1e6)], now })
     expect(r.byGoal.HOUSE.got).toBeCloseTo(r.byGoal.HOUSE.want, -2)   // nearest: all it needs
-    expect(r.byGoal.RET.got).toBeGreaterThan(0)
-    expect(r.byGoal.RET.got).toBeLessThan(r.byGoal.RET.want)          // next: what is left
+    expect(r.byGoal.CAR.got).toBeGreaterThan(0)
+    expect(r.byGoal.CAR.got).toBeLessThan(r.byGoal.CAR.want)          // next: what is left
     expect(r.byGoal.EDU.got).toBe(0)                                  // farthest: nothing yet
     // everything is given out, and no goal is ahead while another is short
-    expect(r.byGoal.HOUSE.got + r.byGoal.RET.got).toBeCloseTo(2.1e7, -2)
+    expect(r.byGoal.HOUSE.got + r.byGoal.CAR.got).toBeCloseTo(2.1e7, -2)
     expect(r.extra).toBeLessThan(1)
+  })
+  it('money short, college after retiring: the fees are covered, the later years of retirement carry the gap', () => {
+    const goals = [g('EDU', 'Education', 9.6, 1.5e7), g('RET', 'Retirement', 4.3, 3.84e7), g('HOUSE', 'House Purchase', 1, 2e6)]
+    const r = sharePool({ goals, items: [EQ(2e7), SF(1e6)], now })
+    expect(r.byGoal.HOUSE.got).toBeCloseTo(r.byGoal.HOUSE.want, -2)
+    expect(r.byGoal.EDU.got).toBeCloseTo(r.byGoal.EDU.want, -2)
+    expect(r.byGoal.RET.got).toBeGreaterThan(0)
+    expect(r.byGoal.RET.got).toBeLessThan(r.byGoal.RET.want)
+    expect(r.byGoal.HOUSE.got + r.byGoal.EDU.got + r.byGoal.RET.got).toBeCloseTo(2.1e7, -2)
+    // very little money: what they live on until then comes before the fees
+    const few = sharePool({ goals, items: [SF(5e6)], now })
+    expect(few.byGoal.HOUSE.got).toBeCloseTo(few.byGoal.HOUSE.want, -2)
+    expect(few.byGoal.EDU.got).toBe(0)
+    expect(few.byGoal.RET.got).toBeGreaterThan(2.9e6)
   })
   it('no goal gets more than it needs (except EPF / PPF that only retirement can use)', () => {
     const r = sharePool({ goals: [g('RJ', 'Retirement', 15, 6e7, 'J'), g('RV', 'Retirement', 18, 4e7, 'V')], items: [EQ(1e7, 'J'), EPF(3e6, 'J'), EQ(3e6, 'V'), EPF(1e6, 'V')], now })
@@ -390,5 +404,60 @@ describe('funds keep their own mix (hybrid funds are sold whole)', () => {
     const r = sharePool({ goals: [near], items, now })
     const m = r.byGoal.NEAR
     expect(Math.round((m.gotSafe / m.got) * 100)).toBe(70)
+  })
+})
+
+describe('retired, with children still in college', () => {
+  const now = new Date('2026-12-25'); const inY = (y) => new Date(now.getTime() + y * 365.25 * 864e5).toISOString()
+  const ret = { goalId: 'RET', goalType: 'Retirement', targetDate: inY(-0.5), targetAmount: 8e6, monthlyExpenses: 20000, retirementAge: 45, expectedInflation: 0.06, expectedCAGR: 0.1, familyMemberName: 'S', isActive: true }
+  const kid = (id, y) => ({ goalId: id, goalType: 'Child Education', targetDate: inY(y), targetAmount: 1e6, payYears: 4, expectedInflation: 0.08, expectedCAGR: 0.1, familyMemberName: id, isActive: true })
+  const goals = [ret, kid('K1', 0.4), kid('K2', 1.4)]
+  const inv = (id, type, v, x = {}) => ({ investmentId: id, investmentType: type, investmentCategory: 'Debt', investmentName: type, familyMemberName: 'S', currentValue: v, status: 'Active', dynamicFields: {}, ...x })
+  const share = (list, gs = goals) => {
+    const done = gs.filter((x) => x.goalType === 'Retirement').every((x) => new Date(x.targetDate) <= now)
+    const items = poolItems({ otherInvList: list, eqOf: () => 0, retired: () => done })
+    return { items, ...sharePool({ goals: gs, items, now }) }
+  }
+  const from = (r, gid) => Object.fromEntries(Object.entries(r.take[gid]).map(([id, v]) => [id, Math.round(v / 1e5)]))
+  const total = (r) => Object.values(r.byGoal).reduce((t, m) => t + m.got, 0) + r.extra
+
+  it('pays the fees, whatever the savings are in', () => {
+    const sets = {
+      mixed: [inv('EPF', 'EPF', 25e5), inv('PPF', 'PPF', 15e5), inv('NPS', 'NPS', 10e5), inv('FD', 'Fixed Deposit', 15e5), inv('SB', 'Cash / Savings', 10e5)],
+      deposits: [inv('FD', 'Fixed Deposit', 45e5), inv('SB', 'Cash / Savings', 30e5)],
+      received: [inv('SB', 'Cash / Savings', 60e5, { notes: 'From EPF, PPF, NPS' }), inv('FD', 'Fixed Deposit', 15e5)],
+      mostlyEpf: [inv('EPF', 'EPF', 40e5), inv('PPF', 'PPF', 30e5), inv('SB', 'Cash / Savings', 5e5)],
+    }
+    for (const [name, list] of Object.entries(sets)) {
+      const r = share(list)
+      expect(r.byGoal.K1.got, name).toBeGreaterThan(r.byGoal.K1.want - 2)
+      expect(r.byGoal.K2.got, name).toBeGreaterThan(r.byGoal.K2.want - 2)
+      expect(r.byGoal.RET.got, name).toBeCloseTo(75e5 - r.byGoal.K1.got - r.byGoal.K2.got, -2)   // retirement has the rest
+      expect(total(r), name).toBeCloseTo(75e5, -2)
+    }
+  })
+  it('uses deposits for the fees first, EPF and PPF only when they are not enough, NPS never', () => {
+    const r = share([inv('EPF', 'EPF', 25e5), inv('PPF', 'PPF', 15e5), inv('NPS', 'NPS', 10e5), inv('FD', 'Fixed Deposit', 15e5), inv('SB', 'Cash / Savings', 10e5)])
+    expect(Object.keys({ ...from(r, 'K1'), ...from(r, 'K2') }).sort()).toEqual(['FD', 'SB'])
+    const poor = share([inv('EPF', 'EPF', 25e5), inv('PPF', 'PPF', 15e5), inv('NPS', 'NPS', 10e5), inv('FD', 'Fixed Deposit', 5e5), inv('SB', 'Cash / Savings', 5e5)])
+    expect(from(poor, 'RET').NPS).toBe(10)
+    expect({ ...from(poor, 'K1'), ...from(poor, 'K2') }).not.toHaveProperty('NPS')
+    expect(poor.byGoal.K2.got).toBeGreaterThan(poor.byGoal.K2.want - 2)
+  })
+  it('keeps 2 years of living costs in cash for retirement before the fees take it', () => {
+    const r = share([inv('SB', 'Cash / Savings', 6e5), inv('FD', 'Fixed Deposit', 69e5)])
+    expect(r.take.RET.SB).toBeGreaterThan(24 * 20000 - 1)
+  })
+  it('with the rent counted everything is covered and the rest is free', () => {
+    const r = share([inv('FD', 'Fixed Deposit', 45e5), inv('SB', 'Cash / Savings', 30e5)], [{ ...ret, targetAmount: 32e5, monthlyExpenses: 8000 }, ...goals.slice(1)])
+    for (const m of Object.values(r.byGoal)) expect(m.got).toBeCloseTo(m.want, -2)
+    expect(r.extra).toBeGreaterThan(24e5)
+  })
+  it('not retired yet: EPF and PPF stay with retirement, as before', () => {
+    const later = [{ ...ret, targetDate: inY(10) }, ...goals.slice(1)]
+    const r = share([inv('EPF', 'EPF', 25e5), inv('PPF', 'PPF', 15e5), inv('SB', 'Cash / Savings', 5e5)], later)
+    expect(r.items.filter((i) => i.kind === 'retirement').map((i) => i.id)).toEqual(['EPF', 'PPF'])
+    expect({ ...from(r, 'K1'), ...from(r, 'K2') }).not.toHaveProperty('EPF')
+    expect(r.byGoal.K1.got + r.byGoal.K2.got).toBeCloseTo(5e5, -2)
   })
 })

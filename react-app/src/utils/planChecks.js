@@ -60,7 +60,7 @@ export function planChecks(input) { return planCheck(input).items }
  * me: the signed-in person's email; isOwner: they set the app up (the sheet is in their Drive). The documents folder is
  * in one person's Drive: only they can upload to it, share it, and pass it on (Inactive Account Manager).
  */
-export function planCheck({ budget, check, retireYear, totals, auto, goals, loans, policies, otherInvList, members, safety, me = '', isOwner = true, now = new Date() }) {
+export function planCheck({ budget, check, retireYear, totals, need = null, auto, goals, loans, policies, otherInvList, members, safety, me = '', isOwner = true, now = new Date() }) {
   const out = [], done = []
   const add = (area, group, key, it) => out.push({ area, group, key, ...it })
   const pass = (group, label) => done.push({ group, label })
@@ -91,14 +91,16 @@ export function planCheck({ budget, check, retireYear, totals, auto, goals, loan
       detail: `It is ${lakh(num(ef.targetAmount))}. ${months} months of what the home spends is ${lakh(want)}, EMIs and premiums included` })
     else pass('inc', 'the emergency fund goal')
   }
-  // retirement: every retirement goal together (a couple may have one each) against the family's spending after retiring
+  // retirement: every retirement goal together (a couple may have one each) against what savings must pay after retiring:
+  // the family's spending for life, less the rent and pension that keep coming (utils/retireNeed.js)
   const rets = goalsOn.filter((g) => g.goalType === 'Retirement' && num(g.monthlyExpenses) > 0)
   const retMonthly = rets.reduce((a, g) => a + num(g.monthlyExpenses), 0)
-  if (rets.length && t?.after > 0) {
+  const keeps = t && need ? need.inc : 0, want = t ? Math.max(0, num(t.after) - keeps) : 0
+  if (rets.length && want > 0) {
     // EMIs of loans that run past retiring are part of what carries on: said, as the goal may cover living costs only
     const emiAfter = (auto || []).filter((r) => r.group === 'emi').reduce((a, r) => a + num(r.after), 0)
-    if (retMonthly < 0.9 * t.after) add('goals', 'numbers', 'goal:ret-size', { title: `Your retirement ${rets.length > 1 ? 'goals plan' : 'goal plans'} ${lakh(retMonthly)} a month${rets.length > 1 ? ' together' : ''}`,
-      act: 'Open goals', to: '/goals', detail: `In today’s money. What you will still spend after retiring comes to ${lakh(t.after)} a month${emiAfter > 0 ? `, ${lakh(emiAfter)} of it EMIs that run past your retirement` : ''}` })
+    if (retMonthly < 0.9 * want) add('goals', 'numbers', 'goal:ret-size', { title: `Your retirement ${rets.length > 1 ? 'goals plan' : 'goal plans'} ${lakh(retMonthly)} a month${rets.length > 1 ? ' together' : ''}`,
+      act: 'Open goals', to: '/goals', detail: `In today’s money. What you will still spend after retiring comes to ${lakh(t.after)} a month${emiAfter > 0 ? `, ${lakh(emiAfter)} of it EMIs that run past your retirement` : ''}${keeps > 0 ? `, and ${lakh(keeps)} of it is paid by ${need.incNames?.slice(0, 2).join(' and ') || 'rent or pension'}` : ''}` })
     else pass('numbers', 'the retirement goal')
   }
 

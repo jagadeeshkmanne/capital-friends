@@ -5,13 +5,22 @@
 //   picked   — payYears was chosen in the goal form (so "All at once" on an education goal is kept as chosen)
 //   asOf     — retirement: the day its "monthly expenses (today)" were saved (yyyy-mm-dd), so its buckets grow those
 //              expenses with inflation from the same day as its target (utils/retirementBuckets.js expenseAsOf)
+//   spend, inc, some — retirement: what its monthly amount was made from: ₹ a month the home spends for life, ₹ a month
+//              that keeps coming (rent, pension), and lines that end later (utils/retireNeed.js). The sheet's monthly
+//              expenses are what savings pay: spend − inc
+//   noInc    — retirement: "Leave it out" was chosen when the app asked to count the rent / pension
+
+const amt = (v) => Math.max(0, Math.round(Number(v) || 0))
+/** The lines that end later, kept short: [{ name, amount, end }] (at most 12) */
+const someOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x && Number(x.amount) && Number(x.end) > 0).slice(0, 12)
+  .map((x) => ({ name: String(x.name || '').slice(0, 40), amount: Math.round(Number(x.amount)), end: Math.round(Number(x.end)) }))
 
 export function readGoalExtras(settings) {
   try { const o = JSON.parse(settings?.GoalExtras || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {} } catch { return {} }
 }
 
 /**
- * The GoalExtras map after saving one goal's extras from the goal form ({ repeat, payYears, picked, orig, asOf }).
+ * The GoalExtras map after saving one goal's extras from the goal form ({ repeat, payYears, picked, orig, asOf, spend, inc, some, noInc }).
  * picked is kept: "All at once" chosen for an education goal must stay 1 year (without it the goal falls back to the
  * 4-year default). A goal with nothing to keep is dropped from the map. null: nothing changes.
  */
@@ -23,13 +32,16 @@ export function nextGoalExtras(all, goalId, extras) {
   // asOf: the day a retirement goal's monthly expenses were saved (its buckets grow them from that day)
   if (extras.asOf && /^\d{4}-\d{2}-\d{2}$/.test(String(extras.asOf))) e.asOf = String(extras.asOf)
   if (extras.picked) e.picked = true
+  // a retirement goal: what its monthly amount was made from
+  if (amt(extras.spend) > 0) { e.spend = amt(extras.spend); if (amt(extras.inc) > 0) e.inc = amt(extras.inc); const some = someOf(extras.some); if (some.length) e.some = some }
+  if (extras.noInc) e.noInc = true
   const next = { ...(all || {}) }
-  if (e.repeat === 0 && e.payYears === 1 && !e.orig && !e.asOf && !e.picked) {
+  if (e.repeat === 0 && e.payYears === 1 && !e.orig && !e.asOf && !e.picked && !e.spend && !e.noInc) {
     if (!next[goalId]) return null
     delete next[goalId]
   } else {
     // the same extras as saved: nothing to write
-    const norm = (x) => JSON.stringify([Number(x?.repeat) || 0, Math.max(1, Number(x?.payYears) || 1), x?.orig ? [Number(x.orig.amount) || 0, Number(x.orig.payYears) || 1] : null, x?.asOf || null, !!x?.picked])
+    const norm = (x) => JSON.stringify([Number(x?.repeat) || 0, Math.max(1, Number(x?.payYears) || 1), x?.orig ? [Number(x.orig.amount) || 0, Number(x.orig.payYears) || 1] : null, x?.asOf || null, !!x?.picked, amt(x?.spend), amt(x?.inc), someOf(x?.some), !!x?.noInc])
     if (next[goalId] && norm(next[goalId]) === norm(e)) return null
     next[goalId] = e
   }
@@ -49,6 +61,15 @@ export function payYearsOf(g, e) {
   return e && (e.picked || e.orig || n > 1) ? n : defaultPayYears(g)
 }
 
+/** What a retirement goal's monthly amount was made from: { spend, inc, some }, or null. Only when it still adds up to
+ *  the goal's own monthly expenses (changed somewhere else since: the goal's own number counts). */
+export function retPayOf(g, e) {
+  if (g?.goalType !== 'Retirement' || !(amt(e?.spend) > 0)) return null
+  const spend = amt(e.spend), inc = amt(e.inc)
+  if (Math.abs(Math.max(0, spend - inc) - (Number(g.monthlyExpenses) || 0)) > 1) return null
+  return { spend, inc, some: someOf(e.some) }
+}
+
 /** goalList with repeatYears / payYears on each goal (from the settings); the same array when nothing changes */
 export function withGoalExtras(goalList, settings) {
   if (!Array.isArray(goalList)) return goalList
@@ -59,9 +80,10 @@ export function withGoalExtras(goalList, settings) {
     const repeatYears = Math.max(0, Math.round(Number(e?.repeat) || 0)), payYears = payYearsOf(g, e)
     const orig = e?.orig && Number(e.orig.amount) > 0 ? { origAmount: Number(e.orig.amount), origPayYears: Math.max(1, Number(e.orig.payYears) || 1) } : {}
     const asOf = e?.asOf && /^\d{4}-\d{2}-\d{2}/.test(String(e.asOf)) ? { expenseAsOf: String(e.asOf).slice(0, 10) } : {}
-    if (!(repeatYears || payYears > 1 || orig.origAmount || asOf.expenseAsOf)) return g
+    const retPay = retPayOf(g, e)
+    if (!(repeatYears || payYears > 1 || orig.origAmount || asOf.expenseAsOf || retPay)) return g
     changed = true
-    return { ...g, repeatYears, payYears, ...orig, ...asOf }
+    return { ...g, repeatYears, payYears, ...orig, ...asOf, ...(retPay ? { retPay } : {}) }
   })
   return changed ? out : goalList
 }

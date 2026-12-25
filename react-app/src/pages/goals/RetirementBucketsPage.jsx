@@ -15,7 +15,7 @@ import { buildBucketRefillPlan } from '../../utils/bucketRefill'
 import { poolAttribution } from '../../utils/goalsCompute'
 import { useGoalPool } from '../../hooks/useGoalPoolSync'
 import { refillBlock } from '../../utils/bucketActions'
-import { planNotes } from '../../utils/bucketCheck'
+import { planNotes, growthStep, growthWords } from '../../utils/bucketCheck'
 import { readIncomePlan, readRefillLog, splitToSources, swpPending } from '../../utils/incomePlan'
 import * as api from '../../services/api'
 
@@ -429,6 +429,18 @@ export function computeRetirementPlan({ goal, data, goalAttribution }) {
     refillLog, b1Pending })
 }
 
+/** ₹ of savings, FDs and debt funds that no goal needs (EPF / PPF left where they earn the most): for the first retired
+ *  goal, it can go to Growth too. 0 for every other goal. */
+export function useFreeSafe(goal) {
+  const pool = useGoalPool()
+  const { goalList } = useData()
+  return useMemo(() => {
+    const now = new Date(), first = (goalList || []).filter((g) => g.goalType === 'Retirement' && g.isActive !== false && new Date(g.targetDate) <= now).sort((a, b) => new Date(a.targetDate) - new Date(b.targetDate))[0]
+    if (!first || first.goalId !== goal?.goalId) return 0
+    return (pool?.extraItems || []).filter((x) => !x.opened && x.eq < 0.2).reduce((t, x) => t + x.value, 0)
+  }, [pool, goalList, goal?.goalId])
+}
+
 /** Which part of every investment Money for goals gives each goal: the same as the Goals page (utils/goalsCompute.js). */
 export function useGoalAttribution() {
   const d = useData()
@@ -489,14 +501,18 @@ export function RetirementActions({ goal, slot = 'alert', fallback, onOpenChange
   const payMonthly = (incomePlan?.sources || []).reduce((t, x) => t + (Number(x.amount) || 0), 0)
   const refillTotal = ops.reduce((t, op) => t + (op.fundedAmount || 0), 0)
   const monthly = plan?.expense?.monthlyExpense || 0
+  const rent = goal?.retPay?.inc || 0   // what comes in by itself: savings pay only the rest
   const openRefill = () => { setSnap({ plan, ops, key: opsKey }); setOpen('refill') }
   const onMarked = () => {
     setMarked(snap?.key || opsKey)
     // the RefillLog and the savings balance changed on the server: read them again (the row then goes away)
     Promise.resolve().then(() => Promise.all([data.refreshSettings?.(), data.refreshData?.(true)])).catch(() => {})
   }
+  // all the money in FDs and savings, Growth empty: the extra can go to equity a little every month (a choice)
+  const freeSafe = useFreeSafe(goal)
+  const grow = noPlan || showRefill || block ? null : growthStep(plan, freeSafe)
   // a short line on the retirement card; the full steps open in a window (like the Withdraw plan)
-  if (slot === 'alert' && !showRefill && !block && !open) return null
+  if (slot === 'alert' && !showRefill && !block && !grow && !open) return null
   if (slot === 'chip' && !(showRefill && !doneHere) && !open) return null
   if ((slot === 'stat' || slot === 'cell') && !showIncome) return fallback || null
   return (
@@ -509,10 +525,10 @@ export function RetirementActions({ goal, slot = 'alert', fallback, onOpenChange
         <button type="button" className="g2-jump" onClick={openRefill}>🌴 {goal.goalName}: {building ? 'bucket step' : 'refill due'} {formatINR(Math.round(refillTotal))} ›</button>
       )}
       {slot === 'cell' && showIncome && (
-        <button type="button" className="gl-sc gl-sc-btn" onClick={() => setOpen('income')}><span>Monthly income</span><b>{formatINR(Math.round(payMonthly > 0 ? payMonthly : monthly))}</b><small>{payMonthly > 0 ? `from ${(incomePlan.sources || []).map((x) => x.name).filter(Boolean).join(' + ') || 'your income plan'} ›` : 'from Income · this month ›'}</small></button>
+        <button type="button" className="gl-sc gl-sc-btn" onClick={() => setOpen('income')}><span>Monthly income</span><b>{formatINR(Math.round(payMonthly > 0 ? payMonthly : monthly))}</b><small>{rent > 0 ? `+ ${formatINR(rent)} rent or pension ›` : payMonthly > 0 ? `from ${(incomePlan.sources || []).map((x) => x.name).filter(Boolean).join(' + ') || 'your income plan'} ›` : 'from Income · this month ›'}</small></button>
       )}
       {slot === 'stat' && showIncome && (
-        <button type="button" className="inc" onClick={() => setOpen('income')}><span>Monthly income</span><b>{formatINR(Math.round(payMonthly > 0 ? payMonthly : monthly))}</b><small>{payMonthly > 0 ? `from ${(incomePlan.sources || []).map((x) => x.name).filter(Boolean).join(' + ') || 'your income plan'} ›` : 'from Income · this month ›'}</small></button>
+        <button type="button" className="inc" onClick={() => setOpen('income')}><span>Monthly income</span><b>{formatINR(Math.round(payMonthly > 0 ? payMonthly : monthly))}</b><small>{rent > 0 ? `+ ${formatINR(rent)} rent or pension ›` : payMonthly > 0 ? `from ${(incomePlan.sources || []).map((x) => x.name).filter(Boolean).join(' + ') || 'your income plan'} ›` : 'from Income · this month ›'}</small></button>
       )}
       {slot === 'alert' && showRefill && !doneHere && (
         <button type="button" className="g2-lrow due" onClick={openRefill}>
@@ -527,6 +543,9 @@ export function RetirementActions({ goal, slot = 'alert', fallback, onOpenChange
           ? <span className="g2-lrn"><i className="g2-num">{n}</i><span>{block.title}<small>{block.text}</small></span></span>
           : <span><AlertTriangle size={14} className="inline -mt-0.5 text-amber-400" /> {block.title}<small>{block.text}</small></span>}</div>
       )}
+      {slot === 'alert' && grow && (() => { const w = growthWords(grow); return (
+        <div className="g2-lrow"><span><TrendingUp size={14} className="inline -mt-0.5 text-emerald-400" /> Optional: {w.title.charAt(0).toLowerCase() + w.title.slice(1)}<small>{w.text}</small></span></div>
+      ) })()}
       {open === 'how' && createPortal(<Modal open onClose={() => setOpen(null)} title="How the 3 buckets work" maxWidth="max-w-2xl" maxHeight="max-h-[90vh]"><BucketHowItWorks /></Modal>, document.body)}
       {(open === 'refill' || open === 'income') && createPortal(<Modal open onClose={() => setOpen(null)} title={open === 'refill' ? (snap?.plan?.status === 'building' ? 'This quarter\'s bucket step' : 'Refill the buckets') : "This month's income"} wide maxWidth="max-w-5xl" maxHeight="max-h-[90vh]">
         <div className="space-y-3">

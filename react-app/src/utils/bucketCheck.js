@@ -1,11 +1,15 @@
 import { formatINR } from '../data/familyData.js'
 import { REFILL_RULES } from './bucketRefill.js'
 import { safeMoneyText, growthClause } from './bucketActions.js'
+import { getRetirementExpenseBasis } from './retirementBuckets.js'
+import { rateOf } from './retireNeed.js'
 const L = (v) => formatINR(Math.round(v || 0))
 
 /** How long the money lasts, in whole years (rounded): each month's expense is spent at the start of the month
- *  (rising with inflation once a year), the rest earns about 8% a year. 1 year of expenses lasts about 1 year. */
-export function lastsYears(total, monthly, inflation = 0.06, ret = 0.08) {
+ *  (rising with inflation once a year), the rest earns about 8% a year. 1 year of expenses lasts about 1 year.
+ *  at(k): the expense k months from now in today's money, when some of it ends later (school fees until 2032). */
+export function lastsYears(total, monthly, inflation = 0.06, ret = 0.08, at = null) {
+  if (at) return lastsAt(total, at, inflation, ret)
   if (!(monthly > 0)) return 99
   const r = Math.pow(1 + ret, 1 / 12) - 1
   let c = Math.max(0, Number(total) || 0), e = monthly, m = 0
@@ -15,6 +19,80 @@ export function lastsYears(total, monthly, inflation = 0.06, ret = 0.08) {
     if (m % 12 === 0) e *= 1 + inflation
   }
   return 60
+}
+
+function lastsAt(total, at, inflation, ret) {
+  const r = Math.pow(1 + ret, 1 / 12) - 1
+  let c = Math.max(0, Number(total) || 0)
+  for (let m = 0; m < 720; m++) {
+    const e = at(m) * Math.pow(1 + inflation, Math.floor(m / 12))
+    if (e > 0 && c < e) return Math.round((m + c / e) / 12)
+    c = (c - e) * (1 + r)
+  }
+  return 60
+}
+
+/**
+ * Someone retired whose safe money is more than Income (2 years) and Stability (5 years) need, while Growth is below its
+ * part (all of it in FDs and savings, say): the extra can go to equity a little every month, so the money for the years
+ * after the next 7 keeps up with rising prices. Only what can move counts: cash above Income, debt funds, FDs and bonds;
+ * EPF / PPF / NPS stay. A choice, never a "needed" action: not everyone wants equity.
+ * @param free  ₹ of safe money (savings, FDs, debt funds) that no goal of the family needs: it can go to Growth too
+ * @returns null, or { amount, months, monthly, deposits (part of it is in FDs or bonds), empty (no growth money at all) }
+ */
+export function growthStep(plan, free = 0) {
+  if (!plan || plan.noExpenses || !plan.schedule?.retired || !plan.refillTargets) return null
+  const m = plan.expense?.monthlyExpense || 0, t = plan.refillTargets, have = plan.totals || {}
+  const goal = plan.targets?.total || 0
+  const movable = (plan.allFunds || []).filter((f) => !f.locked && !f.isStock && f.role !== 'growth')
+  const debt = movable.reduce((s, f) => s + (f.goalValue || 0) * (f.shares?.b2 || 0), 0)
+  const deposits = movable.filter((f) => f.isOther).reduce((s, f) => s + (f.goalValue || 0) * (f.shares?.b2 || 0), 0)
+  const cash = Math.max(0, (have.b1 || 0) - t.b1)
+  const own = Math.max(0, Math.min((have.b1 || 0) + (have.b2 || 0) - t.b1 - t.b2, cash + debt)), spare = own + Math.max(0, Number(free) || 0)
+  const missing = goal - t.b1 - t.b2 - (have.b3 || 0)
+  const amount = Math.floor(Math.min(spare, missing) / 1000) * 1000
+  // Income first: with less than a year in it, the FDs refill it before anything goes to equity
+  if (!(m > 0) || amount < Math.max(50000, 12 * m) || (have.b1 || 0) < 12 * m) return null
+  // a quarter of the money or more: over 2 years, so a fall just after investing matters less
+  const months = amount > 0.25 * (plan.totalGoalValue || 0) ? 24 : 12
+  return { amount, months, monthly: Math.max(500, Math.round(amount / months / 500) * 500), deposits: own > cash + debt - deposits, empty: !((have.b3 || 0) > 1) }
+}
+/** Growth is empty because the rest is in EPF / PPF / NPS: nothing to move now, and when to look again */
+export function growthLater(plan, free = 0) {
+  if (!plan || plan.noExpenses || !plan.schedule?.retired || !plan.refillTargets || growthStep(plan, free)) return ''
+  const t = plan.refillTargets, have = plan.totals || {}, m = plan.expense?.monthlyExpense || 0
+  const locked = (plan.allFunds || []).filter((f) => f.locked).reduce((s, f) => s + (f.goalValue || 0), 0)
+  const over = (have.b1 || 0) + (have.b2 || 0) - t.b1 - t.b2, missing = (plan.targets?.total || 0) - t.b1 - t.b2 - (have.b3 || 0)
+  if (!(m > 0) || !(locked > 0) || Math.min(over, missing) < 24 * m || (have.b3 || 0) > 0.25 * missing) return ''
+  return 'Growth is low because most of this money is in EPF / PPF / NPS. They earn about 7 to 8%, so nothing needs to move now. When PPF matures or EPF stops earning interest, put what Income and Stability do not need into equity funds, a little every month.'
+}
+
+/** What to do when no money is counted for goals at all (only policies, loans, a house or gold in the app) */
+export const NO_SAVINGS = 'Add your FDs, savings, EPF / PPF / NPS or funds, or tick them in Allocate Money for Goals. Insurance policies are cover, not savings, and a house or gold counts only once it is sold.'
+
+/** A retired goal below its amount: how long the money lasts, and what closes the gap (p: a goal of the goals plan) */
+export function retiredShort(p, now = new Date()) {
+  const g = p.goal, b = getRetirementExpenseBasis(g, now), short = Math.max(0, (Number(p.target) || 0) - (Number(p.has) || 0))
+  if (!(b.monthlyExpense > 0) || short < 1000) return null
+  const infl = g.expectedInflation == null || g.expectedInflation === '' ? 0.06 : Number(g.expectedInflation) || 0
+  const years = lastsYears(p.has, b.monthlyExpense, infl, 0.08, b.at)
+  const dob = g.dob ? new Date(g.dob) : null, ra = Number(g.retirementAge)
+  const age = dob && !isNaN(dob) ? Math.floor((now - dob) / (365.25 * 864e5)) : ra > 0 ? ra + now.getFullYear() - new Date(g.targetDate).getFullYear() : null
+  const less = Math.max(100, Math.round((short * rateOf(g)) / 12 / 100) * 100)
+  // nothing (or less than a month) is counted for it: no savings in the app yet, or only what goals can't use
+  if ((Number(p.has) || 0) < b.monthlyExpense) return { years: 0, short, less, monthly: b.monthlyExpense, untilAge: null, none: true, lasts: 'No savings are counted for retirement yet',
+    how: `It needs ${L(p.target)} to pay ${L(b.monthlyExpense)} a month. ${NO_SAVINGS}` }
+  return { years, short, less, monthly: b.monthlyExpense, untilAge: age && years < 60 ? age + years : null,
+    lasts: `At ${L(b.monthlyExpense)} a month, this money lasts ${years >= 60 ? 'more than 60 years' : `about ${years} year${years === 1 ? '' : 's'}`}${age && years < 60 ? `, until about age ${age + years}` : ''}`,
+    how: `The goal plans until age 85 with room for bad years, and is ${L(short)} short of that. About ${L(less)} a month closes the gap: spend that much less, or let that much come in (rent, a pension, part-time work: add it in Edit goal).` }
+}
+
+/** ... in words: the title and the reason */
+export function growthWords(g) {
+  return {
+    title: `Put about ${L(g.monthly)} a month into equity funds for ${g.months} months`,
+    text: `${g.empty ? 'Growth is empty. ' : ''}Income and Stability already hold the next 7 years, and ${L(g.amount)} more sits in ${g.deposits ? 'FDs and savings' : 'savings and debt funds'}, where prices rise almost as fast as it grows. Moved a little at a time${g.deposits ? ', as your FDs mature' : ''}, it can grow for your later years. Equity can fall 30% or more in a bad year, so only this extra money goes there.`,
+  }
 }
 
 const NAME = { b1: 'Income', b2: 'Stability', b3: 'Growth' }
@@ -70,7 +148,7 @@ export function refillWords(plan) {
  *  - EPF / PPF / NPS count in Stability but are never switched.
  *  - If all the money can't cover Income + Stability (7 years), a clear warning with what to do.
  *  plan: the refill plan (buildBucketRefillPlan); retired: from the plan when given. */
-export function bucketCheck({ tgt, inc, stb, gro, locked, monthly, plan = null, retired }) {
+export function bucketCheck({ tgt, inc, stb, gro, locked, monthly, plan = null, retired, freeSafe = 0 }) {
   const m = monthly > 0 ? monthly : 0
   const free = Math.max(0, inc - tgt.inc)
   const steps = [], warn = [], info = []
@@ -117,7 +195,13 @@ export function bucketCheck({ tgt, inc, stb, gro, locked, monthly, plan = null, 
     else if (stbAfter < tgt.stb - m * 0.5) info.push(canRefill ? 'Stability is below 5 years of expenses. As soon as your growth funds are back near their high, the app asks Growth to refill it.'
       : `Stability is below 5 years of expenses, and ${noRefill}: add to it when you can.`)
   }
-  if (left > 0) steps.push(`${L(left)} free money left after filling the jars: put it in Growth (equity funds, in parts over 6 to 12 months), or keep it for other goals.`)
+  // retired with more safe money than the next 7 years need: into Growth, a little every month (cash above Income is
+  // part of it, so it is not said twice)
+  const grow = isRetired ? growthStep(plan, freeSafe) : null
+  const later = isRetired && !grow ? growthLater(plan, freeSafe) : ''
+  if (later) info.push(later)
+  if (grow) { const w = growthWords(grow); steps.push(`${w.title}. ${w.text}`); left = Math.max(0, left - grow.amount) }
+  if (left > (grow ? Math.max(1000, m) : 0)) steps.push(grow ? `${L(left)} free money is left after that: keep it for other goals.` : `${L(left)} free money left after filling the jars: put it in Growth (equity funds, in parts over 6 to 12 months), or keep it for other goals.`)
   if (isRetired) for (const n of planNotes(plan)) if (['high-withdrawal', 'late-start', 'market-unknown'].includes(n.code)) (n.type === 'warn' ? warn : info).push(n.text)
   const total = inc + stb + gro
   if (isRetired && m && total < tgt.inc + tgt.stb) warn.push(`All your money covers about ${(total / (m * 12)).toFixed(1)} years of expenses, less than the 7 years Income and Stability need.`)

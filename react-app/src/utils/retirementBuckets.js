@@ -1,5 +1,6 @@
 import { isHeld } from './held.js'
 import { getSWR } from './retirementSwr.js'
+import { payAt, monthIndex } from './retireNeed.js'
 
 // The retirement goal's money in three buckets: Income (2 years of expenses, cash-like), Stability (5 years, debt) and
 // Growth (the rest, equity, gold and silver). A fund with a breakdown (published or entered) is split by it, the same
@@ -80,18 +81,28 @@ export function expenseAsOf(goal, planDate = new Date()) {
   return day
 }
 
-/** Monthly expenses at the retirement date (or today, once retired): today's expenses grown with inflation. */
+/**
+ * What savings pay a month at the retirement date (or today, once retired), grown with inflation: the goal's monthly
+ * expenses (rent and pension already taken off, utils/retireNeed.js) and the lines that end later (school fees until
+ * 2032) while they last, so Income and Stability hold 2 and 5 years of what is really taken out now.
+ * at(k): the same k months later, in the money of that first month (what ends has ended).
+ */
 export function getRetirementExpenseBasis(goal, planDate = new Date()) {
-  const todayExpense = Number(goal?.monthlyExpenses) || 0
+  const forLife = Number(goal?.monthlyExpenses) || 0
   const inflation = Math.max(0, Number(goal?.expectedInflation) || 0)
   const asOf = expenseAsOf(goal, planDate)
   const targetDate = validDate(goal?.targetDate, planDate)
   const expenseDate = targetDate > planDate ? targetDate : planDate
   const inflationYears = yearsBetween(asOf, expenseDate)
+  const some = goal?.retPay?.some?.length ? goal.retPay : null, m0 = monthIndex(expenseDate)
+  // (another person's pay that ends later lowers it for a while: the buckets still hold what is paid after that)
+  const todayExpense = some ? Math.max(forLife, payAt(some, m0)) : forLife
+  const grown = Math.pow(1 + inflation, inflationYears)
 
   return {
     todayExpense,
-    monthlyExpense: todayExpense * Math.pow(1 + inflation, inflationYears),
+    monthlyExpense: todayExpense * grown,
+    at: some ? (k) => payAt(some, m0 + k) * grown : null,
     inflation,
     inflationYears,
     expenseDate,

@@ -5,7 +5,8 @@
  *    Goals need money you can take out when the date comes, so only liquid money counts:
  *      mutual fund portfolios, stock portfolios, FD / RD / bonds / cash / savings, other listed equity
  *                                                                    -> in the pool (each can be switched off)
- *      EPF, PPF, NPS, VPF, Sukanya                                   -> retirement only, never moved
+ *      EPF, PPF, NPS, VPF, Sukanya                                   -> retirement only, never moved (EPF and PPF of
+ *        someone who has retired: in the pool, for retirement first)
  *      ESOP / RSU, SGB, digital gold / silver, 'Other', a child's own money -> left out (can be switched on;
  *        gold counts as growth money, never as safe money)
  *      real estate, physical gold / silver, unlisted shares, crypto, money lent -> never for goals ('locked': not easy to sell
@@ -17,6 +18,11 @@
  *      C. anything a goal still needs, from whatever is left
  *      When the money is short: the emergency fund first, then the nearest goal first (a near goal is paid first in
  *      real life; a far goal has the most time to catch up, so a gap shows on the farthest goal)
+ *      Retirement is not paid on one day but month by month: what the family lives on until a later goal is paid comes
+ *      first, then that goal (college), and the later years of retirement last. So the children's college is never left
+ *      with nothing because a parent has retired; a gap shows as "the money lasts until …"
+ *      Once a person has retired, their EPF and PPF can pay for any goal too: for retirement first, for another goal
+ *      only when the other money is not enough (NPS stays with retirement: part of it must buy a pension)
  *      Money left over stays extra (not pushed into any goal), shown once for the family
  *    Every goal's mix follows its timeline, also when it is already fully covered.
  *    Each goal's "want" is what it should hold today to reach its amount on its own path with no new money at all
@@ -30,8 +36,13 @@ import { openPortfolios } from './mfClosed'
 import { goalPath, needFree } from './goalFlow'
 import { monthlyContribution } from './portfolioSip'
 import { lockNeed, LOCK_DAYS } from './goalSetAside'
+import { classifyRetirementHolding, classifyOtherInvestment, getRetirementExpenseBasis } from './retirementBuckets'
+import { livingShare } from './retireNeed'
 
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
+const INCOME_MONTHS = 24   // the Income bucket: 2 years of what savings pay
+/** What can be taken out once its owner has retired (NPS can't, in full; Sukanya is the daughter's) */
+const OPENS_AT_RETIREMENT = ['epf', 'vpf', 'ppf']
 const RET_ONLY = ['epf', 'ppf', 'nps', 'vpf', 'sukanya samriddhi', 'sukanya', 'ssy']
 const LEFT_OUT = ['esop / rsu', 'esop', 'rsu', 'other', 'sovereign gold bond', 'sgb', 'digital gold', 'digital silver']
 const LOCKED = ['real estate', 'property', 'land', 'plot', 'house', 'flat', 'apartment',
@@ -62,9 +73,10 @@ export function lockedWhy(inv) {
 /**
  * @param choice { off: [ids], on: [ids] } the person's switches (off = left out, on = put in although left out by default;
  *   real estate is never put in)
+ * @param retired (owner's name) => true once that person has retired: their EPF / PPF then counts like a deposit
  * @returns [{ id, type: 'MF'|'Stock'|'Other', name, owner, value, eq (0..1), kind: 'pool'|'retirement'|'out', included, locked }]
  */
-export function poolItems({ mfPortfolios, mfHoldings, stockPortfolios, stockHoldings, otherInvList, eqOf, choice = {}, kidNames = [], kidGoalNames = [] }) {
+export function poolItems({ mfPortfolios, mfHoldings, stockPortfolios, stockHoldings, otherInvList, eqOf, choice = {}, kidNames = [], kidGoalNames = [], retired = () => false }) {
   const off = new Set(choice.off || []), on = new Set(choice.on || [])
   // a son's / daughter's own money is theirs: left out by default (switch it on to use it for a goal)
   const kids = new Set((kidNames || []).map(norm))
@@ -75,7 +87,7 @@ export function poolItems({ mfPortfolios, mfHoldings, stockPortfolios, stockHold
     const value = hs.reduce((t, h) => t + (Number(h.currentValue) || 0), 0)
     const eq = value > 0 ? hs.reduce((t, h) => t + (Number(h.currentValue) || 0) * eqOf(h), 0) / value : 0
     // each fund keeps its own mix: a hybrid fund is sold whole (its equity and debt together), so goals take funds, not mixes
-    const parts = hs.map((h) => ({ key: String(h.schemeCode || h.fundCode || h.fundName || ''), value: Number(h.currentValue) || 0, units: Number(h.units) || 0, eq: eqOf(h) })).filter((x) => x.value > 0)
+    const parts = hs.map((h) => ({ key: String(h.schemeCode || h.fundCode || h.fundName || ''), value: Number(h.currentValue) || 0, units: Number(h.units) || 0, eq: eqOf(h), cash: classifyRetirementHolding(h).shares?.b1 === 1 })).filter((x) => x.value > 0)
     items.push({ id: p.portfolioId, type: 'MF', name: String(p.portfolioName || '').replace(/^PFL-/, ''), owner: p.ownerName, value, eq, kind: 'pool', parts })
   }
   for (const p of (stockPortfolios || []).filter((x) => x.status !== 'Inactive')) {
@@ -85,12 +97,15 @@ export function poolItems({ mfPortfolios, mfHoldings, stockPortfolios, stockHold
     items.push({ id: p.portfolioId, type: 'Stock', name: p.portfolioName || 'Stocks', owner: p.ownerName, value, eq: 1, kind: 'pool', parts })
   }
   for (const i of (otherInvList || []).filter((x) => x.status === 'Active')) {
-    const kind = otherKind(i)
+    // EPF / PPF of someone who has retired can be taken out: it counts like a deposit, for retirement first
+    const opened = OPENS_AT_RETIREMENT.includes(norm(i.investmentType)) && retired(i.familyMemberName)
+    const kind = opened ? 'pool' : otherKind(i)
     items.push({ id: i.investmentId, type: 'Other', name: i.investmentName || i.investmentType, owner: i.familyMemberName, value: Number(i.currentValue) || 0,
       eq: norm(i.investmentCategory) === 'equity' || /gold|silver|sgb|sovereign/i.test(`${i.investmentType} ${i.investmentCategory}`) ? 1 : 0, kind, otherType: i.investmentType, locked: kind === 'retirement', why: kind === 'locked' ? lockedWhy(i) : '',
       monthly: monthlyContribution(i),   // ₹ a month going into it (EPF / PPF / NPS / RD), when the person entered it
       // cash that came from an EPF / PPF / NPS payout ("Received") stays retirement's money first
-      fromRetirement: kind === 'pool' && /^from (epf|ppf|nps|vpf)/i.test(String(i.notes || '')) })
+      fromRetirement: opened || (kind === 'pool' && /^from (epf|ppf|nps|vpf)/i.test(String(i.notes || ''))),
+      opened, cash: kind === 'pool' && classifyOtherInvestment(i).bucket === 'b1' })   // cash: it can pay a monthly income
   }
   return items.map((it) => {
     const kid = it.kind === 'pool' && !!it.owner && kids.has(norm(it.owner))
@@ -141,7 +156,7 @@ export function sharePool({ goals, items, now = new Date(), reserved = [], setAs
   const its = []
   for (const i of (items || []).filter((x) => x.included && x.value > 0)) {
     const parts = (i.parts || []).filter((p) => p.value > 0)
-    if (parts.length) parts.forEach((p) => its.push({ ...i, id: `${i.id}::${p.key}`, parent: i.id, peq: i.eq, value: p.value, units: p.units, eq: p.eq, left: p.value }))
+    if (parts.length) parts.forEach((p) => its.push({ ...i, id: `${i.id}::${p.key}`, parent: i.id, peq: i.eq, value: p.value, units: p.units, eq: p.eq, cash: !!p.cash, left: p.value }))
     else its.push({ ...i, parent: i.id, left: i.value })
   }
   const take = {} // goalId -> itemId -> ₹
@@ -172,7 +187,9 @@ export function sharePool({ goals, items, now = new Date(), reserved = [], setAs
   // the near goals hold the safe money
   const farFirst = live.slice().sort((a, b) => pastLast(a, b) || (yearsTo(b, now) - yearsTo(a, now)))
   const pool = its.filter((i) => i.kind !== 'retirement')
-  const safeItems = pool.filter((i) => i.eq < 0.5).sort((a, b) => a.eq - b.eq)
+  // (a retired person's EPF / PPF after the other debt money: it earns the most, tax-free)
+  const safeKey = (i) => i.eq + (i.opened ? 0.2 : 0)
+  const safeItems = pool.filter((i) => i.eq < 0.5).sort((a, b) => safeKey(a) - safeKey(b))
   const eqItems = pool.filter((i) => i.eq >= 0.5).sort((a, b) => b.eq - a.eq)
   const room = (g) => { const m = meta[g.goalId]; return Math.max(0, (m.cap ?? m.want) - m.got) }
   // a goal uses its own family member's money first (Priya's retirement takes Priya's portfolio), then the rest
@@ -318,7 +335,10 @@ export function sharePool({ goals, items, now = new Date(), reserved = [], setAs
   // a retirement goal's EPF / PPF / NPS are part of what it holds and grow on their own (8%, with their monthly
   // contributions): what it still wants in money that can move is worked out with them
   for (const g of rets) { const m = meta[g.goalId]; if (m.got > 0 && open(g)) m.want = goalWant(g, now, { locked: m.got, lockedSip: lockedSip[g.goalId] || 0 }).want }
-  for (const it of its.filter((i) => i.fromRetirement)) { const g = retOf(it); if (g) { const m = meta[g.goalId]; give(g, it, Math.max(0, m.want - m.got)) } }
+  // money that came from EPF / PPF / NPS stays with retirement first; for someone already retired see below (after the
+  // caps: college is not left with nothing)
+  const hasRetired = (g) => !!g && isRet(g) && yearsTo(g, now) <= 0
+  for (const it of its.filter((i) => i.fromRetirement && !hasRetired(retOf(i)))) { const g = retOf(it); if (g) { const m = meta[g.goalId]; give(g, it, Math.max(0, m.want - m.got)) } }
 
   // a child's own money stays with that child's own goals first (nearest first); what they don't need joins the pot
   for (const it of its.filter((i) => i.kidGoal)) for (const g of byDate) { if (open(g) && own(g, it)) give(g, it, Math.min(it.left, room(g))) }
@@ -327,8 +347,21 @@ export function sharePool({ goals, items, now = new Date(), reserved = [], setAs
   // life, and a far goal has the most time to catch up, so a gap shows on the farthest goal. What a goal is given here
   // is its cap; below it takes that as safe money (near goals) and equity (far goals). The emergency fund holds safe
   // money only: what it cannot take (no safe money left) goes to the other goals that are still short (D).
+  // Retirement is paid month by month: up to the last payment of a later goal it only comes first with what is lived on
+  // until then; the goal comes next, and the later years of retirement after every goal with a date.
   let avail = its.filter((i) => i.kind !== 'retirement').reduce((t, i) => t + i.left, 0)
-  for (const g of capOrder) { if (!open(g)) continue; const m = meta[g.goalId]; const x = Math.min(avail, room(g)); m.cap = m.got + x; avail -= x }
+  for (const [g, share] of paidInOrder(capOrder, now)) {
+    if (!open(g)) continue
+    const m = meta[g.goalId], cap = m.cap ?? m.got
+    const x = Math.min(avail, Math.max(0, m.want * share - cap)); m.cap = cap + x; avail -= x
+  }
+
+  // Someone already retired lives from this money now: 2 years of it (the Income bucket) comes from cash before any goal
+  // takes it, and EPF / PPF (or what was taken out of them) goes to retirement before the other money.
+  for (const g of rets.filter((r) => hasRetired(r) && open(r))) {
+    from(g, pool.filter((i) => i.cash), Math.max(0, getRetirementExpenseBasis(g, now).monthlyExpense * INCOME_MONTHS))
+    for (const it of its.filter((i) => i.fromRetirement && retOf(i) === g)) give(g, it, room(g))
+  }
 
   // A. safe part, in the same order (near goals, then the emergency fund, then the rest; whoever owns the money)
   for (const g of byDate) { if (!open(g)) continue; const m = meta[g.goalId]; fromSafe(g, safeItems, m.want * (1 - m.eq) - m.gotSafe) }
@@ -392,9 +425,25 @@ export function sharePool({ goals, items, now = new Date(), reserved = [], setAs
   const extra = freeIts.reduce((t, i) => t + i.left, 0)
   const extraEq = freeIts.reduce((t, i) => t + i.left * i.eq, 0)
   const ex = {}
-  for (const i of freeIts) { const e = ex[i.parent] || (ex[i.parent] = { id: i.parent, name: i.name, type: i.type, value: 0, eqv: 0 }); e.value += i.left; e.eqv += i.left * i.eq }
-  const extraItems = Object.values(ex).map((e) => ({ id: e.id, name: e.name, type: e.type, value: e.value, eq: e.value > 0 ? e.eqv / e.value : 0 }))
+  for (const i of freeIts) { const e = ex[i.parent] || (ex[i.parent] = { id: i.parent, name: i.name, type: i.type, value: 0, eqv: 0, opened: !!i.opened }); e.value += i.left; e.eqv += i.left * i.eq }
+  const extraItems = Object.values(ex).map((e) => ({ id: e.id, name: e.name, type: e.type, value: e.value, eq: e.value > 0 ? e.eqv / e.value : 0, opened: e.opened }))
   return { mappings, take, bySub, aside, held, byGoal: meta, left: its.reduce((t, i) => t + i.left, 0), extra, extraEq, extraItems }
+}
+
+/**
+ * The order the goals' money is paid out in, when it is short: [[goal, the share of what it wants reached by then]].
+ * goals: the emergency fund first, then by date. A retirement goal before a goal with a date gives way after the living
+ * costs up to that goal's last payment; what is left of it comes at the end (one retirement after the other, by date).
+ */
+export function paidInOrder(goals, now = new Date()) {
+  const rets = goals.filter(isRet), out = []
+  goals.forEach((g, i) => {
+    if (isRet(g)) return
+    const lastPay = Math.max(0, yearsTo(g, now)) + Math.max(1, Number(g.payYears) || 1) - 1
+    for (const r of rets) if (goals.indexOf(r) < i) { const s = livingShare(r, lastPay - Math.max(0, yearsTo(r, now)), now); if (s > 0) out.push([r, s]) }
+    out.push([g, 1])
+  })
+  return [...out, ...rets.map((r) => [r, 1])]
 }
 
 /** True when two sets of links differ enough to be worth saving (a new / dropped link, or a share 2+ points off). */

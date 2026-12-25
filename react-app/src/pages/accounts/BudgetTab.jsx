@@ -24,6 +24,7 @@ import { exactINR } from './accountKit'
 import { formatINR } from '../../data/familyData'
 import { budgetValue, newId, perMonth, INCOME_KINDS, EXPENSE_KINDS, IRREGULAR, EDU, EMI_COMFORT, kindName, BUDGET_KEY, KIND_WORDS,
   EARNED, needsWhose, guessMember, monthsSinceCheck, ymd } from '../../utils/budget'
+import { retireNeed, untilText } from '../../utils/retireNeed'
 import { agoText } from '../../utils/stale'
 import KindCombo from '../../components/forms/KindCombo'
 import { useBudget } from '../../hooks/useBudget'
@@ -45,7 +46,7 @@ export default function BudgetTab() {
   const confirm = useConfirm()
   const [form, setForm] = useState(null)   // null | { type: 'income' | 'expense', row, kind }
 
-  const { b, auto, t, retireYear, retireFor, live, gone, check } = useBudget()
+  const { b, auto, t, need, retireYear, retireFor, live, gone, check } = useBudget()
   // a line's "ended …": the year its own "until I retire" ran to (its person's retirement), or its last year
   const endedText = (r) => `ended ${r.till === 'retire' ? retireFor(r) || '' : r.till}`
   const navigate = useNavigate()
@@ -108,8 +109,18 @@ export default function BudgetTab() {
     } finally { hideBlockUI() }
   }
 
-  // loans still running after retiring are part of what carries on: say which
-  const lateEmi = auto.filter((r) => r.group === 'emi' && r.after > 0).map((r) => `${r.name} EMI (${r.endText})`)
+  // after retiring: what the home spends for life, less the rent or pension that keeps coming; what ends later counts only
+  // while it lasts (utils/retireNeed.js; without a retirement goal, only what has no end)
+  const nd = need || retireNeed({ b, auto, by: {}, gone }, { from: '2100-01-01' })
+  const list = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '')
+  const when = retireYear ? ` (${retireYear})` : ''
+  const after = {
+    title: nd.spend > 0 && nd.pay === 0 ? `After you retire${when}: rent or pension pays for everything` : `After you retire${when}: ${nd.inc > 0 ? 'your savings pay ' : ''}${exactINR(nd.pay)} a month${nd.inc > 0 ? '' : ', for life'}`,
+    text: ["In today's money.", nd.inc > 0 && `You will spend ${exactINR(nd.spend)} a month and ${exactINR(nd.inc)} keeps coming in (${list(nd.incNames.slice(0, 3))}).`,
+      nd.some.length > 0 && `${list(nd.some.slice(0, 3).map((x) => `${x.name} (${untilText(x.end)})`))} ${nd.some.length > 1 ? 'count' : 'counts'} only while ${nd.some.length > 1 ? 'they last' : 'it lasts'}.`,
+      'What ends before then, term cover and work travel are left out.',
+      Number(retGoal?.monthlyExpenses) > 0 && `Your retirement goal uses ${exactINR(Number(retGoal.monthlyExpenses))} a month.`].filter(Boolean).join(' '),
+  }
 
   return (<>
     <section id="ac-panel" className="ac-panel" role="tabpanel" aria-labelledby="ac-tab-budget">
@@ -138,7 +149,7 @@ export default function BudgetTab() {
           <p>It takes two minutes, and your plans then use your real numbers instead of guesses:</p>
           <ul>
             <li><LifeBuoy /><span><b>Emergency fund</b> sized to {months} months of what you really spend</span></li>
-            <li><Palmtree /><span><b>Retirement</b> counts only what carries on after you retire. School fees, term cover and loans that end before then are left out.</span></li>
+            <li><Palmtree /><span><b>Retirement</b> counts only what your savings must pay: rent and pension are taken off, and school fees or loans count only while they last.</span></li>
             <li><PiggyBank /><span><b>Each month</b>: what is left after spending, EMIs and what you invest</span></li>
           </ul>
           <p className="dim">EMIs, insurance premiums and SIPs are already filled in below from your other pages. It all stays in your own Google Sheet.</p>
@@ -152,8 +163,7 @@ export default function BudgetTab() {
           <h3>What this means for your plans</h3>
           {t.out > 0 && <Plan icon={LifeBuoy} title={`Emergency fund: ${exactINR(t.out * months)}`}
             text={`${months} months of spending, EMIs and premiums included.${Number(emGoal?.targetAmount) > 0 ? ` Your Emergency Fund goal is ${exactINR(Number(emGoal.targetAmount))}.` : ''}`} />}
-          {t.out > 0 && <Plan icon={Palmtree} title={`After you retire${retireYear ? ` (${retireYear})` : ''}: ${exactINR(t.after)} a month carries on`}
-            text={`In today's money. School fees, term cover, work travel and loans that end before then are left out.${lateEmi.length ? ` It includes your ${lateEmi.join(' and ')}.` : ''}${Number(retGoal?.monthlyExpenses) > 0 ? ` Your retirement goal uses ${exactINR(Number(retGoal.monthlyExpenses))} a month.` : ''}`} />}
+          {t.out > 0 && <Plan icon={Palmtree} title={after.title} text={after.text} />}
           {t.income > 0 && <Plan icon={Landmark} tone={t.spare <= 0 || t.emiShare > EMI_COMFORT ? 'amb' : undefined}
             title={t.spare <= 0 ? 'No room for a new EMI' : t.emiOk > 0 ? `A new EMI up to ${exactINR(Math.floor(t.emiOk / 100) * 100)} a month fits` : t.emiStretch > 0 ? `A new EMI fits only if you cut SIPs` : 'No room for a new EMI within 40%'}
             text={[

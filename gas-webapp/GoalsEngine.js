@@ -264,11 +264,11 @@ var CFGoals = (() => {
       const gap = median(gaps);
       const f = freqOf(gap);
       const span = recent.length > 1 ? (last.d - recent[0].d) / DAY + (gap || 30.44) : null;
-      const perMonth2 = span && (f.key === "daily" || f.key === "weekly" || f.key === "fortnightly") ? recent.reduce((s, x) => s + x.amt, 0) / (span / 30.44) : last.amt * PER_MONTH[f.key];
-      funds[k] = { running, frequency: f.key, label: f.label, amount: last.amt, perMonth: Math.round(perMonth2), last: last.d, count: list.length };
+      const perMonth3 = span && (f.key === "daily" || f.key === "weekly" || f.key === "fortnightly") ? recent.reduce((s, x) => s + x.amt, 0) / (span / 30.44) : last.amt * PER_MONTH[f.key];
+      funds[k] = { running, frequency: f.key, label: f.label, amount: last.amt, perMonth: Math.round(perMonth3), last: last.d, count: list.length };
       if (running) {
         const pid = k.split("::")[0];
-        portfolios[pid] = (portfolios[pid] || 0) + Math.round(perMonth2);
+        portfolios[pid] = (portfolios[pid] || 0) + Math.round(perMonth3);
       }
     }
     return { funds, portfolios };
@@ -346,6 +346,121 @@ var CFGoals = (() => {
     if (postRet >= 25) return { rate: 0.04, pct: "4.0", multiplier: 25, label: "30-year planning baseline" };
     if (postRet >= 18) return { rate: 0.05, pct: "5.0", multiplier: 20, label: "Late retirement" };
     return { rate: 0.06, pct: "6.0", multiplier: 17, label: "Very late retirement" };
+  }
+
+  // src/utils/goalExtras.js
+  var amt = (v) => Math.max(0, Math.round(Number(v) || 0));
+  var someOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x && Number(x.amount) && Number(x.end) > 0).slice(0, 12).map((x) => ({ name: String(x.name || "").slice(0, 40), amount: Math.round(Number(x.amount)), end: Math.round(Number(x.end)) }));
+  function readGoalExtras(settings) {
+    try {
+      const o = JSON.parse((settings == null ? void 0 : settings.GoalExtras) || "{}");
+      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  var defaultPayYears = (g) => /education/i.test(String((g == null ? void 0 : g.goalType) || "")) ? 4 : 1;
+  function payYearsOf(g, e) {
+    const n = Math.max(1, Math.round(Number(e == null ? void 0 : e.payYears) || 1));
+    return e && (e.picked || e.orig || n > 1) ? n : defaultPayYears(g);
+  }
+  function retPayOf(g, e) {
+    if ((g == null ? void 0 : g.goalType) !== "Retirement" || !(amt(e == null ? void 0 : e.spend) > 0)) return null;
+    const spend = amt(e.spend), inc = amt(e.inc);
+    if (Math.abs(Math.max(0, spend - inc) - (Number(g.monthlyExpenses) || 0)) > 1) return null;
+    return { spend, inc, some: someOf(e.some) };
+  }
+  function withGoalExtras(goalList, settings) {
+    if (!Array.isArray(goalList)) return goalList;
+    const ex = readGoalExtras(settings);
+    let changed = false;
+    const out = goalList.map((g) => {
+      const e = ex[g.goalId];
+      const repeatYears = Math.max(0, Math.round(Number(e == null ? void 0 : e.repeat) || 0)), payYears = payYearsOf(g, e);
+      const orig = (e == null ? void 0 : e.orig) && Number(e.orig.amount) > 0 ? { origAmount: Number(e.orig.amount), origPayYears: Math.max(1, Number(e.orig.payYears) || 1) } : {};
+      const asOf = (e == null ? void 0 : e.asOf) && /^\d{4}-\d{2}-\d{2}/.test(String(e.asOf)) ? { expenseAsOf: String(e.asOf).slice(0, 10) } : {};
+      const retPay = retPayOf(g, e);
+      if (!(repeatYears || payYears > 1 || orig.origAmount || asOf.expenseAsOf || retPay)) return g;
+      changed = true;
+      return __spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues({}, g), { repeatYears, payYears }), orig), asOf), retPay ? { retPay } : {});
+    });
+    return changed ? out : goalList;
+  }
+  function withGoalMembers(goalList, members) {
+    if (!Array.isArray(goalList)) return goalList;
+    const byName = {};
+    for (const m of members || []) {
+      const n = String(m.memberName || "").trim().toLowerCase();
+      if (n && m.memberId) byName[n] = m.memberId;
+      if (String(m.relationship || "").toLowerCase() === "self" && m.memberId && !byName.self) byName.self = m.memberId;
+    }
+    return goalList.map((g) => {
+      if (g.familyMemberId) return g;
+      const id = byName[String(g.familyMemberName || "").trim().toLowerCase()];
+      return id ? __spreadProps(__spreadValues({}, g), { familyMemberId: id }) : g;
+    });
+  }
+
+  // src/utils/retireNeed.js
+  var num = (v) => Number(v) || 0;
+  var YEAR_MS2 = 365.25 * 864e5;
+  var WORK = /* @__PURE__ */ new Set(["salary", "business", "freelance"]);
+  var monthIndex = (d) => d.getFullYear() * 12 + d.getMonth();
+  var yearEnd = (y) => y * 12 + 11;
+  var perMonth = (r) => r.per === "year" ? num(r.amount) / 12 : num(r.amount);
+  var to100 = (v) => Math.round(v / 100) * 100;
+  var payAt = ({ spend = 0, inc = 0, some = [] }, m) => Math.max(0, num(spend) - num(inc) + (some || []).reduce((t, x) => t + (x.end >= m ? num(x.amount) : 0), 0));
+  var payForLife = ({ spend = 0, inc = 0 }) => Math.max(0, num(spend) - num(inc));
+  function extraOf(p, m0) {
+    const last = Math.max(-1, ...((p == null ? void 0 : p.some) || []).map((x) => x.end)), life = payForLife(p || {});
+    let t = 0;
+    for (let m = m0; m <= Math.min(last, m0 + 720); m++) t += payAt(p, m) - life;
+    return Math.round(t);
+  }
+  function retireNeed({ b, auto, by, gone } = {}, { from, who = "" } = {}, now = /* @__PURE__ */ new Date()) {
+    var _a;
+    const day2 = from ? new Date(from) : now;
+    const m0 = monthIndex(day2 > now ? day2 : now);
+    const endOf = (r) => {
+      const till = WORK.has(r.kind) && !/^\d{4}$/.test(String(r.till || "")) ? "retire" : r.till;
+      if (till === "retire") return who && r.member && r.member !== who && (by == null ? void 0 : by[r.member]) ? yearEnd(by[r.member]) : -1;
+      return /^\d{4}$/.test(String(till || "")) ? yearEnd(+till) : Infinity;
+    };
+    const lines = [];
+    for (const r of (b == null ? void 0 : b.expenses) || []) if (!(gone == null ? void 0 : gone(r))) lines.push({ name: r.name || "Other", amount: perMonth(r), end: endOf(r), typed: true });
+    for (const r of auto || []) {
+      if (r.group === "emi") lines.push({ name: /emi$|^loan from/i.test(r.name) ? r.name : `${r.name} EMI`, amount: num(r.month), end: (_a = r.endMonth) != null ? _a : Infinity });
+      else if (r.group === "premium") lines.push({ name: r.name, amount: num(r.month), end: num(r.after) > 0 ? Infinity : -1 });
+    }
+    for (const r of (b == null ? void 0 : b.income) || []) if (!(gone == null ? void 0 : gone(r)) && r.kind !== "interest") lines.push({ name: r.name || "Income", amount: -perMonth(r), end: endOf(r) });
+    const life = lines.filter((x) => x.end === Infinity);
+    const spend = to100(life.reduce((t, x) => t + Math.max(0, x.amount), 0)), inc = to100(life.reduce((t, x) => t + Math.max(0, -x.amount), 0));
+    const some = lines.filter((x) => x.end !== Infinity && x.end >= m0 && Math.abs(x.amount) >= 1).map((x) => ({ name: x.name, amount: Math.round(x.amount), end: x.end })).sort((x, y) => x.end - y.end);
+    const p = { spend, inc, some };
+    return __spreadProps(__spreadValues({}, p), { typed: to100(life.reduce((t, x) => t + (x.typed ? x.amount : 0), 0)), incNames: life.filter((x) => x.amount < 0).map((x) => x.name), pay: payForLife(p), now: payAt(p, m0), extra: extraOf(p, m0) });
+  }
+  function rateOf(goal) {
+    var _a, _b;
+    if (num(goal == null ? void 0 : goal.retirementAge) > 0) return getSWR(goal.retirementAge).rate;
+    const monthly2 = num(goal == null ? void 0 : goal.monthlyExpenses), target = num(goal == null ? void 0 : goal.targetAmount);
+    const day2 = new Date(goal == null ? void 0 : goal.targetDate), asOf = new Date((goal == null ? void 0 : goal.expenseAsOf) || (goal == null ? void 0 : goal.createdDate));
+    if (monthly2 > 0 && target > 0 && !((_b = (_a = goal == null ? void 0 : goal.retPay) == null ? void 0 : _a.some) == null ? void 0 : _b.length) && !isNaN(day2) && !isNaN(asOf)) {
+      const r = 12 * monthly2 * Math.pow(1 + num(goal.expectedInflation), Math.max(0, (day2 - asOf) / YEAR_MS2)) / target;
+      if (r >= 0.028 && r <= 0.065) return r;
+    }
+    return getSWR(60).rate;
+  }
+  function livingShare(goal, years, now = /* @__PURE__ */ new Date()) {
+    var _a;
+    if (!(years > 0)) return 0;
+    const target = num(goal == null ? void 0 : goal.targetAmount), rate = rateOf(goal);
+    const p = goal == null ? void 0 : goal.retPay;
+    if (!((_a = p == null ? void 0 : p.some) == null ? void 0 : _a.length) || !(target > 0)) return Math.min(1, rate * years);
+    const day2 = new Date(goal.targetDate), m0 = monthIndex(day2 > now ? day2 : now);
+    let first2 = 0;
+    for (let k = 0; k < Math.round(years * 12); k++) first2 += payAt(p, m0 + k);
+    const all = 12 * payForLife(p) / rate + extraOf(p, m0);
+    return all > 0 ? Math.max(0, Math.min(1, first2 / all)) : 0;
   }
 
   // src/utils/retirementBuckets.js
@@ -428,7 +543,7 @@ var CFGoals = (() => {
   var DEBT_INDEX_WORDS = ["sdl", "g-sec", "gsec", "gilt", "government securities", "bond", "crisil ibx", "target maturity", "psu", "debt", "t-bill", "treasury"];
   var GROWTH_HYBRID_WORDS = ["aggressive hybrid", "equity hybrid", "equity & debt", "equity and debt", "aggressive"];
   var COMMODITY_WORDS = ["gold", "silver", "commodit", "precious metal"];
-  var YEAR_MS2 = 365.25 * 24 * 60 * 60 * 1e3;
+  var YEAR_MS3 = 365.25 * 24 * 60 * 60 * 1e3;
   var DAY_MS = 24 * 60 * 60 * 1e3;
   function includesAny(value, words) {
     const normalized = String(value || "").trim().toLowerCase();
@@ -439,7 +554,7 @@ var CFGoals = (() => {
     return date && !Number.isNaN(date.getTime()) ? date : fallback;
   }
   function yearsBetween(from, to) {
-    return Math.max(0, (to.getTime() - from.getTime()) / YEAR_MS2);
+    return Math.max(0, (to.getTime() - from.getTime()) / YEAR_MS3);
   }
   function expenseAsOf(goal, planDate = /* @__PURE__ */ new Date()) {
     const createdDate = validDate(goal == null ? void 0 : goal.createdDate, planDate);
@@ -453,20 +568,25 @@ var CFGoals = (() => {
     const atRetirement = target * getSWR(goal == null ? void 0 : goal.retirementAge).rate / 12;
     const years = Math.log(atRetirement / todayExpense) / Math.log(1 + inflation);
     if (!Number.isFinite(years)) return createdDate;
-    const day2 = new Date(targetDate.getTime() - years * YEAR_MS2);
+    const day2 = new Date(targetDate.getTime() - years * YEAR_MS3);
     if (day2 < new Date(createdDate.getTime() - 60 * DAY_MS) || day2 > new Date(planDate.getTime() + 2 * DAY_MS)) return createdDate;
     return day2;
   }
   function getRetirementExpenseBasis(goal, planDate = /* @__PURE__ */ new Date()) {
-    const todayExpense = Number(goal == null ? void 0 : goal.monthlyExpenses) || 0;
+    var _a, _b;
+    const forLife = Number(goal == null ? void 0 : goal.monthlyExpenses) || 0;
     const inflation = Math.max(0, Number(goal == null ? void 0 : goal.expectedInflation) || 0);
     const asOf = expenseAsOf(goal, planDate);
     const targetDate = validDate(goal == null ? void 0 : goal.targetDate, planDate);
     const expenseDate = targetDate > planDate ? targetDate : planDate;
     const inflationYears = yearsBetween(asOf, expenseDate);
+    const some = ((_b = (_a = goal == null ? void 0 : goal.retPay) == null ? void 0 : _a.some) == null ? void 0 : _b.length) ? goal.retPay : null, m0 = monthIndex(expenseDate);
+    const todayExpense = some ? Math.max(forLife, payAt(some, m0)) : forLife;
+    const grown = Math.pow(1 + inflation, inflationYears);
     return {
       todayExpense,
-      monthlyExpense: todayExpense * Math.pow(1 + inflation, inflationYears),
+      monthlyExpense: todayExpense * grown,
+      at: some ? (k) => payAt(some, m0 + k) * grown : null,
       inflation,
       inflationYears,
       expenseDate,
@@ -521,6 +641,25 @@ var CFGoals = (() => {
     if (includesAny(text, EQUITY_CATEGORY_WORDS)) return whole("b3", category && category !== "Other" ? category : "Equity (from name)", 100, "name");
     return { bucket: null, reason: category || "Category unavailable", equity: null, confidence: "review", shares: null };
   }
+  function classifyOtherInvestment(investment) {
+    const type = String((investment == null ? void 0 : investment.investmentType) || "").trim();
+    const category = String((investment == null ? void 0 : investment.investmentCategory) || "").trim().toLowerCase();
+    const name = String((investment == null ? void 0 : investment.investmentName) || "");
+    const t = type.toLowerCase();
+    const savings = t === "cash / savings" || /\bsavings?\b|current account/.test(t);
+    if (/\b(epf|ppf|nps|vpf)\b|provident|superannuation/i.test(`${type} ${name}`) || /pension|annuity/i.test(type) || !savings && /pension/i.test(name)) {
+      return { bucket: "b2", reason: type || "Locked (EPF / PPF / NPS)", equity: 0, confidence: "type", locked: true };
+    }
+    if (/sweep/.test(t)) return { bucket: "b1", reason: "Sweep-in FD", equity: 0, confidence: "type" };
+    if (t === "fixed deposit" || t === "fd") return { bucket: "b2", reason: "Fixed deposit (refills Income when it matures)", equity: 0, confidence: "type" };
+    if (savings || category === "cash") return { bucket: "b1", reason: "Cash / savings", equity: 0, confidence: "type" };
+    if (["bonds"].includes(t)) return { bucket: "b2", reason: type, equity: 0, confidence: "type" };
+    if (category === "gold" || category === "silver" || includesAny(t, COMMODITY_WORDS)) return { bucket: "b3", reason: "Gold/silver", equity: 0, confidence: "type" };
+    if (category === "equity") return { bucket: "b3", reason: type || "Equity", equity: 100, confidence: "type" };
+    if (category === "debt") return { bucket: "b2", reason: type || "Debt", equity: 0, confidence: "type" };
+    if (category === "property") return { bucket: null, reason: "Property (not used for income)", equity: 0, confidence: "review" };
+    return { bucket: null, reason: type || "Other", equity: null, confidence: "review" };
+  }
 
   // src/utils/mfMetrics.js
   var MS_PER_YEAR = 365.25 * 864e5;
@@ -537,7 +676,7 @@ var CFGoals = (() => {
   // src/utils/goalSetAside.js
   var LOCK_DAYS = 30;
   var DAY2 = 864e5;
-  var num = (v) => {
+  var num2 = (v) => {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   };
@@ -559,18 +698,18 @@ var CFGoals = (() => {
     }
   }
   function lockStatus({ setAside, mfTransactions = [], stockTransactions = [], ownerOf = () => "" }) {
-    const amt = (t, u) => num(t.totalAmount) || u * num(t.price);
+    const amt2 = (t, u) => num2(t.totalAmount) || u * num2(t.price);
     const sells = [
-      ...(mfTransactions || []).filter((t) => t.type === "SELL").map((t) => ({ k: `${t.portfolioId}::${t.fundCode}`, pid: t.portfolioId, d: parseDate(t.date), u: num(t.units), name: t.fundName, sw: /switch/i.test(t.transactionType || ""), t })),
-      ...(stockTransactions || []).filter((t) => t.type === "SELL").map((t) => ({ k: `${t.portfolioId}::${t.symbol}`, pid: t.portfolioId, d: parseDate(t.date), u: num(t.quantity), name: t.symbol, sw: false, t }))
-    ].filter((r) => r.d && r.u > 0).map((r) => __spreadProps(__spreadValues({}, r), { a: amt(r.t, r.u), left: r.u })).sort((x, y) => x.d - y.d);
-    const buys = (mfTransactions || []).filter((t) => t.type === "BUY" && !/sip|dividend/i.test(t.transactionType || "")).map((t) => ({ k: `${t.portfolioId}::${t.fundCode}`, pid: t.portfolioId, d: parseDate(t.date), u: num(t.units), name: t.fundName, sw: /switch/i.test(t.transactionType || ""), a: amt(t, num(t.units)) })).filter((b) => b.d && b.u > 0 && b.a > 0).map((b) => __spreadProps(__spreadValues({}, b), { left: b.a }));
+      ...(mfTransactions || []).filter((t) => t.type === "SELL").map((t) => ({ k: `${t.portfolioId}::${t.fundCode}`, pid: t.portfolioId, d: parseDate(t.date), u: num2(t.units), name: t.fundName, sw: /switch/i.test(t.transactionType || ""), t })),
+      ...(stockTransactions || []).filter((t) => t.type === "SELL").map((t) => ({ k: `${t.portfolioId}::${t.symbol}`, pid: t.portfolioId, d: parseDate(t.date), u: num2(t.quantity), name: t.symbol, sw: false, t }))
+    ].filter((r) => r.d && r.u > 0).map((r) => __spreadProps(__spreadValues({}, r), { a: amt2(r.t, r.u), left: r.u })).sort((x, y) => x.d - y.d);
+    const buys = (mfTransactions || []).filter((t) => t.type === "BUY" && !/sip|dividend/i.test(t.transactionType || "")).map((t) => ({ k: `${t.portfolioId}::${t.fundCode}`, pid: t.portfolioId, d: parseDate(t.date), u: num2(t.units), name: t.fundName, sw: /switch/i.test(t.transactionType || ""), a: amt2(t, num2(t.units)) })).filter((b) => b.d && b.u > 0 && b.a > 0).map((b) => __spreadProps(__spreadValues({}, b), { left: b.a }));
     const out = {};
     const locks = Object.entries(setAside || {}).filter(([, sa]) => !(sa == null ? void 0 : sa.spent) && Array.isArray(sa == null ? void 0 : sa.items) && sa.items.length && dayOf(sa.date)).sort((a, b) => dayOf(a[1].date) - dayOf(b[1].date));
     for (const [gid, sa] of locks) {
       const from = dayOf(sa.date);
       const units = {};
-      for (const e of sa.items) if (num(e.units) > 0) units[e.id] = (units[e.id] || 0) + num(e.units);
+      for (const e of sa.items) if (num2(e.units) > 0) units[e.id] = (units[e.id] || 0) + num2(e.units);
       const st = { units, withdrawn: 0, sales: [], moved: [] };
       for (const s of sells) {
         if (s.d < from || !(units[s.k] > 1e-4) || !(s.left > 1e-4)) continue;
@@ -625,11 +764,11 @@ var CFGoals = (() => {
   // src/utils/goalFlow.js
   var DEBT_RETURN = 0.07;
   var LOCKED_RETURN = 0.08;
-  var YEAR_MS3 = 365.25 * 24 * 60 * 60 * 1e3;
+  var YEAR_MS4 = 365.25 * 24 * 60 * 60 * 1e3;
   var STEPS = 50;
   var equityReturn = (goal) => Math.max(0, Number(goal == null ? void 0 : goal.expectedCAGR) || 0.12);
   function goalPath(goal, { now = /* @__PURE__ */ new Date(), years, target, debtReturn = DEBT_RETURN, lockedReturn = LOCKED_RETURN } = {}) {
-    const raw = years != null ? years : (new Date(goal == null ? void 0 : goal.targetDate) - now) / YEAR_MS3;
+    const raw = years != null ? years : (new Date(goal == null ? void 0 : goal.targetDate) - now) / YEAR_MS4;
     const T = Number.isFinite(raw) && raw > 0 ? raw : 0;
     const amount = Number(target != null ? target : goal == null ? void 0 : goal.targetAmount) || 0;
     const rE = equityReturn(goal), rD = Math.min(Math.max(0, debtReturn), rE), rL = Math.min(Math.max(0, lockedReturn), rE);
@@ -723,7 +862,9 @@ var CFGoals = (() => {
   var openPortfolios = (portfolios, holdings, txns) => (portfolios || []).filter((p) => !isClosedPortfolio(p, holdings, txns));
 
   // src/utils/goalPool.js
-  var YEAR_MS4 = 365.25 * 24 * 60 * 60 * 1e3;
+  var YEAR_MS5 = 365.25 * 24 * 60 * 60 * 1e3;
+  var INCOME_MONTHS = 24;
+  var OPENS_AT_RETIREMENT = ["epf", "vpf", "ppf"];
   var RET_ONLY = ["epf", "ppf", "nps", "vpf", "sukanya samriddhi", "sukanya", "ssy"];
   var LEFT_OUT = ["esop / rsu", "esop", "rsu", "other", "sovereign gold bond", "sgb", "digital gold", "digital silver"];
   var LOCKED = [
@@ -760,7 +901,7 @@ var CFGoals = (() => {
     if (/money lent/.test(s)) return "Money lent: it comes back only when they pay";
     return "";
   }
-  function poolItems({ mfPortfolios, mfHoldings, stockPortfolios, stockHoldings, otherInvList, eqOf, choice = {}, kidNames = [], kidGoalNames = [] }) {
+  function poolItems({ mfPortfolios, mfHoldings, stockPortfolios, stockHoldings, otherInvList, eqOf, choice = {}, kidNames = [], kidGoalNames = [], retired = () => false }) {
     const off = new Set(choice.off || []), on2 = new Set(choice.on || []);
     const kids = new Set((kidNames || []).map(norm2));
     const kidsWithGoal = new Set((kidGoalNames || []).map(norm2));
@@ -769,7 +910,10 @@ var CFGoals = (() => {
       const hs = (mfHoldings || []).filter((h) => h.portfolioId === p.portfolioId && Number(h.units) > 0);
       const value = hs.reduce((t, h) => t + (Number(h.currentValue) || 0), 0);
       const eq = value > 0 ? hs.reduce((t, h) => t + (Number(h.currentValue) || 0) * eqOf(h), 0) / value : 0;
-      const parts = hs.map((h) => ({ key: String(h.schemeCode || h.fundCode || h.fundName || ""), value: Number(h.currentValue) || 0, units: Number(h.units) || 0, eq: eqOf(h) })).filter((x) => x.value > 0);
+      const parts = hs.map((h) => {
+        var _a;
+        return { key: String(h.schemeCode || h.fundCode || h.fundName || ""), value: Number(h.currentValue) || 0, units: Number(h.units) || 0, eq: eqOf(h), cash: ((_a = classifyRetirementHolding(h).shares) == null ? void 0 : _a.b1) === 1 };
+      }).filter((x) => x.value > 0);
       items.push({ id: p.portfolioId, type: "MF", name: String(p.portfolioName || "").replace(/^PFL-/, ""), owner: p.ownerName, value, eq, kind: "pool", parts });
     }
     for (const p of (stockPortfolios || []).filter((x) => x.status !== "Inactive")) {
@@ -779,7 +923,8 @@ var CFGoals = (() => {
       items.push({ id: p.portfolioId, type: "Stock", name: p.portfolioName || "Stocks", owner: p.ownerName, value, eq: 1, kind: "pool", parts });
     }
     for (const i of (otherInvList || []).filter((x) => x.status === "Active")) {
-      const kind = otherKind(i);
+      const opened = OPENS_AT_RETIREMENT.includes(norm2(i.investmentType)) && retired(i.familyMemberName);
+      const kind = opened ? "pool" : otherKind(i);
       items.push({
         id: i.investmentId,
         type: "Other",
@@ -794,7 +939,9 @@ var CFGoals = (() => {
         monthly: monthlyContribution(i),
         // ₹ a month going into it (EPF / PPF / NPS / RD), when the person entered it
         // cash that came from an EPF / PPF / NPS payout ("Received") stays retirement's money first
-        fromRetirement: kind === "pool" && /^from (epf|ppf|nps|vpf)/i.test(String(i.notes || ""))
+        fromRetirement: opened || kind === "pool" && /^from (epf|ppf|nps|vpf)/i.test(String(i.notes || "")),
+        opened,
+        cash: kind === "pool" && classifyOtherInvestment(i).bucket === "b1"
       });
     }
     return items.map((it) => {
@@ -807,7 +954,7 @@ var CFGoals = (() => {
     });
   }
   var validDate2 = (d) => !!d && Number.isFinite(new Date(d).getTime());
-  var yearsTo = (g, now) => (new Date(g.targetDate) - now) / YEAR_MS4;
+  var yearsTo = (g, now) => (new Date(g.targetDate) - now) / YEAR_MS5;
   var isEF = (g) => g.goalType === "Emergency Fund";
   var NEAR_YEARS = 5;
   var isRet = (g) => g.goalType === "Retirement";
@@ -821,12 +968,12 @@ var CFGoals = (() => {
     return { want, eq, years, target };
   }
   function sharePool({ goals, items, now = /* @__PURE__ */ new Date(), reserved = [], setAside = {}, lock = {}, otherKnown = true }) {
-    var _a, _b;
+    var _a, _b, _c;
     const live = (goals || []).filter((g) => g.isActive !== false && validDate2(g.targetDate) && Number(g.targetAmount) > 0);
     const its = [];
     for (const i of (items || []).filter((x) => x.included && x.value > 0)) {
       const parts = (i.parts || []).filter((p) => p.value > 0);
-      if (parts.length) parts.forEach((p) => its.push(__spreadProps(__spreadValues({}, i), { id: `${i.id}::${p.key}`, parent: i.id, peq: i.eq, value: p.value, units: p.units, eq: p.eq, left: p.value })));
+      if (parts.length) parts.forEach((p) => its.push(__spreadProps(__spreadValues({}, i), { id: `${i.id}::${p.key}`, parent: i.id, peq: i.eq, value: p.value, units: p.units, eq: p.eq, cash: !!p.cash, left: p.value })));
       else its.push(__spreadProps(__spreadValues({}, i), { parent: i.id, left: i.value }));
     }
     const take = {};
@@ -854,7 +1001,8 @@ var CFGoals = (() => {
     const byDate = live.slice().sort((a, b) => pastLast(a, b) || near(b) - near(a) || isEF(b) - isEF(a) || yearsTo(a, now) - yearsTo(b, now));
     const farFirst = live.slice().sort((a, b) => pastLast(a, b) || yearsTo(b, now) - yearsTo(a, now));
     const pool = its.filter((i) => i.kind !== "retirement");
-    const safeItems = pool.filter((i) => i.eq < 0.5).sort((a, b) => a.eq - b.eq);
+    const safeKey = (i) => i.eq + (i.opened ? 0.2 : 0);
+    const safeItems = pool.filter((i) => i.eq < 0.5).sort((a, b) => safeKey(a) - safeKey(b));
     const eqItems = pool.filter((i) => i.eq >= 0.5).sort((a, b) => b.eq - a.eq);
     const room = (g) => {
       var _a2;
@@ -1023,7 +1171,8 @@ var CFGoals = (() => {
       const m = meta[g.goalId];
       if (m.got > 0 && open(g)) m.want = goalWant(g, now, { locked: m.got, lockedSip: lockedSip[g.goalId] || 0 }).want;
     }
-    for (const it of its.filter((i) => i.fromRetirement)) {
+    const hasRetired = (g) => !!g && isRet(g) && yearsTo(g, now) <= 0;
+    for (const it of its.filter((i) => i.fromRetirement && !hasRetired(retOf(i)))) {
       const g = retOf(it);
       if (g) {
         const m = meta[g.goalId];
@@ -1034,12 +1183,16 @@ var CFGoals = (() => {
       if (open(g) && own(g, it)) give(g, it, Math.min(it.left, room(g)));
     }
     let avail = its.filter((i) => i.kind !== "retirement").reduce((t, i) => t + i.left, 0);
-    for (const g of capOrder) {
+    for (const [g, share] of paidInOrder(capOrder, now)) {
       if (!open(g)) continue;
-      const m = meta[g.goalId];
-      const x = Math.min(avail, room(g));
-      m.cap = m.got + x;
+      const m = meta[g.goalId], cap = (_a = m.cap) != null ? _a : m.got;
+      const x = Math.min(avail, Math.max(0, m.want * share - cap));
+      m.cap = cap + x;
       avail -= x;
+    }
+    for (const g of rets.filter((r) => hasRetired(r) && open(r))) {
+      from(g, pool.filter((i) => i.cash), Math.max(0, getRetirementExpenseBasis(g, now).monthlyExpense * INCOME_MONTHS));
+      for (const it of its.filter((i) => i.fromRetirement && retOf(i) === g)) give(g, it, room(g));
     }
     for (const g of byDate) {
       if (!open(g)) continue;
@@ -1064,7 +1217,7 @@ var CFGoals = (() => {
       if (isEF(g) || !open(g)) continue;
       const m = meta[g.goalId];
       if (m.got < m.want - 0.5) {
-        m.cap = Math.max((_a = m.cap) != null ? _a : 0, m.want);
+        m.cap = Math.max((_b = m.cap) != null ? _b : 0, m.want);
         from(g, m.eq < 0.5 ? [...safeItems, ...eqItems] : [...eqItems, ...safeItems], m.want - m.got);
       }
     }
@@ -1072,7 +1225,7 @@ var CFGoals = (() => {
       const g = live.find((x) => x.goalId === gid);
       if (!g || kept.has(gid) || spendsOverYears(g)) continue;
       for (const [id, v] of Object.entries(take[gid])) {
-        const extra2 = v - (((_b = lockGiven[gid]) == null ? void 0 : _b[id]) || 0);
+        const extra2 = v - (((_c = lockGiven[gid]) == null ? void 0 : _c[id]) || 0);
         if (!(extra2 > 0.5)) continue;
         const it = its.find((i) => i.id === id);
         if (!it) continue;
@@ -1118,17 +1271,30 @@ var CFGoals = (() => {
     const extraEq = freeIts.reduce((t, i) => t + i.left * i.eq, 0);
     const ex = {};
     for (const i of freeIts) {
-      const e = ex[i.parent] || (ex[i.parent] = { id: i.parent, name: i.name, type: i.type, value: 0, eqv: 0 });
+      const e = ex[i.parent] || (ex[i.parent] = { id: i.parent, name: i.name, type: i.type, value: 0, eqv: 0, opened: !!i.opened });
       e.value += i.left;
       e.eqv += i.left * i.eq;
     }
-    const extraItems = Object.values(ex).map((e) => ({ id: e.id, name: e.name, type: e.type, value: e.value, eq: e.value > 0 ? e.eqv / e.value : 0 }));
+    const extraItems = Object.values(ex).map((e) => ({ id: e.id, name: e.name, type: e.type, value: e.value, eq: e.value > 0 ? e.eqv / e.value : 0, opened: e.opened }));
     return { mappings, take, bySub, aside, held: held2, byGoal: meta, left: its.reduce((t, i) => t + i.left, 0), extra, extraEq, extraItems };
+  }
+  function paidInOrder(goals, now = /* @__PURE__ */ new Date()) {
+    const rets = goals.filter(isRet), out = [];
+    goals.forEach((g, i) => {
+      if (isRet(g)) return;
+      const lastPay = Math.max(0, yearsTo(g, now)) + Math.max(1, Number(g.payYears) || 1) - 1;
+      for (const r of rets) if (goals.indexOf(r) < i) {
+        const s = livingShare(r, lastPay - Math.max(0, yearsTo(r, now)), now);
+        if (s > 0) out.push([r, s]);
+      }
+      out.push([g, 1]);
+    });
+    return [...out, ...rets.map((r) => [r, 1])];
   }
 
   // src/utils/goalPlan.js
   var BAND = 5;
-  var YEAR_MS5 = 365.25 * 24 * 60 * 60 * 1e3;
+  var YEAR_MS6 = 365.25 * 24 * 60 * 60 * 1e3;
   var SAFE_MAX = 0.2;
   var EQ_MIN = 0.7;
   var monthlyRate = (r) => Math.pow(1 + Math.max(0, r), 1 / 12) - 1;
@@ -1244,7 +1410,7 @@ var CFGoals = (() => {
     var _a;
     const plusUntil = pool && sipMonths > 0 ? sipMonths : Infinity;
     const plans = (goals || []).filter((g) => g.targetDate && Number.isFinite(new Date(g.targetDate).getTime())).map((g) => {
-      const toDate2 = Math.max(0, (new Date(g.targetDate) - now) / YEAR_MS5);
+      const toDate2 = Math.max(0, (new Date(g.targetDate) - now) / YEAR_MS6);
       const ef = g.goalType === "Emergency Fund";
       const years = ef ? pool ? Math.max(1, toDate2) : toDate2 < 1 / 12 ? 1 : toDate2 : toDate2;
       const r = Number(g.expectedCAGR) || 0.12;
@@ -1562,22 +1728,22 @@ var CFGoals = (() => {
     if (!tooMuchEq && left > band) {
       for (const c of myCash) {
         if (left <= band) break;
-        const amt = Math.floor(Math.min(c.value, left) / 1e3) * 1e3;
-        if (amt < 5e3) continue;
+        const amt2 = Math.floor(Math.min(c.value, left) / 1e3) * 1e3;
+        if (amt2 < 5e3) continue;
         const dests = F.filter((f) => f.eq >= 0.5 && !f.h.lumpsumRestricted).sort((a, b) => b.underRs - a.underRs || b.v - a.v).slice(0, 3);
         if (!dests.length) {
-          out.steps.push({ t: "lump", from: c, fund: null, amount: amt, wantSafe: false });
-          left -= amt;
+          out.steps.push({ t: "lump", from: c, fund: null, amount: amt2, wantSafe: false });
+          left -= amt2;
           continue;
         }
         const W = dests.reduce((t, f) => t + (f.underRs || f.v), 0);
-        let rest = amt;
+        let rest = amt2;
         dests.forEach((f, i) => {
-          const a = i === dests.length - 1 ? rest : Math.floor(amt * (f.underRs || f.v) / W / 100) * 100;
+          const a = i === dests.length - 1 ? rest : Math.floor(amt2 * (f.underRs || f.v) / W / 100) * 100;
           rest -= a;
           if (a > 0) out.steps.push({ t: "lump", from: c, fund: f.h, portfolioId: f.h.portfolioId, amount: a });
         });
-        left -= amt;
+        left -= amt2;
       }
     }
     if (left > band) {
@@ -1642,13 +1808,13 @@ var CFGoals = (() => {
   }
 
   // src/data/familyData.js
-  function formatINR(num8) {
-    if (num8 == null || num8 === "") return "₹0";
-    if (num8 < 0) return `-${formatINR(-num8)}`;
-    if (num8 >= 9999500) return `₹${(Math.round(num8 / 1e5) / 100).toFixed(2)} Cr`;
-    if (num8 >= 99500) return `₹${(Math.round(num8 / 1e3) / 100).toFixed(2)} L`;
-    if (num8 >= 1e3) return `₹${(num8 / 1e3).toFixed(0)}K`;
-    return `₹${num8.toLocaleString("en-IN")}`;
+  function formatINR(num9) {
+    if (num9 == null || num9 === "") return "₹0";
+    if (num9 < 0) return `-${formatINR(-num9)}`;
+    if (num9 >= 9999500) return `₹${(Math.round(num9 / 1e5) / 100).toFixed(2)} Cr`;
+    if (num9 >= 99500) return `₹${(Math.round(num9 / 1e3) / 100).toFixed(2)} L`;
+    if (num9 >= 1e3) return `₹${(num9 / 1e3).toFixed(0)}K`;
+    return `₹${num9.toLocaleString("en-IN")}`;
   }
 
   // src/utils/goalStatus.js
@@ -1742,7 +1908,7 @@ var CFGoals = (() => {
   }
 
   // src/utils/familyRoad.js
-  var INCOME_MONTHS = 24;
+  var INCOME_MONTHS2 = 24;
   var STABILITY_MONTHS = 60;
   var INCOME_BUILD_YEARS = 2;
   function lockedShare(p) {
@@ -1757,7 +1923,7 @@ var CFGoals = (() => {
     let eq;
     if (p == null ? void 0 : p.bucketMode) {
       const monthly2 = getRetirementExpenseBasis(p.goal).monthlyExpense || 0;
-      const safe = monthly2 * (STABILITY_MONTHS + (((_a = p.years) != null ? _a : 0) <= INCOME_BUILD_YEARS ? INCOME_MONTHS : 0));
+      const safe = monthly2 * (STABILITY_MONTHS + (((_a = p.years) != null ? _a : 0) <= INCOME_BUILD_YEARS ? INCOME_MONTHS2 : 0));
       eq = monthly2 > 0 ? Math.max(0, need - safe) : need * 0.75;
     } else eq = need * ((p == null ? void 0 : p.eqTarget) || 0) / 100;
     eq = Math.max(0, Math.min(eq, need - locked));
@@ -1786,7 +1952,7 @@ var CFGoals = (() => {
 
   // src/utils/needMoney.js
   var DAY4 = 864e5;
-  var num2 = (v) => Number(v) || 0;
+  var num3 = (v) => Number(v) || 0;
   var GOOD_MARKET_BELOW = 10;
   var LOCKED_RE = /\b(epf|ppf|nps|vpf|sukanya|ssy|sgb|sovereign gold|provident|pension|superannuation|gratuity)\b/i;
   var parseDate2 = (s) => {
@@ -1804,7 +1970,7 @@ var CFGoals = (() => {
   };
   function heldOver(txns, days, now = /* @__PURE__ */ new Date()) {
     const lots = [];
-    [...txns || []].map((t) => ({ d: parseDate2(t.date), u: num2(t.units), sell: String(t.type || "").toUpperCase() !== "BUY" })).filter((t) => t.d && t.u > 0).sort((a, b) => a.d - b.d).forEach((t) => {
+    [...txns || []].map((t) => ({ d: parseDate2(t.date), u: num3(t.units), sell: String(t.type || "").toUpperCase() !== "BUY" })).filter((t) => t.d && t.u > 0).sort((a, b) => a.d - b.d).forEach((t) => {
       if (!t.sell) {
         lots.push({ d: t.d, u: t.u });
         return;
@@ -1849,12 +2015,12 @@ var CFGoals = (() => {
       (tx[k] || (tx[k] = [])).push(t);
     }
     const portValue = {};
-    for (const h of mfHoldings || []) if (num2(h.units) > 0) portValue[h.portfolioId] = (portValue[h.portfolioId] || 0) + num2(h.currentValue);
+    for (const h of mfHoldings || []) if (num3(h.units) > 0) portValue[h.portfolioId] = (portValue[h.portfolioId] || 0) + num3(h.currentValue);
     for (const h of mfHoldings || []) {
       const p = ports.get(h.portfolioId);
-      if (!p || !(num2(h.units) > 0) || !mine(p.ownerId)) continue;
+      if (!p || !(num3(h.units) > 0) || !mine(p.ownerId)) continue;
       const code = String(h.schemeCode || h.fundCode || ""), key = `mf:${h.portfolioId}::${code}`;
-      const value = num2(h.currentValue), cost = num2(h.investment), name = String(h.fundName || "").trim();
+      const value = num3(h.currentValue), cost = num3(h.investment), name = String(h.fundName || "").trim();
       const sub = p.portfolioName || "";
       const c = classifyRetirementHolding(h);
       const text = `${h.category || ""} ${name}`.toLowerCase();
@@ -1877,7 +2043,7 @@ var CFGoals = (() => {
       }
       avail -= keep(`${h.portfolioId}::${code}`, key, name, sub, avail);
       if (!(avail > 0)) continue;
-      const target = num2(h.targetAllocationPct), pv = portValue[h.portfolioId] || 0;
+      const target = num3(h.targetAllocationPct), pv = portValue[h.portfolioId] || 0;
       const over = target > 0 && pv > 0 ? Math.max(0, value - pv * target / 100) : 0;
       sources.push({
         key,
@@ -1889,7 +2055,7 @@ var CFGoals = (() => {
         gain: (value - cost) * (avail / (value || 1)),
         gainPct: cost > 0 ? (value - cost) / cost * 100 : null,
         // no all-time high on record (the server then sends 0% below) is not known, not "at its high"
-        below: "athNav" in h && !(num2(h.athNav) > 0) || h.belowATHPct == null || h.belowATHPct === "" ? null : num2(h.belowATHPct),
+        below: "athNav" in h && !(num3(h.athNav) > 0) || h.belowATHPct == null || h.belowATHPct === "" ? null : num3(h.belowATHPct),
         over: Math.min(over, avail),
         lt: lt != null ? lt : 0,
         reach: cls === "liquid" ? "next working day" : cls === "equity" ? "in 2 to 3 working days" : "in 1 to 2 working days"
@@ -1898,8 +2064,8 @@ var CFGoals = (() => {
     const sports = new Map((stockPortfolios || []).filter((p) => p.status !== "Inactive").map((p) => [p.portfolioId, p]));
     for (const s of stockHoldings || []) {
       const p = sports.get(s.portfolioId);
-      if (!p || !(num2(s.quantity) > 0) || !mine(p.ownerId)) continue;
-      const all = num2(s.currentValue), cost = num2(s.totalInvestment) || num2(s.avgBuyPrice) * num2(s.quantity);
+      if (!p || !(num3(s.quantity) > 0) || !mine(p.ownerId)) continue;
+      const all = num3(s.currentValue), cost = num3(s.totalInvestment) || num3(s.avgBuyPrice) * num3(s.quantity);
       const value = all - keep(`${s.portfolioId}::${s.symbol}`, `st:${s.portfolioId}::${s.symbol}`, s.companyName || s.symbol, p.portfolioName || "", all);
       if (!(value > 0)) continue;
       sources.push({
@@ -1921,7 +2087,7 @@ var CFGoals = (() => {
       if (i.status && i.status !== "Active" || !mine(i.familyMemberId)) continue;
       const type = String(i.investmentType || ""), name = i.investmentName || type;
       const key = `oi:${i.investmentId}`;
-      const value = num2(i.currentValue) - keep(i.investmentId, key, name, type, num2(i.currentValue));
+      const value = num3(i.currentValue) - keep(i.investmentId, key, name, type, num3(i.currentValue));
       if (!(value > 0)) continue;
       if (/cash|saving/i.test(type) || /sweep/i.test(type)) {
         sources.push({ key, kind: "cash", cls: "cash", name, sub: type, value, gain: 0, reach: "today" });
@@ -2400,50 +2566,6 @@ var CFGoals = (() => {
     });
   }
 
-  // src/utils/goalExtras.js
-  function readGoalExtras(settings) {
-    try {
-      const o = JSON.parse((settings == null ? void 0 : settings.GoalExtras) || "{}");
-      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
-    } catch (e) {
-      return {};
-    }
-  }
-  var defaultPayYears = (g) => /education/i.test(String((g == null ? void 0 : g.goalType) || "")) ? 4 : 1;
-  function payYearsOf(g, e) {
-    const n = Math.max(1, Math.round(Number(e == null ? void 0 : e.payYears) || 1));
-    return e && (e.picked || e.orig || n > 1) ? n : defaultPayYears(g);
-  }
-  function withGoalExtras(goalList, settings) {
-    if (!Array.isArray(goalList)) return goalList;
-    const ex = readGoalExtras(settings);
-    let changed = false;
-    const out = goalList.map((g) => {
-      const e = ex[g.goalId];
-      const repeatYears = Math.max(0, Math.round(Number(e == null ? void 0 : e.repeat) || 0)), payYears = payYearsOf(g, e);
-      const orig = (e == null ? void 0 : e.orig) && Number(e.orig.amount) > 0 ? { origAmount: Number(e.orig.amount), origPayYears: Math.max(1, Number(e.orig.payYears) || 1) } : {};
-      const asOf = (e == null ? void 0 : e.asOf) && /^\d{4}-\d{2}-\d{2}/.test(String(e.asOf)) ? { expenseAsOf: String(e.asOf).slice(0, 10) } : {};
-      if (!(repeatYears || payYears > 1 || orig.origAmount || asOf.expenseAsOf)) return g;
-      changed = true;
-      return __spreadValues(__spreadValues(__spreadProps(__spreadValues({}, g), { repeatYears, payYears }), orig), asOf);
-    });
-    return changed ? out : goalList;
-  }
-  function withGoalMembers(goalList, members) {
-    if (!Array.isArray(goalList)) return goalList;
-    const byName = {};
-    for (const m of members || []) {
-      const n = String(m.memberName || "").trim().toLowerCase();
-      if (n && m.memberId) byName[n] = m.memberId;
-      if (String(m.relationship || "").toLowerCase() === "self" && m.memberId && !byName.self) byName.self = m.memberId;
-    }
-    return goalList.map((g) => {
-      if (g.familyMemberId) return g;
-      const id = byName[String(g.familyMemberName || "").trim().toLowerCase()];
-      return id ? __spreadProps(__spreadValues({}, g), { familyMemberId: id }) : g;
-    });
-  }
-
   // src/utils/goalsCompute.js
   function readPoolChoice(settings) {
     try {
@@ -2472,7 +2594,12 @@ var CFGoals = (() => {
     const withGoal = new Set(goals.map((g) => String(g.familyMemberName || "").trim().toLowerCase()));
     const kidNames = people.filter((m) => /^(son|daughter)$/i.test(String(m.relationship || "").trim()) && !withGoal.has(String(m.memberName || "").trim().toLowerCase())).map((m) => m.memberName);
     const kidGoalNames = people.filter((m) => /^(son|daughter)$/i.test(String(m.relationship || "").trim()) && withGoal.has(String(m.memberName || "").trim().toLowerCase())).map((m) => m.memberName);
-    const items = poolItems({ mfPortfolios: mfP, mfHoldings, stockPortfolios: stP, stockHoldings, otherInvList, eqOf, choice, kidNames, kidGoalNames });
+    const rets = goals.filter((g) => g.goalType === "Retirement" && Number.isFinite(new Date(g.targetDate).getTime())), today = /* @__PURE__ */ new Date();
+    const retired = (owner) => {
+      const own = rets.filter((g) => nm(g.familyMemberName) && nm(g.familyMemberName) === nm(owner)), l = own.length ? own : rets;
+      return l.length > 0 && l.every((g) => new Date(g.targetDate) <= today);
+    };
+    const items = poolItems({ mfPortfolios: mfP, mfHoldings, stockPortfolios: stP, stockHoldings, otherInvList, eqOf, choice, kidNames, kidGoalNames, retired });
     const reserved = savedLinks || [];
     const setAside = readSetAside(settings);
     const ownerOf = (pid) => {
@@ -2679,7 +2806,7 @@ var CFGoals = (() => {
 
   // src/utils/moneyLent.js
   var DAY5 = 864e5;
-  var num3 = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
+  var num4 = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
   var isLent = (i) => /^money lent$/i.test(String((i == null ? void 0 : i.investmentType) || "").trim());
   function toDay(v) {
     if (!v) return null;
@@ -2715,19 +2842,19 @@ var CFGoals = (() => {
       d = {};
     }
     d = d && typeof d === "object" ? d : {};
-    const received = (Array.isArray(d.received) ? d.received : []).map((p) => ({ date: dayText(toDay(p == null ? void 0 : p.date)), amount: num3(p == null ? void 0 : p.amount) })).filter((p) => p.date && p.amount > 0);
+    const received = (Array.isArray(d.received) ? d.received : []).map((p) => ({ date: dayText(toDay(p == null ? void 0 : p.date)), amount: num4(p == null ? void 0 : p.amount) })).filter((p) => p.date && p.amount > 0);
     return __spreadProps(__spreadValues({}, d), {
       rateKind: ["year", "month"].includes(d.rateKind) ? d.rateKind : "none",
-      rate: num3(d.rate),
+      rate: num4(d.rate),
       backKind: ["once", "monthly"].includes(d.backKind) ? d.backKind : "open",
-      monthly: num3(d.monthly),
+      monthly: num4(d.monthly),
       received
     });
   }
-  var yearRate = (kind, rate) => kind === "month" ? num3(rate) * 12 : kind === "year" ? num3(rate) : 0;
+  var yearRate = (kind, rate) => kind === "month" ? num4(rate) * 12 : kind === "year" ? num4(rate) : 0;
   function lentNow(i, now = /* @__PURE__ */ new Date()) {
     const d = lentDyn(i), today = toDay(now);
-    const given = Math.max(0, num3(i == null ? void 0 : i.investedAmount));
+    const given = Math.max(0, num4(i == null ? void 0 : i.investedAmount));
     const givenOn = toDay(d.givenOn);
     const r = yearRate(d.rateKind, d.rate) / 100;
     const grow = (p, a, b) => !givenOn || !(r > 0) ? 0 : d.rateKind === "month" ? p * (r / 12) * monthsBetween(a, b) : p * r * (daysBetween(a, b) / 365);
@@ -2811,9 +2938,9 @@ var CFGoals = (() => {
   // src/utils/budget.js
   var BUDGET_KEY = "Budget";
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var num4 = (v) => Number(v) || 0;
+  var num5 = (v) => Number(v) || 0;
   function loanMonthsLeft(balance, emi, ratePct) {
-    const b = num4(balance), e = num4(emi), r = num4(ratePct) / 1200;
+    const b = num5(balance), e = num5(emi), r = num5(ratePct) / 1200;
     if (b <= 0 || e <= 0) return null;
     if (r <= 0) return Math.ceil(b / e);
     const x = 1 - r * b / e;
@@ -2822,13 +2949,13 @@ var CFGoals = (() => {
   function readBudget(settings) {
     try {
       const b = JSON.parse((settings == null ? void 0 : settings[BUDGET_KEY]) || "{}") || {};
-      const rows = (l) => Array.isArray(l) ? l.filter((r) => r && r.id && num4(r.amount) > 0) : [];
+      const rows = (l) => Array.isArray(l) ? l.filter((r) => r && r.id && num5(r.amount) > 0) : [];
       return { income: rows(b.income), expenses: rows(b.expenses) };
     } catch (e) {
       return { income: [], expenses: [] };
     }
   }
-  var perMonth = (r) => r.per === "year" ? num4(r.amount) / 12 : num4(r.amount);
+  var perMonth2 = (r) => r.per === "year" ? num5(r.amount) / 12 : num5(r.amount);
   var retireGoals = (goalList) => (goalList || []).filter((g) => g.goalType === "Retirement" && g.isActive !== false).map((g) => ({ who: g.familyMemberId || "", y: new Date(g.targetDate).getFullYear() })).filter((x) => x.y > 1900);
   function retireYearOf(goalList, now = /* @__PURE__ */ new Date()) {
     const ys = retireGoals(goalList).map((x) => x.y).filter((y) => y >= now.getFullYear());
@@ -2848,13 +2975,13 @@ var CFGoals = (() => {
     if (/^\d{4}$/.test(String(r.till || ""))) return y <= +r.till;
     return true;
   }
-  var goesOn = (till, retireYear) => till === "retire" ? false : /^\d{4}$/.test(String(till || "")) ? !!retireYear && +till > retireYear : true;
+  var goesOn = (till) => !(till === "retire" || /^\d{4}$/.test(String(till || "")));
   var WORK_COVER = /term|life/i;
   var PER_YEAR = { Monthly: 12, Quarterly: 4, "Half-Yearly": 2, "Half Yearly": 2, Annual: 1, Yearly: 1 };
-  function autoRows({ liabilityList, insurancePolicies, mfTransactions, mfHoldings, mfPortfolios, otherInvList, retireYear, now = /* @__PURE__ */ new Date() }) {
+  function autoRows({ liabilityList, insurancePolicies, mfTransactions, mfHoldings, mfPortfolios, otherInvList, now = /* @__PURE__ */ new Date() }) {
     const rows = [];
     for (const l of liabilityList || []) {
-      if (l.status === "Inactive" || l.status === "Closed" || !(num4(l.emiAmount) > 0)) continue;
+      if (l.status === "Inactive" || l.status === "Closed" || !(num5(l.emiAmount) > 0)) continue;
       const n = loanMonthsLeft(l.outstandingBalance, l.emiAmount, l.interestRate);
       const end = n == null || n === Infinity ? null : new Date(now.getFullYear(), now.getMonth() + n, 1);
       const fam = /^from family or friend$/i.test(String(l.liabilityType || "").trim());
@@ -2863,18 +2990,16 @@ var CFGoals = (() => {
         group: "emi",
         name: fam ? `Loan from ${l.lenderName || "family"}` : l.liabilityType || "Loan",
         sub: fam ? "Paid back monthly" : l.lenderName || "",
-        month: num4(l.emiAmount),
+        month: num5(l.emiAmount),
         till: end ? String(end.getFullYear()) : "always",
         endMonth: end ? end.getFullYear() * 12 + end.getMonth() : null,
         endText: end ? `until ${MON[end.getMonth()]} ${end.getFullYear()}` : "no end date at this EMI",
-        // after retiring: a loan that never ends at this EMI goes on; one that ends is taken to end before retiring when there
-        // is no retirement goal yet
-        after: !end || retireYear && end.getFullYear() > retireYear ? num4(l.emiAmount) : 0
+        after: !end ? num5(l.emiAmount) : 0
       });
     }
     for (const p of insurancePolicies || []) {
       if (p.status && p.status !== "Active") continue;
-      const yr = num4(p.premium) * (PER_YEAR[p.premiumFrequency] || 1);
+      const yr = num5(p.premium) * (PER_YEAR[p.premiumFrequency] || 1);
       if (!(yr > 0)) continue;
       const work = WORK_COVER.test(p.policyType || "");
       rows.push({
@@ -2891,12 +3016,12 @@ var CFGoals = (() => {
     let sipTotal = 0, sipN = 0;
     if (Array.isArray(mfHoldings)) {
       const off = new Set((mfPortfolios || []).filter((p) => p.status === "Inactive").map((p) => p.portfolioId));
-      const going = (withPortfolioSip(mfHoldings, mfPortfolios, mfTransactions) || []).filter((h) => !off.has(h.portfolioId) && num4(h.units) > 0 && num4(h.ongoingSIP) > 0);
-      sipTotal = going.reduce((t, h) => t + num4(h.ongoingSIP), 0);
+      const going = (withPortfolioSip(mfHoldings, mfPortfolios, mfTransactions) || []).filter((h) => !off.has(h.portfolioId) && num5(h.units) > 0 && num5(h.ongoingSIP) > 0);
+      sipTotal = going.reduce((t, h) => t + num5(h.ongoingSIP), 0);
       sipN = going.length;
     } else {
       const running = Object.values(detectSips(mfTransactions || []).funds || {}).filter((s) => s == null ? void 0 : s.running);
-      sipTotal = running.reduce((t, s) => t + num4(s.perMonth), 0);
+      sipTotal = running.reduce((t, s) => t + num5(s.perMonth), 0);
       sipN = running.length;
     }
     if (sipTotal > 0) rows.push({ key: "sip", group: "invest", name: "Mutual fund SIPs", sub: `${sipN} SIP${sipN === 1 ? "" : "s"} going in`, month: sipTotal, endText: "", after: 0 });
@@ -2911,13 +3036,13 @@ var CFGoals = (() => {
   function budgetTotals(b, auto, retireYear, now = /* @__PURE__ */ new Date(), { by = null, gone = null } = {}) {
     const sum = (l, f = (r) => r.month) => l.reduce((t, r) => t + f(r), 0);
     const live = (l) => l.filter((r) => isLive(r, retireYear, now, by) && !(gone && gone(r)));
-    const income = sum(live(b.income), perMonth);
-    const spend = sum(live(b.expenses), perMonth);
+    const income = sum(live(b.income), perMonth2);
+    const spend = sum(live(b.expenses), perMonth2);
     const emi = sum(auto.filter((r) => r.group === "emi"));
     const premium = sum(auto.filter((r) => r.group === "premium"));
     const invest = sum(auto.filter((r) => r.group === "invest"));
     const out = spend + emi + premium;
-    const after = sum(live(b.expenses).filter((r) => goesOn(r.till, retireYear)), perMonth) + sum(auto, (r) => r.after || 0);
+    const after = sum(live(b.expenses).filter((r) => goesOn(r.till)), perMonth2) + sum(auto, (r) => r.after || 0);
     const spare = income - out - invest;
     const cap = income * EMI_COMFORT - emi;
     const emiOk = income > 0 ? Math.max(0, Math.min(spare, cap)) : 0;
@@ -2958,11 +3083,15 @@ var CFGoals = (() => {
     const retireYear = retireYearOf(goalList, now), by = retireYears(goalList);
     const ids = members ? new Set(members.filter((m) => m.status !== "Inactive").map((m) => m.memberId)) : null;
     const gone = (r) => !!(ids && (r == null ? void 0 : r.member) && !ids.has(r.member));
-    const auto = autoRows({ liabilityList, insurancePolicies, mfTransactions, mfHoldings, mfPortfolios, otherInvList, retireYear, now });
+    const auto = autoRows({ liabilityList, insurancePolicies, mfTransactions, mfHoldings, mfPortfolios, otherInvList, now });
     const live = (r) => isLive(r, retireYear, now, by) && !gone(r);
+    const rets = (goalList || []).filter((g) => g.goalType === "Retirement" && g.isActive !== false && Number.isFinite(new Date(g.targetDate).getTime())).sort((x, y) => new Date(x.targetDate) - new Date(y.targetDate));
+    const first2 = rets.find((g) => new Date(g.targetDate) > now) || rets[rets.length - 1];
+    const need = first2 ? retireNeed({ b, auto, by, gone }, { from: first2.targetDate, who: first2.familyMemberId || "" }, now) : null;
     return {
       b,
       auto,
+      need,
       t: budgetTotals(b, auto, retireYear, now, { by, gone }),
       retireYear,
       by,
@@ -2979,7 +3108,8 @@ var CFGoals = (() => {
   var DAY_MS2 = 24 * 60 * 60 * 1e3;
 
   // src/utils/bucketCheck.js
-  function lastsYears(total, monthly2, inflation = 0.06, ret = 0.08) {
+  function lastsYears(total, monthly2, inflation = 0.06, ret = 0.08, at = null) {
+    if (at) return lastsAt(total, at, inflation, ret);
     if (!(monthly2 > 0)) return 99;
     const r = Math.pow(1 + ret, 1 / 12) - 1;
     let c = Math.max(0, Number(total) || 0), e = monthly2, m = 0;
@@ -2991,10 +3121,20 @@ var CFGoals = (() => {
     }
     return 60;
   }
+  function lastsAt(total, at, inflation, ret) {
+    const r = Math.pow(1 + ret, 1 / 12) - 1;
+    let c = Math.max(0, Number(total) || 0);
+    for (let m = 0; m < 720; m++) {
+      const e = at(m) * Math.pow(1 + inflation, Math.floor(m / 12));
+      if (e > 0 && c < e) return Math.round((m + c / e) / 12);
+      c = (c - e) * (1 + r);
+    }
+    return 60;
+  }
 
   // src/utils/safetyPlan.js
   var SAFETY_KEY = "SafetyPlan";
-  var num5 = (v) => Number(v) || 0;
+  var num6 = (v) => Number(v) || 0;
   var obj = (o) => o && typeof o === "object" && !Array.isArray(o) ? o : {};
   var FAMILY_PAPER = /^(pol|card|loan|stmt|acct):|^(property|will|marriage|ration)$/;
   function settle(docs, list = false) {
@@ -3069,7 +3209,7 @@ var CFGoals = (() => {
     if (/^from family or friend$/i.test(t.trim())) return `loan from ${String((l == null ? void 0 : l.lenderName) || "").trim() || "family"}`;
     return /^other$/i.test(t) ? `${(l == null ? void 0 : l.lenderName) || "Other"} loan` : [l == null ? void 0 : l.lenderName, t.toLowerCase()].filter(Boolean).join(" ");
   };
-  var isOpenLoan = (l) => !["Inactive", "Closed"].includes(l == null ? void 0 : l.status) && num5(l == null ? void 0 : l.outstandingBalance) > 0;
+  var isOpenLoan = (l) => !["Inactive", "Closed"].includes(l == null ? void 0 : l.status) && num6(l == null ? void 0 : l.outstandingBalance) > 0;
   var active = (list) => (list || []).filter((x) => x && x.status !== "Inactive");
   var DOC_TYPES = {
     adult: [
@@ -3216,7 +3356,7 @@ var CFGoals = (() => {
   var monthly = (1 + SAFE_RETURN) ** (1 / 12) - 1;
   var BANK_LOAN = /home|housing|car|vehicle|two.?wheeler|bike|education|student|personal|business|gold|property|mortgage|\blap\b/i;
   function loanChoice(l, cover, zero = false) {
-    const P = num5(l.outstandingBalance), E = num5(l.emiAmount), rate = num5(l.interestRate), i = rate / 1200;
+    const P = num6(l.outstandingBalance), E = num6(l.emiAmount), rate = num6(l.interestRate), i = rate / 1200;
     const name = loanName(l);
     const base = { id: l.liabilityId, name, type: l.liabilityType || "", P, rate, emi: E, member: l.familyMemberId || "" };
     if (cover === "yes") return __spreadProps(__spreadValues({}, base), { verdict: "insurer", why: "Its own loan cover pays it off: tell the bank and that insurer" });
@@ -3284,7 +3424,7 @@ var CFGoals = (() => {
     return 60;
   }
   function termPlan({ cover, loans, goalsShort, spend, income, sips, years = 15, series = null }) {
-    let left = num5(cover);
+    let left = num6(cover);
     const close = [];
     for (const d of loans || []) {
       if (d.verdict === "close" && left >= d.P) {
@@ -3293,27 +3433,27 @@ var CFGoals = (() => {
       }
     }
     const emiGone = [...close, ...(loans || []).filter((d) => d.verdict === "insurer")].reduce((t, d) => t + d.emi, 0);
-    const home = Math.max(0, num5(spend) - emiGone);
+    const home = Math.max(0, num6(spend) - emiGone);
     const idsOf = (list) => new Set(list.map((d) => d.id));
     const insurer = (loans || []).filter((d) => d.verdict === "insurer");
     const emisLeft = (y, ids) => Object.entries(y.emis || {}).reduce((t, [id, v]) => t + (ids.has(id) ? 0 : v), 0);
     const gaps = (ids) => series.map((y, k) => Math.max(0, (y.spend - y.income) * (1 + 0.06) ** k + emisLeft(y, ids)) * 12);
     const pv = (yearly) => yearly.reduce((t, v, k) => t + v / (1 + 0.08) ** (k + 1), 0);
-    const homeNeed = (series == null ? void 0 : series.length) ? pv(gaps(idsOf([...close, ...insurer]))) : presentValue(Math.max(0, home - num5(income)) * 12, years);
+    const homeNeed = (series == null ? void 0 : series.length) ? pv(gaps(idsOf([...close, ...insurer]))) : presentValue(Math.max(0, home - num6(income)) * 12, years);
     const forHome = Math.min(left, homeNeed);
     left -= forHome;
-    const goals = Math.min(left, Math.max(0, num5(goalsShort)));
+    const goals = Math.min(left, Math.max(0, num6(goalsShort)));
     left -= goals;
     const kept = forHome + left;
-    const topUp = Math.max(0, home + num5(sips) - num5(income));
+    const topUp = Math.max(0, home + num6(sips) - num6(income));
     const worth = (loans || []).filter((d) => d.verdict === "close");
-    const homeAll = Math.max(0, num5(spend) - [...worth, ...(loans || []).filter((d) => d.verdict === "insurer")].reduce((t, d) => t + d.emi, 0));
+    const homeAll = Math.max(0, num6(spend) - [...worth, ...(loans || []).filter((d) => d.verdict === "insurer")].reduce((t, d) => t + d.emi, 0));
     const allIds = idsOf([...worth, ...insurer]);
-    const homeNeedAll = (series == null ? void 0 : series.length) ? pv(gaps(allIds)) : presentValue(Math.max(0, homeAll - num5(income)) * 12, years);
+    const homeNeedAll = (series == null ? void 0 : series.length) ? pv(gaps(allIds)) : presentValue(Math.max(0, homeAll - num6(income)) * 12, years);
     const worthTotal = worth.reduce((t, d) => t + d.P, 0);
-    const needed = worthTotal + homeNeedAll + Math.max(0, num5(goalsShort));
+    const needed = worthTotal + homeNeedAll + Math.max(0, num6(goalsShort));
     return {
-      cover: num5(cover),
+      cover: num6(cover),
       close,
       closeTotal: close.reduce((t, d) => t + d.P, 0),
       goals,
@@ -3324,10 +3464,10 @@ var CFGoals = (() => {
       home,
       topUp,
       needed,
-      shortBy: Math.max(0, needed - num5(cover)),
+      shortBy: Math.max(0, needed - num6(cover)),
       worthTotal,
-      homeGapAll: Math.max(0, homeAll - num5(income)),
-      spare: Math.max(0, num5(income) - home - num5(sips)),
+      homeGapAll: Math.max(0, homeAll - num6(income)),
+      spare: Math.max(0, num6(income) - home - num6(sips)),
       emiGone,
       lasts: kept > 0 && home > 0 ? (series == null ? void 0 : series.length) ? lastsSeries(kept, series.map((y, k) => (y.spend * (1 + 0.06) ** k + emisLeft(y, idsOf([...close, ...insurer]))) * 12)) : lastsYears(kept, home, 0.06, 0.08) : 0
     };
@@ -3355,7 +3495,7 @@ var CFGoals = (() => {
   var isLife = (type) => ["term life", "life insurance", "term"].includes(String(type || "").toLowerCase());
 
   // src/utils/safetyModel.js
-  var num6 = (v) => Number(v) || 0;
+  var num7 = (v) => Number(v) || 0;
   var on = (x) => x && x.status !== "Inactive";
   var held = (x) => x && (!x.status || x.status === "Active");
   var SAFE_KINDS = /* @__PURE__ */ new Set(["cash", "fd-due", "liquid", "arbitrage", "debt", "fd-break"]);
@@ -3423,18 +3563,18 @@ var CFGoals = (() => {
     };
     const others = (otherInvList || []).filter(held);
     const pols = (insurancePolicies || []).filter((p) => (p.status || "Active") === "Active").map((p) => __spreadProps(__spreadValues({}, p), { em: emergencyOf(p) }));
-    const big = (a, b) => num6(b.sumAssured) - num6(a.sumAssured);
+    const big = (a, b) => num7(b.sumAssured) - num7(a.sumAssured);
     const health = pols.filter((p) => isHealth(p.policyType)).sort(big);
-    const healthCover = health.reduce((t2, p) => t2 + num6(p.sumAssured), 0);
+    const healthCover = health.reduce((t2, p) => t2 + num7(p.sumAssured), 0);
     const healthLow = healthCover > 0 && healthCover < HEALTH_LOW;
     const term = pols.filter((p) => isLife(p.policyType)).sort(big);
     const goals = (plan == null ? void 0 : plan.goals) || [];
     const efp = goals.find((p) => p.goal.goalType === "Emergency Fund");
-    const ef = efp ? { has: Math.max(0, Math.min(num6(efp.has), num6(efp.target))), target: num6(efp.target), name: efp.goal.goalName } : null;
+    const ef = efp ? { has: Math.max(0, Math.min(num7(efp.has), num7(efp.target))), target: num7(efp.target), name: efp.goal.goalName } : null;
     const all = allGoalsToday(goals);
     const goalsShort = Math.max(0, all.need - all.has);
     const equityGoals = all.rows.filter((r) => r.eq > 1e3 && r.p.goal.goalType !== "Emergency Fund").sort((a, b) => b.eq - a.eq).map((r) => r.p.goal.goalName);
-    const shortGoals = all.rows.map((r) => ({ name: r.p.goal.goalName, short: Math.max(0, r.need - Math.min(num6(r.p.has), r.need)), ef: r.p.goal.goalType === "Emergency Fund", ret: !!r.p.isRet })).filter((g) => g.short > 1e3).sort((a, b) => b.short - a.short);
+    const shortGoals = all.rows.map((r) => ({ name: r.p.goal.goalName, short: Math.max(0, r.need - Math.min(num7(r.p.has), r.need)), ef: r.p.goal.goalType === "Emergency Fund", ret: !!r.p.isRet })).filter((g) => g.short > 1e3).sort((a, b) => b.short - a.short);
     const owners = resolvePortfolioOwners(mfPortfolios, investmentAccounts, members);
     const locked = lockedValues(__spreadValues(__spreadValues({}, (pool == null ? void 0 : pool.aside) || {}), (pool == null ? void 0 : pool.held) || {}), goalList || []);
     const src = moneySources({
@@ -3460,7 +3600,7 @@ var CFGoals = (() => {
     const addSip = (who, v) => {
       if (v > 0) sipBy[who || "family"] = (sipBy[who || "family"] || 0) + v;
     };
-    for (const h of withPortfolioSip(mfHoldings, mfPortfolios, mfTransactions) || []) if (num6(h.units) > 0 && h.portfolioId in ownerOf) addSip(ownerOf[h.portfolioId], num6(h.ongoingSIP));
+    for (const h of withPortfolioSip(mfHoldings, mfPortfolios, mfTransactions) || []) if (num7(h.units) > 0 && h.portfolioId in ownerOf) addSip(ownerOf[h.portfolioId], num7(h.ongoingSIP));
     for (const i of others) if (CONTRIB_TYPES_RE.test(i.investmentType || "") && !/^(epf|vpf)\b/i.test(i.investmentType || "")) addSip(i.familyMemberId, monthlyContribution(i));
     const sipAll = Object.values(sipBy).reduce((t2, v) => t2 + v, 0);
     const t = budget.t;
@@ -3468,12 +3608,12 @@ var CFGoals = (() => {
     const incomeBy = {};
     let incomeAll = 0;
     for (const r of liveIncome) {
-      const v = perMonth(r);
+      const v = perMonth2(r);
       incomeAll += v;
       if (EARNED.has(r.kind) && r.member) incomeBy[r.member] = (incomeBy[r.member] || 0) + v;
     }
     const unknownWhose = liveIncome.filter((r) => EARNED.has(r.kind) && !r.member).length;
-    const unknownIncome = liveIncome.filter((r) => EARNED.has(r.kind) && !r.member).reduce((t2, r) => t2 + perMonth(r), 0);
+    const unknownIncome = liveIncome.filter((r) => EARNED.has(r.kind) && !r.member).reduce((t2, r) => t2 + perMonth2(r), 0);
     const earners = people.filter((m) => incomeBy[m.memberId] > 0).map((m) => {
       const own = incomeBy[m.memberId], rest2 = incomeAll - own - unknownIncome;
       const pause = Math.min(sipAll, Math.max(0, t.out + sipAll - rest2));
@@ -3513,7 +3653,7 @@ var CFGoals = (() => {
       var _a2;
       const sum2 = (l) => l.reduce((t2, r) => {
         const e = lineEnd(r);
-        return t2 + (e === -Infinity ? 0 : perMonth(r) * part(e, k));
+        return t2 + (e === -Infinity ? 0 : perMonth2(r) * part(e, k));
       }, 0);
       let spend = sum2(budget.b.expenses);
       const emis = {};
@@ -3527,7 +3667,7 @@ var CFGoals = (() => {
     const terms = Object.entries(byWho).map(([key, ps]) => {
       var _a2, _b2;
       const p = ps[0] || null, who = p ? whoOf(p) : key;
-      const cover = ps.reduce((t2, x) => t2 + num6(x.sumAssured), 0);
+      const cover = ps.reduce((t2, x) => t2 + num7(x.sumAssured), 0);
       const lifePrem = ps.reduce((t2, x) => t2 + premOf(x), 0);
       const rest2 = incomeAll - (incomeBy[who] || 0) - unknownIncome, restSips = sipAll - (sipBy[who] || 0);
       const mine = new Set(Object.keys(ownerOf).filter((id) => ownerOf[id] === who));
@@ -3550,7 +3690,7 @@ var CFGoals = (() => {
         }, who, mine);
         const all2 = allGoalsToday(((_b2 = (_a2 = computeGoalsPlan(d2, computeGoalPool(d2))) == null ? void 0 : _a2.plan) == null ? void 0 : _b2.goals) || []);
         short = Math.max(0, all2.need - all2.has);
-        shortList = all2.rows.map((r) => ({ name: r.p.goal.goalName, short: Math.max(0, r.need - Math.min(num6(r.p.has), r.need)) })).filter((g) => g.short > 1e3).sort((a, b) => b.short - a.short);
+        shortList = all2.rows.map((r) => ({ name: r.p.goal.goalName, short: Math.max(0, r.need - Math.min(num7(r.p.has), r.need)) })).filter((g) => g.short > 1e3).sort((a, b) => b.short - a.short);
       }
       const years = budget.retireYear ? Math.max(5, budget.retireYear - now.getFullYear()) : 15;
       const mineLoans = loanChoices(liabilityList, s.loans, who);
@@ -3564,7 +3704,7 @@ var CFGoals = (() => {
         years,
         series: seriesFor(who, new Set(ps.map((x) => `ins:${x.policyId}`)), years)
       });
-      const passes = others.filter((i) => i.familyMemberId === who && /^(epf|vpf|nps)\b/i.test(i.investmentType || "") && num6(i.currentValue) > 0);
+      const passes = others.filter((i) => i.familyMemberId === who && /^(epf|vpf|nps)\b/i.test(i.investmentType || "") && num7(i.currentValue) > 0);
       const next = people.find((m) => m.memberId !== who && !isKid(m) && incomeBy[m.memberId] > 0);
       const companies = [...new Set(ps.map((x) => x.company || x.policyName).filter(Boolean))];
       return {
@@ -3589,9 +3729,9 @@ var CFGoals = (() => {
         untilYear: now.getFullYear() + years
       };
     });
-    const val = (x) => num6(x.currentValue);
+    const val = (x) => num7(x.currentValue);
     const mfVal = {};
-    for (const h of mfHoldings) if (num6(h.units) > 0) mfVal[h.portfolioId] = (mfVal[h.portfolioId] || 0) + num6(h.currentValue);
+    for (const h of mfHoldings) if (num7(h.units) > 0) mfVal[h.portfolioId] = (mfVal[h.portfolioId] || 0) + num7(h.currentValue);
     const accounts = {};
     for (const p of owners) {
       const v = mfVal[p.portfolioId] || 0;
@@ -3604,7 +3744,7 @@ var CFGoals = (() => {
     }
     const mf = Object.values(accounts).sort((a, b) => b.value - a.value);
     const stocks = (stockPortfolios || []).filter(on).map((p) => {
-      const hs = (stockHoldings || []).filter((h) => h.portfolioId === p.portfolioId && num6(h.quantity) > 0);
+      const hs = (stockHoldings || []).filter((h) => h.portfolioId === p.portfolioId && num7(h.quantity) > 0);
       return { key: p.portfolioId, name: p.investmentAccountName || p.portfolioName || "Demat", who: p.ownerId, n: hs.length, value: hs.reduce((t2, h) => t2 + val(h), 0) };
     }).filter((x) => x.value >= 1);
     const bankRows = (banks || []).filter((b) => b && b.status !== "Inactive").map((b) => ({ key: b.accountId, name: b.bankName || b.accountName, branch: b.branchName || "", type: b.accountType || "", who: b.memberId }));
@@ -3629,7 +3769,7 @@ var CFGoals = (() => {
       owe,
       lent,
       have: sum(mf, (x) => x.value) + sum(stocks, (x) => x.value) + sum(others, val),
-      owes: sum(owe, (l) => num6(l.outstandingBalance)),
+      owes: sum(owe, (l) => num7(l.outstandingBalance)),
       ask: (i) => {
         var _a2, _b2;
         return placeAsk(i) && !String(((_a2 = s.where) == null ? void 0 : _a2[i.investmentId]) || "").trim() && ((_b2 = s.knows) == null ? void 0 : _b2[i.investmentId]) !== "yes" ? placeAsk(i) : "";
@@ -3682,7 +3822,7 @@ var CFGoals = (() => {
   }
 
   // src/server/safetyForEmail.js
-  var num7 = (v) => Number(v) || 0;
+  var num8 = (v) => Number(v) || 0;
   var L2 = (n) => formatINR(Math.round(n || 0));
   var grouped = (n) => {
     const s = String(Math.round(Math.abs(n || 0))), last = s.slice(-3), head = s.slice(0, -3);
@@ -3921,7 +4061,7 @@ var CFGoals = (() => {
       const w = id ? who(id) : "";
       return w && !String(name || "").toLowerCase().includes(first(m.nameOf(id)).toLowerCase()) ? w : "";
     };
-    const v = (i) => num7(i.currentValue);
+    const v = (i) => num8(i.currentValue);
     const where = (i) => {
       var _a;
       return String(((_a = m.s.where) == null ? void 0 : _a[i.investmentId]) || "").trim();
@@ -3939,7 +4079,7 @@ var CFGoals = (() => {
         const md = new Date(d.maturityDate);
         return isNaN(md.getTime()) ? t : `Matures ${day(md)}`;
       }
-      if (num7(d.weightGrams) > 0) return `${d.weightGrams} g${d.purity ? `, ${d.purity}` : ""}`;
+      if (num8(d.weightGrams) > 0) return `${d.weightGrams} g${d.purity ? `, ${d.purity}` : ""}`;
       return t;
     };
     const other = (i) => ({
@@ -3977,7 +4117,7 @@ var CFGoals = (() => {
         const sub = famLoan(l) ? (() => {
           const s = loanNow(l);
           return [String(s.dyn.relation || "").trim(), dueWords(s), s.rate > 0 ? `${s.rate}% a year` : "no interest", String(s.dyn.phone || "").trim()].filter(Boolean).join(" · ");
-        })() : [num7(l.interestRate) > 0 && `${l.interestRate}%`, num7(l.emiAmount) > 0 && `EMI ${rs(l.emiAmount)}`, (d == null ? void 0 : d.months) && (Math.round(d.months / 12) < 1 ? "under a year left" : `about ${yearsText(d.months)} left`)].filter(Boolean).join(" · ");
+        })() : [num8(l.interestRate) > 0 && `${l.interestRate}%`, num8(l.emiAmount) > 0 && `EMI ${rs(l.emiAmount)}`, (d == null ? void 0 : d.months) && (Math.round(d.months / 12) < 1 ? "under a year left" : `about ${yearsText(d.months)} left`)].filter(Boolean).join(" · ");
         return { title: upper(loanName(l)), who: l.familyMemberId ? who(l.familyMemberId) : "", sub, value: L2(l.outstandingBalance), tone: "ro" };
       }))
     ].filter(Boolean);
@@ -4072,7 +4212,7 @@ var CFGoals = (() => {
     };
     out.sig = JSON.stringify([
       out.contacts,
-      m.health.concat(m.term).map((p) => [p.policyId, p.company, p.policyNumber, p.nominee, num7(p.sumAssured), p.em.helpline, p.em.agentPhone, p.em.papersAt]),
+      m.health.concat(m.term).map((p) => [p.policyId, p.company, p.policyNumber, p.nominee, num8(p.sumAssured), p.em.helpline, p.em.agentPhone, p.em.papersAt]),
       (d.liabilityList || []).filter((l) => l.status !== "Closed" && l.status !== "Inactive").map((l) => [l.liabilityId, l.liabilityType, l.lenderName]),
       m.s.places,
       ((_c = m.s.folder) == null ? void 0 : _c.id) || "",

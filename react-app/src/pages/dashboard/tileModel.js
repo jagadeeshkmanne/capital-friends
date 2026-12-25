@@ -100,10 +100,12 @@ export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, act
     : { value: L(data.totalLiabilities), short: L(data.totalLiabilities), sub: loanSub, neg: true })
 
   const t = budget.t || {}
+  // everyone has retired: what the home spends above its income comes out of savings, as planned
+  const retPlans = (goals.plans || []).filter((p) => p.isRet), fromSavings = retPlans.length > 0 && retPlans.every((p) => p.years <= 0)
   const income = tile('income', 'HandCoins', '#fbbf24', 'Income & expenses', 'Income', '/accounts/budget', !budget.has || !(t.income > 0 || t.out > 0)
     ? { value: 'Not added', short: 'Add', sub: 'Monthly income and spending', muted: true }
     : { value: t.income > 0 ? `${L(t.income)} in a month` : 'No income added', short: t.income > 0 ? L(t.income) : 'Add',
-        sub: `Spends ${L(t.out)}${t.income > 0 ? ` · ${t.spare >= 0 ? `${L(t.spare)} left` : `${L(-t.spare)} short`}` : ''}`, tone: t.income > 0 && t.spare < 0 ? 'warn' : '' })
+        sub: `Spends ${L(t.out)}${t.income > 0 ? ` · ${t.spare >= 0 ? `${L(t.spare)} left` : `${L(-t.spare)} ${fromSavings ? 'from savings' : 'short'}`}` : ''}`, tone: t.income > 0 && t.spare < 0 && !fromSavings ? 'warn' : '' })
 
   const todoN = (plan.items || []).length
   const safety = tile('safety', 'ShieldPlus', '#34d399', 'Safety plan', 'Safety plan', todoN ? '/accounts/safety?tab=act' : '/accounts/safety', !plan.ready
@@ -132,11 +134,12 @@ export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, act
   const all = allGoalsToday(plans)
   const step = (goals.todo?.steps || []).find((s) => s.t === 'short')
   const shortAll = all.short > 1000
+  const onlyRet = shortAll && plans.every((p) => (p.isRet && p.years <= 0) || !(goalStatus(p, now).short > 1000))   // no salary to add money from
   const coverAll = all.need > 0 ? Math.min(100, Math.floor((all.has / all.need) * 100)) : 100
   const goalsT = tile('goals', 'Target', '#f472b6', 'All goals', 'All goals', '/goals', !plans.length
     ? { value: 'No goals yet', short: 'Add', sub: 'Education, a home, retirement', muted: true }
     : { value: `${L(all.has)} of ${L(all.need)}`, short: shortAll ? `${coverAll}%` : 'On track',
-        sub: step ? (step.sip > 0 ? `${L(step.sip)} a month more in SIPs` : `Add ${L(step.lump)} once`) : shortAll ? `${L(all.short)} short` : 'All they need today',
+        sub: step && onlyRet ? `Retirement is ${L(all.short)} short` : step ? (step.sip > 0 ? `${L(step.sip)} a month more in SIPs` : `Add ${L(step.lump)} once`) : shortAll ? `${L(all.short)} short` : 'All they need today',
         tone: shortAll ? 'warn' : 'up' })
 
   const one = (p) => {

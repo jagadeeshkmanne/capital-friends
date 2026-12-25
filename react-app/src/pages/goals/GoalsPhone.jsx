@@ -15,6 +15,7 @@ import { allGoalsToday } from '../../utils/familyRoad'
 import { RetirementActions, useRetirementDueIds } from './RetirementBucketsPage'
 import Modal from '../../components/Modal'
 import { GoalActionCards, useGoalActionCount } from './GoalActions'
+import CountIncome from './CountIncome'
 import PhoneTabs from '../../phone/PhoneTabs'
 
 const left = (p) => (p.goal?.goalType === 'Emergency Fund' ? 'needed any time' : p.isRet && p.years <= 0 ? 'retired' : p.years <= 0 ? 'date reached' : p.years < 1 ? `${Math.max(1, Math.round(p.years * 12))} mo left` : `${Math.round(p.years * 2) / 2} yrs left`)
@@ -145,6 +146,7 @@ function GoalsRoot({ plan, todo, pool, shown, ctx, onAdd, onEditList, onMoney, o
         <AllGoalsCard all={all} todo={todo} extra={extra} extraEq={extraEq} spare={plan?.spareSip || 0} fam={fam} nMonth={nToDo} shortStep={shortStep} onSteps={() => setTab('steps')}
           firstTodo={steps.length ? `Rebalance: move ${moveText(steps)}` : shortStep ? '' : ready.length ? 'Money is ready to withdraw' : retDue.length ? `${mt(live.find((p) => p.goal.goalId === retDue[0])?.goal.goalName || 'Retirement')}: move money between its buckets` : ''} />
       </div>
+      <div className="mt-2 empty:hidden"><CountIncome /></div>
       {asideNow > 1000 && <div className="mt-2 px-1 text-[12.5px] text-[var(--ion-color-medium)]">Kept for goals whose date is reached: <b className="text-[var(--ion-text-color)]">{L(asideNow)}</b></div>}
       {/* the goals' money: which investments count for them (stands out, like Install app) */}
       <button type="button" onClick={onMoney} className="cf-hl-row ion-activatable relative mt-2 flex w-full items-center gap-3 overflow-hidden px-3.5 py-2.5 text-left">
@@ -296,6 +298,8 @@ function GoalScreen({ p, ctx, todo, onEdit }) {
           </div>
           {retired && <div className="g2"><style>{GOALS_HOME_CSS}</style><div className="g2-stats mt-2.5"><RetirementActions goal={g} slot="stat" /></div></div>}
         </div>
+
+        {p.isRet && <div className="mt-2 empty:hidden"><CountIncome goalId={g.goalId} /></div>}
 
         {/* what to do now: everything for this goal in one place */}
         {nAct > 0 && <IonListHeader className="!pl-1 mt-1"><IonLabel className="cf-group">Action required · {nAct}</IonLabel></IonListHeader>}

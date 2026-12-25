@@ -14,6 +14,12 @@ import { readBudget, retireYearOf, linesToCheck } from '../utils/budget'
 import { isLent, lentNow, dateText, dayText, rupees, isFamilyLoan, loanNow } from '../utils/moneyLent'
 import { isHeld } from '../utils/held'
 import { checkItems, checkDue } from '../utils/quarterlyCheck'
+import { useBudget } from './useBudget'
+import { EARNED } from '../utils/budget'
+import { readGoalExtras, retPayOf } from '../utils/goalExtras'
+import { goalWithIncome } from '../utils/retireNeed'
+import { goalStatus } from '../utils/goalStatus'
+import { retiredShort } from '../utils/bucketCheck'
 
 const DAY = 24 * 60 * 60 * 1000
 const SNOOZE_KEY = 'ActionSnooze'    // Settings: { itemKey: until (ms) }, so a snooze holds on every device and for the family
@@ -68,6 +74,7 @@ function useComputeActionItems() {
   const { plan: goalsPlan, todo: goalsTodo } = useGoalsPlan()
   const bucketItems = useBucketActions()   // retirement bucket steps; it also keeps the daily email's copy up to date
   const mt = useMaskText()
+  const budget = useBudget()
 
   return useMemo(() => {
     const mine = (items, key) => (selectedMember === 'all' ? items : items.filter((i) => i[key] === selectedMember))
@@ -99,6 +106,8 @@ function useComputeActionItems() {
         ['ins:health', 'Health', 'healthIns', 'health', 'A hospital stay without cover can wipe out years of savings.'],
       ]) {
         if (policies.some((p) => p.policyType === type) || said(q) === 'yes') continue
+        // nobody earns from work any more (retired: rent, a pension): there is no income for term life to replace
+        if (key === 'ins:term' && budget?.b?.income?.length > 0 && !budget.b.income.some((r) => EARNED.has(r.kind) && budget.live(r))) continue
         add('insurance', 'todo', 2, key, answered && said(q)
           ? { title: `No ${what} insurance`, description: why, action: 'Add policy', to: '/accounts/insurance', fixed: true }
           : { title: `Add your ${what} insurance`, description: `No ${what} policy in the app yet. ${why}`, action: 'Add policy', to: '/accounts/insurance', fixed: true })
@@ -162,7 +171,22 @@ function useComputeActionItems() {
     // the goals share one pot of money and SIPs, so what is missing is one amount for all of them (Goals → Add money),
     // not a line per goal
     const addMoney = (goalsTodo?.steps || []).find((st) => st.t === 'short')
-    if (addMoney && (selectedMember === 'all' || (addMoney.goals || []).some(forMember))) {
+    // only a retired goal is short: there is no salary to add money from, so it says how long the money lasts
+    const shortNow = (goalsPlan?.goals || []).filter((p) => (goalStatus(p).short || 0) > 1000)
+    const ret = addMoney && shortNow.length > 0 && shortNow.every((p) => p.isRet && p.years <= 0) ? retiredShort(shortNow[0]) : null
+    // rent or a pension that a retirement goal does not count yet (the Goals page asks, one tap)
+    const ex = readGoalExtras(settings), rets = (goalList || []).filter((g) => g.goalType === 'Retirement' && g.isActive !== false)
+    for (const g of rets.filter(forMember)) {
+      const f = goalWithIncome(g, ex[g.goalId], budget, { incUsed: rets.filter((x) => x !== g).reduce((t, x) => t + (retPayOf(x, ex[x.goalId])?.inc || 0), 0) })
+      if (!f) continue
+      add('goals', 'alert', 2, `goal:count-income:${g.goalId}`, f.inc > 0
+        ? { title: `Count your ${/rent/i.test(f.incNames.join(' ')) ? 'rent' : /pension/i.test(f.incNames.join(' ')) ? 'pension' : 'other income'} in ${g.goalName}`, description: `${formatINR(f.inc)} a month keeps coming, so savings pay ${formatINR(f.pay)}, not ${formatINR(f.was.pay)}.${f.target > 0 ? ` The goal becomes ${formatINR(f.target)} instead of ${formatINR(f.was.target)}.` : ''}`, action: 'Count it', to: '/goals' }
+        : { title: `${g.goalName}: count what ends later`, description: `An EMI or school fees should count only while they last. The goal becomes ${formatINR(f.target)} instead of ${formatINR(f.was.target)}.`, action: 'Count it', to: '/goals' })
+      break
+    }
+    if (addMoney && ret && shortNow.some((p) => forMember(p.goal))) {
+      add('goals', 'alert', 3, 'goal:add-money', { title: 'Retirement is below its goal', description: `${ret.lasts}.${ret.none ? '' : ` About ${formatINR(ret.less)} a month less spending, or more income, closes the gap.`}`, action: 'What helps', to: '/goals?tab=month' })
+    } else if (addMoney && (selectedMember === 'all' || (addMoney.goals || []).some(forMember))) {
       add('goals', 'alert', 3, 'goal:add-money', { title: 'Your goals need more money', description: `All goals together: ${formatINR(Math.round(addMoney.lump))} once${addMoney.sip > 0 ? `, or ${formatINR(Math.round(addMoney.sip))} more a month in SIPs` : ''}.`, action: 'See options', to: '/goals?tab=month' })
     }
 
@@ -230,7 +254,7 @@ function useComputeActionItems() {
     return out
       .sort((a, b) => a.r - b.r || (a.kind === b.kind ? 0 : a.kind === 'todo' ? -1 : 1) || GROUP_AT[a.group] - GROUP_AT[b.group])
       .map((it) => ({ ...it, title: mt(it.title), description: mt(it.description || '') }))
-  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt])
+  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt, budget])
 }
 
 /** Snoozes, saved in Settings (one JSON value): a snoozed item leaves Home, the bell and the list until its date,

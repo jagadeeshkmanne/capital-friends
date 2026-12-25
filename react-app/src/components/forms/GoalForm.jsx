@@ -1,4 +1,5 @@
-import { readGoalExtras, REPEAT_OPTIONS, PAY_OPTIONS, payYearsOf, defaultPayYears } from '../../utils/goalExtras'
+import { readGoalExtras, REPEAT_OPTIONS, PAY_OPTIONS, payYearsOf, defaultPayYears, retPayOf } from '../../utils/goalExtras'
+import { retireNeed, retirementTarget, payForLife, payAt, extraOf, monthIndex, untilText } from '../../utils/retireNeed'
 import { getSWR, LIFE_EXPECTANCY } from '../../utils/retirementSwr'
 import { useState, useMemo, useEffect } from 'react'
 import { ChevronRight, ChevronLeft, Target, DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Info } from 'lucide-react'
@@ -103,7 +104,7 @@ function retirementAgeAtDate(dob, targetDate) {
 function BudgetHint({ budget, type, value, onUse }) {
   if (type !== 'Retirement' && type !== 'Emergency Fund') return null
   const n = budgetFor(budget, type)
-  const what = type === 'Retirement' ? 'what carries on after you retire' : 'what you spend a month, EMIs and premiums included'
+  const what = type === 'Retirement' ? 'what you will spend every month for life' : 'what you spend a month, EMIs and premiums included'
   const text = (v) => (v < 100000 ? `₹${v.toLocaleString('en-IN')}` : formatINR(v))
   if (!n) return <p className="text-xs text-[var(--text-dim)] mt-1">Tip: add your income and expenses (Family → Income & expenses) and this fills in by itself.</p>
   if (String(n) === String(value)) return <p className="text-xs text-[var(--text-muted)] mt-1">From your Income & expenses: {what}. Change it if you like.</p>
@@ -113,14 +114,58 @@ function BudgetHint({ budget, type, value, onUse }) {
   )
 }
 
+const rs = (v) => (v < 100000 ? `₹${Math.round(v).toLocaleString('en-IN')}` : formatINR(v))
+
+/** Retirement: rent or a pension pays part of the month, so savings pay only the rest */
+function RetIncomeField({ value, onChange, need, left, error }) {
+  const names = (need?.incNames || []).slice(0, 2).join(', ')
+  return (
+    <FormField label="Rent or pension that keeps coming" error={error}>
+      <FormInput type="number" value={value} onChange={onChange} placeholder="a month, e.g., 12000" />
+      {left > 0 && String(left) !== String(value) ? (
+        <p className="text-xs text-[var(--text-muted)] mt-1">Your Income & expenses says {rs(left)} a month{names ? ` (${names})` : ''}.{' '}
+          <button type="button" className="font-semibold text-[#5fe0bd] hover:underline" onClick={() => onChange(String(left))}>Count {rs(left)}</button></p>
+      ) : left > 0 ? <p className="text-xs text-[var(--text-muted)] mt-1">From your Income & expenses{names ? `: ${names}` : ''}.</p>
+        : <p className="text-xs text-[var(--text-dim)] mt-1">Rent, a pension, family support. Not interest on your own savings: that comes from the same money.</p>}
+    </FormField>
+  )
+}
+
+/** ... and what that leaves for savings to pay, with the lines that end later (school fees until 2032) */
+function RetPaysLine({ ret, lines, on, onToggle }) {
+  if (!ret || !(ret.spend > 0)) return null
+  const later = lines.filter((x) => x.amount > 0), helps = lines.filter((x) => x.amount < 0)
+  const say = (l) => l.slice(0, 3).map((x) => `${x.name} ${rs(Math.abs(x.amount))} a month ${untilText(x.end)}`).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : '')
+  return (
+    <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.07] px-3 py-2.5 space-y-1.5">
+      <p className="text-[13px] text-[var(--text-secondary)]">{ret.inc > 0 ? <>{rs(ret.spend)} spent − {rs(ret.inc)} coming in = </> : null}<b className="text-[var(--text-primary)]">{ret.pay > 0 ? `your savings pay ${rs(ret.pay)} a month` : 'your savings pay nothing for life'}</b>{on && ret.now !== ret.pay ? `, ${rs(ret.now)} at first` : ''}</p>
+      {lines.length > 0 && (
+        <label className="flex items-start gap-2 text-xs text-[var(--text-muted)] cursor-pointer">
+          <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} className="mt-0.5 w-4 h-4 accent-emerald-600" />
+          <span>Count what ends later, only while it lasts: {[later.length ? say(later) : '', helps.length ? `${say(helps)} coming in` : ''].filter(Boolean).join('; ')}{on && Math.abs(ret.extra) >= 1000 ? <b className="text-[var(--text-secondary)]"> ({ret.extra > 0 ? '+' : '−'}{formatINR(Math.abs(ret.extra))} in all)</b> : ''}</span>
+        </label>
+      )}
+    </div>
+  )
+}
+
 export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingContent, defaultType, live, submitLabel, pooled = false }) {
   const { mv } = useMask()
   const isEdit = !!initial
-  const { activeMembers, settings } = useData()
+  const { activeMembers, settings, goalList } = useData()
   // Income & expenses: a new retirement or emergency fund goal starts from it (always editable)
   const budget = useBudget()
   // repeats / paid over years (kept in Settings → GoalExtras, see utils/goalExtras.js)
   const initEx = (initial?.goalId && readGoalExtras(settings)[initial.goalId]) || {}
+  // a retirement goal's monthly amount as it was made: spending, rent / pension taken off, lines that end later
+  const initPay = initial ? retPayOf(initial, initEx) : null
+  // rent and pension from Income & expenses, less what another retirement goal (the other parent's) already counts
+  const incLeft = (need) => {
+    const all = readGoalExtras(settings)
+    const used = (goalList || []).filter((g) => g.goalType === 'Retirement' && g.isActive !== false && g.goalId !== initial?.goalId).reduce((t, g) => t + (retPayOf(g, all[g.goalId])?.inc || 0), 0)
+    return Math.max(0, (need?.inc || 0) - used)
+  }
+  const incNow = (type) => (type === 'Retirement' && budget?.started ? incLeft(retireNeed(budget)) : 0)
   const [repeat, setRepeat] = useState(String(initEx.repeat || 0))
   // an education goal starts at "Over 4 years" (college fees are paid a year at a time); any goal can change it
   const [payYears, setPayYears0] = useState(String(initial ? payYearsOf(initial, initial.goalId && readGoalExtras(settings)[initial.goalId]) : defaultPayYears({ goalType: defaultType })))
@@ -181,7 +226,9 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
         priority: initial.priority || 'Medium',
         notes: initial.notes || '',
         // Retirement / Emergency specific
-        monthlyExpenses: (initial.monthlyExpenses || '').toString(),
+        monthlyExpenses: ((initPay ? initPay.spend : initial.monthlyExpenses) || '').toString(),
+        otherIncome: initPay?.inc ? String(initPay.inc) : '',
+        withLater: !!initPay?.some?.length,
         emergencyMonths: (initial.emergencyMonths || 6).toString(),
         // Retirement age
         retirementAge: (storedRetirementAge || initial.retirementAge || '').toString(),
@@ -205,6 +252,8 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
       priority: 'Medium',
       notes: '',
       monthlyExpenses: budgetFor(budget, defaultType) ? String(budgetFor(budget, defaultType)) : '',
+      otherIncome: incNow(defaultType) ? String(incNow(defaultType)) : '',
+      withLater: true,
       emergencyMonths: '6',
       retirementAge: '60',
       dob: '',
@@ -224,7 +273,8 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
     setForm((f) => {
       const was = budgetFor(budget, f.goalType), now = budgetFor(budget, v)
       const auto = !isEdit && (!f.monthlyExpenses || (was && f.monthlyExpenses === String(was)))
-      return { ...f, goalType: v, monthlyExpenses: auto ? (now ? String(now) : '') : f.monthlyExpenses }
+      const wasInc = incNow(f.goalType), nowInc = incNow(v), autoInc = !isEdit && (!f.otherIncome || (wasInc && f.otherIncome === String(wasInc)))
+      return { ...f, goalType: v, monthlyExpenses: auto ? (now ? String(now) : '') : f.monthlyExpenses, otherIncome: autoInc ? (nowInc ? String(nowInc) : '') : f.otherIncome }
     })
     if (!payPicked) setPayYears0(String(defaultPayYears({ goalType: v }))) // education: over 4 years, until changed by hand
     setErrors((e) => ({ ...e, goalType: undefined }))
@@ -323,6 +373,12 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.retirementAge, form.dob, form.familyMemberId, isRetirement])
 
+  // Retirement: what Income & expenses says savings must pay from that day (rent and pension off, lines that end later)
+  const need = useMemo(() => (isRetirement && budget?.started ? retireNeed(budget, { from: form.targetDate, who: form.familyMemberId }) : null),
+    [isRetirement, budget, form.targetDate, form.familyMemberId])
+  // the lines that end later; with nothing in Income & expenses, the ones the goal was saved with
+  const laterLines = useMemo(() => (need ? need.some : (initPay?.some || []).filter((x) => x.end >= monthIndex(new Date()))), [need]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Calculations ──
   const calc = useMemo(() => {
     const inflationRate = (Number(form.inflation) || 0) / 100
@@ -340,12 +396,15 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
     // Calculate inflated target based on goal type
     let todaysCost = 0
     let inflatedTarget = 0
+    let ret = null
 
     if (isRetirement) {
-      const retAge = Number(form.retirementAge) || 60
-      const swr = getSWR(retAge)
-      const annualExp = monthlyExp * 12
-      todaysCost = annualExp / swr.rate   // e.g. 25x for 4% SWR, 33x for 3% SWR
+      // what savings pay a year for life ÷ the safe withdrawal rate (25x for 4%, 33x for 3%), and what ends later for the
+      // months it lasts (utils/retireNeed.js)
+      const p = { spend: monthlyExp, inc: Math.max(0, Number(form.otherIncome) || 0), some: form.withLater ? laterLines : [] }
+      const day = form.targetDate ? new Date(form.targetDate) : new Date(), m0 = monthIndex(day > new Date() ? day : new Date())
+      ret = { ...p, pay: payForLife(p), now: payAt(p, m0), extra: extraOf(p, m0) }
+      todaysCost = retirementTarget({ ...p, retirementAge: Number(form.retirementAge) || 60, inflation: inflationRate, targetDate: form.targetDate }).today
       inflatedTarget = todaysCost * Math.pow(1 + inflationRate, yearsToGo)
     } else if (isEmergency) {
       todaysCost = monthlyExp * emoMonths
@@ -396,10 +455,10 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
       requiredSIP, fvRequiredSIP: Math.round(fvRequiredSIP),
       planTotalInvested, planReturns, lumpsumCoversGoal: coversGoal, requiredLumpsum,
       hasTarget: inflatedTarget > 0,
-      swr, postRetYears,
+      swr, postRetYears, ret,
     }
   }, [form.todaysCost, form.targetDate, form.lumpsum,
-      form.inflation, form.cagr, form.monthlyExpenses, form.emergencyMonths,
+      form.inflation, form.cagr, form.monthlyExpenses, form.otherIncome, form.withLater, laterLines, form.emergencyMonths,
       form.retirementAge, form.goalType, isRetirement, isEmergency, isEdit, initial?.currentValue, live?.has, live?.sip, live?.locked, live?.lockedSip, payYears])
 
   // ── Validation ──
@@ -415,6 +474,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
       if (isRetirement) {
         if (!form.retirementAge || Number(form.retirementAge) <= 0) e.retirementAge = 'Required'
         if (!form.monthlyExpenses || Number(form.monthlyExpenses) <= 0) e.monthlyExpenses = 'Required'
+        else if (!(calc.todaysCost > 0)) e.otherIncome = 'This pays for all of it, so no retirement goal is needed'
       } else if (isEmergency) {
         if (!form.monthlyExpenses || Number(form.monthlyExpenses) <= 0) e.monthlyExpenses = 'Required'
       } else {
@@ -434,6 +494,7 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
     if (isRetirement) {
       if (!form.retirementAge || Number(form.retirementAge) <= 0) e.retirementAge = 'Required'
       if (!form.monthlyExpenses || Number(form.monthlyExpenses) <= 0) e.monthlyExpenses = 'Required'
+      else if (!(calc.todaysCost > 0)) e.otherIncome = 'This pays for all of it, so no retirement goal is needed'
     } else if (isEmergency) {
       if (!form.monthlyExpenses || Number(form.monthlyExpenses) <= 0) e.monthlyExpenses = 'Required'
     } else {
@@ -471,14 +532,15 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
         expectedCAGR: (Number(form.cagr) || 0) / 100,
         monthlyInvestment: calc.requiredSIP || 0,
         lumpsumInvested: Number(form.lumpsum) || 0,
-        monthlyExpenses: (isRetirement || isEmergency) ? Number(form.monthlyExpenses) || 0 : undefined,
+        // retirement: what savings pay for life (rent and pension off); what it was made from is kept in the extras
+        monthlyExpenses: isRetirement ? calc.ret.pay : isEmergency ? Number(form.monthlyExpenses) || 0 : undefined,
         emergencyMonths: isEmergency ? Number(form.emergencyMonths) || 6 : undefined,
         isRetirement: isRetirement,
         initialCost: (!isRetirement && !isEmergency) ? calc.todaysCost : undefined,
         retirementAge: isRetirement ? (Number(form.retirementAge) || undefined) : undefined,
         dob: isRetirement ? (form.dob || undefined) : undefined,
         // (only when the saved settings are loaded, so an early save can't wipe a goal's Repeats / Paid)
-        _extras: initial && !settings ? undefined : isRetirement ? { repeat: 0, payYears: 1, asOf: localDay(new Date()) } : isEmergency ? { repeat: 0, payYears: 1 } : { repeat: Number(repeat) || 0, payYears: Number(payYears) || 1, picked: true, ...(initEx.orig ? { orig: initEx.orig } : {}) },
+        _extras: initial && !settings ? undefined : isRetirement ? { repeat: 0, payYears: 1, asOf: localDay(new Date()), spend: calc.ret.spend, inc: calc.ret.inc, some: calc.ret.some, noInc: !(calc.ret.inc > 0) && !!initEx.noInc } : isEmergency ? { repeat: 0, payYears: 1 } : { repeat: Number(repeat) || 0, payYears: Number(payYears) || 1, picked: true, ...(initEx.orig ? { orig: initEx.orig } : {}) },
       })
     } finally { setSaving(false) }
   }
@@ -536,10 +598,12 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
                 )}
               </>
             )}
-            <FormField label="Monthly Expenses" required error={errors.monthlyExpenses}>
+            <FormField label={isRetirement ? 'Monthly Expenses (Today)' : 'Monthly Expenses'} required error={errors.monthlyExpenses}>
               <FormInput type="number" value={form.monthlyExpenses} onChange={(v) => set('monthlyExpenses', v)} placeholder="e.g., 50000" />
               <BudgetHint budget={budget} type={form.goalType} value={form.monthlyExpenses} onUse={(v) => set('monthlyExpenses', v)} />
             </FormField>
+            {isRetirement && <RetIncomeField value={form.otherIncome} onChange={(v) => set('otherIncome', v)} need={need} left={incLeft(need)} error={errors.otherIncome} />}
+            {isRetirement && <div className="sm:col-span-2"><RetPaysLine ret={calc.ret} lines={laterLines} on={form.withLater} onToggle={(v) => set('withLater', v)} /></div>}
             {isEmergency && (
               <FormField label="Emergency Months">
                 <FormInput type="number" value={form.emergencyMonths} onChange={(v) => set('emergencyMonths', v)} placeholder="6" />
@@ -721,6 +785,8 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
                     <FormInput type="number" value={form.monthlyExpenses} onChange={(v) => set('monthlyExpenses', v)} placeholder="e.g., 50000" />
                     <BudgetHint budget={budget} type={form.goalType} value={form.monthlyExpenses} onUse={(v) => set('monthlyExpenses', v)} />
                   </FormField>
+                  <RetIncomeField value={form.otherIncome} onChange={(v) => set('otherIncome', v)} need={need} left={incLeft(need)} error={errors.otherIncome} />
+                  <div className="sm:col-span-2"><RetPaysLine ret={calc.ret} lines={laterLines} on={form.withLater} onToggle={(v) => set('withLater', v)} /></div>
                 </>
               ) : (
                 <>
@@ -805,6 +871,12 @@ export default function GoalForm({ initial, onSave, onDelete, onCancel, linkingC
             <div className="border-t border-[var(--border-light)] pt-3 space-y-2">
               {(isRetirement || isEmergency) && (
                 <ReviewRow label="Monthly Expenses" value={formatINR(Number(form.monthlyExpenses) || 0)} />
+              )}
+              {isRetirement && calc.ret?.inc > 0 && (
+                <ReviewRow label="Rent / pension that keeps coming" value={`−${formatINR(calc.ret.inc)}`} />
+              )}
+              {isRetirement && calc.ret?.inc > 0 && (
+                <ReviewRow label="Your savings pay a month" value={formatINR(calc.ret.pay)} bold />
               )}
               {isRetirement && calc.swr && (
                 <ReviewRow label="SWR" value={`${calc.swr.pct}% (${calc.swr.multiplier}x · ${calc.postRetYears} yrs)`} color="emerald" />
@@ -922,10 +994,13 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
   }
 
   if (isRetirement && calc.swr) {
-    // Derive monthly expense figures from calc (avoids needing form prop)
-    const monthlyExpNow = Math.round(calc.todaysCost * calc.swr.rate / 12)
-    const monthlyExpAtRetirement = Math.round(calc.inflatedTarget * calc.swr.rate / 12)
+    // what savings pay a month (rent / pension taken off), today and grown to the retirement date; what ends later apart
+    const grown = calc.todaysCost > 0 ? calc.inflatedTarget / calc.todaysCost : 1
+    const monthlyExpNow = Math.round(calc.ret.pay)
+    const monthlyExpAtRetirement = Math.round(calc.ret.pay * grown)
     const annualExpAtRetirement = monthlyExpAtRetirement * 12
+    const laterAtRetirement = Math.round(calc.ret.extra * grown)
+    const from = calc.ret.inc > 0 ? 'From your savings' : 'Monthly expenses'
     const retireAge = LIFE_EXPECTANCY - calc.postRetYears
     const isRetireNow = calc.yearsToGo < 0.1
     return (
@@ -935,7 +1010,7 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
         {/* Expense flow */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-[var(--text-dim)]">Monthly expenses <span className="text-[var(--text-muted)]">today</span></span>
+            <span className="text-xs text-[var(--text-dim)]">{from} <span className="text-[var(--text-muted)]">today</span></span>
             <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums">{formatINR(monthlyExpNow)}/mo</span>
           </div>
           {!isRetireNow && (
@@ -946,7 +1021,7 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
                 <div className="flex-1 border-t border-dashed border-emerald-500/30" />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[var(--text-dim)]">Monthly expenses <span className="text-[var(--text-muted)]">at retirement (age {retireAge})</span></span>
+                <span className="text-xs text-[var(--text-dim)]">{from} <span className="text-[var(--text-muted)]">at retirement (age {retireAge})</span></span>
                 <span className="text-xs font-semibold text-amber-400 tabular-nums">{formatINR(monthlyExpAtRetirement)}/mo</span>
               </div>
             </>
@@ -968,9 +1043,9 @@ function InflatedInfo({ calc, inflation, isRetirement, isEmergency }) {
               <span className="text-[var(--text-muted)] font-semibold">{calc.postRetYears} years</span> (age {retireAge}→{LIFE_EXPECTANCY}) as the planning horizon; actual longevity depends on returns, inflation, fees, taxes, asset allocation and spending changes.
             </p>
             <p className="text-xs text-[var(--text-dim)]">
-              Corpus = {formatINR(annualExpAtRetirement)}/yr ÷ {calc.swr.pct}% ={' '}
+              Corpus = {formatINR(annualExpAtRetirement)}/yr ÷ {calc.swr.pct}%{Math.abs(laterAtRetirement) >= 1000 ? ` ${laterAtRetirement > 0 ? '+' : '−'} ${formatINR(Math.abs(laterAtRetirement))} for what ends later` : ''} ={' '}
               <span className="text-emerald-400 font-bold">{formatINR(calc.inflatedTarget)}</span>{' '}
-              <span className="text-[var(--text-dim)]">({calc.swr.multiplier}× your annual expenses)</span>
+              <span className="text-[var(--text-dim)]">({calc.swr.multiplier}× {calc.ret.inc > 0 ? 'what your savings pay in a year' : 'your annual expenses'})</span>
             </p>
           </div>
         </div>
