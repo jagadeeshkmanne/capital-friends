@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { targets, replay, nextDue, checks, WORDS_STOCKS } from './fundRule'
+import { targets, replay, nextDue, checks, limitsAt, WORDS_STOCKS } from './fundRule'
 
 // weekday NAVs from 2 Jan 2025 to Fri 23 Oct 2026: a slow rise, then a sharp fall in the last week (Mon 19 – Fri 23 Oct)
 function history() {
@@ -101,5 +101,35 @@ describe('fund rule (G and H)', () => {
     expect(N.date).toBe('2026-11-04')
     expect(N.target.fund).toBeCloseTo(0.5)
     expect(nextDue(h, R, 0.7, WORDS_STOCKS, { ...H_OPT, lifts: [] })).toBe(null)   // mid-week: nothing else due
+  })
+
+  it('H: its own limits from the day the paper book names, and only from that day', () => {
+    const near = (w, f, g, l) => { expect(w.fund).toBeCloseTo(f); expect(w.gold).toBeCloseTo(g); expect(w.liq).toBeCloseTo(l) }
+    near(targets(0.8, 1, false, false, 0.65, 0.2, 0.5), 0.65, 0.35, 0)     // good times: 65% in stocks, the rest gold
+    near(targets(0.5, 0.5, false, false, 0.65, 0.2, 0.5), 0.25, 0.5, 0.25) // guard on: at most half in gold, the rest waits in liquid
+    near(targets(0.8, 1, false, true, 0.65, 0.2, 0.5), 0.2, 0.35, 0.45)    // sharp fall: 20% stays in stocks, the rest of the stock money in liquid
+    const lim = { day: '2026-10-28', smax: 0.65, gmax: 0.5, split: 0.1 }
+    expect(limitsAt('2026-10-27', 0.7, lim)).toEqual({ cap: 0.7, gold: 0.6, band: 0.05 })
+    expect(limitsAt('2026-10-28', 0.7, lim)).toEqual({ cap: 0.65, gold: 0.5, band: 0.1 })
+    expect(limitsAt('2026-10-28', 0.7, null)).toEqual({ cap: 0.7, gold: 0.6, band: 0.05 })
+    const h = history(), up = replay(h, 0.7, WORDS_STOCKS)                  // the same NAVs without and with the new limits
+    const early = { ...lim, day: '2026-10-07' }, R = replay(h, 0.7, WORDS_STOCKS, { limits: early })
+    const at = (r, d) => r.full.find((x) => x[0] === d)
+    expect(at(R, '2026-10-06').slice(2)).toEqual(at(up, '2026-10-06').slice(2))
+    R.full.filter((x) => x[0] >= early.day).forEach((x) => { expect(x[2]).toBeLessThanOrEqual(0.65); expect(x[3]).toBeLessThanOrEqual(0.5); expect(x[2] + x[3] + x[4]).toBeCloseTo(1) })
+  })
+
+  it('H: the first day of its new limits shows as the switch due, a day early', () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-14T04:30:00Z'))   // Wed 14 Oct, NAVs to Tue 13 Oct: no week or month check is due
+    const all = history(), n = all.times.findIndex((t) => t >= Date.parse('2026-10-14T00:00:00Z') / 1000)
+    // a strong rise, so the rule holds the most it may
+    const h = { times: all.times.slice(0, n), navs: all.times.slice(0, n).map((_, i) => 100 * 1.0015 ** i) }
+    const opt = { limits: { day: '2026-10-14', smax: 0.65, gmax: 0.5, split: 0.1 } }
+    const R = replay(h, 0.7, WORDS_STOCKS, opt), N = nextDue(h, R, 0.7, WORDS_STOCKS, opt)
+    expect(R.target.fund).toBeCloseTo(0.7)
+    expect(N.date).toBe('2026-10-14')
+    expect(N.target.fund).toBeCloseTo(0.65)
+    expect(N.why).toMatch(/New limits: at most 65% in stocks and 50% in gold/)
+    expect(nextDue(h, replay(h, 0.7, WORDS_STOCKS), 0.7, WORDS_STOCKS)).toBe(null)
   })
 })

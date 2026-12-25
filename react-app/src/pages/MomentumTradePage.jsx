@@ -14,7 +14,6 @@ import './momentum-trade.css'
 // It never places an order: every order is approved in Kite. The account is one stock portfolio in the app (the day's
 // Zerodha tradebook imported into it), plus the cash typed here and the orders sent today. Rule output, not advice.
 const LS = 'cf-momentum-trade'
-const KEEP = 45                       // paper.py book_buf: a held stock stays while in the top 45
 const inr = (v) => '₹' + Math.round(v || 0).toLocaleString('en-IN')
 const lakh = (v) => { const a = Math.abs(v || 0); return a >= 9999500 ? `₹${(v / 1e7).toFixed(2)} Cr` : a >= 99995 ? `₹${(v / 1e5).toFixed(2)} L` : inr(v) }
 const px2 = (v) => '₹' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -264,7 +263,9 @@ export default function MomentumTradePage() {
   const mini = (l, v, sub, cls = '') => <div className={`lt-mini ${cls}`} key={l}><div className="lt-ml">{l}</div><div className="lt-mv">{v}</div><div className="lt-ms">{sub}</div></div>
   // the split is checked on the first trading day of each week: while today's list is still to come, that can be its own day
   const nextCheck = waitList && listDay >= today && new Date(listDay + 'T00:00:00Z').getUTCDay() === 1 ? listDay : nextMonday(today > listDay ? today : listDay)
-  const nextList = !waitList && rule.kind === 'rebalance' ? monthAfter(listDay) : data.next_rebalance && data.next_rebalance >= listDay ? data.next_rebalance : monthAfter(listDay)
+  const KEEP = rule.keep              // a held stock stays while in the top KEEP
+  const afterList = rule.next || (rule.weekly ? addDay(listDay, 7) : monthAfter(listDay))         // the picks after this list's own
+  const nextList = !waitList && rule.kind === 'rebalance' ? afterList : data.next_rebalance && data.next_rebalance >= listDay ? data.next_rebalance : afterList
   const soonOut = plan.soonOut.map((x) => x.sym)
   const stay = plan.rows.filter((r) => !r.order && !r.skip)
   const keyOk = /^[a-z0-9]{6,40}$/i.test((keyText || '').trim())
@@ -292,9 +293,9 @@ export default function MomentumTradePage() {
       <div className="lt-rows">{plan.rows.map((r) => <div className="lt-row" key={r.sym}><div className="a">{r.sym}</div><div className="q">{num(r.held)} of {num(r.target)}</div><div className="c">{kindWord(r.kind) || (r.rank ? `rank ${r.rank}` : '')}</div><div className="d">{rowWhat(r)}</div></div>)}</div>
     </div>)
 
-  // ---- this month's stocks: the rule's holdings after today's trades, with what the paper book paid and made
+  // ---- the rule's stocks: its holdings after today's trades, with what the paper book paid and made
   const bk = data.books?.H || {}
-  const bh = Object.fromEntries((bk.holdings || []).map((h) => [h[0], h]))
+  const bh = Object.fromEntries((rule.restart ? [] : bk.holdings || []).map((h) => [h[0], h]))      // the paper book starts again today: nothing of the old one counts
   const ranked = rule.targets.some((t) => t.kind === 'stock' && t.rank != null)
   const kOrd = (r) => (r.kind === 'liquid' ? 3e6 : r.kind === 'gold' ? 2e6 : r.rank ?? 1e6)
   const month = rule.targets.map((t) => {
@@ -302,8 +303,8 @@ export default function MomentumTradePage() {
     return { sym: t.sym, kind: t.kind, rank: t.rank, w: t.w, since: h?.[8] || '', buy, last, ret: buy > 0 && last > 0 ? (last / buy - 1) * 100 : null,
       isNew: rule.ruleTrades[t.sym]?.side === 'BUY' && !h, goes: t.kind === 'stock' && (t.rank > KEEP || (ranked && t.rank == null)) }
   }).sort((x, y) => kOrd(x) - kOrd(y) || (x.sym < y.sym ? -1 : 1))
-  const outToday = rule.source === 'ahead' ? (bk.holdings || []).map((h) => h[0]).filter((x) => !rule.targets.some((t) => t.sym === x) && x !== 'LIQUIDCASE') : []
-  const picked = rule.kind === 'rebalance' && !waitList ? listDay : [...(bk.trades || [])].reverse().find((t) => /monthly/i.test(t[6] || ''))?.[0] || ''
+  const outToday = rule.source === 'ahead' && !rule.restart ? (bk.holdings || []).map((h) => h[0]).filter((x) => !rule.targets.some((t) => t.sym === x) && x !== 'LIQUIDCASE') : []
+  const picked = rule.kind === 'rebalance' && !waitList ? listDay : [...(bk.trades || [])].reverse().find((t) => /monthly|weekly/i.test(t[6] || ''))?.[0] || ''
   const nStocks = month.filter((r) => r.kind === 'stock').length
   const tone = (v) => (v == null ? '' : v >= 0 ? 'up' : 'down')
   const pct1 = (v) => (v == null ? '–' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`)
@@ -311,7 +312,7 @@ export default function MomentumTradePage() {
   const mTag = (r) => [r.isNew ? 'new today' : '', r.goes ? 'goes at the next pick' : ''].filter(Boolean).join(' · ')
   const stocksTab = (
     <div className="lt-card">
-      <div className="lt-hd"><h3>This month’s stocks · {nStocks}{month.some((r) => r.kind !== 'stock') ? ' + gold' : ''}</h3>
+      <div className="lt-hd"><h3>{rule.weekly ? 'This week’s stocks' : 'This month’s stocks'} · {nStocks}{month.some((r) => r.kind !== 'stock') ? ' + gold' : ''}</h3>
         <span className="lt-as">{picked ? <>Picked {dayLabel(picked)} · </> : ''}next pick <b>{dayLabel(nextList)}</b></span></div>
       <div className="lt-scroll"><table className="lt-table"><thead><tr><th>Holding</th><th>Share</th><th>Since</th><th>Bought at</th><th>Last close</th><th>Return</th></tr></thead><tbody>
         {month.map((r) => <tr key={r.sym}><td><span className="lt-sym">{r.sym}</span><span className="lt-why">{[mName(r), mTag(r)].filter(Boolean).join(' · ')}</span></td>
@@ -350,7 +351,7 @@ export default function MomentumTradePage() {
   </>)
   // opens on the orders when there is something to place, else on the holdings (this month's stocks for an empty account)
   const tabNow = tab || ((orders.length + handRows.length > 0 || missing.length > 0) && !missingPf ? 'today' : hvRows.length ? 'holdings' : 'stocks')
-  const tabs = [['holdings', 'Your holdings', 'Holdings'], ['stocks', 'This month’s stocks', 'This month'], ['today', 'Orders to place', 'Orders']]   // the short names on a phone
+  const tabs = [['holdings', 'Your holdings', 'Holdings'], ['stocks', rule.weekly ? 'This week’s stocks' : 'This month’s stocks', rule.weekly ? 'This week' : 'This month'], ['today', 'Orders to place', 'Orders']]   // the short names on a phone
 
   return (
     <div className="lt">
@@ -444,7 +445,7 @@ export default function MomentumTradePage() {
             {plan.skipped.map((k) => <div className="lt-row skip" key={'k' + k.sym}><div className="a"><span className="lt-tag k">SKIP</span>{k.sym}</div><div className="q">0 sh</div><div className="c wide">One share costs {inr(k.price)}; its part of your money is {inr(k.slot)}.</div></div>)}
             {sentOrders.length > 0 && <><div className="lt-rgrp">{sentHead}</div>{sentOrders.map((o, i) => <div className="lt-row skip" key={'s' + i}><div className="a"><span className="lt-tag k">SENT</span>{o.sym}</div><div className="q">{num(o.qty)} sh</div><div className="c">{o.side === 'SELL' ? 'sell' : 'buy'} · sent {atLabel(o.at)}</div><div className="d">{`${px2(o.limit)} · ${inr(o.qty * o.limit)}`}</div></div>)}</>}
           </div>
-          {soonOut.length > 0 && <div className="lt-more note"><span>{soonOut.join(', ')} {soonOut.length === 1 ? 'is' : 'are'} below rank {KEEP}: not bought now, as the rule sells {soonOut.length === 1 ? 'it' : 'them'} at the next rebalance ({dayLabel(nextList)}). {soonOut.length === 1 ? 'Its' : 'Their'} part waits as cash till then.</span></div>}
+          {soonOut.length > 0 && <div className="lt-more note"><span>{soonOut.join(', ')} {soonOut.length === 1 ? 'is' : 'are'} below rank {KEEP}: not bought now, as the rule sells {soonOut.length === 1 ? 'it' : 'them'} at the next picks ({dayLabel(nextList)}). {soonOut.length === 1 ? 'Its' : 'Their'} part waits as cash till then.</span></div>}
           <div className="lt-more" title="If every order fills at its limit price; they usually fill nearer the last close, which leaves a little more."><span>Cash left after these orders</span><b>{inr(plan.cashAfter)}</b></div>
           {stay.length > 0 && <button type="button" className="lt-more btn" onClick={() => setShowAll((v) => !v)}><span>{plural(stay.length, 'holding')} {stay.length === 1 ? 'stays as it is' : 'stay as they are'}</span><b className="sky">{showAll ? 'Hide' : 'Show'} {showAll ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</b></button>}
           {showAll && detail}

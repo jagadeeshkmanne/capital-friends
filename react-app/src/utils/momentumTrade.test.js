@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { grid, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
-  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr } from './momentumTrade'
+  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr, whyText } from './momentumTrade'
 
 // A small made-up book: four stocks at 17.5% each and gold at 30% (the rule's 70 / 30), ₹10 lakh on paper.
 const HOLD = [['GOLDX', 3000, 100, 300000, null], ['AAA', 1750, 100, 175000, 1], ['BBB', 350, 500, 175000, 4], ['CCC', 87.5, 2000, 175000, 9], ['DDD', 14.5833, 12000, 175000, 30]]
@@ -77,6 +77,11 @@ describe('the rule’s book for today', () => {
     expect(r.px.OLD).toBe(55)               // the look-ahead's last close, not a trade's price
     expect(r.px.ZZZ).toBe(41)
   })
+  it('the paper book starting again today is passed on, and off on any other day', () => {
+    expect(rule().restart).toBe(false)
+    expect(rule({ restart: true }).restart).toBe(true)
+  })
+
   it('without a look-ahead a dropped stock is priced at its LATEST trade', () => {
     expect(ruleBook(snapOf(undefined)).px.OLD).toBe(50)
   })
@@ -346,5 +351,26 @@ describe('money invested today', () => {
     expect(q0.buys).toHaveLength(0); expect(q1.buys.length).toBeGreaterThan(0); expect(q1.cashAfter).toBeLessThan(MIN_ORDER * 1.05)   // under MIN_TOPUP: kept, unless invested today
     p1.buys.forEach((o) => expect(o.qty * o.limit).toBeGreaterThanOrEqual(MIN_ORDER - 1e-6))
     expect(p1.buys.reduce((x, o) => x + grossBuy(o.qty, o.limit), 0)).toBeLessThanOrEqual(10000 + 1e-6)
+  })
+})
+
+describe('weekly picks (from 4 Jan 2027)', () => {
+  const weekly = (x, over = {}) => ruleBook({ ...snapOf(AHEAD({ asof: '2026-12-31', for: '2027-01-06', next: '2027-01-13', pick: 'weekly', ...x })), pick: 'weekly', pick_day: 2, keep: 110, ...over })
+  it('takes the selling rank, the weekly wording and the next picks from the snapshot', () => {
+    const r = weekly(); expect([r.keep, r.weekly, r.next]).toEqual([110, true, '2027-01-13'])
+    const m = rule(); expect([m.keep, m.weekly, m.next]).toEqual([45, false, ''])          // a snapshot from before the change
+  })
+  it('a holding ranked 62 is bought on top while it stays (110), and waits when it is about to go (45)', () => {
+    const hold2 = HOLD.map((h) => (h[0] === 'DDD' ? [...h.slice(0, 4), 62] : h)), acct = { held: { ...HELD, DDD: 10 }, cash: 200000 }
+    expect(planOrders(weekly({ hold: hold2 }), acct).buys.map((o) => o.sym)).toContain('DDD')
+    expect(planOrders(weekly({ hold: hold2 }), acct).soonOut).toEqual([])
+    expect(planOrders(rule({ hold: hold2 }), acct).soonOut).toEqual([{ sym: 'DDD', rank: 62 }])
+    const hold3 = HOLD.map((h) => (h[0] === 'DDD' ? [...h.slice(0, 4), 111] : h)); expect(planOrders(weekly({ hold: hold3 }), acct).soonOut).toEqual([{ sym: 'DDD', rank: 111 }])
+  })
+  it('names the reason of a weekly trade as it does a monthly one', () => {
+    const r = weekly({ kind: 'rebalance', trades: [['SELL', 'DDD', 14.5833, 12000, 175000, 'rank 131 > 110'], ['BUY', 'EEE', 437.5, 400, 175000, 'weekly rebalance']] })
+    expect(whyText('SELL', 'rank 131 > 110', r, 'stock')).toBe('rank 131 · out of the top 110')
+    expect([whyText('BUY', 'weekly rebalance', r, 'stock'), whyText('SELL', 'weekly rebalance', r, 'stock'), whyText('SELL', 'monthly rebalance', r, 'stock')]).toEqual(['', 'weekly rebalance', 'monthly rebalance'])
+    expect(whyText('SELL', "weekly: back to G's split", r, 'stock')).toBe('stocks back to 70%')
   })
 })

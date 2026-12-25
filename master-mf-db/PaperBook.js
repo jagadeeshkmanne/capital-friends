@@ -36,6 +36,8 @@ function paperSave_(data, guarded) {
 function paperOrdersMail_(data) {
   var a = data.ahead;
   if (!a || a.error || a.asof !== data.updated || !a['for'] || !a.trades || !a.trades.length) return false;
+  // on an NSE holiday the list is already for the next trading day: that morning's run sends the email, not this one
+  if (a['for'] !== Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd')) return false;
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('PAPER_ORDERS_MAILED') === a['for']) return false;
   var names = function (side) {
@@ -47,7 +49,7 @@ function paperOrdersMail_(data) {
   var pc = function (v) { return Math.round((v || 0) * 100) + '%'; };
   var day = Utilities.formatDate(new Date(a['for'] + 'T12:00:00+05:30'), 'Asia/Kolkata', 'EEE d MMM');
   var what = [sell.length ? 'sell ' + sell.length : '', buy.length ? 'buy ' + buy.length : ''].filter(String).join(', ');
-  var body = 'The stock rule trades today, ' + day + ' (' + (a.kind === 'rebalance' ? 'monthly rebalance' : 'change of split') +
+  var body = 'The stock rule trades today, ' + day + ' (' + (a.kind === 'rebalance' ? (a.pick === 'weekly' ? 'weekly picks' : 'monthly picks') : 'change of split') +
     '), worked out from the ' + a.asof + ' close.\n\n' +
     (sell.length ? 'Sell: ' + sell.join(', ') + '\n' : '') + (buy.length ? 'Buy: ' + buy.join(', ') + '\n' : '') +
     'Split: ' + pc(w.FUND) + ' stocks / ' + pc(w.GOLD) + ' gold / ' + pc(w.LIQ) + ' liquid fund\n\n' +

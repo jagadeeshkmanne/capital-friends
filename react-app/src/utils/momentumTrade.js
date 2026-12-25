@@ -20,7 +20,7 @@ export const MIN_ORDER = 2000         // a top-up or a correction smaller than t
 export const OUT_OF_LINE = 0.15       // a holding this far ABOVE its share, and by a whole share or more, is trimmed
 export const SLEEVE_GAP = 0.04        // stocks, gold or the liquid fund this far (in points) from the book's: put right
 export const LIMIT_CHOICES = [1, 2, 3, 5]
-export const KEEP_RANK = 45          // paper.py book_buf: a held stock stays while in the top 45; below it goes at the next rebalance
+export const KEEP_RANK = 45          // a held stock stays while its rank is within this, else it goes at the next picks: the snapshot's `keep` (paper.py book_buf), 45 for a snapshot without it
 export const BUY_COST = 0.0012, SELL_COST = 0.0011, SELL_FIXED = 16   // Zerodha's charges, roughly: STT, stamp, exchange, DP
 /** What a sale brings in and a buy costs, after the charges. */
 export const netSale = (qty, price) => qty * price * (1 - SELL_COST) - SELL_FIXED
@@ -120,19 +120,20 @@ export function whyText(side, why, rule, kind) {
     return a[k] != null && b[k] != null && Math.abs(a[k] - b[k]) > 0.001 ? `${nm} ${pct0(b[k])} → ${pct0(a[k])}` : `${nm} back to ${pct0(a[k])}`
   }
   if (/^trim stocks to target/.test(w)) return 'trim to the rule’s share'
-  if (/^monthly rebalance/.test(w)) return side === 'BUY' ? '' : 'monthly rebalance'
+  m = w.match(/^(monthly|weekly) rebalance/); if (m) return side === 'BUY' ? '' : `${m[1]} rebalance`
   return w
 }
 
 /**
  * The rule's book for today, from the snapshot the morning job pushes.
- * → { ok, source: 'ahead' | 'close', forDay, asof, kind, split, splitBefore, nav, targets: [{ sym, w, px, rank, kind }],
+ * → { ok, source: 'ahead' | 'close', forDay, asof, kind, restart (the paper book starts again that day: all of it is bought then), keep, weekly, next, split, splitBefore, nav, targets: [{ sym, w, px, rank, kind }],
  *     ruleTrades: { sym: { side, why } }, everHeld: Set, px: { sym: price }, ca: { sym: note }, units, renames, gold, liq, note }
  */
 export function ruleBook(snap, book = 'H') {
   const b = snap?.books?.[book]
   if (!b) return { ok: false, note: 'No snapshot of the stock rule yet. It appears after the next morning run.' }
   const a = snap.ahead
+  const keep = Number(snap.keep) || KEEP_RANK, weekly = snap.pick === 'weekly'      // weekly: from 4 Jan 2027 the 15 stocks are picked every week, not once a month
   const px = {}, everHeld = new Set()
   const put = (s, p) => { if (p > 0 && px[s] == null) px[s] = p }
   const useAhead = !!a && !a.error && a.asof === snap.updated && Array.isArray(a.hold) && a.nav > 0
@@ -156,7 +157,7 @@ export function ruleBook(snap, book = 'H') {
       targets.push({ sym: a.liq[0], w: liqW, units: 0, px: px[a.liq[0]], rank: null, kind: 'liquid' })
       if (Math.abs(lq1 - lq0) > 0.001) ruleTrades[a.liq[0]] = { side: lq1 > lq0 ? 'BUY' : 'SELL', why: "G's rule" }
     } else if (a.liq?.[0] && lq0 >= 0.01) ruleTrades[a.liq[0]] = { side: 'SELL', why: "G's rule" }   // the liquid part goes back into stocks or gold
-    return { ok: true, source: 'ahead', forDay: a.for, asof: a.asof, kind: a.kind || 'none', split: a.split || {}, splitBefore: a.split_before || a.split || {},
+    return { ok: true, source: 'ahead', forDay: a.for, asof: a.asof, kind: a.kind || 'none', restart: !!a.restart, keep, weekly, next: a.next || '', split: a.split || {}, splitBefore: a.split_before || a.split || {},
       nav: a.nav, targets, ruleTrades, everHeld, px, ca: a.ca || {}, units: a.units || [], renames: a.renames || [], gold, liq: a.liq?.[0] || 'LIQUIDCASE', note: '' }
   }
   // no look-ahead for these books: the paper book as it stood at the last close (for reference only)
@@ -164,7 +165,7 @@ export function ruleBook(snap, book = 'H') {
   const targets = (b.holdings || []).filter((h) => h[1] > 0).map((h) => ({ sym: h[0], w: h[4] / nav, units: h[1], px: px[h[0]] || 0, rank: h[7] ?? null, kind: kindOf(h[0]) }))
   const ruleTrades = {}
   ;(b.trades || []).filter((t) => t[0] === snap.updated).forEach((t) => { ruleTrades[t[2]] = { side: t[1], why: t[6] } })
-  return { ok: true, source: 'close', forDay: null, asof: snap.updated, kind: Object.keys(ruleTrades).length ? 'late' : 'none', split: b.split || {}, splitBefore: b.split || {},
+  return { ok: true, source: 'close', forDay: null, asof: snap.updated, kind: Object.keys(ruleTrades).length ? 'late' : 'none', keep, weekly, next: '', split: b.split || {}, splitBefore: b.split || {},
     nav, targets, ruleTrades, everHeld, px, ca: {}, units: [], renames: [], gold, liq: 'LIQUIDCASE',
     note: a?.error ? `Today’s list could not be worked out (${a.error}).` : '' }
 }
@@ -342,7 +343,7 @@ export function planOrders(rule, account, opts = {}) {
     } else if (target > h) {
       const o = { t, row, want: target - h, limit: limitPrice(t.px, 'BUY', limitPct), qty: 0 }
       const worth = big(target - h, o.limit)
-      if (rt?.side !== 'BUY' && t.kind === 'stock' && (t.rank > KEEP_RANK || (ranked && t.rank == null))) { row.skip = { soonOut: true }; if (worth && cash >= minTopUp) soonOut.push({ sym: t.sym, rank: t.rank ?? null }) }   // sold at the next rebalance; listed when spare cash would have gone to it
+      if (rt?.side !== 'BUY' && t.kind === 'stock' && (t.rank > (rule.keep || KEEP_RANK) || (ranked && t.rank == null))) { row.skip = { soonOut: true }; if (worth && cash >= minTopUp) soonOut.push({ sym: t.sym, rank: t.rank ?? null }) }   // sold at the next rebalance; listed when spare cash would have gone to it
       else if (rt?.side === 'BUY' && (h === 0 || worth)) wants.push({ ...o, group: 'rule', why: whyText('BUY', rt.why, rule, t.kind) })
       else if (h === 0) wants.push({ ...o, group: firstDay ? 'rule' : 'fix', why: firstDay ? '' : 'not bought yet' })
       else if (sl && !sl.over && worth) wants.push({ ...o, group: 'fix', why: sl.why })
@@ -366,7 +367,7 @@ export function planOrders(rule, account, opts = {}) {
   // furthest below its share (a stock the next rebalance sells, one without a price or with a split today is left out)
   if (opts.spendAll && left >= minOrder) {
     const plan = new Map(wants.concat(tops).map((o) => [o.t.sym, o]))
-    const cands = rule.targets.filter((t) => t.px > 0 && !rule.ca?.[t.sym] && !(t.kind === 'stock' && (t.rank > KEEP_RANK || (ranked && t.rank == null))) && rule.ruleTrades[t.sym]?.side !== 'SELL')
+    const cands = rule.targets.filter((t) => t.px > 0 && !rule.ca?.[t.sym] && !(t.kind === 'stock' && (t.rank > (rule.keep || KEEP_RANK) || (ranked && t.rank == null))) && rule.ruleTrades[t.sym]?.side !== 'SELL')
     for (let guard = 0; guard < 500 && left >= minOrder; guard++) {
       let best = null
       for (const t of cands) {
