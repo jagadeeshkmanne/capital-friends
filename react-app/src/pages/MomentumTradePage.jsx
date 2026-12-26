@@ -371,18 +371,19 @@ export default function MomentumTradePage() {
 
   // the whole rule as a fund: its NAV from ₹10, its highest day, and the levels where extra money can go in
   const fund = ruleNav(data)
+  const navDay = (d) => `${shortDay(d)}${d.slice(0, 4) === fund.day.slice(0, 4) ? '' : ` ${d.slice(0, 4)}`}`      // the year only when it is not this one
   const navStrip = fund.on ? (
     <div className="lt-card lt-strip">
-      {mini('Rule NAV', px2(fund.nav), <><span className={tone(fund.ret)}>{pct1(fund.ret)}</span> since {shortDay(fund.start)}</>)}
-      {mini('Highest NAV', px2(fund.top.nav), `on ${shortDay(fund.top.day)}`)}
-      {mini('Below its highest', fund.below > -0.05 ? '0%' : pct1(fund.below), fund.below > -0.05 ? 'at its highest now' : `at the ${shortDay(fund.day)} close`)}
+      {mini('Rule NAV', px2(fund.nav), fund.cagr == null ? <><span className={tone(fund.ret)}>{pct1(fund.ret)}</span> since {navDay(fund.start)}</>
+        : <>CAGR <span className={tone(fund.cagr)}>{pct1(fund.cagr)}</span> since {navDay(fund.start)}</>)}
+      {mini('Highest NAV', px2(fund.top.nav), `on ${navDay(fund.top.day)}`)}
+      {mini('Below its highest', fund.day === fund.top.day ? '0%' : pct1(Math.min(fund.below, -0.1)), fund.day === fund.top.day ? 'at its highest now' : `at the ${shortDay(fund.day)} close`)}
       {fund.hit ? mini('Extra money', `${fund.hit.pct}% fall reached`, fund.next ? `next ${px2(fund.next.nav)}, ${fund.next.pct}% below` : 'the last level', 'hit')
         : mini('Extra money at', px2(fund.next.nav), `${fund.next.pct}% below its highest`)}
     </div>
   ) : (
-    <div className="lt-card lt-strip two">
-      {mini('Rule NAV', px2(NAV_BASE), today < fund.from ? `starts ${dayLabel(fund.from)}` : today === fund.from ? 'starts today' : 'the first NAV comes the next morning')}
-      {fund.trial ? mini(`Trial since ${shortDay(fund.trial.start)}`, px2(fund.trial.nav), <><span className={tone(fund.trial.ret)}>{pct1(fund.trial.ret)}</span> · on the old rule</>) : mini('Trial', '–', 'no paper book yet')}
+    <div className="lt-card lt-strip one">
+      {mini('Rule NAV', px2(NAV_BASE), `${today < fund.from ? `starts ${dayLabel(fund.from)}` : today === fund.from ? 'starts today' : 'the first NAV comes the next morning'} · the whole rule as one price, like a mutual fund`)}
     </div>)
 
   return (

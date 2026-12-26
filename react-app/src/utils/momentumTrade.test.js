@@ -428,6 +428,13 @@ describe('the rule as a fund: its NAV from ₹10', () => {
     expect(n.nav).toBeCloseTo(10.422, 6); expect(n.ret).toBeCloseTo(4.22, 6); expect(n.top.nav).toBeCloseTo(10.8, 6); expect(n.below).toBeCloseTo(-3.5, 6)
     expect(n.hit).toBe(null); expect(n.next.pct).toBe(10); expect(n.next.nav).toBeCloseTo(9.72, 6)
   })
+  it('gives the yearly rate (CAGR) once a full year has passed, not before', () => {
+    const at = (day, u) => ruleNav(book('2027-01-04', [['2027-01-04', 1], [day, u]])).cagr
+    expect(at('2027-12-31', 1.2)).toBe(null)
+    expect(at('2028-01-04', 1.2)).toBeCloseTo(20, 1)
+    expect(at('2029-01-04', 1.44)).toBeCloseTo(20, 1)              // ₹14.40 after two years is 20% a year, not 44%
+    expect(at('2029-01-04', 0.81)).toBeCloseTo(-10, 1)
+  })
   it('its top is the ₹10 of the first day when it never went above it', () => {
     const n = ruleNav(book('2027-01-04', [['2027-01-04', 0.998], ['2027-01-05', 0.97]]))
     expect(n.top).toEqual({ nav: 10, day: '2027-01-04' }); expect(n.below).toBeCloseTo(-3, 6)

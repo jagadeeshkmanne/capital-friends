@@ -458,7 +458,8 @@ export function ruleNav(snap, book = 'H') {
   if (now.start < NAV_FROM) return { on: false, from: NAV_FROM, trial: now }
   const top = rows.reduce((t, r) => (r[1] * NAV_BASE > t.nav ? { nav: r[1] * NAV_BASE, day: r[0] } : t), { nav: NAV_BASE, day: now.start })
   const levels = NAV_DIPS.map((pct) => ({ pct, nav: top.nav * (1 - pct / 100) }))
-  return { on: true, ...now, top, below: (now.nav / top.nav - 1) * 100, hit: levels.filter((l) => now.nav <= l.nav).pop() || null, next: levels.find((l) => now.nav > l.nav) || null }
+  const days = (Date.parse(now.day) - Date.parse(now.start)) / 864e5            // a yearly rate (CAGR) only once there is a full year behind it
+  return { on: true, ...now, cagr: days >= 365 ? (last[1] ** (365.25 / days) - 1) * 100 : null, top, below: (now.nav / top.nav - 1) * 100, hit: levels.filter((l) => now.nav <= l.nav).pop() || null, next: levels.find((l) => now.nav > l.nav) || null }
 }
 
 /**
