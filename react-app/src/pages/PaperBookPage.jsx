@@ -11,6 +11,7 @@ import { getNavHistory } from '../utils/navHistory'
 import { outcomes, lastAndAllSales } from '../utils/tradeOutcome'
 import SalesCheck, { pc as salePct, saleTone, saleWord } from '../components/SalesCheck'
 import { RULE, WORDS_STOCKS, replay, nextDue, checks, fundShare, limitsAt, split, ap, day } from '../utils/fundRule'
+import { ruleNav } from '../utils/momentumTrade'
 
 // Hidden admin page (/admin/paper): the STOCK rule, book H. 15 momentum stocks from the 1000 most-traded NSE stocks, with the
 // stock / gold / liquid split from the fund rule (G) on the Midcap150 Momentum 50 index fund, stocks never above 70% and (from
@@ -327,6 +328,9 @@ export default function PaperBookPage() {
   const benchNow = b.bench && nLive && nBase ? b.bench * (nLive / nBase) : b.bench
   const vsN = b.bench ? (view.liveNav / benchNow - 1) * 100 : null
   const vsWord = (d) => (d == null ? '—' : Math.abs(d) < 0.05 ? 'Same as Nifty 500' : d > 0 ? `Ahead by ${Math.abs(d).toFixed(1)}%` : `Behind by ${Math.abs(d).toFixed(1)}%`)
+  // the book as a fund: ₹10 on its first day (money added never moves it), moved by the live prices since the snapshot
+  const fund = ruleNav(data), fundNow = fund.on ? fund : fund.trial
+  const navNow = fundNow && b.nav > 0 ? fundNow.nav * (view.liveNav / b.nav) : null
   const gain = view.liveNav - b.invested, g0 = Math.abs(gain) < 1 ? 0 : gain   // under ₹1 is rounding, shown as 0
   // unrealised = what the stocks and gold still held are up or down on their cost; realised = the rest of the gain
   // (sales already made, plus the liquid fund's interest)
@@ -427,8 +431,8 @@ export default function PaperBookPage() {
           return <p className="rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-2.5 text-xs text-[var(--text-muted)]"><span className="font-semibold text-amber-400">{sw.date === todayIN ? "Switch at today's close" : `Switched at the ${day(sw.date)} close`} to {stocksSplit(sw.target)}.</span> This book records it in the morning update after that close (about 8 am); until then it shows the holdings from before the switch.</p>
         })()}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Mini label="Value" value={inr(view.liveNav)} sub={`${sgn(g0)}${inr(Math.abs(g0))} · ${pct2(b.invested ? (g0 / b.invested) * 100 : 0)}`} tone={toneZ(g0)}
-            title="Gain since the book started. Realised: sales already made plus the liquid fund's interest. Unrealised: stocks and gold still held, against their cost."
+          <Mini label={navNow ? `Value · NAV ₹${navNow.toFixed(2)}` : 'Value'} value={inr(view.liveNav)} sub={`${sgn(g0)}${inr(Math.abs(g0))} · ${pct2(b.invested ? (g0 / b.invested) * 100 : 0)}`} tone={toneZ(g0)}
+            title="NAV: the whole book as one price, ₹10 on its first day. Gain since the book started. Realised: sales already made plus the liquid fund's interest. Unrealised: stocks and gold still held, against their cost."
             note={<><p>Since {day(b.start).replace(/ \d{4}$/, '')}:</p><p className="flex justify-between gap-2"><span>Realised</span><span className={toneZ(real)}>{rz(real)}</span></p><p className="flex justify-between gap-2"><span>Unrealised</span><span className={toneZ(unreal)}>{rz(unreal)}</span></p></>} />
           <Mini label="Today" value={live && view.anyFresh ? `${sgn(view.today)}${inr(Math.abs(view.today))}` : '—'} sub={live ? (view.anyFresh ? pct2(view.todayPct) : 'no trades yet today') : liveBusy ? 'loading…' : `no live prices${liveErr ? ': ' + liveErr : ''}`} tone={live && view.anyFresh ? toneZ(view.today) : ''} />
           <Mini label={`vs Nifty 500${nLive && nBase ? ' · live' : ''}`} value={vsWord(vsN)} sub={b.bench ? `Nifty: ${lakhs(benchNow)}` : ''} tone={vsN == null || Math.abs(vsN) < 0.05 ? 'text-[var(--text-muted)]' : tone(vsN)}

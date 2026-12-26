@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { grid, kiteName, idleSales, limitPrice, istNow, marketWindow, defaultVariety, isoDay, normSym, renamer, parseRupees, ruleBook, accountFrom, cashState,
-  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr, whyText } from './momentumTrade'
+  effectiveAccount, planOrders, baskets, kiteOrders, nextWeekday, MIN_TOPUP, MIN_ORDER, BASKET_MAX, netSale, grossBuy, BUY_COST, addCash, parseSignedRupees, holdingsView, xirr, whyText, ruleNav } from './momentumTrade'
 
 // A small made-up book: four stocks at 17.5% each and gold at 30% (the rule's 70 / 30), ₹10 lakh on paper.
 const HOLD = [['GOLDX', 3000, 100, 300000, null], ['AAA', 1750, 100, 175000, 1], ['BBB', 350, 500, 175000, 4], ['CCC', 87.5, 2000, 175000, 9], ['DDD', 14.5833, 12000, 175000, 30]]
@@ -411,5 +411,29 @@ describe('weekly picks (from 4 Jan 2027)', () => {
     expect(whyText('SELL', 'rank 131 > 110', r, 'stock')).toBe('rank 131 · out of the top 110')
     expect([whyText('BUY', 'weekly rebalance', r, 'stock'), whyText('SELL', 'weekly rebalance', r, 'stock'), whyText('SELL', 'monthly rebalance', r, 'stock')]).toEqual(['', 'weekly rebalance', 'monthly rebalance'])
     expect(whyText('SELL', "weekly: back to G's split", r, 'stock')).toBe('stocks back to 70%')
+  })
+})
+
+describe('the rule as a fund: its NAV from ₹10', () => {
+  const book = (start, units) => ({ books: { H: { start, unit_nav: units } } })
+  it('has not started before 4 January: the book running until then is the trial', () => {
+    const n = ruleNav(book('2026-10-23', [['2026-10-23', 1], ['2026-12-24', 0.91886]]))
+    expect([n.on, n.from, n.trial.start, n.trial.day]).toEqual([false, '2027-01-04', '2026-10-23', '2026-12-24'])
+    expect(n.trial.nav).toBeCloseTo(9.1886, 6); expect(n.trial.ret).toBeCloseTo(-8.114, 6)
+    expect(ruleNav({})).toEqual({ on: false, from: '2027-01-04', trial: null }); expect(ruleNav(null).on).toBe(false)
+  })
+  it('starts at ₹10, with its highest day and how far below it the NAV is', () => {
+    const n = ruleNav(book('2027-01-04', [['2027-01-04', 0.998], ['2027-01-05', 1.02], ['2027-01-06', 1.08], ['2027-01-07', 1.0422]]))
+    expect([n.on, n.start, n.day, n.top.day]).toEqual([true, '2027-01-04', '2027-01-07', '2027-01-06'])
+    expect(n.nav).toBeCloseTo(10.422, 6); expect(n.ret).toBeCloseTo(4.22, 6); expect(n.top.nav).toBeCloseTo(10.8, 6); expect(n.below).toBeCloseTo(-3.5, 6)
+    expect(n.hit).toBe(null); expect(n.next.pct).toBe(10); expect(n.next.nav).toBeCloseTo(9.72, 6)
+  })
+  it('its top is the ₹10 of the first day when it never went above it', () => {
+    const n = ruleNav(book('2027-01-04', [['2027-01-04', 0.998], ['2027-01-05', 0.97]]))
+    expect(n.top).toEqual({ nav: 10, day: '2027-01-04' }); expect(n.below).toBeCloseTo(-3, 6)
+  })
+  it('names the deepest level reached and the next one', () => {
+    const at = (u) => { const n = ruleNav(book('2027-01-04', [['2027-01-04', 1.2], ['2027-02-05', u]])); return [n.hit?.pct ?? 0, n.next?.pct ?? 0] }
+    expect(at(1.09)).toEqual([0, 10]); expect(at(1.08)).toEqual([10, 20]); expect(at(0.95)).toEqual([20, 30]); expect(at(0.8)).toEqual([30, 0])
   })
 })

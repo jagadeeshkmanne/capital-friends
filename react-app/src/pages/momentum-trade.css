@@ -57,6 +57,8 @@
 .lt-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
 .lt-strip.five { grid-template-columns: repeat(5, minmax(0, 1fr)) }
 .lt-strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.lt-strip.two { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.lt-mini.hit .lt-mv { color: var(--accent-amber) }
 .lt-mini { padding: 10px 12px; border-right: 1px solid var(--border-light); min-width: 0 }
 .lt-mini:last-child { border-right: 0 }
 .lt-ml { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); font-weight: 600 }
@@ -135,7 +137,7 @@
   .lt-acts .lt-btn { min-width: 136px }
   .lt-step.multi .lt-acts { grid-column: 1 / -1; grid-row: auto; margin-top: 8px }
   .lt-step.multi .lt-acts .lt-btn { flex: 1 }
-  .lt-strip, .lt-strip.five { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .lt-strip, .lt-strip.three, .lt-strip.five { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .lt-strip.five .lt-mini, .lt-strip.five .lt-mini:nth-child(n+4) { grid-column: auto }
   .lt-strip .lt-mini { border-bottom: 1px solid var(--border-light) }
   .lt-strip .lt-mini:nth-child(2n), .lt-strip.five .lt-mini:nth-child(3) { border-right: 0 }

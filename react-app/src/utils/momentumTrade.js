@@ -442,6 +442,25 @@ export function xirr(flows) {
   return (lo + hi) / 2
 }
 
+/* ---------- the rule as a fund: its NAV ---------- */
+
+export const NAV_BASE = 10
+export const NAV_FROM = '2027-01-04'          // the paper book starts again on this day, together with the real account (book_restart in paper.py)
+export const NAV_DIPS = [10, 20, 30]          // % under its top: the levels where extra money can go in, in parts
+/** The whole rule as one price, like a mutual fund's NAV: ₹10 on the day its paper book starts, then the book's own return day by day
+ *  (time-weighted in the bot, so money added never moves it). Before NAV_FROM it has not started: `trial` is the book running until then. */
+export function ruleNav(snap, book = 'H') {
+  const b = snap?.books?.[book]
+  const rows = (b?.unit_nav || []).filter((r) => r && r[0] && r[1] > 0)
+  const last = rows[rows.length - 1]
+  if (!last) return { on: false, from: NAV_FROM, trial: null }
+  const now = { nav: last[1] * NAV_BASE, day: last[0], start: b.start || rows[0][0], ret: (last[1] - 1) * 100 }
+  if (now.start < NAV_FROM) return { on: false, from: NAV_FROM, trial: now }
+  const top = rows.reduce((t, r) => (r[1] * NAV_BASE > t.nav ? { nav: r[1] * NAV_BASE, day: r[0] } : t), { nav: NAV_BASE, day: now.start })
+  const levels = NAV_DIPS.map((pct) => ({ pct, nav: top.nav * (1 - pct / 100) }))
+  return { on: true, ...now, top, below: (now.nav / top.nav - 1) * 100, hit: levels.filter((l) => now.nav <= l.nav).pop() || null, next: levels.find((l) => now.nav > l.nav) || null }
+}
+
 /**
  * The account's holdings as money, like the Mutual Funds page: each stock's shares (after splits and bonuses), what it
  * cost (average cost: a sale takes out its share of the cost), its value at the last price, and the whole account's

@@ -5,7 +5,7 @@ import PageLoading from '../components/PageLoading'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { getPaperBook } from '../services/api'
-import { kiteName, idleSales, ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP } from '../utils/momentumTrade'
+import { kiteName, idleSales, ruleBook, planOrders, baskets, openKite, accountFrom, effectiveAccount, cashState, addCash, holdingsView, istNow, marketWindow, parseRupees, nextWeekday, netSale, LIMIT_CHOICES, MIN_TOPUP, ruleNav, NAV_BASE } from '../utils/momentumTrade'
 import './momentum-trade.css'
 
 // Hidden page (/momentum-trade), the owner only: the stock rule (book H) as orders for his own Zerodha account.
@@ -369,6 +369,22 @@ export default function MomentumTradePage() {
   const tabNow = tab || ((orders.length + handRows.length > 0 || missing.length > 0) && !missingPf ? 'today' : hvRows.length ? 'holdings' : 'stocks')
   const tabs = [['holdings', 'Your holdings', 'Holdings'], ['stocks', rule.weekly ? 'This week’s stocks' : 'This month’s stocks', rule.weekly ? 'This week' : 'This month'], ['today', 'Orders to place', 'Orders']]   // the short names on a phone
 
+  // the whole rule as a fund: its NAV from ₹10, its highest day, and the levels where extra money can go in
+  const fund = ruleNav(data)
+  const navStrip = fund.on ? (
+    <div className="lt-card lt-strip">
+      {mini('Rule NAV', px2(fund.nav), <><span className={tone(fund.ret)}>{pct1(fund.ret)}</span> since {shortDay(fund.start)}</>)}
+      {mini('Highest NAV', px2(fund.top.nav), `on ${shortDay(fund.top.day)}`)}
+      {mini('Below its highest', fund.below > -0.05 ? '0%' : pct1(fund.below), fund.below > -0.05 ? 'at its highest now' : `at the ${shortDay(fund.day)} close`)}
+      {fund.hit ? mini('Extra money', `${fund.hit.pct}% fall reached`, fund.next ? `next ${px2(fund.next.nav)}, ${fund.next.pct}% below` : 'the last level', 'hit')
+        : mini('Extra money at', px2(fund.next.nav), `${fund.next.pct}% below its highest`)}
+    </div>
+  ) : (
+    <div className="lt-card lt-strip two">
+      {mini('Rule NAV', px2(NAV_BASE), today < fund.from ? `starts ${dayLabel(fund.from)}` : today === fund.from ? 'starts today' : 'the first NAV comes the next morning')}
+      {fund.trial ? mini(`Trial since ${shortDay(fund.trial.start)}`, px2(fund.trial.nav), <><span className={tone(fund.trial.ret)}>{pct1(fund.trial.ret)}</span> · on the old rule</>) : mini('Trial', '–', 'no paper book yet')}
+    </div>)
+
   return (
     <div className="lt">
       <div className="lt-head">
@@ -410,6 +426,8 @@ export default function MomentumTradePage() {
           <button type="button" className="lt-btn plain" disabled={!keyOk} onClick={() => { save({ kiteKey: keyText.trim() }); setKeyText(null) }}>Save</button>
           {keyText !== null && cfg.kiteKey && <button type="button" className="lt-link" onClick={() => setKeyText(null)}>Cancel</button>}</div>
       </div>}
+
+      {navStrip}
 
       <div className={`lt-card lt-strip${hasLiquid ? '' : ' three'}`}>
         {mini('Holdings', inr(realHeld), pickPf
