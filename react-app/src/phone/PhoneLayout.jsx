@@ -25,6 +25,7 @@ import GoalsReachBanner from '../components/GoalsReachBanner'
 import KeepUpToDate from '../components/KeepUpToDate'
 import FolderShare from '../pages/accounts/safety/useFolderShare'
 import PhoneProfile from './PhoneProfile'
+import MarketTicker from '../components/MarketTicker'
 
 
 // the bottom bar: Home, the three places used most, and More (every other page, as a grid of icon tiles).
@@ -153,6 +154,8 @@ export default function PhoneLayout() {
               <IonButton className="cf-icon-btn" onClick={() => setMe(true)} aria-label="You: viewing as, hide amounts, settings, sign out"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>
             </IonButtons>
           </IonToolbar>
+          {/* the market strip: on every screen except the step-by-step ones, which keep the whole height */}
+          {!FOCUS.test(pathname) && <MarketTicker phone />}
         </IonHeader>
 
         <IonContent ref={content} className="cf-phone-content">

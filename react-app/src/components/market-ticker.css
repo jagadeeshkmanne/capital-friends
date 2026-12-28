@@ -1,0 +1,34 @@
+/* The market strip under the top bar: one line, moving right to left. */
+.mkt { --mkt-h: 30px; --mkt-bg: var(--bg-sidebar); --mkt-line: var(--border); --mkt-up: #34d399; --mkt-down: #fb7185;
+  position: relative; flex: none; height: var(--mkt-h); overflow: hidden; background: var(--mkt-bg); border-bottom: 1px solid var(--mkt-line);
+  contain: layout paint; user-select: none; -webkit-user-select: none }
+[data-theme="light"] .mkt { --mkt-up: #047857; --mkt-down: #be123c }
+.mkt-phone { --mkt-h: 28px; --mkt-bg: var(--ion-toolbar-background); --mkt-line: var(--ion-toolbar-border-color) }
+/* prices fade in and out at the two ends instead of being cut */
+.mkt::before, .mkt::after { content: ""; position: absolute; top: 0; bottom: 0; z-index: 1; width: 22px; pointer-events: none }
+.mkt::before { left: 0; background: linear-gradient(90deg, var(--mkt-bg), transparent) }
+.mkt::after { right: 0; background: linear-gradient(270deg, var(--mkt-bg), transparent) }
+.mkt-view { height: 100%; overflow: hidden }
+.mkt-track { display: flex; width: max-content; height: 100%; animation: mkt-move 80s linear infinite; will-change: transform }
+@keyframes mkt-move { to { transform: translate3d(-50%, 0, 0) } }
+@media (hover: hover) { .mkt:hover .mkt-track { animation-play-state: paused } }
+.mkt.held .mkt-track { animation-play-state: paused }
+.mkt-set { display: flex; flex: none; align-items: center; height: 100%; margin: 0; padding: 0; list-style: none }
+.mkt-i { position: relative; display: flex; align-items: baseline; gap: 7px; padding: 0 16px; white-space: nowrap; font-size: 12px; line-height: var(--mkt-h) }
+.mkt-i::after { content: ""; position: absolute; right: 0; top: 50%; width: 1px; height: 12px; margin-top: -6px; background: rgba(148, 163, 184, 0.28) }
+.mkt-n { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim) }
+.mkt-p { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-primary) }
+.mkt-c { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-dim) }
+.mkt-c.up { color: var(--mkt-up) }
+.mkt-c.down { color: var(--mkt-down) }
+.mkt-c.up::before, .mkt-c.down::before { content: ""; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent }
+.mkt-c.up::before { border-bottom: 5px solid currentColor }
+.mkt-c.down::before { border-top: 5px solid currentColor }
+.mkt-note { font-size: 10.5px; letter-spacing: 0.02em; color: var(--text-dim) }
+/* less motion asked for: it stands still and can be swiped sideways */
+@media (prefers-reduced-motion: reduce) {
+  .mkt-track { animation: none }
+  .mkt-view { overflow-x: auto; scrollbar-width: none }
+  .mkt-view::-webkit-scrollbar { display: none }
+  .mkt-set[aria-hidden] { display: none }
+}

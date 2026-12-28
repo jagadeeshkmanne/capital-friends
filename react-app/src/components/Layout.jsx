@@ -9,6 +9,7 @@ import { useRef as useRefScroll, useLayoutEffect as useLayoutEffectScroll } from
 import { useScreenMask } from '../hooks/useScreenMask'
 import { useGoalPoolSync } from '../hooks/useGoalPoolSync'
 import TopBar from './TopBar'
+import MarketTicker from './MarketTicker'
 import { ActionItemsProvider } from '../hooks/useActionItems'
 import BottomNav from './BottomNav'
 import MobileMenu from './MobileMenu'
@@ -69,6 +70,7 @@ export default function Layout() {
       <SideNav />
       <div className="flex-1 min-w-0 flex flex-col">
       <TopBar />
+      <MarketTicker />
 
       <main ref={mainRef} className="flex-1 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0">
         <div className="px-3 sm:px-4 py-3 sm:py-4 w-full max-w-7xl mx-auto">

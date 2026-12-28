@@ -1,170 +1,63 @@
-import { useState, useEffect, useRef } from 'react'
-import { TrendingUp, TrendingDown } from 'lucide-react'
-import * as api from '../services/api'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMarketTicker } from '../hooks/useMarketTicker'
+import { tickerItems, feedNote } from '../utils/marketFeed'
+import './market-ticker.css'
 
-const MARKET_CACHE_KEY = 'cf_market_data'
-const MARKET_CACHE_TTL = 5 * 60 * 1000 // 5 minutes
-const REFRESH_INTERVAL = 5 * 60 * 1000 // 5 minutes
+const SPEED = 42   // px a second: slow enough to read a price as it passes
 
-function getCachedMarketData() {
-  try {
-    const raw = sessionStorage.getItem(MARKET_CACHE_KEY)
-    if (!raw) return null
-    const cached = JSON.parse(raw)
-    if (Date.now() - cached._ts > MARKET_CACHE_TTL) return null
-    return cached
-  } catch { return null }
-}
+/**
+ * The slim market strip under the top bar: indexes, gold, silver and Bitcoin, moving right to left.
+ * It shows only once prices are in hand and nothing waits for it. The move is a CSS transform (no script runs per
+ * frame); it stops under the pointer, while a finger is on it, and for people who ask for less motion.
+ */
+export default function MarketTicker({ phone = false }) {
+  const rows = useMarketTicker()
+  const items = useMemo(() => tickerItems(rows), [rows])
+  const view = useRef(null)
+  const firstSet = useRef(null)
+  const letGo = useRef(0)
+  const [fit, setFit] = useState({ reps: 1, secs: 80 })
+  const [held, setHeld] = useState(false)
 
-function setCachedMarketData(data) {
-  try {
-    sessionStorage.setItem(MARKET_CACHE_KEY, JSON.stringify({ ...data, _ts: Date.now() }))
-  } catch { /* ignore */ }
-}
-
-export default function MarketTicker() {
-  const [data, setData] = useState(() => getCachedMarketData())
-  const [btc, setBtc] = useState([])
-  const trackRef = useRef(null)
-  const [shouldAnimate, setShouldAnimate] = useState(false)
-  const [paused, setPaused] = useState(false)
-
-  // Fetch market data from GAS backend
-  useEffect(() => {
-    let cancelled = false
-
-    async function fetchMarket() {
-      try {
-        const result = await api.getMarketData()
-        if (!cancelled && result) {
-          const merged = { ...result, _ts: Date.now() }
-          setData(merged)
-          setCachedMarketData(merged)
-        }
-      } catch {
-        // Silent fail — ticker is non-critical
-      }
+  // how many copies fill the screen, and how long one pass takes at a steady speed
+  useLayoutEffect(() => {
+    const measure = () => {
+      const w = firstSet.current?.offsetWidth || 0
+      const v = view.current?.clientWidth || 0
+      if (!w || !v) return
+      const reps = Math.max(1, Math.ceil(v / w))
+      const secs = Math.max(20, Math.round((w * reps) / SPEED / 4) * 4)   // steps of 4 s: a digit more or less does not restart it
+      setFit((f) => (f.reps === reps && f.secs === secs ? f : { reps, secs }))
     }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [items])
+  useEffect(() => () => clearTimeout(letGo.current), [])
 
-    fetchMarket()
-    const interval = setInterval(fetchMarket, REFRESH_INTERVAL)
-    return () => { cancelled = true; clearInterval(interval) }
-  }, [])
-
-  // Fetch BTC from CoinGecko (CORS-friendly, no key needed)
-  useEffect(() => {
-    let cancelled = false
-
-    async function fetchBTC() {
-      try {
-        const resp = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=inr&include_24hr_change=true')
-        if (!cancelled && resp.ok) {
-          const json = await resp.json()
-          const cryptos = []
-          if (json.bitcoin) {
-            cryptos.push({
-              name: 'BTC',
-              price: json.bitcoin.inr,
-              changePct: json.bitcoin.inr_24h_change || 0,
-              type: 'crypto'
-            })
-          }
-          if (json.ethereum) {
-            cryptos.push({
-              name: 'ETH',
-              price: json.ethereum.inr,
-              changePct: json.ethereum.inr_24h_change || 0,
-              type: 'crypto'
-            })
-          }
-          setBtc(cryptos)
-        }
-      } catch { /* Silent fail */ }
-    }
-
-    fetchBTC()
-    const interval = setInterval(fetchBTC, REFRESH_INTERVAL)
-    return () => { cancelled = true; clearInterval(interval) }
-  }, [])
-
-  // Build ticker items
-  const items = []
-  if (data?.indices) items.push(...data.indices)
-  if (data?.metals) items.push(...data.metals)
-  if (btc.length > 0) items.push(...btc)
-
-  // Check if content overflows and needs scrolling
-  useEffect(() => {
-    if (!trackRef.current) return
-    const track = trackRef.current
-    const container = track.parentElement
-    setShouldAnimate(track.scrollWidth > container.clientWidth)
-  }, [items.length])
-
-  if (items.length === 0) return null
-
-  // Duration proportional to number of items (slower = more readable)
-  const duration = items.length * 3
-
+  if (!items.length) return null
+  const hold = () => { clearTimeout(letGo.current); setHeld(true) }
+  const release = () => { clearTimeout(letGo.current); letGo.current = setTimeout(() => setHeld(false), 1500) }
+  const note = feedNote()
   return (
-    <div
-      className="bg-[var(--bg-card)]/80 backdrop-blur-sm border-b border-[var(--border-light)] overflow-hidden"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onTouchStart={() => setPaused(true)}
-      onTouchEnd={() => setPaused(false)}
-    >
-      <div className="overflow-hidden">
-        <div
-          ref={trackRef}
-          className="flex items-stretch w-max"
-          style={shouldAnimate ? {
-            animation: `ticker-scroll ${duration}s linear infinite`,
-            animationPlayState: paused ? 'paused' : 'running',
-          } : { margin: '0 auto' }}
-        >
-          {items.map((item, i) => (
-            <TickerItem key={item.name + i} item={item} />
-          ))}
-          {/* Duplicate for seamless loop */}
-          {shouldAnimate && items.map((item, i) => (
-            <TickerItem key={'dup-' + item.name + i} item={item} />
+    <div className={`mkt${phone ? ' mkt-phone' : ''}${held ? ' held' : ''}`} role="group" aria-label={`Market prices. ${note}.`}
+      onPointerDown={hold} onPointerUp={release} onPointerCancel={release} onPointerLeave={release}>
+      <div className="mkt-view" ref={view}>
+        <div className="mkt-track" style={{ animationDuration: `${fit.secs}s` }}>
+          {Array.from({ length: fit.reps * 2 }, (_, i) => (
+            <ul key={i} className="mkt-set" ref={i === 0 ? firstSet : undefined} aria-hidden={i > 0 ? true : undefined}>
+              {items.map((it) => (
+                <li key={it.key} className="mkt-i">
+                  <span className="mkt-n">{it.name}</span>
+                  <span className="mkt-p">{it.price}</span>
+                  {it.change && <span className={`mkt-c ${it.dir}`}>{it.change}</span>}
+                </li>
+              ))}
+              <li className="mkt-i mkt-note">{note}</li>
+            </ul>
           ))}
         </div>
       </div>
-      <style>{`
-        @keyframes ticker-scroll {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-      `}</style>
-    </div>
-  )
-}
-
-function TickerItem({ item }) {
-  const isUp = item.changePct >= 0
-  const arrow = isUp ? <TrendingUp size={10} /> : <TrendingDown size={10} />
-  const color = isUp ? 'text-emerald-400' : 'text-[var(--accent-rose)]'
-
-  const formatPrice = (price) => {
-    if (price >= 100000) return `₹${(price / 100000).toFixed(2)}L`
-    if (price >= 1000) return `₹${price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
-    return `₹${price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
-  }
-
-  return (
-    <div className="flex items-center gap-1.5 px-3 py-1.5 border-r border-[var(--border-light)] last:border-0 shrink-0">
-      <span className="text-xs font-semibold text-[var(--text-dim)] uppercase whitespace-nowrap">{item.name}</span>
-      <span className="text-xs font-bold text-[var(--text-primary)] tabular-nums whitespace-nowrap">
-        {item.unit ? `${formatPrice(item.price)}` : formatPrice(item.price)}
-      </span>
-      {item.changePct !== undefined && item.changePct !== null && (
-        <span className={`flex items-center gap-0.5 text-xs font-bold tabular-nums ${color}`}>
-          {arrow}
-          {isUp ? '+' : ''}{item.changePct.toFixed(2)}%
-        </span>
-      )}
     </div>
   )
 }
