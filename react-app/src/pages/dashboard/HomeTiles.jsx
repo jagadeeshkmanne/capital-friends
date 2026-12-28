@@ -47,16 +47,18 @@ function VsProbe({ onDone }) {
 }
 
 export default function HomeTiles({ data, xirr, actions, goals, todo, upcoming, plan, navigate }) {
-  const { insurancePolicies, goalList, otherInvList, healthCheckAnswers, healthCheckCompleted } = useData()
+  const { insurancePolicies, goalList, otherInvList, healthCheckAnswers, healthCheckAnswersReady, healthCheckCompleted, healthCheckSkipped } = useData()
   const { b, t } = useBudget()
   const hasMF = data.mfCurrentValue > 0
   const lastImport = useLastImport(hasMF)
   const later = useLater(1200)
   const [vs, setVs] = useState(null)
   // the Checkup's score once it has been taken (or answers were saved); before that the tile asks to take it
-  const taken = healthCheckCompleted === true || Object.values(healthCheckAnswers || {}).some(Boolean)
-  const checkup = useMemo(() => (taken ? checkupScore(checkupAnswers(checkupAuto({ insurancePolicies, goalList, otherInvList }), healthCheckAnswers)) : null),
-    [taken, insurancePolicies, goalList, otherInvList, healthCheckAnswers])
+  // (skipped for now is not taken; while the saved answers are being read the tile waits, so it never shows a part score)
+  const taken = (healthCheckCompleted === true && !healthCheckSkipped) || Object.values(healthCheckAnswers || {}).some(Boolean)
+  const checkup = useMemo(() => (!taken ? null : !healthCheckAnswers && !healthCheckAnswersReady ? { wait: true }
+    : checkupScore(checkupAnswers(checkupAuto({ insurancePolicies, goalList, otherInvList }), healthCheckAnswers))),
+  [taken, insurancePolicies, goalList, otherInvList, healthCheckAnswers, healthCheckAnswersReady])
   const has = !!((b?.income || []).length || (b?.expenses || []).length)
   const groups = useMemo(() => buildTiles({
     data, xirr, budget: { t, has }, plan, actions,

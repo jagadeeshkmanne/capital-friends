@@ -65,7 +65,7 @@ export function vsIndexOf(nav, hs) {
  * data: Home's numbers (Dashboard.jsx); xirr: the mutual funds' XIRR (a fraction) or null;
  * budget: { t: budgetTotals, has: any income or expense line added }; plan: { items, counts, pct, ready } (usePlanChecks);
  * actions: the Action Items; goals: { plans, todo } (useGoalsPlan, for the member shown); vs: vsIndexOf's answer;
- * checkup: { yes, total, score }; upcoming: reminders due in the next 30 days [{ title, days }];
+ * checkup: { yes, total, score }, or { wait: true } while the saved answers are read; upcoming: reminders due in the next 30 days [{ title, days }];
  * lastImport: the date of the last CAMS import (useLastImport) or null.
  * Each tile: { key, icon, color, name, label (phone), value, short (phone), sub, tone, neg, muted, act, badge, to }.
  */
@@ -196,7 +196,9 @@ export function buildTiles({ data = {}, xirr = null, budget = {}, plan = {}, act
   const rem = tile('reminders', 'Bell', '#fbbf24', 'Reminders', 'Reminders', '/reminders', up.length
     ? { value: `${up.length} in 30 days`, short: `${up.length} due`, sub: `${up[0].title} · ${when(up[0].days)}` }
     : { value: 'Nothing due', short: 'None due', sub: 'SIPs, premiums, FDs, EMIs' })
-  const chk = tile('checkup', 'ClipboardCheck', '#34d399', 'Financial Checkup', 'Checkup', '/health-check', checkup
+  const chk = tile('checkup', 'ClipboardCheck', '#34d399', 'Financial Checkup', 'Checkup', '/health-check', checkup?.wait
+    ? { value: '…', short: '…', sub: 'Reading your answers' }
+    : checkup
     ? { value: `${checkup.score}% score`, short: `${checkup.score}%`, sub: `${checkup.yes} of ${checkup.total} checks passed`, tone: checkup.score >= 70 ? 'up' : '' }
     : { value: 'Take the checkup', short: 'Start', sub: '7 quick questions' })
   // the last CAMS statement: a month or more ago, import again (the funds' units and transactions come from it)

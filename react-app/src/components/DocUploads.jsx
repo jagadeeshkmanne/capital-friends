@@ -123,8 +123,8 @@ export default function DocUploads({ title = 'Documents', ...record }) {
   const where = person ? placeOf(folderOf(person, docs[0].key)) : 'the family folder'
   return (
     <div className="du">
-      <div className="du-h"><b>{title}</b><small>In {where} in {canUpload ? 'your' : 'the family’s'} Google Drive</small></div>
-      {hit && !has(hit) && <p className="du-ask"><CircleAlert />Upload the {hit.label} here: a phone photo or a PDF.</p>}
+      <div className="du-h"><b>{title}</b><small>In {where} in {canUpload ? 'your' : 'the family’s'} Google Drive{canUpload && !(hit && !has(hit)) && <span className="du-k"> · photo or PDF</span>}</small></div>
+      {hit && !has(hit) && <p className="du-ask"><CircleAlert /><span>Upload the {hit.label} here: <span className="du-k">a photo or a PDF.</span></span></p>}
       <ul className="du-l">
         {rows.map((d) => {
           const file = fileOf(d.person, d.key), on = !!file?.id, isHit = hit === d

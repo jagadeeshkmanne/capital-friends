@@ -230,12 +230,26 @@ function BudgetCard({ navigate }) {
   )
 }
 
+const NW_VIEW_KEY = 'cf_networth_view'
+/** how the Net Worth card opens: as it was left in this browser, else full on a laptop or tablet and small on a phone */
+function startFull() {
+  try {
+    const v = localStorage.getItem(NW_VIEW_KEY)
+    if (v === 'full') return true
+    if (v === 'less') return false
+  } catch { /* no storage: by the screen */ }
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 768px)').matches
+}
+
 export default function HomeView({ data, mfXirr, actions, goals, todo, reminders, navigate, asOf, onRefresh, refreshing }) {
   const { settings } = useData()
   const hasMoney = useHasInvestments()
   const budget = readBudget(settings)
   const askBudget = !!settings && hasMoney && !budget.income.length && !budget.expenses.length
-  const [full, setFull] = useState(false)   // the big Net Worth card, opened from the compact one
+  // the big Net Worth card is what a laptop or tablet opens with; a phone opens with the small one, so Needs you and
+  // the tiles stay in view. Less / Full view is remembered in this browser.
+  const [full, setFullNow] = useState(startFull)
+  const setFull = (v) => { setFullNow(v); try { localStorage.setItem(NW_VIEW_KEY, v ? 'full' : 'less') } catch { /* not kept: it still works for this visit */ } }
   const empty = !(data.allocByType || []).length   // a new family: the big card shows what to import or add
   // the safety plan's details only you can add: counted on the tiles and listed in Needs you
   const pc = usePlanChecks()

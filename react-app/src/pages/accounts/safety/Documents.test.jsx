@@ -184,6 +184,17 @@ describe('Documents: adding papers here', () => {
     expect(D.drive.items[f.id]).toMatchObject({ name: 'Ananya - Passport.pdf', parent: saved().folder.sub.M2 })
     expect(D.drive.items[saved().folder.sub.M2]).toMatchObject({ name: 'Ananya', parent: 'TOP' })
   })
+  it('a phone photo is taken as it is; one whose name has no ending gets it from its kind', async () => {
+    show()
+    expect(screen.getByText('A phone photo or a PDF of each paper is enough.')).toBeTruthy()
+    fireEvent.click(tab('Ananya'))
+    fireEvent.change(screen.getByLabelText('Add another document'), { target: { value: 'passport' } })
+    const input = screen.getByLabelText('Add another document').closest('.sp-dopt').querySelector('input[type=file]')
+    expect(input.getAttribute('accept')).toBe('application/pdf,image/*')
+    fireEvent.change(input, { target: { files: [new File(['x'], 'image', { type: 'image/jpeg' })] } })
+    await waitFor(() => expect(updateSettings).toHaveBeenCalled())
+    expect(D.drive.items[saved().docs.M2.passport.id]).toMatchObject({ name: 'Ananya - Passport.jpg', parent: saved().folder.sub.M2 })
+  })
   it('a paper for everyone: one from the list (a marriage certificate), or one they name (a car’s RC), into Family › Other papers', async () => {
     show()
     fireEvent.click(tab('Family'))

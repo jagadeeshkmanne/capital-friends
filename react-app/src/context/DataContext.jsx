@@ -68,6 +68,8 @@ export function DataProvider({ children }) {
     cachedHC !== null ? cachedHC : null
   )
   const [healthCheckAnswers, setHealthCheckAnswers] = useState(null)
+  const [healthCheckAnswersReady, setHealthCheckAnswersReady] = useState(false)   // the saved answers are in (or there are none to read)
+  const hcSaveRef = useRef(0)   // counts saves, so an older read that comes back late never replaces a newer answer
 
   const didInitRef = useRef(false)
   // When each section was last written by a section refresh (after an add/edit), and which sections hold data.
@@ -365,11 +367,40 @@ export function DataProvider({ children }) {
   }, [updateSettings])
   const healthCheckSkipped = !!settings?.HealthCheckSkipped && settings?.HealthCheckAnswered !== 'true'
 
+  // The Checkup's saved answers, for Home's tile and the Action Items (the Checkup page reads them itself). They were
+  // known only in the visit they were saved in, so after a reload Home scored the questions the data cannot answer
+  // (family aware, Will, nominees) as not answered: "3 of 7" beside the page's "6 of 7". Read once the Checkup is
+  // known to be answered: this browser's copy at once, then the sheet's (it may have been answered on another device).
+  const settingsIn = !!settings
+  const wantHCAnswers = settingsIn && healthCheckCompleted === true && !healthCheckSkipped
+  useEffect(() => {
+    if (!settingsIn || healthCheckCompleted == null) return undefined      // not known yet
+    if (!wantHCAnswers) { setHealthCheckAnswersReady(true); return undefined }   // not taken, or skipped: nothing to read
+    let off = false
+    const v = hcSaveRef.current
+    const fresh = () => !off && hcSaveRef.current === v
+    ;(async () => {
+      try {
+        const c = await idb.get('healthCheckAnswers')
+        if (fresh() && c && typeof c === 'object') { setHealthCheckAnswers((now) => now || c); setHealthCheckAnswersReady(true) }
+      } catch { /* no copy in this browser */ }
+      try {
+        const d = await api.getHealthCheckAnswers()
+        if (fresh() && d && typeof d === 'object') { setHealthCheckAnswers(d); idb.put('healthCheckAnswers', d) }
+      } catch { /* offline: this browser's copy stays */ }
+      if (!off) setHealthCheckAnswersReady(true)
+    })()
+    return () => { off = true }
+  }, [wantHCAnswers, settingsIn, healthCheckCompleted])
+
   const completeHealthCheck = useCallback(async (answers) => {
+    hcSaveRef.current += 1
     const result = await api.saveHealthCheck(answers)
     if (result?.success) {
+      hcSaveRef.current += 1
       setHealthCheckCompleted(true)
       setHealthCheckAnswers(answers)
+      setHealthCheckAnswersReady(true)
       setHCSession(true)
       // Cache answers for form pre-population on next visit
       idb.put('healthCheckAnswers', answers)
@@ -935,7 +966,7 @@ export function DataProvider({ children }) {
       // Settings
       settings, updateSettings, refreshSettings, updateManyGoalMappings, settling, refreshUntilSettled,
       // Health Check
-      healthCheckCompleted, healthCheckAnswers, completeHealthCheck, healthCheckSkipped, skipHealthCheck,
+      healthCheckCompleted, healthCheckAnswers, healthCheckAnswersReady, completeHealthCheck, healthCheckSkipped, skipHealthCheck,
     }}>
       {children}
     </DataContext.Provider>

@@ -15,7 +15,9 @@ import { readSafety, safetyValue, SAFETY_KEY, firstName, folderOf, FAMILY_FOLDER
 import { ymd } from '../../../utils/budget'
 import { createFolder, folderState, restoreFolder, uploadFile, trashFile, moveFile, parentsOf, renameFile, familyFolderName, OLD_FOLDER_NAME, MAX_BYTES } from '../../../services/drive'
 
-let tidied = ''   // the folder put in order this session
+let tidied = ''
+// a file's ending from its kind, for a photo or PDF whose name has none
+const KIND_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/heic': '.heic', 'image/heif': '.heif', 'image/webp': '.webp', 'application/pdf': '.pdf' }   // the folder put in order this session
 const seen = {}   // folder id → 'ok' | 'trashed' | 'gone': looked up once a session
 /** what Drive said about the folder (the Documents tab, a restore and an upload say it too) */
 export const markFolder = (id, v) => { if (id) seen[id] = v }
@@ -114,7 +116,7 @@ export function useDocStore() {
       const top = await topFolder(next)
       const folder = folderOf(person, doc.key)
       const sub = await folderFor(next, top, folder)
-      const ext = (/\.[a-z0-9]{1,5}$/i.exec(file.name) || [''])[0]
+      const ext = (/\.[a-z0-9]{1,5}$/i.exec(file.name) || [''])[0] || KIND_EXT[file.type] || ''   // a camera photo can come with no ending in its name
       const f = await uploadFile(file, fileName(person, doc.label, ext), sub)
       const old = next.docs?.[person]?.[doc.key]
       next.docs = { ...next.docs, [person]: { ...(next.docs?.[person] || {}), [doc.key]: { id: f.id, name: f.name, at: ymd(), in: sub } } }

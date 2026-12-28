@@ -37,6 +37,12 @@ describe('Home tiles', () => {
     expect(t.checkup.to).toBe('/health-check')
   })
 
+  it('the Checkup tile: its score; a wait while the saved answers are read; an invitation before it is taken', () => {
+    expect(byKey(buildTiles({ checkup: { yes: 6, total: 7, score: 86 } })).checkup).toMatchObject({ value: '86% score', sub: '6 of 7 checks passed', tone: 'up' })
+    expect(byKey(buildTiles({ checkup: { wait: true } })).checkup).toMatchObject({ value: '…', sub: 'Reading your answers' })
+    expect(byKey(buildTiles({})).checkup).toMatchObject({ value: 'Take the checkup', sub: '7 quick questions' })
+  })
+
   it('Need money waits until there is something to take money from', () => {
     expect(byKey(buildTiles({})).need).toMatchObject({ value: '—', muted: true, sub: 'Shows once money is added' })
     expect(byKey(buildTiles({ data: { otherCurrentValue: 500000 } })).need).toMatchObject({ value: 'What to sell first', act: true })

@@ -11,7 +11,7 @@
 // Family view shows what is there, each with View, and where the rest of what the family needs is kept.
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FolderOpen, Check, Upload, Share2, Lock, Pencil, CircleAlert, ExternalLink, Users } from 'lucide-react'
+import { FolderOpen, Check, Upload, Share2, Lock, Pencil, CircleAlert, ExternalLink, Users, Camera } from 'lucide-react'
 import { useData } from '../../../context/DataContext'
 import { useToast } from '../../../context/ToastContext'
 import { useMask } from '../../../context/MaskContext'
@@ -107,6 +107,7 @@ export default function Documents({ m, family, mt, answer }) {
       {!family && counts.need > 0 && (
         <div className="sp-dprog"><b>{counts.have} of {counts.need}</b><span className="bar"><i style={{ width: `${pct}%` }} /></span><small>needed papers uploaded</small></div>
       )}
+      {!family && canUpload && !gone && <p className="sp-dtip"><Camera />A phone photo or a PDF of each paper is enough.</p>}
 
       {groups.length > 0 ? (<>
         <div className="sp-dpk" role="tablist" aria-label="Whose papers">
