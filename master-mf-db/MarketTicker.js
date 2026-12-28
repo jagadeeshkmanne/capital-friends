@@ -41,8 +41,9 @@ var TICKER_ITEMS = [
   { key: 'GOLD', type: 'metal', name: 'Gold 24K' },      // rupees a gram
   { key: 'SILVER', type: 'metal', name: 'Silver' },       // rupees a gram
   { key: 'NEXT50', type: 'index', tries: [['INDEXNSE:NIFTY_NEXT_50', 'Nifty Next 50']] },
-  { key: 'MIDCAP', type: 'index', tries: [['INDEXNSE:NIFTY_MIDCAP_150', 'Midcap 150'], ['INDEXNSE:NIFTY_MIDCAP_100', 'Midcap 100']] },
-  { key: 'SMALLCAP', type: 'index', tries: [['INDEXNSE:NIFTY_SMLCAP_250', 'Smallcap 250'], ['INDEXNSE:NIFTY_SMLCAP_100', 'Smallcap 100']] },
+  // Google Finance has no Midcap 150 or Midcap 100 index and no smallcap index at all (looked up 28 Dec 2026), so the
+  // strip shows Midcap 50 and no smallcap line. To add one later, list its symbols here: the first that answers is used.
+  { key: 'MIDCAP', type: 'index', tries: [['INDEXNSE:NIFTY_MIDCAP_50', 'Midcap 50']] },
   { key: 'NIFTY100', type: 'index', tries: [['INDEXNSE:NIFTY_100', 'Nifty 100']] },
   { key: 'NIFTY500', type: 'index', tries: [['INDEXNSE:NIFTY_500', 'Nifty 500']] },
   { key: 'IT', type: 'index', tries: [['INDEXNSE:NIFTY_IT', 'Nifty IT']] },

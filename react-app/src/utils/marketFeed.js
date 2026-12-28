@@ -2,7 +2,9 @@
 // every 10 minutes (master-mf-db/MarketTicker.js). The browser reads them straight from the sheet, the way the landing
 // page reads the families count, so the family's own script is never called for the strip.
 const MASTER_DB_ID = '1pSvGDFTgcCkW6Fk9P2mZ5FSpROVClz7Vu0sW9JnPz9s'   // the public master sheet (also in LandingPage.jsx)
-export const MARKET_FEED_URL = `https://docs.google.com/spreadsheets/d/${MASTER_DB_ID}/gviz/tq?tqx=out:json&sheet=Market_Ticker&headers=1`
+// 'limit 60' keeps the reply a few KB whatever happens: when the Market_Ticker tab is missing, the sheet answers with its
+// first tab instead (6,500 stocks, over 1 MB), and no phone should download that for a strip that will not show.
+export const MARKET_FEED_URL = `https://docs.google.com/spreadsheets/d/${MASTER_DB_ID}/gviz/tq?tqx=out:json&sheet=Market_Ticker&headers=1&tq=${encodeURIComponent('select A,B,C,D,E,F limit 60')}`
 
 const DAY = 24 * 60 * 60 * 1000
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)

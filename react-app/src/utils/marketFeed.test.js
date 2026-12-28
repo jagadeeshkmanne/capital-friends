@@ -9,8 +9,10 @@ const reply = (rows, head = HEAD) => '/*O_o*/\ngoogle.visualization.Query.setRes
 }) + ');'
 
 describe('market strip: reading the sheet', () => {
-  it('reads the Market_Ticker tab from the public master sheet', () => {
-    expect(MARKET_FEED_URL).toMatch(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/gviz\/tq\?tqx=out:json&sheet=Market_Ticker&headers=1$/)
+  it('reads the Market_Ticker tab from the public master sheet, and never more than 60 rows of six columns', () => {
+    const u = new URL(MARKET_FEED_URL)
+    expect(u.origin + u.pathname).toMatch(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/gviz\/tq$/)
+    expect(Object.fromEntries(u.searchParams)).toEqual({ tqx: 'out:json', sheet: 'Market_Ticker', headers: '1', tq: 'select A,B,C,D,E,F limit 60' })
   })
   it('turns the reply into rows, in the sheet\'s order', () => {
     const rows = parseMarketFeed(reply([['NIFTY50', 'Nifty 50', 'index', 24812.35, 0.42, T], ['GOLD', 'Gold 24K', 'metal', 15232, null, T]]))
