@@ -35,8 +35,9 @@ function loadNavs(codes, force) {
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
-const saved = (key) => idb.get('fundNav:' + key).catch(() => null)
-const save = (key, rec) => { try { idb.put('fundNav:' + key, rec) } catch { /* not kept: worked out again next time */ } }
+const SHAPE = 2   // the kept result's form: 2 has each day's priced share and the day's change (an older copy is worked out again)
+const saved = (key) => idb.get('fundNav:' + key).then((rec) => (rec?.v === SHAPE ? rec : null)).catch(() => null)
+const save = (key, rec) => { try { idb.put('fundNav:' + key, { v: SHAPE, ...rec }) } catch { /* not kept: worked out again next time */ } }
 
 /** Each fund's newest NAV in the family's own sheet ({ code: { t, nav } }): it comes from AMFI's daily file through the
  *  daily update, often a day before the history service has it (Friday's NAV on Saturday morning). */

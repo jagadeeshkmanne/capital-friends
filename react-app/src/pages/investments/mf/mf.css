@@ -42,7 +42,8 @@
   font-style: normal; line-height: 17px; color: var(--text-secondary); background: color-mix(in srgb, var(--mf-accent) 16%, transparent) }
 .mf-nav:hover > span em { color: var(--text-primary) }
 .mf-nav > b .fr { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-right: -1px }
-@container mfp (max-width: 560px) { .mf-nav > b .fr { display: none } }
+.mf-nav > b .on { font-size: 11px; font-weight: 400; color: var(--text-muted); margin-left: -2px }
+@container mfp (max-width: 560px) { .mf-nav > b .fr, .mf-nav > b .on { display: none } }
 /* under the summary: where the funds stand among the indexes (BenchRow). Laptop: one line with a dot per index and You
    on it, each % above its dot and the names under the line. Phone: You, then a small card per index (no bars) */
 .mf-bench { flex: 1 1 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 18px; width: 100%; margin: 0;

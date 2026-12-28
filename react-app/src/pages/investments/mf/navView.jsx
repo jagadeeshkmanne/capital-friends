@@ -104,7 +104,7 @@ export default function FundNav({ pid = null, o = null }) {
     )
   }
 
-  const { last, prev, changes, highlights: h, years, series } = data
+  const { last, day, changes, highlights: h, years, series } = data
   const isoOf = (t) => new Date(t * 1000).toISOString().slice(0, 10)
   const first = series[0].t
   // the window on screen: a period up to the newest NAV, or two dates (Custom)
@@ -121,8 +121,9 @@ export default function FundNav({ pid = null, o = null }) {
   }
   const ch = { from: win.fromP, pct: win.pct, perYear: win.perYear }
   const from = win.from
-  const d1 = prev ? last.nav / prev.nav - 1 : null
-  const gain1 = prev ? prev.units * (last.nav - prev.nav) : null   // what the market added or took that day, in ₹
+  // the last day most of the money was priced (a Sunday with only a liquid fund's NAV is not it): utils/familyNav dayChange
+  const d1 = day ? day.pct : null
+  const gain1 = day ? day.gain : null   // what the market added or took that day, in ₹
   const shown = hover || last
   const r = o ? profitOf(o) : null
   const xirr = o ? rate(o.xirr) : null
@@ -143,7 +144,7 @@ export default function FundNav({ pid = null, o = null }) {
             <b className="fn-nav n">₹{navText(shown.nav)}</b>
             {hover ? <span className="fn-sub">on {dayText(hover.t)}{ch?.from ? <> · <b className={tone(hover.nav / ch.from.nav - 1)}>{pct(hover.nav / ch.from.nav - 1)}</b> since {dayText(ch.from.t)}</> : null}</span>
               : d1 != null && (
-                <span className={`fn-chip ${tone(d1)}`}>{d1 >= 0 ? <TrendingUp /> : <TrendingDown />}{pct(d1, 2)}{gain1 != null && !masked ? <i>{inr(gain1, true)}</i> : null}<small>on {dayShort(last.t)}<span className="fn-nn">, the newest NAV</span></small></span>
+                <span className={`fn-chip ${tone(d1)}`}>{d1 >= 0 ? <TrendingUp /> : <TrendingDown />}{pct(d1, 2)}{gain1 != null && !masked ? <i>{inr(gain1, true)}</i> : null}<small>on {dayShort(day.t)}<span className="fn-nn">, the newest NAV</span></small></span>
               )}
           </div>
           {!hover && <span className="fn-sub">{rangeLine}</span>}

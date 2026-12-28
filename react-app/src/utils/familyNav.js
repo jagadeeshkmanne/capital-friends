@@ -43,13 +43,42 @@ export function fundMoves(mfTransactions) {
   }).filter((t) => t.day && t.code && t.units).sort((a, b) => a.day - b.day)
 }
 
-/** The days the line has: every day a fund has a NAV, a fund was bought or sold, or the server kept a row; up to today. */
+/** When one fund was held, from its moves (by day): [[from, to]]; to is the day its units went back to zero, Infinity while held. */
+export function heldSpans(list) {
+  const out = []
+  let units = 0, from = null
+  for (let i = 0; i < list.length;) {
+    const day = list[i].day
+    let du = 0
+    while (i < list.length && list[i].day === day) du += list[i++].units
+    units += du
+    if (Math.abs(units) < 1e-6) units = 0
+    if (units > 0 && from == null) from = day
+    else if (units <= 0 && from != null) { out.push([from, day]); from = null }
+  }
+  if (from != null) out.push([from, Infinity])
+  return out
+}
+
+/** The days the line has: every day a fund held that day has a NAV, a fund was bought or sold, or the server kept a row;
+ *  up to today. A fund sold long ago adds no days (its weekend NAVs would only repeat the day before). */
 export function dayList(moves, navMap, rows, today = todaySec()) {
   const set = new Set()
   const first = Math.min(moves.length ? moves[0].day : Infinity, ...(rows || []).map((r) => daySec(r.d)).filter(Boolean))
   if (!Number.isFinite(first)) return []
-  const codes = new Set(moves.map((m) => m.code))
-  codes.forEach((c) => { const h = navMap?.get(c); if (h) h.times.forEach((t) => { if (t >= first && t <= today) set.add(t) }) })
+  const byCode = new Map()
+  moves.forEach((m) => { if (!byCode.has(m.code)) byCode.set(m.code, []); byCode.get(m.code).push(m) })
+  byCode.forEach((list, c) => {
+    const h = navMap?.get(c)
+    if (!h) return
+    const spans = heldSpans(list)
+    let si = 0
+    h.times.forEach((t) => {
+      if (t < first || t > today) return
+      while (si < spans.length && spans[si][1] < t) si++
+      if (si < spans.length && spans[si][0] <= t) set.add(t)
+    })
+  })
   moves.forEach((m) => { if (m.day <= today) set.add(m.day) })
   ;(rows || []).forEach((r) => { const t = daySec(r.d); if (t && t <= today) set.add(t) })
   return [...set].sort((a, b) => a - b)
@@ -58,10 +87,11 @@ export function dayList(moves, navMap, rows, today = todaySec()) {
 /**
  * Mutual funds on each day: value (units × that day's NAV) and new money (units bought or sold that day × that day's NAV).
  * A fund with no NAV yet that day (a new fund, or a gap in AMFI's history) is valued at its last transaction price.
- * Returns { value: [], flow: [], missing: [codes without any NAV history] }.
+ * priced: the part of that value in funds whose NAV is of that very day (the rest carries an earlier day's NAV).
+ * Returns { value: [], flow: [], priced: [], missing: [codes without any NAV history] }.
  */
 export function mfOnDays(days, moves, navMap) {
-  const value = days.map(() => 0), flow = days.map(() => 0), missing = []
+  const value = days.map(() => 0), flow = days.map(() => 0), priced = days.map(() => 0), missing = []
   const byCode = new Map()
   moves.forEach((m) => { if (!byCode.has(m.code)) byCode.set(m.code, []); byCode.get(m.code).push(m) })
   byCode.forEach((list, code) => {
@@ -74,10 +104,13 @@ export function mfOnDays(days, moves, navMap) {
       while (mi < list.length && list[mi].day <= day) { const m = list[mi++]; du += m.units; if (m.money !== false) dm += m.units; if (m.price > 0) last = m.price }
       const px = nav || last
       if (du) { units += du; if (Math.abs(units) < 1e-6) units = 0; flow[k] += dm * px }
-      if (units > 0 && px > 0) value[k] += units * px
+      if (units > 0 && px > 0) {
+        value[k] += units * px
+        if (nav && ni > 0 && h.times[ni - 1] === day) priced[k] += units * px
+      }
     })
   })
-  return { value, flow, missing }
+  return { value, flow, priced, missing }
 }
 
 /** Stocks, gold and fixed income from the server's rows: on a day without a row the last value carries on, with no new money. */
@@ -85,17 +118,19 @@ export function rowsOnDays(days, rows) {
   const byDay = new Map()   // one row a day: a later copy of the same day wins
   ;(rows || []).forEach((r) => { const t = daySec(r.d); if (t) byDay.set(t, { t, v: (Number(r.s) || 0) + (Number(r.g) || 0) + (Number(r.f) || 0), f: (Number(r.sf) || 0) + (Number(r.gf) || 0) + (Number(r.ff) || 0) }) })
   const sorted = [...byDay.values()].sort((a, b) => a.t - b.t)
-  const value = days.map(() => 0), flow = days.map(() => 0)
+  const value = days.map(() => 0), flow = days.map(() => 0), priced = days.map(() => 0)
   let ri = 0, cur = 0
   days.forEach((day, k) => {
     while (ri < sorted.length && sorted[ri].t <= day) { const r = sorted[ri++]; cur = r.v; flow[k] += r.f }
     value[k] = cur
+    if (ri > 0 && sorted[ri - 1].t === day) priced[k] = cur   // a row of that very day
   })
-  return { value, flow, first: sorted.length ? sorted[0].t : 0 }
+  return { value, flow, priced, first: sorted.length ? sorted[0].t : 0 }
 }
 
-/** The NAV line: [{ t, nav, value, units, flow }] from each day's value and new money (flow: the money that came in that day). */
-export function unitize(days, value, flow) {
+/** The NAV line: [{ t, nav, value, units, flow, share }] from each day's value and new money (flow: the money that came in
+ *  that day; share: 0 to 1, how much of the value got a new price that day; 1 when priced is not given). */
+export function unitize(days, value, flow, priced) {
   const out = []
   let units = 0, nav = START_NAV
   days.forEach((t, k) => {
@@ -108,7 +143,7 @@ export function unitize(days, value, flow) {
       if (before > 0) nav = before / units
       units = Math.max(0, units + F / nav)
     }
-    out.push({ t, nav, value: V, units, flow: F })
+    out.push({ t, nav, value: V, units, flow: F, share: !priced ? 1 : V > 0 ? Math.round(Math.min(1, Math.max(0, priced[k] / V)) * 1000) / 1000 : 0 })
   })
   return out
 }
@@ -120,6 +155,28 @@ function pointAt(series, t) {
   return best
 }
 
+/**
+ * The newest day's change: the last day on which most of the money got a new price, against the point before it.
+ * A weekend or a holiday with only a liquid fund's NAV is not that day, nor an evening with a few funds' NAVs in: the
+ * change shown would be next to nothing. "Most": at least half of what the best day of the last ten had priced (so a
+ * family with most of its money in a fund without NAV history still gets its last market day).
+ * { t, pct, gain (what the market added or took that day, in rupees), share, from, to } or null.
+ */
+const DAY_WINDOW = 10 * DAY, DAY_SHARE = 0.5
+export function dayChange(series) {
+  const n = series?.length || 0
+  if (n < 2) return null
+  const since = series[n - 1].t - DAY_WINDOW
+  const sh = (p) => (p.share == null ? 1 : p.share)
+  let top = 0
+  for (let k = n - 1; k >= 1 && series[k].t >= since; k--) top = Math.max(top, sh(series[k]))
+  let at = n - 1   // nothing priced in those days (only purchases, say): the newest point against the one before
+  if (top > 0) for (let k = n - 1; k >= 1 && series[k].t >= since; k--) if (sh(series[k]) >= top * DAY_SHARE) { at = k; break }
+  const to = series[at], from = series[at - 1]
+  if (!(from.nav > 0)) return null
+  return { t: to.t, pct: to.nav / from.nav - 1, gain: from.units * (to.nav - from.nav), share: sh(to), from, to }
+}
+
 export const PERIODS = [['1D', 1], ['1W', 7], ['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['2Y', 730], ['3Y', 1095], ['5Y', 1826], ['All', 0]]
 
 /** Change over each period: { key, from: point, pct, perYear (2 years and more) } or null when the line is shorter. */
@@ -128,9 +185,9 @@ export function periodChanges(series) {
   if (n < 2) return PERIODS.map(([key]) => ({ key, pct: null }))
   const end = series[n - 1]
   return PERIODS.map(([key, days]) => {
+    if (key === '1D') { const d = dayChange(series); return d ? { key, from: d.from, to: d.to, pct: d.pct, perYear: null } : { key, pct: null } }
     let i
     if (key === 'All') i = 0
-    else if (key === '1D') i = n - 2
     else { i = pointAt(series, end.t - days * DAY); if (i < 0 || series[0].t > end.t - days * DAY + 3 * DAY) return { key, pct: null } }
     const from = series[i]
     const pct = from.nav > 0 ? end.nav / from.nav - 1 : null
@@ -218,12 +275,12 @@ export function buildFamilyNav({ mfTransactions, navMap, rows, today = todaySec(
   const sg = rowsOnDays(days, rows)
   const value = days.map((_, k) => mf.value[k] + sg.value[k])
   const flow = days.map((_, k) => mf.flow[k] + sg.flow[k])
-  const series = unitize(days, value, flow)
+  const series = unitize(days, value, flow, days.map((_, k) => mf.priced[k] + sg.priced[k]))
   if (series.length < 1) return null
   const years = yearTable(series)
   return {
     series, years, changes: periodChanges(series), highlights: highlights(series, years),
-    last: series[series.length - 1], prev: series.length > 1 ? series[series.length - 2] : null,
+    last: series[series.length - 1], prev: series.length > 1 ? series[series.length - 2] : null, day: dayChange(series),
     start: series[0].t, othersFrom: sg.first || 0, missing: mf.missing, asOf: iso(series[series.length - 1].t),
   }
 }

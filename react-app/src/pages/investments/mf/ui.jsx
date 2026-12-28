@@ -197,18 +197,19 @@ export function BenchRow({ pid = null, onOpen }) {
   )
 }
 
-/** The NAV in the summary card: the funds (all, or one portfolio's) followed like one fund, started at ₹10, with its last
- *  day's change. Opens the Performance tab. */
+/** The NAV in the summary card: the funds (all, or one portfolio's) followed like one fund, started at ₹10, with the
+ *  change of the last day the funds were priced (and that day, where there is room). Opens the Performance tab. */
 export function NavStat({ pid = null, onOpen }) {
   const { data, loading, at } = useFundNav(pid)
-  const last = data?.last, prev = data?.prev
-  const d1 = last && prev ? last.nav / prev.nav - 1 : null
+  const last = data?.last, day = data?.day
+  const d1 = last && day ? day.pct : null
+  const on = day ? new Date(day.t * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''
   const who = pid ? 'Portfolio NAV' : 'Your NAV'
   return (
     <button type="button" className="mf-kvb mf-nav" onClick={onOpen}
-      title={`${who}: your funds followed like one fund that started at ₹10 on your first purchase. Tap for Performance`}>
+      title={`${who}: your funds followed like one fund that started at ₹10 on your first purchase.${d1 != null ? ` ${d1 >= 0 ? 'Up' : 'Down'} ${Math.abs(d1 * 100).toFixed(2)}% on ${on}, the last day your funds were priced.` : ''} Tap for Performance`}>
       <span><em>{who}<ChevronRight size={12} /></em></span>
-      <b>{last ? <><small className="fr" aria-label="started at ₹10, now">₹10 →</small>₹{last.nav >= 1000 ? Math.round(last.nav).toLocaleString('en-IN') : last.nav.toFixed(2)}{d1 != null && <small className={tone(d1)}>{d1 >= 0 ? '▲' : '▼'}{Math.abs(d1 * 100).toFixed(2)}%</small>}</>
+      <b>{last ? <><small className="fr" aria-label="started at ₹10, now">₹10 →</small>₹{last.nav >= 1000 ? Math.round(last.nav).toLocaleString('en-IN') : last.nav.toFixed(2)}{d1 != null && <small className={tone(d1)}>{d1 >= 0 ? '▲' : '▼'}{Math.abs(d1 * 100).toFixed(2)}%</small>}{d1 != null && <small className="on">{on}</small>}</>
         : <span className="dim">{loading || !at ? '…' : '—'}</span>}</b>
     </button>
   )
