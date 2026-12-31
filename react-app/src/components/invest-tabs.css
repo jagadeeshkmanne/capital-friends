@@ -3,12 +3,14 @@
 .iv-w { position: sticky; top: 0; z-index: 20; min-height: 86px; margin-bottom: 14px; pointer-events: none }
 .iv { pointer-events: auto; display: flex; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card); overflow-x: auto; scrollbar-width: none; position: relative }
 .iv::-webkit-scrollbar { display: none }
-.iv-it { flex: 1 0 84px; max-width: 128px; display: grid; justify-items: center; gap: 5px; padding: 7px 4px 6px; border-radius: 11px; font: inherit; color: var(--text-muted); cursor: pointer }
+.iv-it { flex: 1 0 76px; max-width: 128px; display: grid; justify-items: center; gap: 5px; padding: 7px 4px 6px; border-radius: 11px; font: inherit; color: var(--text-muted); cursor: pointer }
 .iv-it i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); transition: background .15s, color .15s }
 .iv-it span { font-size: 12px; font-weight: 500; line-height: 1.2; white-space: nowrap }
 .iv-it:hover { background: var(--bg-hover); color: var(--text-primary) }
 .iv-it.on { background: color-mix(in srgb, var(--c) 13%, transparent); color: var(--text-primary) } .iv-it.on span { font-weight: 600 } .iv-it.on i { background: var(--c); color: #0f1629 }
 .iv-it.add i { border: 1.5px dashed var(--border-input); background: transparent }
+/* none of this kind yet */
+.iv-it.none i { opacity: .55; filter: saturate(.7) } .iv-it.none span { opacity: .75 } .iv-it.none:hover i, .iv-it.none:hover span { opacity: 1 }
 .iv-it:focus-visible { outline: 2px solid #00b386; outline-offset: -2px }
 [data-theme="light"] .iv-it i { color: color-mix(in srgb, var(--c) 60%, #0f172a) } [data-theme="light"] .iv-it.on i { color: #0f172a }
 /* a phone: edge to edge under the app bar, sliding sideways */

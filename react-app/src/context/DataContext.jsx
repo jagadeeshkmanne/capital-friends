@@ -8,6 +8,7 @@ import { withGoalMembers, nextGoalExtras } from '../utils/goalExtras'
 import { withPortfolioOwners } from '../utils/portfolioOwners'
 import { withLentToday, withFamilyLoansToday } from '../utils/moneyLent'
 import { withDepositsToday } from '../utils/deposits'
+import { withPpfToday } from '../utils/ppf'
 
 const DataContext = createContext()
 
@@ -921,7 +922,7 @@ export function DataProvider({ children }) {
   const mfPortfoliosOwned = useMemo(() => withPortfolioOwners(mfPortfolios, investmentAccounts, members), [mfPortfolios, investmentAccounts, members])
   // money lent to family or friends: its current value is what is owed today (the interest grows every day); a deposit's is
   // worked out from its terms
-  const otherInvToday = useMemo(() => withDepositsToday(withLentToday(otherInvList)), [otherInvList])
+  const otherInvToday = useMemo(() => withPpfToday(withDepositsToday(withLentToday(otherInvList))), [otherInvList])
   // money borrowed from family or friends: its Outstanding is what is owed today
   const loansToday = useMemo(() => withFamilyLoansToday(liabilityList), [liabilityList])
   const activeBanks = (banks || []).filter((b) => b.status === 'Active')

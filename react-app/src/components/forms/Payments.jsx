@@ -12,17 +12,18 @@ const say = (d) => { const [y, m, k] = d.split('-').map(Number); return `${k} ${
 const ym = (d) => String(d || '').slice(0, 7), today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}` }
 const EVERY = [{ value: '1', label: 'Every month' }, { value: '3', label: 'Every 3 months' }, { value: '12', label: 'Every year' }]
 
-export default function Payments({ value, onChange, tiers = false, monthly = '', title = 'Money you put in' }) {
+// after: only dates after that day count (a starting balance has the ones before it)
+export default function Payments({ value, onChange, tiers = false, monthly = '', title = 'Money you put in', hint = 'With the dates, you see your yearly return (XIRR)', after = '' }) {
   const [how, setHow] = useState('many'), [open, setOpen] = useState('')
   const [f, setF] = useState({ amount: monthly || '', from: '', to: today(), every: '1', tier: '1', date: '', one: '', out: false })
   const set = (k, v) => setF((x) => ({ ...x, [k]: v })), tier = tiers ? Number(f.tier) : 0
-  const fill = everyMonth({ amount: f.amount, from: ym(f.from), to: ym(f.to), day: Number(String(f.from).slice(8, 10)) || 5, every: Number(f.every), tier }), fresh = addPaid(value, fill).length - value.length
+  const fill = everyMonth({ amount: f.amount, from: ym(f.from), to: ym(f.to), day: Number(String(f.from).slice(8, 10)) || 5, every: Number(f.every), tier }).filter((x) => x.d > after), fresh = addPaid(value, fill).length - value.length
   const years = [...new Set(value.map((x) => x.d.slice(0, 4)))].sort().reverse(), none = !value.length
   const addOne = () => { onChange(addPaid(value, [{ d: f.date, a: (f.out ? -1 : 1) * Number(f.one), t: tier }])); setOpen(f.date.slice(0, 4)); set('one', '') }
   const Tier = tiers && <label><span>Tier</span><FormSelect value={f.tier} onChange={(v) => set('tier', v)} options={[{ value: '1', label: 'Tier 1' }, { value: '2', label: 'Tier 2' }]} /></label>
   return (
     <div className="pay">
-      <div className="pay-h"><b>{title}</b>{none ? <span>With the dates, you see your yearly return (XIRR)</span> : <span className="n">{value.length} {value.length === 1 ? 'payment' : 'payments'} · <b>{rs(paidSum(value))}</b></span>}</div>
+      <div className="pay-h"><b>{title}</b>{none ? <span>{hint}</span> : <span className="n">{value.length} {value.length === 1 ? 'payment' : 'payments'} · <b>{rs(paidSum(value))}</b></span>}</div>
       <div className="pay-t" role="tablist">
         <button type="button" role="tab" aria-selected={how === 'many'} onClick={() => setHow('many')}><Repeat size={14} />Same amount</button>
         <button type="button" role="tab" aria-selected={how === 'one'} onClick={() => setHow('one')}><CalendarPlus size={14} />One payment</button>
@@ -42,7 +43,7 @@ export default function Payments({ value, onChange, tiers = false, monthly = '',
           <label><span>Date</span><FormDateInput value={f.date} onChange={(v) => set('date', v)} /></label>
           <label><span>What</span><FormSelect value={f.out ? 'out' : 'in'} onChange={(v) => set('out', v === 'out')} options={[{ value: 'in', label: 'Put in' }, { value: 'out', label: 'Taken out' }]} /></label>
           {Tier}
-          <button type="button" className="pay-b" disabled={!(Number(f.one) > 0) || !f.date} onClick={addOne}><Plus size={15} />Add payment</button>
+          <button type="button" className="pay-b" disabled={!(Number(f.one) > 0) || !f.date || f.date <= after} onClick={addOne}><Plus size={15} />Add payment</button>
         </div>
       )}
       {years.length > 0 && <div className="pay-y n">{years.map((y) => {

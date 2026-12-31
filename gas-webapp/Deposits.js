@@ -41,7 +41,7 @@ var CFDeposits = (() => {
   // src/server/deposits.js
   var deposits_exports = {};
   __export(deposits_exports, {
-    withDepositsToday: () => withDepositsToday
+    withDepositsToday: () => withDepositsToday2
   });
 
   // src/utils/held.js
@@ -213,6 +213,215 @@ var CFDeposits = (() => {
       return d.started ? __spreadValues(__spreadProps(__spreadValues({}, i), { currentValue: Math.round(d.value) }), d.t.rd ? { investedAmount: Math.round(d.putIn) } : {}) : i;
     });
   }
+
+  // src/utils/mfMetrics.js
+  var MS_PER_YEAR = 365.25 * 864e5;
+  function computeXIRR(flows) {
+    const cashFlows = (flows || []).filter((cf) => cf.date && Number.isFinite(cf.amount)).sort((a, b) => a.date - b.date);
+    if (cashFlows.length < 2) return null;
+    if (!cashFlows.some((cf) => cf.amount < 0) || !cashFlows.some((cf) => cf.amount > 0)) return null;
+    const d0 = cashFlows[0].date;
+    const days2 = cashFlows.map((cf) => (cf.date - d0) / MS_PER_YEAR);
+    if (days2[days2.length - 1] < 1 / 365) return null;
+    const f = (r) => cashFlows.reduce((s, cf, i) => s + cf.amount / Math.pow(1 + r, days2[i]), 0);
+    const df = (r) => cashFlows.reduce((s, cf, i) => s + -days2[i] * cf.amount / Math.pow(1 + r, days2[i] + 1), 0);
+    let rate = 0.1;
+    for (let i = 0; i < 100; i++) {
+      const fVal = f(rate);
+      const dfVal = df(rate);
+      if (Math.abs(dfVal) < 1e-10) break;
+      const newRate = rate - fVal / dfVal;
+      if (!Number.isFinite(newRate)) break;
+      if (Math.abs(newRate - rate) < 1e-7) return newRate;
+      rate = newRate;
+      if (rate < -0.99) break;
+    }
+    if (rate > -0.99 && Math.abs(f(rate)) < 1) return rate;
+    let lo = -0.99, hi = 10;
+    if (!(f(lo) * f(hi) < 0)) return null;
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (f(lo) * f(mid) <= 0) hi = mid;
+      else lo = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  // src/utils/payments.js
+  var byDate = (a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.t || 0) - (b.t || 0);
+  var readPaid = (dyn) => (Array.isArray(dyn == null ? void 0 : dyn.paid) ? dyn.paid : []).map((p) => ({ d: String((p == null ? void 0 : p[0]) || ""), a: Number(p == null ? void 0 : p[1]) || 0, t: Number(p == null ? void 0 : p[2]) || 0 })).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.d) && x.a).sort(byDate);
+  function paidReturn(list, value, now = /* @__PURE__ */ new Date()) {
+    if (!list.length || !(value > 0)) return null;
+    const flows = list.map((x) => ({ date: /* @__PURE__ */ new Date(`${x.d}T00:00:00`), amount: -x.a })), first = Math.min(...flows.map((f) => +f.date));
+    if ((now - first) / 864e5 < 90) return null;
+    const r = computeXIRR([...flows, { date: now, amount: value }]);
+    return r != null && Number.isFinite(r) && r > -0.95 && r < 5 ? r : null;
+  }
+
+  // src/utils/ppf.js
+  var PPF_RATES = [
+    ["1986-04", 12],
+    ["2000-01", 11],
+    ["2001-03", 9.5],
+    ["2002-03", 9],
+    ["2003-03", 8],
+    ["2011-12", 8.6],
+    ["2012-04", 8.8],
+    ["2013-04", 8.7],
+    ["2016-04", 8.1],
+    ["2016-10", 8],
+    ["2017-04", 7.9],
+    ["2017-07", 7.8],
+    ["2018-01", 7.6],
+    ["2018-10", 8],
+    ["2019-07", 7.9],
+    ["2020-04", 7.1]
+  ];
+  var PPF_MAX = 15e4;
+  var PPF_MIN = 500;
+  var rateOn = (month) => {
+    let r = PPF_RATES[0][1];
+    for (const [from, x] of PPF_RATES) if (from <= month) r = x;
+    return r;
+  };
+  var two2 = (n) => String(n).padStart(2, "0");
+  var num2 = (v) => Number(v) || 0;
+  var ymd2 = (d) => `${d.getFullYear()}-${two2(d.getMonth() + 1)}-${two2(d.getDate())}`;
+  function isoDay(v) {
+    const t = String(v || "").trim(), m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(t), y = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+    return m ? `${m[3]}-${two2(m[2])}-${two2(m[1])}` : y ? y[0] : "";
+  }
+  var fyOf = (d) => {
+    const [y, m] = d.split("-").map(Number);
+    return m >= 4 ? y : y - 1;
+  };
+  var yearEnd = (fy) => `${fy + 1}-03-31`;
+  var maturesOn = (opened) => `${fyOf(opened) + 16}-04-01`;
+  var partFrom = (opened) => `${fyOf(opened) + 6}-04-01`;
+  var dynOf = (i) => {
+    try {
+      let d = (i == null ? void 0 : i.dynamicFields) || {};
+      if (typeof d === "string") d = JSON.parse(d);
+      if (typeof d === "string") d = JSON.parse(d);
+      return d && typeof d === "object" ? d : {};
+    } catch (e) {
+      return {};
+    }
+  };
+  var isPpfType = (type) => /^ppf\b|public provident/i.test(String(type || "").trim());
+  function termsOf2(i) {
+    const d = dynOf(i), b = d.base, base = b && num2(b.v) > 0 && Number.isInteger(Number(b.fy)) ? { fy: Number(b.fy), v: num2(b.v), put: num2(b.put) } : null;
+    return {
+      opened: isoDay(d.openedOn),
+      base,
+      paid: readPaid(d).filter((x) => !base || x.d > yearEnd(base.fy)),
+      bank: d.bankInterest && typeof d.bankInterest === "object" ? d.bankInterest : {},
+      extended: d.extended === "with" || d.extended === "without" ? d.extended : "",
+      monthly: num2(d.monthlyContribution)
+    };
+  }
+  function yearOf(fy, open, rows, until) {
+    let interest = 0, months = 0, k = 0, bal = open;
+    for (let q = 0; q < 12; q++) {
+      const y = q < 9 ? fy : fy + 1, m = (q + 3) % 12 + 1, key = `${y}-${two2(m)}`, end = `${key}-${two2(new Date(y, m, 0).getDate())}`;
+      while (k < rows.length && rows[k].d <= `${key}-05`) bal += rows[k++].a;
+      let low = bal;
+      while (k < rows.length && rows[k].d <= end) {
+        bal += rows[k++].a;
+        low = Math.min(low, bal);
+      }
+      if (end > until) continue;
+      interest += Math.max(0, low) * rateOn(key) / 1200;
+      months += 1;
+    }
+    return { interest, months, bal };
+  }
+  function ppfOn(i, now = /* @__PURE__ */ new Date()) {
+    var _a;
+    const t = termsOf2(i), today = ymd2(now), missing = [...t.opened && t.opened <= today ? [] : ["opened"], ...t.base || t.paid.some((x) => x.d <= today) ? [] : ["money"]];
+    if (missing.length) return { ok: false, missing, t };
+    const paid = t.paid.filter((x) => x.d <= today), thisFy = fyOf(today), fy0 = fyOf(t.opened), years = [];
+    let open = t.base ? t.base.v : 0;
+    for (let fy = t.base ? t.base.fy + 1 : Math.min(fy0, fyOf(paid[0].d)); fy <= thisFy; fy++) {
+      const rows = paid.filter((x) => fyOf(x.d) === fy), done = yearEnd(fy) <= today, w = yearOf(fy, open, rows, today), own = num2(t.bank[fy]);
+      const interest = done ? own > 0 ? own : Math.round(w.interest) : w.interest, put2 = rows.reduce((s, x) => s + Math.max(0, x.a), 0), out = rows.reduce((s, x) => s + Math.max(0, -x.a), 0);
+      years.push({ fy, open, put: put2, out, interest, worked: Math.round(w.interest), bank: done && own > 0, months: w.months, close: w.bal + (done ? interest : 0), now: !done, over: fy >= 2014 && put2 > PPF_MAX });
+      open = w.bal + (done ? interest : 0);
+    }
+    const last = years[years.length - 1] || null, live = !!(last == null ? void 0 : last.now), soFar = live ? last.interest : 0, book = last ? last.close : t.base.v, value = book + soFar;
+    const end = maturesOn(t.opened), part = partFrom(t.opened), matured = end <= today, endFy = fy0 + 16, nextFy = `${thisFy + 1}-04-01`;
+    const n = matured ? Math.floor((thisFy - endFy) / 5) + 1 : 0, block = matured ? { n, from: `${endFy + 5 * (n - 1)}-04-01`, to: `${endFy + 5 * n}-04-01` } : null, next = matured ? block.to : end;
+    for (const y of years) y.short = !y.now && y.fy >= fy0 && (y.fy < endFy || t.extended === "with") && y.put < PPF_MIN;
+    const nowRow = years.find((y) => y.fy === thisFy) || { put: 0, out: 0 }, taken = nowRow.out > 0;
+    const closeOf = (fy) => {
+      var _a2, _b;
+      return t.base && fy === t.base.fy ? t.base.v : (_b = (_a2 = years.find((y) => y.fy === fy && !y.now)) == null ? void 0 : _a2.close) != null ? _b : null;
+    };
+    let take;
+    if (!matured && today < part) take = { amount: 0, from: part, say: "early" };
+    else if (matured && !t.extended) take = { amount: Math.floor(book), say: "all" };
+    else if (taken) take = { amount: 0, from: nextFy, say: "taken" };
+    else if (matured && t.extended === "without") take = { amount: Math.floor(book), say: "any" };
+    else if (matured) {
+      const at = endFy + 5 * (n - 1) - 1, start = closeOf(at), used = paid.filter((x) => x.a < 0 && x.d >= block.from).reduce((s, x) => s - x.a, 0);
+      take = start != null ? { amount: Math.max(0, Math.floor(Math.min(start * 0.6 - used, book))), say: "sixty" } : { amount: null, say: "sixty", needs: at };
+    } else {
+      const a = closeOf(thisFy - 4), b = closeOf(thisFy - 1);
+      take = a != null && b != null ? { amount: Math.floor(Math.min(a, b) / 2), say: "half" } : { amount: null, say: "half", needs: a == null ? thisFy - 4 : thisFy - 1 };
+    }
+    const lend = thisFy >= fy0 + 2 && thisFy <= fy0 + 5 ? closeOf(thisFy - 2) : null, sum = paid.reduce((s, x) => s + x.a, 0), put = t.base && !(t.base.put > 0) ? null : (((_a = t.base) == null ? void 0 : _a.put) || 0) + sum;
+    const lastPut = [...years].reverse().find((y) => !y.now && y.put > 0) || years.find((y) => y.put > 0), each = matured && t.extended !== "with" ? 0 : (lastPut == null ? void 0 : lastPut.put) || t.monthly * 12;
+    const earns = (d) => {
+      const [, m, k] = d.split("-").map(Number);
+      return (12 - (m + 8) % 12 - (k > 5 ? 1 : 0)) / 12;
+    };
+    const mine = lastPut ? paid.filter((x) => x.a > 0 && fyOf(x.d) === lastPut.fy) : [], weight = mine.length ? mine.reduce((s, x) => s + x.a * earns(x.d), 0) / mine.reduce((s, x) => s + x.a, 0) : 6.5 / 12;
+    const r = rateOn(today.slice(0, 7)) / 100;
+    const share = (a, b) => Math.min(1, Math.max(0, (Date.parse(today) - Date.parse(a)) / (Date.parse(b) - Date.parse(a))));
+    let atEnd = value + (live ? book * r * (12 - last.months) / 12 : 0);
+    for (let fy = thisFy + 1; fy < fyOf(next); fy++) atEnd = atEnd * (1 + r) + each * (1 + r * weight);
+    return {
+      ok: true,
+      missing: [],
+      t,
+      value,
+      book,
+      soFar,
+      put,
+      earned: put == null ? value - t.base.v - sum : value - put,
+      years,
+      rate: r * 100,
+      opened: t.opened,
+      matures: end,
+      partFrom: part,
+      matured,
+      block,
+      next,
+      daysLeft: Math.round((Date.parse(next) - Date.parse(today)) / 864e5),
+      part: share(matured ? block.from : t.opened, next),
+      // the form to go on with deposits is taken for one year after it matures
+      formBy: matured && !t.extended && thisFy === endFy ? yearEnd(endFy) : "",
+      thisYear: { fy: thisFy, put: nowRow.put, left: Math.max(0, PPF_MAX - nowRow.put), min: nowRow.put >= PPF_MIN, closed: matured && t.extended !== "with" },
+      take,
+      loan: lend != null ? Math.floor(lend / 4) : 0,
+      ahead: { each, atEnd: Math.round(atEnd) },
+      xirr: paidReturn(t.base ? [{ d: yearEnd(t.base.fy), a: t.base.v }, ...paid] : paid, value, now),
+      since: t.base ? yearEnd(t.base.fy) : ""
+    };
+  }
+  var worksItself2 = (i) => isPpfType(i == null ? void 0 : i.investmentType) && (!i.status || i.status === "Active");
+  function withPpfToday(list, now = /* @__PURE__ */ new Date()) {
+    if (!Array.isArray(list) || !list.some(worksItself2)) return list;
+    return list.map((i) => {
+      const p = worksItself2(i) ? ppfOn(i, now) : null;
+      if (!(p == null ? void 0 : p.ok)) return i;
+      const d = __spreadProps(__spreadValues({}, dynOf(i)), { maturityDate: p.next });
+      return __spreadProps(__spreadValues(__spreadProps(__spreadValues({}, i), { currentValue: Math.round(p.value) }), p.put > 0 ? { investedAmount: Math.round(p.put) } : {}), { dynamicFields: typeof i.dynamicFields === "string" ? JSON.stringify(d) : d });
+    });
+  }
+
+  // src/server/deposits.js
+  var withDepositsToday2 = (list, now = /* @__PURE__ */ new Date()) => withPpfToday(withDepositsToday(list, now), now);
   return __toCommonJS(deposits_exports);
 })();
   return (cfDeposits_.m = CFDeposits);

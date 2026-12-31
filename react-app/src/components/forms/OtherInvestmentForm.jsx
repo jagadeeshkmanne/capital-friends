@@ -17,6 +17,8 @@ import BondForm from './BondForm'
 import GoldBondForm from './GoldBondForm'
 import DepositForm from './DepositForm'
 import { isDepositType } from '../../utils/deposits'
+import PpfForm from './PpfForm'
+import { isPpfType } from '../../utils/ppf'
 import { kindByKey, kindOf } from '../../utils/otherKinds'
 import { isBondType } from '../../utils/bondType'
 import { useNps } from '../../hooks/useNps'
@@ -281,6 +283,14 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
     <div className="space-y-4">
       <AskNote id={initial?.investmentId} />{types}
       <DepositForm key={/recurring/i.test(form.investmentType) ? 'rd' : 'fd'} type={form.investmentType} initial={initial} member={form.familyMemberId} memberOptions={memberOptions} onSave={onSave} onDelete={onDelete} onCancel={onCancel} />
+    </div>
+  )
+
+  // a PPF: worked out from the day it was opened and its deposits
+  if (isPpfType(form.investmentType)) return (
+    <div className="space-y-4">
+      <AskNote id={initial?.investmentId} />
+      <PpfForm initial={initial} member={form.familyMemberId} memberOptions={memberOptions} onSave={onSave} onDelete={onDelete} onCancel={onCancel} />
     </div>
   )
 

@@ -25,6 +25,7 @@ import { useNps } from '../../../hooks/useNps'
 import { isHeld } from '../../../utils/held'
 import { isLent, afterReceiving, rupees } from '../../../utils/moneyLent'
 import { kindByKey, kindOf, kindPath } from '../../../utils/otherKinds'
+import { ppfOn } from '../../../utils/ppf'
 import { buildOthers, marketTotals, dynOf, dateOf, daysTo } from './model'
 import { AllInvestments, KindPage, AccountPage, AddPicker } from './screens'
 import { addWordOf } from './model'
@@ -69,7 +70,9 @@ export default function OtherInvestments() {
       const c = cashList.find((x) => x.investmentId === dest)
       if (c) await updateOtherInvestment(c.investmentId, { ...c, familyMember: c.familyMemberId, investedAmount: (Number(c.investedAmount) || 0) + amount, currentValue: (Number(c.currentValue) || 0) + amount })
     }
-    await updateOtherInvestment(i.investmentId, { ...i, familyMember: i.familyMemberId, currentValue: rest, status: rest > 0 ? 'Active' : matured(i) ? 'Matured' : 'Inactive', notes: [i.notes, note].filter(Boolean).join(' · ') })
+    // part of a PPF taken out: one more line in its transactions, so its balance and its interest follow
+    const d = dynOf(i), day = new Date(), out = kindOf(i) === 'ppf' && rest > 0 && ppfOn(i).ok ? { dynamicFields: { ...d, paid: [...(d.paid || []), [`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`, -amount]] } } : {}
+    await updateOtherInvestment(i.investmentId, { ...i, ...out, familyMember: i.familyMemberId, currentValue: rest, status: rest > 0 ? 'Active' : matured(i) ? 'Matured' : 'Inactive', notes: [i.notes, note].filter(Boolean).join(' · ') })
     return i
   }, (i) => { showToast(`${i.investmentType} marked received. Your goals plan now counts it as cash.`); setReceived(null) }, 'Could not save')
   const saveGotBack = ({ date, amount }) => run(async () => {
@@ -91,8 +94,8 @@ export default function OtherInvestments() {
   const k = kindByKey(slug), picking = sp.get('add') === '1'
   const shutPicker = () => { const n = new URLSearchParams(sp); n.delete('add'); setSp(n, { replace: true }) }
   const props = { v, market, metals, member, mv, everyone: selectedMember === 'all', phone, canReceive, onReceive: setReceived, edit: (i) => setModal({ edit: i }), add: (type) => setModal({ add: type }), pick: () => setSp({ add: '1' }, { replace: true }), go: navigate }
-  // an EPF or NPS account, or a deposit, has its own page (?p=…), opened from the list and going back to it, as a portfolio does
-  const one = k && ['epf', 'nps', 'deposits'].includes(k.key) && sp.get('p') ? v.kind(k.key)?.rows.find((r) => r.id === sp.get('p')) : null
+  // an EPF, PPF or NPS account, or a deposit, has its own page (?p=…), opened from the list and going back to it, as a portfolio does
+  const one = k && ['epf', 'ppf', 'nps', 'deposits'].includes(k.key) && sp.get('p') ? v.kind(k.key)?.rows.find((r) => r.id === sp.get('p')) : null
   const open = (q) => setSp(q, { state: { cfFrom: sp.toString() } }), back = () => (location.state?.cfFrom != null ? navigate(-1) : setSp({}, { replace: true }))
   const toList = () => (location.state?.cfFrom === '' ? navigate(-1) : setSp({}, { replace: true }))
   const lentProps = { active: v.lent, closed: v.lentClosed, member, mv, onEdit: (i) => setModal({ edit: i }), onGot: setGotBack, onAdd: () => setModal({ add: 'Money lent' }) }
