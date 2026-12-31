@@ -68,6 +68,7 @@ function getAllInvestments(strict) {
 
     const investments = [];
     var metalPrices = null; // fetched only if someone holds gold / silver by weight
+    var npsPrices = null;   // fetched only if someone holds NPS by its units (Nps.js)
 
     data.forEach((row, index) => {
       // Skip empty rows
@@ -96,6 +97,13 @@ function getAllInvestments(strict) {
         if (!metalPrices) { try { metalPrices = getLiveMetalPrices(); } catch (e) { metalPrices = {}; } }
         const live = metalLiveValue_(investmentType, dynamicFields, metalPrices);
         if (live > 0) currentValue = live;
+      }
+
+      // NPS held by its units: value at NPS Trust's latest price (the saved value stays when a price does not come)
+      if (dynamicFields && Array.isArray(dynamicFields.schemes) && dynamicFields.schemes.length) {
+        if (!npsPrices) { try { npsPrices = npsPrices_(); } catch (e) { Logger.log('NPS prices: ' + e.message); npsPrices = {}; } }
+        const today = npsLiveValue_(dynamicFields, npsPrices);
+        if (today > 0) currentValue = today;
       }
 
       investments.push({

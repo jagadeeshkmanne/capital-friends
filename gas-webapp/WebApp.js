@@ -422,6 +422,9 @@ function routeAction(action, params, userRecord) {
     case 'otherinv:delete':
       return deleteInvestment(params.investmentId);
 
+    case 'nps:schemes':
+      return getNpsSchemes();
+
     // ── Stock Portfolios ──
     case 'stock-portfolios:list':
       return getAllStockPortfolios();
