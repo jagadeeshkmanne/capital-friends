@@ -29,13 +29,26 @@ export const MORE = [
   // HDFC (Aug 2024); spare: Navi
   { code: '152778', alt: ['152751'], name: 'Multicap 50:25:25' },
   // what the mixes below hold besides the Nifty 50 (all since Jan 2013). Corporate bonds: HDFC; spares ICICI Prudential, Aditya Birla
-  { code: '118987', alt: ['120692', '119533'], name: 'bonds' },
+  { code: '118987', alt: ['120692', '119533'], name: 'Corporate bonds', what: 'in a corporate bond fund' },
   // short-term debt: HDFC; spares ICICI Prudential, SBI
   { code: '119016', alt: ['120754', '119816'], name: 'short-term debt' },
   // arbitrage: Kotak; spares SBI, ICICI Prudential
   { code: '119771', alt: ['119574', '120364'], name: 'arbitrage' },
   // gold: Nippon India; spares HDFC, SBI
-  { code: '118663', alt: ['119132', '119788'], name: 'gold' },
+  { code: '118663', alt: ['119132', '119788'], name: 'Gold', what: 'in a gold fund' },
+  // Debt, arbitrage, silver and US funds: their own indexes are not free or no index fund follows them, so these stand in.
+  // (Only plans without unit splits: an ETF's NAV fell to a tenth or a hundredth on the day of its split.)
+  // The overnight rate, money lent for one day at a time: HDFC (since 2013); spares SBI, ICICI Prudential
+  { code: '119110', alt: ['119833', '145536'], name: 'Overnight rate', what: 'in an overnight fund, which lends money for one day at a time' },
+  // 10-year government bonds, the second benchmark fund houses show for their debt funds: ICICI Prudential (Sep 2014); spares DSP, SBI
+  { code: '131061', alt: ['131301', '120137'], name: '10-year govt bonds', what: 'in a fund of 10-year government bonds' },
+  // silver: Nippon India (Feb 2022); spares ICICI Prudential, Aditya Birla
+  { code: '149760', alt: ['149775', '149780'], name: 'Silver', what: 'in a silver fund' },
+  // Nasdaq 100: Kotak (Feb 2021); spare ICICI Prudential. For money that went in earlier: Motilal Oswal (Nov 2018)
+  { code: '148662', alt: ['149219'], name: 'Nasdaq 100' },
+  { code: '145552', alt: ['145551'], name: 'Nasdaq 100' },
+  // S&P 500: Motilal Oswal (Apr 2020), the only one in India
+  { code: '148381', alt: [], name: 'S&P 500' },
 ]
 // Hybrid funds are measured against a mix. No fund follows these mixes, and NSE gives their daily values only for a fee,
 // so each is put together from the funds above in NSE's own shares, set back to them every month:
@@ -49,10 +62,13 @@ export const MIXES = {
   'mix:15': { name: 'Nifty 50 + bonds 15:85', what: '15% in a Nifty 50 index fund and 85% in a bond fund', set: 'the mix AMFI sets for this category', parts: [['120716', 15], ['118987', 85]] },
   'mix:es': { name: 'Nifty 50 + arbitrage + debt 35:30:35', what: '35% in a Nifty 50 index fund, 30% in an arbitrage fund and 35% in a short-term debt fund', set: 'the mix AMFI sets for this category', parts: [['120716', 35], ['119771', 30], ['119016', 35]] },
   'mix:ma': { name: 'Nifty 50 + bonds + gold 65:25:10', what: '65% in a Nifty 50 index fund, 25% in a bond fund and 10% in gold', set: 'the usual mix (AMFI sets none for this category)', parts: [['120716', 65], ['118987', 25], ['118663', 10]] },
+  // a fund that holds both metals
+  'mix:gs': { name: 'Gold + silver 50:50', what: 'half in a gold fund and half in a silver fund', set: 'as such funds hold both', parts: [['118663', 50], ['149760', 50]] },
 }
 /** the name an index goes by, and what the same money would have been put in */
-export const benchName = (id) => (MIXES[id] || BENCH.find((b) => b.code === id) || MORE.find((b) => b.code === id))?.name || ''
-export const benchWhat = (id, near = false) => (MIXES[id] ? `${MIXES[id].what}, ${near ? 'the mix closest to what this fund holds' : MIXES[id].set}` : `in a ${benchName(id)} index fund`)
+const entry = (id) => MIXES[id] || BENCH.find((b) => b.code === id) || MORE.find((b) => b.code === id)
+export const benchName = (id) => entry(id)?.name || ''
+export const benchWhat = (id, near = false) => (MIXES[id] ? `${MIXES[id].what}, ${near ? 'the mix closest to what this fund holds' : MIXES[id].set}` : MORE.find((b) => b.code === id)?.what || `in a ${benchName(id)} index fund`)
 
 /** A mix of price histories as one: parts [[history, share], …], back to those shares on the first day of each month.
  *  It has a price on every day any part has one, from the day they all began; null when a part is missing. */

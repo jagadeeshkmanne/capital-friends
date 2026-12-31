@@ -98,6 +98,7 @@ export function heldOf(a) {
 }
 
 // ── the index a fund is measured against: AMFI's first benchmark for each category (codes of utils/benchmarks.js) ──
+const OVERNIGHT = '119110', GILT10 = '131061', BONDS = '118987', GOLD = '118663', SILVER = '149760', NASDAQ = ['148662', '145552'], SP500 = '148381'
 const N50 = '120716', N100 = '147666', N500 = '147625', M150 = '147622', S250 = '147623', LM250 = '149343', MC = '152778'
 const MIX = { 'Aggressive Hybrid': 'mix:65', 'Balanced Hybrid': 'mix:50', 'Balanced Advantage': 'mix:50', 'Conservative Hybrid': 'mix:15', 'Equity Savings': 'mix:es', 'Multi Asset': 'mix:ma' }
 const BY_SUB = { 'Large Cap': N100, 'Large & Mid Cap': LM250, 'Mid Cap': M150, 'Small Cap': S250, 'Multi Cap': MC }   // every other equity category: the Nifty 500
@@ -116,23 +117,46 @@ function followed(name) {
 /** a hybrid fund of a kind AMFI gives no mix for: its mix is told by what it holds */
 export const byHolding = (kind, held) => kind?.type === 'Hybrid' && !MIX[kind.sub] && kind.sub !== 'Arbitrage' && !!held
 const nearest = (h) => (h.gold + h.silver >= 7.5 ? 'mix:ma' : h.equity >= 57.5 ? 'mix:65' : h.equity >= 32.5 ? 'mix:50' : 'mix:15')
+// Debt funds: the ones that lend for up to about a year against the overnight rate, the others against 10-year government
+// bonds. Index funds, ETFs and funds of funds say which in their name.
+const LENDS_SHORT = /^(Overnight|Liquid|Money Market|Ultra Short Term|Ultra Short to Short Term|Floating Rate)$/
+const SHORT_NAME = /overnight|liquid|\b1d\b|money market|t-?bill|treasury bill|ultra short|low duration|\b(3-6|6-9|9-12) months?\b/i
+const shortDebt = (kind, name) => LENDS_SHORT.test(kind.sub) || (/^(Index|ETF|Fund of Funds)$/.test(kind.sub) && SHORT_NAME.test(name || ''))
+/** a fund of US shares, by its name: the Nasdaq 100, or the S&P 500 for every other one; null: not one */
+function american(name) {
+  const n = String(name || '')
+  if (/nasdaq|\bUS (specific )?equity passive/i.test(n)) return NASDAQ
+  return /s ?& ?p ?500|\bU\.? ?S\.?(?= |$)|\bamerica/i.test(n) ? [SP500] : null
+}
+// shares from abroad: AMFI's overseas funds, and any other fund that holds more of them than of Indian ones
+const abroad = (kind, held) => kind.sub === 'Overseas' || (!!held && held.abroad > held.equity / 2)
 /** The indexes for a fund, best first. An index is followed through an index fund, and some of those began only in 2019,
  *  2021 or 2024: for money that went in earlier the Nifty 500 (2019) or the Nifty 50 (2013) stands in, and the screen
  *  names the one used. A hybrid fund's is a mix (MIXES in utils/benchmarks.js): AMFI's for its category, and for the
- *  kinds that can hold anything (a fund of funds, a retirement fund) the one nearest to what it holds (held). []:
- *  whyNoIndex says why. */
+ *  kinds that can hold anything (a fund of funds, a retirement fund) the one nearest to what it holds (held). Debt,
+ *  arbitrage and US funds have a stand-in (standIn says so). []: whyNoIndex says why. */
 export function indexesFor(kind, name, held = null) {
+  if (kind?.sub === 'Arbitrage') return [OVERNIGHT]
   if (kind?.type === 'Hybrid') return MIX[kind.sub] ? [MIX[kind.sub]] : byHolding(kind, held) ? [nearest(held)] : []
-  if (kind?.type !== 'Equity' || kind.sub === 'Overseas') return []
+  if (kind?.type === 'Debt') return kind.sub === 'Overseas' ? [] : shortDebt(kind, name) ? [OVERNIGHT] : [GILT10, BONDS]
+  if (kind?.type === 'Gold & silver') return [kind.sub === 'Silver' ? SILVER : kind.sub === 'Gold' ? GOLD : 'mix:gs']
+  if (kind?.type !== 'Equity') return []
+  const us = american(name)
+  if (us) return us
+  if (abroad(kind, held)) return []
   const c = ['Index', 'ETF', 'Fund of Funds'].includes(kind.sub) ? followed(name) : BY_SUB[kind.sub] || N500
   return [...new Set(c === LM250 || c === MC ? [c, N500, N50] : [c, N50])]
 }
 /** Why a fund has no index beside it, in words for its page */
-export function whyNoIndex(kind) {
-  if (!kind?.known) return ''
-  if (kind.type === 'Debt') return 'Debt funds are measured against NSE and CRISIL debt indexes, whose daily values are not free. So there is no comparison here.'
-  if (kind.sub === 'Arbitrage') return 'Arbitrage funds are measured against the Nifty 50 Arbitrage index, and no index fund follows it. So there is no comparison here.'
-  if (kind.type === 'Gold & silver') return 'It follows the price of gold or silver, so there is no index to beat.'
-  if (kind.sub === 'Overseas') return 'It holds foreign shares, and no index fund here follows its market.'
+export function whyNoIndex(kind, name = '', held = null) {
+  if (!kind?.known || indexesFor(kind, name, held).length) return ''
+  if (kind.type === 'Debt' ? kind.sub === 'Overseas' : kind.type === 'Equity') return `It holds ${kind.type === 'Debt' ? 'foreign bonds' : 'foreign shares'}, and no index fund in India follows its market.`
+  return ''
+}
+/** The words beside a benchmark that stands in for the fund's own (code: the one used); '' when it is the fund's own */
+export function standIn(kind, name, code) {
+  if (kind?.sub === 'Arbitrage') return 'No fund follows the Nifty 50 Arbitrage index, so the overnight rate stands in for it.'
+  if (kind?.type === 'Debt') return code === OVERNIGHT ? (kind.sub === 'Overnight' ? '' : 'The index of its category is not free, so the overnight rate stands in for it.') : 'The index of its category is not free, so government bonds stand in for it: fund houses show them as the second benchmark of their debt funds.'
+  if (code === SP500 && !/s ?& ?p ?500/i.test(name || '')) return 'The S&P 500, the 500 biggest US companies, stands for its market.'
   return ''
 }

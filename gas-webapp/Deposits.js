@@ -112,24 +112,21 @@ var CFDeposits = (() => {
   function grow(p, t, from, to) {
     const m = TIMES[t.every], r = t.rate / 100, step = 12 / m;
     if (to <= from) return p;
-    if (days(t.start, t.end) <= 183) return p * (1 + r * yearPart(from, to));
+    if (t.end <= plusMonths(t.start, 6)) return p * (1 + r * yearPart(from, to));
     const k = Math.floor(monthsTo(from, to) / step);
     return p * Math.pow(1 + r / m, k) * (1 + r * yearPart(plusMonths(from, k * step), to));
   }
+  var instalments = (t) => Math.max(1, monthsTo(t.start, new Date((serial(t.end) + 3) * 864e5).toISOString().slice(0, 10)));
   function growRd(t, to, n) {
+    const whole = to >= t.end ? n : Math.min(n, monthsTo(t.start, to)), part = to >= t.end ? 0 : days(plusMonths(t.start, whole), to) / 30.4375;
     let v = 0;
-    for (let k = 0; k < n; k++) {
-      const d = plusMonths(t.start, k);
-      if (d > to) break;
-      const whole = monthsTo(d, to);
-      v += t.amount * Math.pow(1 + t.rate / 400, (whole + days(plusMonths(d, whole), to) / 30.4375) / 3);
-    }
+    for (let k = 0; k < n && plusMonths(t.start, k) <= to; k++) v += t.amount * Math.pow(1 + t.rate / 400, (whole - k + part) / 3);
     return v;
   }
   function depositOn(i, on = /* @__PURE__ */ new Date()) {
     const t = termsOf(i), missing = missingOf(t), day = ymd(on);
     if (missing.length) return { ok: false, t, missing };
-    const n = t.rd ? Math.max(1, monthsTo(t.start, t.end)) : 0, end = t.end, m = TIMES[t.every], r = t.rate / 100;
+    const n = t.rd ? instalments(t) : 0, end = t.end, m = TIMES[t.every], r = t.rate / 100;
     const calcEnd = t.rd ? growRd(t, end, n) : t.paidOut ? t.amount : grow(t.amount, t, t.start, end), all = t.rd ? t.amount * n : t.amount;
     const k = !t.paidOut && t.atEnd > all && calcEnd > all ? (t.atEnd - all) / (calcEnd - all) : 1;
     const put = (d) => {
@@ -152,7 +149,8 @@ var CFDeposits = (() => {
         const c = paidBy(d);
         return d >= end ? t.amount : t.amount + t.amount * r * yearPart(plusMonths(t.start, c * (12 / m)), d);
       }
-      return p + ((t.rd ? growRd(t, d, n) : grow(t.amount, t, t.start, d)) - p) * k;
+      const v = p + ((t.rd ? growRd(t, d, n) : grow(t.amount, t, t.start, d)) - p) * k;
+      return t.rd ? v : Math.min(v, all + (calcEnd - all) * k);
     };
     const tail = t.paidOut ? t.amount * r * yearPart(plusMonths(t.start, pays * (12 / m)), end) : 0, receivedBy = (d) => t.paidOut ? paidBy(d) * each + (d >= end ? tail : 0) : 0;
     const value = valueOn(day), putIn = put(day > end ? end : day), received = receivedBy(day), atEnd = t.paidOut ? t.amount : t.atEnd > all ? t.atEnd : calcEnd, total = atEnd - all + receivedBy(end);
@@ -191,16 +189,16 @@ var CFDeposits = (() => {
     return t.every === "Monthly" ? t.rate / 400 / ((1 + R) ** 2 + (1 + R) + 1) : t.rate / 100 / TIMES[t.every];
   }
   function yearlyOf(t, k, all, atEnd, end, each) {
-    const T = days(t.start, end) / 365.25;
+    const T = yearPart(t.start, end);
     if (t.paidOut) return Math.pow(1 + each / t.amount, TIMES[t.every]) - 1;
     if (!t.rd) return T >= 1 ? Math.pow(atEnd / all, 1 / T) - 1 : (atEnd / all - 1) / T;
     if (k === 1) return Math.pow(1 + t.rate / 400, 4) - 1;
     let lo = 0, hi = 0.5;
-    const n = Math.max(1, monthsTo(t.start, end));
+    const n = instalments(t);
     for (let q = 0; q < 60; q++) {
       const mid = (lo + hi) / 2;
       let v = 0;
-      for (let j = 0; j < n; j++) v += t.amount * Math.pow(1 + mid, days(plusMonths(t.start, j), end) / 365.25);
+      for (let j = 0; j < n; j++) v += t.amount * Math.pow(1 + mid, (n - j) / 12);
       if (v > atEnd) hi = mid;
       else lo = mid;
     }

@@ -58,6 +58,17 @@ describe('a recurring deposit', () => {
   })
   it('the bank’s own maturity amount', () => { const d = depositOn(rd({ maturityAmount: 62400 }), at('2027-02-01')); expect(d.value).toBeCloseTo(62400, 6); expect(d.yearly).toBeGreaterThan(0.07) })
 })
+describe('the days at the edges', () => {
+  const book = (R, r, n) => { const i = r / 400; return (R * (Math.pow(1 + i, n / 3) - 1)) / (1 - Math.pow(1 + i, -1 / 3)) }
+  it('an RD begun on the 31st, or with its maturity typed a day early, is the printed formula to the paisa', () => {
+    const e = (a, b) => depositOn(rd({ startDate: a, maturityDate: b }), at('2040-01-01')); expect(e('2023-07-31', '2032-12-31').atEnd).toBeCloseTo(book(5000, 7, 113), 4); expect(e('2024-08-30', '2026-02-28').atEnd).toBeCloseTo(book(5000, 7, 18), 4)
+    const d = e('2026-01-05', '2027-01-04'); expect(d.n).toBe(12); expect(d.atEnd).toBeCloseTo(book(5000, 7, 12), 4); expect(d.putIn).toBe(60000)
+  })
+  it('exactly six months is simple interest, even when they are 184 days; a day more is not', () => {
+    const e = (b) => depositOn(fd({ startDate: '2025-07-22', maturityDate: b }), at('2030-01-01')).total; expect(e('2026-01-22')).toBeCloseTo((100000 * 0.07 * 184) / 365, 6); expect(e('2026-01-23')).toBeCloseTo(100000 * 1.0175 * 1.0175 * (1 + 0.07 / 365) - 100000, 6)
+  })
+  it('the yearly return of a one-year deposit is what it brings in the year', () => { const d = depositOn(fd({ interestRate: 7.25, startDate: '2026-02-10', maturityDate: '2027-02-10' }), at('2026-12-31')); expect(d.yearly).toBeCloseTo(Math.pow(1 + 0.0725 / 4, 4) - 1, 8) })
+})
 describe('the list', () => {
   it('only deposits with all their terms move; the rest keep what was typed', () => {
     const old = { ...fd(), currentValue: 111111 }, L = [old, { ...fd({ interestTo: undefined }), currentValue: 5 }, { ...fd({ valueByHand: true }), currentValue: 6 }, { investmentType: 'PPF', currentValue: 7 }, rd()], out = withDepositsToday(L, at('2026-12-31'))

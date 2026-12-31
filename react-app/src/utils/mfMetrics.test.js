@@ -19,6 +19,10 @@ test('XIRR of a single lumpsum equals its CAGR', () => {
 
 test('XIRR returns null without both inflows and outflows', () => {
   assert.equal(computeXIRR([{ date: new Date(2024, 0, 1), amount: -1000 }]), null)
+  // ten years of purchases that lost about 12% a year: the quick steps miss it, halving the range finds it
+  const lost = Array.from({ length: 40 }, (_, i) => ({ date: new Date(2016, 3 * i, 5), amount: -5000 })), day = new Date(2026, 0, 5)
+  const left = lost.reduce((s, x) => s + 5000 * Math.pow(0.88, (day - x.date) / (365.25 * 864e5)), 0)
+  assert.ok(Math.abs(computeXIRR([...lost, { date: day, amount: left }]) + 0.12) < 1e-6)
   assert.equal(computeXIRR([{ date: new Date(2024, 0, 1), amount: -1000 }, { date: new Date(2025, 0, 1), amount: -1000 }]), null)
 })
 

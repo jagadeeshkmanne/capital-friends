@@ -36,12 +36,17 @@ export function computeXIRR(flows) {
     const dfVal = df(rate)
     if (Math.abs(dfVal) < 1e-10) break
     const newRate = rate - fVal / dfVal
-    if (!Number.isFinite(newRate)) return null
+    if (!Number.isFinite(newRate)) break
     if (Math.abs(newRate - rate) < 1e-7) return newRate
     rate = newRate
-    if (rate < -0.99) return null
+    if (rate < -0.99) break
   }
-  return Math.abs(f(rate)) < 1 ? rate : null
+  if (rate > -0.99 && Math.abs(f(rate)) < 1) return rate
+  // a loss over several years can throw those steps off: then the range from −99% to +1,000% is halved until it fits
+  let lo = -0.99, hi = 10
+  if (!(f(lo) * f(hi) < 0)) return null
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (f(lo) * f(mid) <= 0) hi = mid; else lo = mid }
+  return (lo + hi) / 2
 }
 
 // Point-to-point CAGR from the first purchase. Returns decimal or null.

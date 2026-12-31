@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { kindOf, heldOf, indexesFor, whyNoIndex, TYPES } from './fundKind'
+import { kindOf, heldOf, indexesFor, whyNoIndex, TYPES, standIn } from './fundKind'
 
 const k = (o, h) => { const r = kindOf(o, h); return `${r.type} / ${r.sub}` }
 const EQ = { equity: 97, abroad: 0, debt: 3, gold: 0, silver: 0 }, DT = { equity: 0, abroad: 0, debt: 99, gold: 0, silver: 0 }
@@ -99,12 +99,31 @@ describe('fundKind', () => {
     expect(of(F, x(60, 40))).toEqual(['mix:65']); expect(of(F, x(45, 55))).toEqual(['mix:50']); expect(of(F, x(40, 60))).toEqual(['mix:50'])
     expect(of(F, x(50, 25, 15, 10))).toEqual(['mix:ma']); expect(of(F, x(30, 60, 10))).toEqual(['mix:ma']); expect(of('Solution Oriented Scheme - Retirement Fund', x(20, 64))).toEqual(['mix:15'])
     expect(of('Index Funds - Hybrid Fund', x(62, 35))).toEqual(['mix:65']); expect(indexesFor(kindOf('Index Funds - Hybrid Fund'), '')).toEqual([])   // its portfolio not known
-    expect(of('Hybrid Scheme - Arbitrage Fund', x(0, 99))).toEqual([]); expect(of('Hybrid Scheme - Aggressive Hybrid Fund', x(40, 60))).toEqual(['mix:65'])   // AMFI's own mix, whatever it holds today
+    expect(of('Hybrid Scheme - Aggressive Hybrid Fund', x(40, 60))).toEqual(['mix:65'])   // AMFI's own mix, whatever it holds today
+  })
+  it('debt and arbitrage: a stand-in, and the words that say so', () => {
+    const ON = '119110', G10 = ['131061', '118987'], of = (o, n = '', h = null) => indexesFor(kindOf(o, h), n, h), said = (o, n, code, h = null) => standIn(kindOf(o, h), n, code)
+    for (const c of ['Debt Scheme - Overnight Fund', 'Debt Scheme - Liquid Fund', 'Debt Scheme - Money Market Fund', 'Debt Scheme - Ultra Short Duration Fund', 'Debt Scheme - Low Duration Fund', 'Income/Debt Oriented Schemes - Ultra Short to Short Term Fund', 'Debt Scheme - Floater Fund', 'Hybrid Scheme - Arbitrage Fund']) expect(of(c), c).toEqual([ON])
+    for (const c of ['Debt Scheme - Short Duration Fund', 'Income/Debt Oriented Schemes - Short Term Fund', 'Debt Scheme - Medium Duration Fund', 'Debt Scheme - Long Duration Fund', 'Debt Scheme - Dynamic Bond', 'Debt Scheme - Corporate Bond Fund', 'Debt Scheme - Credit Risk Fund', 'Debt Scheme - Banking and PSU Fund', 'Debt Scheme - Gilt Fund', 'Income']) expect(of(c), c).toEqual(G10)
+    const D = { equity: 0, abroad: 0, debt: 100, gold: 0, silver: 0 }, E = 'Exchange Traded Funds (ETFs) - Debt ETF'
+    expect(of(E, 'Zerodha CASE Nifty 1D Rate Liquid ETF', D)).toEqual([ON]); expect(of(E, 'ICICI Prudential Nifty 10 yr Benchmark G-sec ETF', D)).toEqual(G10); expect(of('Index Funds - Debt Funds', 'Edelweiss NIFTY PSU Bond Plus SDL Apr 2027 50:50 Index Fund', D)).toEqual(G10)
+    expect(of('Other Scheme - FoF Domestic', 'HDFC Income Plus Arbitrage Active FOF', D)).toEqual(G10)
+    expect(said('Debt Scheme - Liquid Fund', '', ON)).toMatch(/not free, so the overnight rate/); expect(said('Debt Scheme - Overnight Fund', '', ON)).toBe('')
+    expect(said('Debt Scheme - Gilt Fund', '', G10[0])).toMatch(/government bonds stand in/); expect(said('Hybrid Scheme - Arbitrage Fund', '', ON)).toMatch(/Arbitrage index/); expect(said('Equity Scheme - Mid Cap Fund', '', '147622')).toBe('')
+  })
+  it('gold, silver and US shares: the price itself, the Nasdaq 100 or the S&P 500', () => {
+    const of = (o, n = '', h = null) => indexesFor(kindOf(o, h), n, h), M = (gold, silver) => ({ equity: 0, abroad: 0, debt: 0, gold, silver }), F = 'Other Scheme - FoF Domestic', O = 'Other Scheme - FoF Overseas'
+    expect(of('Other Scheme - Gold ETF')).toEqual(['118663']); expect(of('Exchange Traded Funds (ETFs) - Silver ETF')).toEqual(['149760']); expect(of(F, 'SBI Gold Fund', M(99, 0))).toEqual(['118663']); expect(of(F, 'x', M(0, 98))).toEqual(['149760']); expect(of(F, 'Edelweiss Gold and Silver ETF FOF', M(50, 50))).toEqual(['mix:gs'])
+    for (const n of ['ICICI Prudential NASDAQ 100 Index Fund', 'Motilal Oswal Nasdaq 100 Fund of Fund', 'Kotak US Specific Equity Passive FOF', 'Aditya Birla Sun Life US Equity Passive FOF', 'Axis NASDAQ 100 US Specific Equity Passive FOF']) expect(of(O, n), n).toEqual(['148662', '145552'])
+    for (const n of ['Franklin U. S. Opportunities Equity Active Fund of Funds', 'DSP US Specific Equity Omni FoF', 'SBI US Specific Equity Active FoF', 'Edelweiss US Technology Equity Fund of Fund']) expect(of(O, n), n).toEqual(['148381'])
+    expect(of('Other Scheme - Index Funds', 'Motilal Oswal S&P 500 Index Fund', US)).toEqual(['148381']); expect(of('Equity Scheme - Sectoral/ Thematic', 'ICICI Prudential US Bluechip Equity Fund', US)).toEqual(['148381'])
+    expect(standIn(kindOf(O), 'Franklin U. S. Opportunities Equity Active Fund of Funds', '148381')).toMatch(/500 biggest US/); expect(standIn(kindOf(O), 'Motilal Oswal S&P 500 Index Fund', '148381')).toBe('')
+    for (const n of ['HDFC Business Cycle Fund', 'ICICI Prudential BSE 500 ETF', 'Quantum ESG Best in Class', 'Bandhan Focused Fund']) expect(of('Equity Scheme - Sectoral/ Thematic', n), n).toEqual(['147625', '120716'])   // no US in these names
   })
   it('no index: says why, and says nothing for a fund it does not know', () => {
-    for (const [o, h, re] of [['Debt Scheme - Liquid Fund', null, /not free/], ['Hybrid Scheme - Arbitrage Fund', null, /Arbitrage index/], ['Exchange Traded Funds (ETFs) - Gold ETF', null, /price of gold/], ['Other Scheme - FoF Overseas', US, /foreign/]]) {
-      expect(indexesFor(kindOf(o, h), ''), o).toEqual([]); expect(whyNoIndex(kindOf(o, h)), o).toMatch(re)
+    for (const [o, n, h, re] of [['Other Scheme - FoF Overseas', 'Edelweiss Greater China Equity Off-shore Fund', US, /foreign shares/], ['Equity Scheme - Sectoral/ Thematic', 'Nippon India Japan Equity Fund', US, /foreign shares/], ['Other Scheme - FoF Overseas', 'Aditya Birla Sun Life US Treasury 1-3 Year Bond ETFs Passive FOF', { equity: 0, abroad: 0, debt: 98, gold: 0, silver: 0 }, /foreign bonds/]]) {
+      expect(indexesFor(kindOf(o, h), n, h), n).toEqual([]); expect(whyNoIndex(kindOf(o, h), n, h), n).toMatch(re)
     }
-    expect(whyNoIndex(kindOf(''))).toBe(''); expect(whyNoIndex(kindOf('Equity Scheme - Mid Cap Fund'))).toBe(''); expect(indexesFor(kindOf(''), '')).toEqual([])
+    expect(whyNoIndex(kindOf(''))).toBe(''); expect(whyNoIndex(kindOf('Equity Scheme - Mid Cap Fund'))).toBe(''); expect(whyNoIndex(kindOf('Debt Scheme - Liquid Fund'))).toBe(''); expect(indexesFor(kindOf(''), '')).toEqual([])
   })
 })

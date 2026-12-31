@@ -86,7 +86,7 @@ function noteOf(k, inr, metals) {
   const next = nextToMature(k.rows)
   if (next) return { note: next.days <= 0 ? 'Matured' : `Next ${dayText(next.matures)}`, noteTone: next.days <= 60 ? 'amb' : '' }
   if (k.rows.some((r) => r.stale)) return { note: 'Update its value', noteTone: 'amb' }
-  if (k.key === 'gold') { const g = k.rows.reduce((s, r) => s + r.grams, 0); if (g > 0) return { note: `${+g.toFixed(1)} g${metals?.gold24 ? ' · live rate' : ''}` } }
+  if (k.key === 'gold') { const of = (re) => k.rows.filter((r) => re.test(r.type)).reduce((s, r) => s + r.grams, 0), g = of(/gold/i), v = of(/silver/i); if (g > 0) return { note: `${grams(g)}${metals?.gold24 ? ` · 24K ${perGram(metals.gold24)}` : ''}` }; if (v > 0) return { note: `${grams(v)}${metals?.silver999 ? ` · ${perGram(metals.silver999)} a gram` : ''}` } }
   const rates = [...new Set(k.rows.map((r) => r.rate).filter(Boolean))]
   if (rates.length === 1) return { note: `${rates[0]}% a year` }
   const loan = k.rows.reduce((s, r) => s + r.loan, 0)
@@ -110,7 +110,7 @@ function Past({ v, edit, mv, kind }) {
 // ── one kind, member by member ──
 const FACTS = {
   epf: [['xirr', 'XIRR'], ['rate', 'Rate'], ['monthly', 'Every month']], ppf: [['rate', 'Rate'], ['monthly', 'Every month'], ['matures', 'Matures']], nps: [['xirr', 'XIRR'], ['monthly', 'Every month']],
-  deposits: [['yearly', 'Yearly return'], ['rate', 'Rate'], ['matures', 'Matures'], ['atEnd', 'At maturity']], bonds: [['income', 'Interest'], ['matures', 'Matures'], ['back', 'You get back']], gold: [['grams', 'Weight'], ['matures', 'Matures']], property: [['loan', 'Loan left'], ['yours', 'Yours after it']],
+  deposits: [['yearly', 'Yearly return'], ['rate', 'Rate'], ['matures', 'Matures'], ['atEnd', 'At maturity']], bonds: [['income', 'Interest'], ['matures', 'Matures'], ['back', 'You get back']], gold: [['grams', 'Weight'], ['price', 'Price today'], ['matures', 'Matures']], property: [['loan', 'Loan left'], ['yours', 'Yours after it']],
 }
 const PAID = { Monthly: 'paid monthly', Quarterly: 'paid every 3 months', 'Half-yearly': 'paid every 6 months', Yearly: 'paid yearly', 'At maturity': 'paid at maturity' }
 /** one fact of an investment: { v, s (under it), tone } or null */
@@ -124,16 +124,28 @@ function fact(key, r, inr) {
   if (key === 'monthly') return r.monthly > 0 ? { v: inr(r.monthly) } : null
   if (key === 'matures') return r.matures ? { v: dayText(r.matures), short: `${MON[r.matures.getMonth()]} ${r.matures.getFullYear()}`, s: inDays(r.days), tone: r.days <= 60 ? 'amb' : '' } : null
   if (key === 'grams') return r.grams > 0 ? { v: `${r.grams} g`, s: r.purity } : null
+  if (key === 'price') return r.live && r.grams > 0 ? { v: perGram(r.value / r.grams), s: 'a gram' } : null
   if (key === 'loan') return r.loan > 0 ? { v: inr(r.loan), s: r.loans.map((l) => l.liabilityType).join(', ') } : null
   if (key === 'yours') return r.loan > 0 ? { v: inr(r.value - r.loan) } : null
-  return r.dep?.ok && r.live ? null : r.live ? { v: 'Live', s: 'today’s rate', tone: 'up' } : r.months == null ? null : { v: r.months < 1 ? 'This month' : agoText(r.months), tone: r.stale ? 'amb' : '' }
+  // worked out every day: gold has its price beside it, NPS the day of its price
+  if (r.live) return r.nps?.on ? { v: `${Number(r.nps.on.slice(8))} ${MON[Number(r.nps.on.slice(5, 7)) - 1]}`, s: 'its price' } : null
+  return r.months == null ? null : { v: r.months < 1 ? 'This month' : agoText(r.months), tone: r.stale ? 'amb' : '' }
+}
+// gold and silver: their prices of today, a gram
+const perGram = (n) => `₹${n >= 1000 ? Math.round(n).toLocaleString('en-IN') : (+n.toFixed(2)).toLocaleString('en-IN')}`
+const grams = (n) => (n >= 1000 ? `${+(n / 1000).toFixed(3)} kg` : `${+n.toFixed(1)} g`)
+function goldTop(d, m) {
+  const of = (re) => d.rows.filter((r) => re.test(r.type)).reduce((s, r) => s + r.grams, 0), gold = of(/gold/i), silver = of(/silver/i), at = m?.asOf ? new Date(m.asOf) : null, on = at && !Number.isNaN(at.getTime()) ? `${at.getDate()} ${MON[at.getMonth()]}` : ''
+  const G = m?.gold24 > 0 && { label: 'Gold today, 24K', value: perGram(m.gold24), sub: `a gram${on ? ` · ${on}` : ''}` }, S = m?.silver999 > 0 && { label: 'Silver today', value: perGram(m.silver999), sub: `a gram${on ? ` · ${on}` : ''}` }
+  const W = gold + silver > 0 && { label: 'Weight', value: grams(gold || silver), sub: gold && silver ? `and ${grams(silver)} silver` : gold ? 'of gold' : 'of silver' }
+  return silver && !gold ? [W, S, G && { ...G, label: 'Gold 24K a gram' }] : [W, G, m?.gold24 > 0 && { label: '22K a gram', value: perGram(m.gold24 * 0.9166) }, S && { ...S, label: 'Silver a gram' }]
 }
 /** the top card of a kind: three boxes and a line under them */
 function topOf(k, d, inr, metals, nps) {
   const withPaid = d.rows.filter((r) => r.paid.length), paidRet = withPaid.length ? paidReturn(withPaid.flatMap((r) => r.paid), withPaid.reduce((s, r) => s + r.value, 0)) : null
   const books = d.rows.map((r) => r.epf).filter(Boolean), epf = books.length ? { you: books.reduce((s, a) => s + a.you, 0), employer: books.reduce((s, a) => s + a.employerShare, 0) } : null, ret = books.length ? epfReturn(books) : null
   const deps = d.rows.filter((r) => r.dep?.ok && r.value > 0), add = (key) => d.rows.reduce((s, r) => s + (r[key] || 0), 0), next = nextToMature(d.rows), rates = [...new Set(d.rows.map((r) => r.rate).filter(Boolean))], noCost = d.rows.every((r) => r.noCost)
-  const month = add('monthly'), grams = add('grams'), loan = add('loan'), income = add('income'), back = add('back')
+  const month = add('monthly'), loan = add('loan'), income = add('income'), back = add('back')
   const gain = { label: earned(k.key), value: noCost ? '—' : inr(d.profit, 1), tone: noCost ? 'dim' : tone(d.profit), sub: noCost ? 'add what you put in' : pct(d.profit, d.invested), subTone: noCost ? 'mut' : tone(d.profit) }
   const mature = next && { label: 'Next to mature', value: dayText(next.matures), short: `${MON[next.matures.getMonth()]} ${next.matures.getFullYear()}`, sub: inDays(next.days), subTone: next.days <= 60 ? 'amb' : 'mut' }, monthly = month > 0 && { label: 'Every month', value: inr(month), sub: 'goes in' }
   const held = d.rows.filter((r) => r.rate > 0 && r.value > 0), avg = held.length ? held.reduce((s, r) => s + r.rate * r.value, 0) / held.reduce((s, r) => s + r.value, 0) : 0
@@ -142,7 +154,7 @@ function topOf(k, d, inr, metals, nps) {
     bonds: [income > 0 && { label: 'Interest a year', value: inr(income), sub: `${inr(income / 12)} a month` }, back > 0 && { label: 'You get back', value: inr(back), sub: 'at maturity' }, mature, rate],
     nps: [paidRet != null && { label: 'XIRR', value: `${(paidRet * 100).toFixed(1)}%`, sub: 'a year', tone: tone(paidRet) }, monthly, nps?.t1 > 0 && { label: 'Tier 1', value: inr(nps.t1), sub: 'for retirement' }, nps?.t2 > 0 && { label: 'Tier 2', value: inr(nps.t2), sub: 'any time' }],
     epf: [ret && { label: 'Return a year', value: `${(ret.rate * 100).toFixed(1)}%`, sub: `XIRR to Mar ${ret.to}` }, monthly, epf?.you > 0 && { label: 'Your share', value: inr(epf.you), sub: `${Math.round((epf.you / (epf.you + epf.employer)) * 100)}% of it` }, epf?.employer > 0 && { label: 'Employer’s', value: inr(epf.employer) }, rate], ppf: [rate, mature && { ...mature, label: 'Matures' }, monthly], deposits: [deps.length > 0 && { label: 'Yearly return', value: `${(deps.reduce((s, r) => s + r.dep.yearly * r.value, 0) / deps.reduce((s, r) => s + r.value, 0) * 100).toFixed(2)}%`, sub: deps.length > 1 ? 'on average' : 'a year', tone: 'up' }, mature && { ...mature, label: d.n === 1 ? 'Matures' : mature.label }, deps.length === d.rows.length && { label: 'At maturity', value: inr(deps.reduce((s, r) => s + r.dep.atEnd, 0)) }, monthly, rate],
-    gold: [grams > 0 && { label: 'Weight', value: `${+grams.toFixed(1)} g`, sub: '' }, grams > 0 && metals?.gold24 && { label: '24K today', value: `₹${Math.round(metals.gold24).toLocaleString('en-IN')}`, sub: 'a gram' }],
+    gold: goldTop(d, metals, inr),
     property: [loan > 0 && { label: 'Loans left', value: inr(loan), sub: '' }, loan > 0 && { label: 'Yours after loans', value: inr(d.value - loan), sub: '' }],
   }[k.key] || []
   const more = [...extra.filter(Boolean), count]

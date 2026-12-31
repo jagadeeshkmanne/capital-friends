@@ -341,7 +341,7 @@ export const SORTS = {
   cagr: ['CAGR', 'CAGR', (o) => o.cagr],
   // EPF, bonds, gold … (../others): their own facts
   gain: ['Profit', 'Profit', (o) => o.gain], rate: ['Interest rate', 'Rate', (o) => o.rate || null], income: ['Interest rate', 'Rate', (o) => o.rate || null], monthly: ['Every month', 'A month', (o) => o.monthly || null],
-  matures: ['Maturity date', 'Maturity', (o) => o.matureAt ?? null], back: ['What you get back', 'Get back', (o) => o.back || null], atEnd: ['At maturity', 'At maturity', (o) => (o.dep?.ok ? o.dep.atEnd : null)], yearly: ['Yearly return', 'Yearly return', (o) => (o.dep?.ok ? o.dep.yearly : null)], grams: ['Weight', 'Weight', (o) => o.grams || null], loan: ['Loan left', 'Loan', (o) => o.loan || null], yours: ['Yours after the loan', 'Yours', (o) => o.yours ?? null], upd: ['Last updated', 'Updated', (o) => o.age ?? null],
+  matures: ['Maturity date', 'Maturity', (o) => o.matureAt ?? null], back: ['What you get back', 'Get back', (o) => o.back || null], price: ['Price today', 'Price', (o) => (o.live && o.grams > 0 ? o.value / o.grams : null)], atEnd: ['At maturity', 'At maturity', (o) => (o.dep?.ok ? o.dep.atEnd : null)], yearly: ['Yearly return', 'Yearly return', (o) => (o.dep?.ok ? o.dep.yearly : null)], grams: ['Weight', 'Weight', (o) => o.grams || null], loan: ['Loan left', 'Loan', (o) => o.loan || null], yours: ['Yours after the loan', 'Yours', (o) => o.yours ?? null], upd: ['Last updated', 'Updated', (o) => o.age ?? null],
   units: ['Units', 'Units', (o) => o.units || null], nav: ['Price today', 'Price', (o) => o.nav || null], share: ['Share', 'Share', (o) => o.value],
 }
 // the columns a laptop shows for a portfolio or a fund, each sorting the list when its heading is clicked:
@@ -455,7 +455,7 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
 }
 
 /** what "Benchmark" means, behind its ⓘ */
-export const BENCH_TIP = 'What the same money, on the same dates, would have made in the fund\'s benchmark: the index AMFI sets for its category. Nifty 500 for a flexi cap fund, Midcap 150 for a mid cap fund, a mix of Nifty 50 and bonds for a hybrid fund. Green: your fund did better. Red: the benchmark did.'
+export const BENCH_TIP = 'What the same money, on the same dates, would have made in the fund\'s benchmark: the index AMFI sets for its category. Nifty 500 for a flexi cap fund, Midcap 150 for a mid cap fund, a mix of Nifty 50 and bonds for a hybrid fund. Where that index is not free (debt funds), government bonds or the overnight rate stand in. Green: your fund did better. Red: the benchmark did.'
 // a fund's or a stock's average price a unit (a portfolio has none)
 const avgOf = (o) => (o.units > 0 && o.cost > 0 ? o.cost / o.units : 0)
 /** Portfolios or funds as a table: one row each, every number in its column. table: { name(x, terms), open(x), key(x) }, and for a page

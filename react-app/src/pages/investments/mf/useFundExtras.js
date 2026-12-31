@@ -5,11 +5,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../../../context/DataContext'
 import { getNavHistories } from '../../../utils/navHistory'
 import { useIndexes, benchName, benchWhat } from '../../../utils/benchmarks'
-import { kindOf, heldOf, indexesFor, byHolding, whyNoIndex } from '../../../utils/fundKind'
-import { vsIndex, together } from '../../../utils/fundVsIndex'
+import { kindOf, heldOf, indexesFor, byHolding, whyNoIndex, standIn } from '../../../utils/fundKind'
+import { vsIndex, together, rowsOf } from '../../../utils/fundVsIndex'
 
 const key = (code, pid) => `${pid || ''}::${code}`
 const NONE = { type: 'Other', sub: '', known: false }
+const LATE = 'The funds that follow its benchmark began after your first purchase, so there is no comparison here.'
 
 /** v: useMFView's; returns { kind(code), vs(code, pid?), group(items) }
  *   kind: { type, sub, known, why } (why: in words, when its kind has no index)
@@ -35,7 +36,7 @@ export function useFundExtras(v, mfTransactions) {
   }, [ask])
   const kinds = useMemo(() => new Map(funds.map((f) => {
     const a = pub.get(f.code), held = heldOf(a), k = kindOf(a?.category || cats[f.code], held)
-    return [f.code, { ...k, held, near: byHolding(k, held), why: whyNoIndex(k) }]
+    return [f.code, { ...k, held, near: byHolding(k, held), why: whyNoIndex(k, f.name, held) }]
   })), [funds, pub, cats])
   const chains = useMemo(() => new Map(funds.map((f) => [f.code, indexesFor(kinds.get(f.code), f.name, kinds.get(f.code).held)])), [funds, kinds])
   const bench = useIndexes(useMemo(() => [...new Set([...chains.values()].flat())].sort().join(','), [chains]))
@@ -45,15 +46,19 @@ export function useFundExtras(v, mfTransactions) {
     for (const t of mfTransactions || []) (byFund[String(t.fundCode || '')] ||= []).push(t)
     const open = new Set(ports.map((q) => q.id))
     const of = (code, pid) => (byFund[code] || []).filter((t) => (pid ? t.portfolioId === pid : open.has(t.portfolioId)))
-    const all = new Map()
+    const all = new Map(), late = new Set(), names = new Map(funds.map((f) => [f.code, f.name]))
     const put = (code, pid, own) => {
       const indexes = chains.get(code) || []
       const r = indexes.length ? vsIndex({ txns: of(code, pid), own, indexes, bench, now }) : null
-      if (r) all.set(key(code, pid), { ...r, name: benchName(r.code), what: benchWhat(r.code, kinds.get(code)?.near), first: r.code === indexes[0], want: benchName(indexes[0]) })
+      if (r) all.set(key(code, pid), { ...r, name: benchName(r.code), what: benchWhat(r.code, kinds.get(code)?.near), first: r.code === indexes[0] || benchName(r.code) === benchName(indexes[0]), want: benchName(indexes[0]), note: standIn(kinds.get(code), names.get(code), r.code) })
+      else if (own != null && !pid) {   // its prices came, and begin after the first purchase
+        const at = rowsOf(of(code))[0]?.t, had = indexes.filter((x) => bench.has(x))
+        if (at && had.length && had.every((x) => bench.get(x).times[0] - at > 5 * 86400)) late.add(code)
+      }
     }
     if (bench) for (const f of funds) { put(f.code, null, f.xirr); for (const x of f.pos) put(f.code, x.pid, x.xirr) }
     return {
-      kind: (code) => kinds.get(String(code)) || NONE,
+      kind: (code) => { const k = kinds.get(String(code)) || NONE; return late.has(String(code)) ? { ...k, why: LATE } : k },
       vs: (code, pid) => { const r = all.get(key(String(code), pid)); return r?.ahead != null ? r : null },
       // items: [{ code, pid?, value, xirr }]. A fund whose own history is not complete would make the total wrong: then none
       group: (items) => {
@@ -81,7 +86,7 @@ export const aheadTone = (vs) => (level(vs) ? '' : vs.ahead > 0 ? 'up' : 'down')
 export const aheadMark = (vs) => (level(vs) ? '' : vs.ahead > 0 ? '▲ ' : '▼ ')
 /** its benchmark's name; short: a mix without its shares (its hover text has them); a portfolio's is each fund's own */
 export const vsName = (vs, short) => (!vs.code ? 'Benchmark' : short ? vs.name.replace(/^Nifty 50 (\+.*?) [\d:]+$/, 'Nifty $1') : vs.name)
-const later = (vs) => (vs.first ? '' : ` ${vs.want} index funds began after your first purchase, so the ${vs.name} is used.`)
+const later = (vs) => (vs.first ? '' : ` The funds that follow its own benchmark (${vs.want}) began after your first purchase, so ${vs.name} is used.`) + (vs.note ? ` ${vs.note}` : '')
 /** a fund against its index in words: on its page, and as the hover text in the lists */
 export const sameMoney = (vs, since) => `The same money, on the same dates${since ? ` since ${since}` : ''}, ${vs.what}.${later(vs)}`
 export const vsText = (vs) => `${sameMoney(vs)} It made ${pct(vs.xirr)} a year; ${vs.who || 'this fund'} is ${level(vs) ? 'level with it' : aheadText(vs)}.`
