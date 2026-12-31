@@ -56,6 +56,12 @@ export default function MutualFundsNew(props) {
     if (location.state?.cfFrom != null && from.get('p') === portfolioId && !from.get('f') && !from.get('fund') && !from.get('v')) return navigate(-1)
     open({ p: portfolioId })
   }
+  // the Portfolios tab on a portfolio's page: back to the list where it was left, or the list itself
+  const toList = () => {
+    const from = location.state?.cfFrom
+    if (from != null && !['p', 'f', 'fund', 'v', 'tab', 'sold'].some((k) => new URLSearchParams(from).get(k))) return navigate(-1)
+    setSp({}, { replace: true })
+  }
 
   // the dialog for a URL (null when the URL has none)
   const subFor = (s) => {
@@ -105,7 +111,7 @@ export default function MutualFundsNew(props) {
     const f = x && v.fundBy(x.code)
     if (f) page = <MFFund key={fkey} f={f} pid={pid} v={v} props={props} open={open} swap={swap} toPortfolio={toPortfolio} back={back} />
   }
-  if (!page && q) page = <MFPortfolio key={pid} q={q} v={v} props={props} open={open} back={back} />
+  if (!page && q) page = <MFPortfolio key={pid} q={q} v={v} props={props} open={open} back={back} toList={toList} />
   // a portfolio not loaded yet: the older screens know how to wait for it
   if (!page && (pid || fkey)) page = <Suspense fallback={null}><Older {...props} /></Suspense>
   if (!page) page = <MFHome v={v} props={props} open={open} />

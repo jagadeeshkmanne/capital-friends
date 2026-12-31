@@ -79,15 +79,46 @@ export const level = (vs) => Math.abs(vs.ahead) < 0.0005
 export const aheadText = (vs) => (level(vs) ? 'level' : `${Math.abs(vs.ahead * 100).toFixed(1)}% ${vs.ahead > 0 ? 'ahead' : 'behind'}`)
 export const aheadTone = (vs) => (level(vs) ? '' : vs.ahead > 0 ? 'up' : 'down')
 export const aheadMark = (vs) => (level(vs) ? '' : vs.ahead > 0 ? '▲ ' : '▼ ')
+/** its benchmark's name; short: a mix without its shares (its hover text has them); a portfolio's is each fund's own */
+export const vsName = (vs, short) => (!vs.code ? 'Benchmark' : short ? vs.name.replace(/^Nifty 50 (\+.*?) [\d:]+$/, 'Nifty $1') : vs.name)
 const later = (vs) => (vs.first ? '' : ` ${vs.want} index funds began after your first purchase, so the ${vs.name} is used.`)
 /** a fund against its index in words: on its page, and as the hover text in the lists */
 export const sameMoney = (vs, since) => `The same money, on the same dates${since ? ` since ${since}` : ''}, ${vs.what}.${later(vs)}`
 export const vsText = (vs) => `${sameMoney(vs)} It made ${pct(vs.xirr)} a year; ${vs.who || 'this fund'} is ${level(vs) ? 'level with it' : aheadText(vs)}.`
 
-/** what kind of funds to list, from the page's address (?ty=Equity&st=Flexi+Cap); a type or sub-type not held is ignored */
+/**
+ * The kinds of funds picked in the Filter, from the page's address: ?ty=Equity,Hybrid (whole types) and
+ * ?st=Equity/Flexi Cap,Equity/Mid Cap (only these sub-types of a type). A kind not held is ignored.
+ * @returns { pick: Map(type → Set of its sub-types; empty: all of it), n (how many are picked), keep(item) }
+ */
 export function pickedKind(items, sp) {
-  const type = items.some((x) => x.kind?.type === sp.get('ty')) ? sp.get('ty') : null
-  const inType = type ? items.filter((x) => x.kind.type === type) : items
-  const sub = inType.some((x) => x.kind?.sub === sp.get('st')) ? sp.get('st') : null
-  return { type, sub, keep: (x) => (!type || x.kind?.type === type) && (!sub || x.kind?.sub === sub) }
+  const held = kindsHeld(items), pick = new Map()
+  const list = (k) => String(sp.get(k) || '').split(',').map((x) => x.trim()).filter(Boolean)
+  for (const t of list('ty')) if (held.has(t)) pick.set(t, new Set())
+  for (const x of list('st')) {
+    // an older link has the sub-type alone (?ty=Equity&st=Flexi Cap)
+    const at = x.indexOf('/'), sub = x.slice(at + 1), type = at > 0 ? x.slice(0, at) : [...pick.keys()][0]
+    if (!held.get(type)?.has(sub)) continue
+    if (!pick.has(type)) pick.set(type, new Set())
+    pick.get(type).add(sub)
+  }
+  for (const [t, subs] of pick) if (subs.size && subs.size === held.get(t).size) subs.clear()   // all of its sub-types: the type
+  const n = [...pick.values()].reduce((a, subs) => a + (subs.size || 1), 0)
+  return { pick, n, keep: (x) => { const subs = pick.get(x.kind?.type); return !pick.size || (!!subs && (!subs.size || subs.has(x.kind.sub))) } }
 }
+const kindsHeld = (items) => {
+  const m = new Map()
+  for (const { kind } of items) if (kind?.type) { if (!m.has(kind.type)) m.set(kind.type, new Set()); if (kind.sub) m.get(kind.type).add(kind.sub) }
+  return m
+}
+/** One tap in the Filter. A type: all of it, or off again. A sub-type: the first one narrows its type to it, the next ones add to it. */
+export function tapKind(pick, type, sub) {
+  const next = new Map([...pick].map(([t, subs]) => [t, new Set(subs)])), subs = next.get(type)
+  if (!sub) { if (subs && !subs.size) next.delete(type); else next.set(type, new Set()) }
+  else if (!subs?.size) next.set(type, new Set([sub]))
+  else if (!subs.delete(sub)) subs.add(sub)
+  else if (!subs.size) next.delete(type)
+  return next
+}
+/** the picked kinds as they are kept in the page's address */
+export const kindParams = (pick) => ({ ty: [...pick].filter(([, subs]) => !subs.size).map(([t]) => t).join(',') || null, st: [...pick].flatMap(([t, subs]) => [...subs].map((x) => `${t}/${x}`)).join(',') || null })

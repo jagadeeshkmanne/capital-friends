@@ -256,15 +256,18 @@ function gfValues_(formulas) {
  * { SYMBOL: [price now, 52-week high, all-time high] }. The all-time high is the highest day Google has for it, with
  * older prices adjusted for splits and bonuses. A stock Google did not answer for is left out: the page asks again later.
  * Every cell answers with its own symbol first, so two devices asking at once cannot mix up two stocks.
- * @param {string[]} symbols EXCHANGE:TICKER, at most 12 in one call (the page asks in turns)
+ * The all-time high needs every day since 1995, which takes Google a while: quick leaves it out (0), for the daily check
+ * of stocks whose all-time high the page already has.
+ * @param {string[]} symbols EXCHANGE:TICKER, at most 12 in one call, 40 when quick (the page asks in turns)
+ * @param {boolean} quick
  */
-var HIGHS_MAX_ = 12;
-function getStockHighs(symbols) {
-  var cache = CacheService.getScriptCache(), out = {}, todo = [];
-  (symbols || []).slice(0, HIGHS_MAX_).forEach(function (raw) {
+var HIGHS_MAX_ = 12, HIGHS_QUICK_ = 40;
+function getStockHighs(symbols, quick) {
+  var cache = CacheService.getScriptCache(), out = {}, todo = [], keep = quick ? 'hq1:' : 'hi1:';
+  (symbols || []).slice(0, quick ? HIGHS_QUICK_ : HIGHS_MAX_).forEach(function (raw) {
     var sym = normDirect_(raw);
     if (!sym || out[sym] || todo.indexOf(sym) >= 0) return;
-    var hit = cache.get('hi1:' + sym);
+    var hit = cache.get('hi1:' + sym) || (quick ? cache.get('hq1:' + sym) : null);
     if (hit) out[sym] = JSON.parse(hit); else todo.push(sym);
   });
   var sheet = todo.length ? getSheet(CONFIG.settingsSheet) : null;
@@ -272,7 +275,7 @@ function getStockHighs(symbols) {
   var range = sheet.getRange(1, 25, todo.length, 1); // Y1:Y…, far from the settings, beside gfValues_' column Z
   range.setFormulas(todo.map(function (s) {
     var g = function (what) { return 'IFERROR(GOOGLEFINANCE("' + s + '", "' + what + '"), 0)'; };
-    return ['="' + s + '|"&' + g('price') + '&"|"&' + g('high52') + '&"|"&IFERROR(MAX(INDEX(GOOGLEFINANCE("' + s + '", "high", DATE(1995, 1, 1), TODAY()), 0, 2)), 0)'];
+    return ['="' + s + '|"&' + g('price') + '&"|"&' + g('high52') + '&"|"&' + (quick ? '0' : 'IFERROR(MAX(INDEX(GOOGLEFINANCE("' + s + '", "high", DATE(1995, 1, 1), TODAY()), 0, 2)), 0)')];
   }));
   var vals = [];
   for (var k = 0; k < 4; k++) {   // Google can still be loading the long histories
@@ -288,7 +291,7 @@ function getStockHighs(symbols) {
     var n = p.slice(1).map(function (x) { return Number(String(x).replace(',', '.')) || 0; });
     if (!(n[0] > 0) || !(n[1] > 0 || n[2] > 0)) return;
     out[p[0]] = n;
-    try { cache.put('hi1:' + p[0], JSON.stringify(n), n[1] > 0 && n[2] > 0 ? 21600 : 900); } catch (e) { /* ignore */ }
+    try { cache.put(keep + p[0], JSON.stringify(n), n[1] > 0 && (quick || n[2] > 0) ? 21600 : 900); } catch (e) { /* ignore */ }
   });
   return out;
 }

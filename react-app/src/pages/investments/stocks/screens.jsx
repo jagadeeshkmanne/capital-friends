@@ -2,7 +2,7 @@
 // (../mf/ui.jsx): the same summary card, actions, tabs, search, sort, tables on a laptop and cards on a phone.
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileUp, FolderPlus, TrendingDown, Pencil, ChevronRight, Briefcase, Layers, ReceiptText, ShoppingCart, HandCoins, CalendarDays } from 'lucide-react'
+import { FileUp, FolderPlus, TrendingDown, Pencil, ChevronRight, Briefcase, Layers, ReceiptText, CirclePlus, CalendarDays } from 'lucide-react'
 import { Screen, setPhoneBar } from '../../../components/native'
 import { Summary, Strip, Tabs, useUrlTab, ListTools, Trio, Tap, Avatar, Hl, Below, PortName, VsLine, useFmt, pc, rate, saveSort, TCOLS, COL } from '../mf/ui'
 import { VsBars } from '../mf/kindUI'
@@ -39,7 +39,7 @@ function StockCard({ x, terms, onOpen }) {
         <div><small>CAGR</small><b><Rate o={x} k="cagr" /></b></div>
         <div><small>Below high</small><b><Below v={x.below} amb={20} /></b></div>
       </div>
-      {x.vs && <VsLine vs={x.vs} />}
+      {x.vs && <VsLine vs={x.vs} own={x.xirr} />}
       {x.yr != null && <div className="mf-vs n"><span>Below its 52-week high</span><em><Below v={x.yr} amb={20} /></em></div>}
     </Tap>
   )
@@ -58,7 +58,7 @@ function PortCard({ q, terms, onOpen, mv }) {
           <div><small>CAGR</small><b><Rate o={q} k="cagr" /></b></div>
           <div><small>Stocks</small><b>{q.pos.length}</b></div>
         </div>
-        {q.vs && <VsLine vs={q.vs} />}
+        {q.vs && <VsLine vs={q.vs} own={q.xirr} />}
       </>}
     </Tap>
   )
@@ -75,7 +75,8 @@ function NoDates({ n }) {
 }
 const Empty = ({ text, action, onClick }) => <div className="mf-card mf-empty"><span>{text}</span><button type="button" className="mf-btn pri" onClick={onClick}><FileUp size={16} />{action}</button></div>
 const stockSorts = ['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', 'below', 'yr', 'name']
-const TIP = 'What the same money, on the same dates, would have made in a Nifty 500 index fund, the 500 biggest companies together. ▲ ahead: you did better than the market.'
+const ADD_TIP = 'Write down one buy or sell. It only records it here: nothing is bought or sold at your broker.'
+const TIP = 'What the same money, on the same dates, would have made in a Nifty 500 index fund, the 500 biggest companies together. Green: you did better than the market. Red: the market did.'
 const stockTable = (open) => ({ key: (x) => x.key, open, cols: [...TCOLS, COL.bench, COL.below], benchTip: TIP, name: (x, terms) => <StockName x={x} terms={terms} /> })
 
 /** what the transactions list needs from the page */
@@ -96,15 +97,14 @@ export function StocksHome({ v, props, open }) {
   const [inl, setInl] = useState(false)
   const low = v.stocks.filter((x) => x.below >= 20).length
   const acts = [
-    { icon: ShoppingCart, label: 'Buy', title: 'Record a purchase', onClick: () => props.setModal({ buy: many ? true : v.ports[0]?.id }) },
-    v.stocks.length > 0 && { icon: HandCoins, label: 'Sell', title: 'Record a sale', onClick: () => props.setModal({ sell: many ? true : v.ports[0]?.id }) },
-    { icon: FileUp, label: 'Import', short: true, title: 'Import a tradebook, a holdings file or a CDSL / NSDL statement', onClick: () => navigate(IMPORT) },
+    { icon: FileUp, label: 'Import', title: 'Import a tradebook, a holdings file or a CDSL / NSDL statement', onClick: () => navigate(IMPORT) },
+    { icon: CirclePlus, label: 'Add transaction', title: ADD_TIP, onClick: () => props.setModal({ addTxn: { pid: many ? '' : v.ports[0]?.id } }) },
     { icon: FolderPlus, label: 'New portfolio', short: true, onClick: () => props.setModal('addPortfolio') },
     v.stocks.length > 0 && { icon: TrendingDown, label: 'Below high', short: true, n: low || '', title: 'Stocks 20% or more below their all-time high', onClick: () => { saveSort('stocks', { by: 'below', dir: -1 }); setT({ tab: 'stocks' }) } },
   ]
   const openStock = (x) => (x.pos.length > 1 ? open({ s: x.code }) : open({ p: x.pos[0].pid, s: x.code }))
   if (!v.ports.length) return <div className="mf-page"><Empty text="No stocks yet. Import your broker's tradebook, or a CDSL / NSDL statement." action="Import stocks" onClick={() => navigate(IMPORT)} />
-    <p className="mf-note">Or <button type="button" className="mf-lnk" onClick={() => props.setModal('addPortfolio')}>create a portfolio</button> and add your purchases one by one.</p></div>
+    <p className="mf-note">Or <button type="button" className="mf-lnk" onClick={() => props.setModal('addPortfolio')}>create a portfolio</button> and add your transactions one by one.</p></div>
   return (
     <div className="mf-page">
       <Summary o={v.tot} />
@@ -121,7 +121,7 @@ export function StocksHome({ v, props, open }) {
             <ListTools key="stocks" group="stocks" items={v.stocks.map((x) => ({ ...x, sortName: x.name }))} sorts={stockSorts} ph="Search stock or portfolio" noun={['stock', 'stocks']}
               text={(x) => `${words(x)} ${x.pos.map((y) => `${v.portBy(y.pid)?.name} ${props.mv(v.portBy(y.pid)?.owner || '', 'name')}`).join(' ')}`}
               render={(x, terms) => <StockCard key={x.key} x={x} terms={terms} onOpen={() => openStock(x)} />} table={stockTable(openStock)}
-              empty={<Empty text="No stocks held just now. Import your tradebook, or add a purchase." action="Import stocks" onClick={() => navigate(IMPORT)} />} />
+              empty={<Empty text="No stocks held just now. Import your tradebook, or add a transaction." action="Import stocks" onClick={() => navigate(IMPORT)} />} />
           )}
         {tab !== 'txns' && <NoDates n={v.undated} />}
         {tab === 'stocks' && v.stocks.some((x) => x.pos.length > 1) && <p className="mf-note">A stock in more than one portfolio shows once here; open it to see each portfolio.</p>}
@@ -163,7 +163,7 @@ export function StockSold({ o, v, props, open, back }) {
 }
 
 // ── one portfolio ──
-export function StockPortfolio({ q, v, props, open, back }) {
+export function StockPortfolio({ q, v, props, open, back, toList }) {
   const navigate = useNavigate()
   const [sp, setT] = useUrlTab()
   const tab = sp.get('tab') === 'txns' ? 'txns' : 'stocks'
@@ -174,9 +174,8 @@ export function StockPortfolio({ q, v, props, open, back }) {
       className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-white/5"><Pencil size={17} /></button>
   ), [folder, setModal])
   const acts = [
-    { icon: ShoppingCart, label: 'Buy', title: 'Record a purchase', onClick: () => props.setModal({ buy: q.id }) },
-    q.pos.length > 0 && { icon: HandCoins, label: 'Sell', title: 'Record a sale', onClick: () => props.setModal({ sell: q.id }) },
-    { icon: FileUp, label: 'Import', short: true, onClick: () => navigate(IMPORT) },
+    { icon: FileUp, label: 'Import', title: 'Import a tradebook, a holdings file or a CDSL / NSDL statement', onClick: () => navigate(IMPORT) },
+    { icon: CirclePlus, label: 'Add transaction', title: ADD_TIP, onClick: () => props.setModal({ addTxn: { pid: q.id } }) },
   ]
   const id = q.p.clientId && q.p.clientId !== '—' ? props.mv(q.p.clientId, 'clientId') : ''
   return (
@@ -184,7 +183,7 @@ export function StockPortfolio({ q, v, props, open, back }) {
       <div className="mf-page">
         <Summary o={q} />
         {!inl && <Strip items={acts} />}
-        <Tabs items={[['stocks', 'Stocks', q.pos.length, Layers], ['txns', 'Transactions', q.txns.length, ReceiptText]]} cur={tab} onPick={(t) => setT({ tab: t === 'stocks' ? null : t })} actions={acts} onInline={setInl} />
+        <Tabs items={[['ports', 'Portfolios', v.ports.length, Briefcase], ['stocks', 'Stocks', q.pos.length, Layers], ['txns', 'Transactions', q.txns.length, ReceiptText]]} cur={tab} onPick={(t) => (t === 'ports' ? toList() : setT({ tab: t === 'stocks' ? null : t }))} actions={acts} onInline={setInl} />
         <div className="mf-tabbody">
           {tab === 'txns' ? <StockTxns raw={q.txns} {...txnProps(v, props, open)} onImport={() => navigate(IMPORT)} />
             : <ListTools key={'ps' + q.id} group="pstocks" items={q.pos.map((x) => ({ ...x, sortName: x.name }))} sorts={stockSorts} ph="Search stock in this portfolio" noun={['stock', 'stocks']} text={words}
@@ -200,6 +199,7 @@ export function StockPortfolio({ q, v, props, open, back }) {
 // ── one stock: x (in one portfolio, or over all of them) ──
 export function StockPage({ x, v, props, open, back }) {
   const { inr } = useFmt()
+  const navigate = useNavigate()
   const q = x.pid ? v.portBy(x.pid) : null, all = x.pos || []
   const first = x.txns.map((t) => parseDate(t.date)).filter(Boolean).sort((a, b) => a - b)[0]
   const held = x.why === 'dates' || x.why === 'history' ? null : heldOverYear(x.txns.map((t) => ({ ...t, units: t.quantity })))
@@ -207,8 +207,8 @@ export function StockPage({ x, v, props, open, back }) {
   const yrHigh = own ? low?.yrHigh || 0 : 0, allHigh = own ? low?.allHigh || 0 : 0, top = Math.max(allHigh, yrHigh, x.price, x.avg) * 1.02, base = Math.min(x.avg || x.price, x.price) * 0.9
   const X = (val) => (top > base ? ((val - base) / (top - base)) * 100 : 50), up = x.price >= x.avg, c = up ? 'var(--mf-up)' : 'var(--mf-down)'
   const acts = [
-    { icon: ShoppingCart, label: 'Buy more', onClick: () => props.setModal({ buy: x.pid || all[0]?.pid, stock: x.h }) },
-    { icon: HandCoins, label: 'Sell', onClick: () => props.setModal({ sell: x.pid || all[0]?.pid, stock: x.h }) },
+    { icon: FileUp, label: 'Import', title: 'Import a tradebook, a holdings file or a CDSL / NSDL statement', onClick: () => navigate(IMPORT) },
+    { icon: CirclePlus, label: 'Add transaction', title: ADD_TIP, onClick: () => props.setModal({ addTxn: { pid: x.pid || all[0]?.pid, stock: x.h } }) },
   ]
   return (
     <Screen k={x.key} title={x.name} subtitle={q ? `In ${q.name}` : `In all ${all.length} portfolios`} onBack={back}>

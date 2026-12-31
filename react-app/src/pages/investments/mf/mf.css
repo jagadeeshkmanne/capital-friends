@@ -381,7 +381,11 @@ a.mf-chip, button.mf-chip { cursor: pointer }
 .mf-tr.h button { justify-self: start; display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--text-muted); white-space: nowrap }
 .mf-tr.h button.c { justify-self: end } .mf-tr.h button.on, .mf-tr.h button:hover { color: var(--text-primary) } .mf-tr.h em { font-style: normal; color: var(--mf-accent) }
 .mf-tr .c { justify-self: end; display: grid; justify-items: end; gap: 1px; font-size: 13.5px; color: var(--text-secondary); white-space: nowrap } .mf-tr .c b { font-weight: 500; color: var(--text-primary) } .mf-tr .c b.up { color: var(--mf-up) } .mf-tr .c b.down { color: var(--mf-down) }
-.mf-tr .c small { font-size: 11.5px } .mf-tr .c small.bn { font-size: 11px; max-width: 124px; white-space: normal; text-align: right; line-height: 1.25 }
+.mf-tr .c small { font-size: 11.5px }
+/* your return and the benchmark's, one under the other, each with its name */
+.mf-vc { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: end; align-items: baseline; gap: 2px 8px; font-variant-numeric: tabular-nums }
+.mf-tr .c .mf-vc small { white-space: normal; text-align: right; line-height: 1.25; color: var(--text-muted) } .mf-vc > b, .mf-vc > span { text-align: right; font-size: 13.5px }
+.mf-tr .c .mf-vc b.up { color: var(--mf-up) } .mf-tr .c .mf-vc b.down { color: var(--mf-down) }
 .mf-tr .chev { color: var(--text-dim) }
 .mf-tr.h .c.hi { display: inline-flex; align-items: center; gap: 4px; font-size: 12px }
 .mf-tn2 { display: flex; gap: 10px; align-items: center; min-width: 0 } .mf-tn2 .t { display: grid; gap: 2px; min-width: 0 }
@@ -490,20 +494,34 @@ ion-footer.mf-subf > .mf-page { padding: 10px 16px calc(env(safe-area-inset-bott
 
 /* ── the type filter on Funds, and a fund against its index ── */
 .mf-kf { display: grid; gap: 8px; margin-top: 12px; min-width: 0 }
-.mf-kcs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 2px } .mf-kcs::-webkit-scrollbar { display: none }
+/* the Filter: its button beside Sort, a line for each type with its sub-types, and what is picked under the search box */
+.mf-filb em { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; font-size: 11.5px; font-weight: 600; color: #fff; background: var(--mf-btn) }
+.mf-filb.on { border-color: var(--mf-btn) }
+.mf-sortm.mf-film { width: min(560px, 100%); padding: 10px 12px 12px } .mf-film h6 { margin: 2px 2px 6px }
+.mf-fkr { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border) } .mf-fkr:first-child { border-top: 0; padding-top: 4px }
+.mf-fks { flex: 1 1 260px; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0 }
+.mf-kc.ty { width: 138px; justify-content: flex-start } .mf-kc.ty em { margin-left: auto } .mf-kc.ty.part { border-color: var(--mf-btn) }
+.mf-fks .mf-kc { height: 32px; padding: 0 10px; font-size: 13px; background: transparent }
+.mf-fks .mf-kc.on { background: var(--mf-on) }
+.mf-fkf { display: flex; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border) } .mf-fkf .mf-btn { height: 40px } .mf-fkf .mf-btn:disabled { opacity: .45 }
+.mf-fkp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px } .mf-fkp .mf-kc svg { color: var(--text-muted) }
+.mf-sheet .mf-fk { padding: 0 4px 6px } .mf-sheet .mf-fkr { display: grid; gap: 8px } .mf-sheet .mf-kc { height: 38px } .mf-sheet .mf-kc.ty { width: 100% } .mf-sheet .mf-fks .mf-kc { height: 36px }
+.mf-sheet .mf-fkf { position: sticky; bottom: 0; background: inherit } .mf-sheet .mf-fkf .mf-btn { flex: 1; height: 44px; justify-content: center }
+/* a narrow phone: the Filter is its icon, so the search box keeps its room */
+@container mfp (max-width: 480px) { .mf-filb > span { display: none } }
+.mf-page.mf-addtx { display: grid; gap: 10px; padding-bottom: 0 } .mf-addtx .mf-seg { justify-self: start } .mf-addtx .mf-seg button { min-width: 92px } .mf-addtx .mf-seg button:disabled { opacity: .4 } .mf-addtx .mf-hint { margin: 0; font-size: 12.5px; color: var(--text-muted) }
 .mf-kc { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13.5px; white-space: nowrap; color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--border); cursor: pointer }
 .mf-kc em { font-style: normal; font-size: 12px; color: var(--text-muted) }
 .mf-kc:hover { border-color: var(--border-input) }
 .mf-kc.on { background: var(--mf-on); border-color: transparent; color: var(--text-primary); font-weight: 500 } .mf-kc.on em { color: var(--text-secondary) }
-.mf-kcs.sub .mf-kc { height: 30px; padding: 0 10px; font-size: 13px; border-radius: 9px }
 .mf-kc:focus-visible { outline: 2px solid var(--mf-btn); outline-offset: 1px }
 .mf-ks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 12px; padding: 12px 16px }
 .mf-ks small { display: block; font-size: 11.5px; color: var(--text-muted); white-space: nowrap } .mf-ks b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap }
 .mf-ks b.up, .mf-ks small.up { color: var(--mf-up) } .mf-ks b.down, .mf-ks small.down { color: var(--mf-down) } .mf-ks b.dim { color: var(--text-dim) }
 @container mfp (max-width: 480px) { .mf-ks { grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 6px; padding: 10px 12px } .mf-ks small { font-size: 11px } .mf-ks b { font-size: 13px } }
-.mf-vs { display: flex; align-items: baseline; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-muted); white-space: nowrap }
-.mf-vs span { min-width: 0; white-space: normal; line-height: 1.35 } .mf-vs b { font-weight: 500; font-size: 13px; color: var(--text-primary) }
-.mf-vs em { margin-left: auto; font-style: normal; font-weight: 500 } .mf-vs em.up, .mf-vsb em.up { color: var(--mf-up) } .mf-vs em.down, .mf-vsb em.down { color: var(--mf-down) }
+.mf-vs { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; line-height: 1.35; color: var(--text-muted) }
+.mf-vs span:first-child { flex: none } .mf-vs span:last-child { min-width: 0; text-align: right } .mf-vs b { margin-left: 4px; font-weight: 500; font-size: 13.5px; color: var(--text-primary); white-space: nowrap } .mf-vs b.up { color: var(--mf-up) } .mf-vs b.down { color: var(--mf-down) } .mf-vs em { font-style: normal }
+.mf-vsb em.up { color: var(--mf-up) } .mf-vsb em.down { color: var(--mf-down) }
 .mf-vsb { flex: 1 1 100%; display: grid; gap: 7px; padding-top: 14px; margin-top: 2px; border-top: 1px solid var(--border) }
 .mf-vsb .h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px } .mf-vsb .h b { font-weight: 500; font-size: 13.5px } .mf-vsb .h em { font-style: normal; font-weight: 500 }
 .mf-vsb .r { display: grid; grid-template-columns: 92px minmax(0, 1fr) 58px; align-items: center; gap: 10px; font-size: 13px; color: var(--text-secondary) }

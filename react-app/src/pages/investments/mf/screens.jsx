@@ -9,8 +9,8 @@ import { useData } from '../../../context/DataContext'
 import { MFTxns, SoldFunds } from './txns'
 import { MFInsights, InsightPills } from './insights'
 import { Summary, NavStat, BenchRow, Strip, Tabs, useUrlTab, ListTools, PickList, PortCard, FundCard, PortName, FundName, FName, Trio, Badge, StopSwitches, Tap, useFmt, pc, rate, sipText, TCOLS, COL, Below, SubScreen } from './ui'
-import { KindFilter, VsBars } from './kindUI'
-import { pickedKind } from './useFundExtras'
+import { KindButton, KindPicked, VsBars } from './kindUI'
+import { pickedKind, kindParams } from './useFundExtras'
 import { useMask } from '../../../context/MaskContext'
 import { folioOf, maskFolio } from '../../../utils/folio'
 import { sipLine } from '../../../utils/sipView'
@@ -31,7 +31,7 @@ const fundText = (x) => `${x.name} ${x.full || ''} ${x.house || ''} ${x.cat || '
 /** The fund's own text for the search: name, full name, house, type */
 function useFundTextOf(v) { return (x) => { const f = v.fundBy(x.code); return f ? fundText(f) : x.name } }
 
-const PORT_TIP = 'What the same money, on the same dates, would have made with each fund\'s share in its own benchmark (the index AMFI sets for its category), added up as this portfolio is split. Funds without one, and the ones you sold, count as they are. ▲ ahead: your portfolio did better.'
+const PORT_TIP = 'What the same money, on the same dates, would have made with each fund\'s share in its own benchmark (the index AMFI sets for its category), added up as this portfolio is split. Funds without one, and the ones you sold, count as they are. Green: your portfolio did better. Red: the benchmarks did.'
 
 // ── home: every portfolio ──
 export function MFHome({ v, props, open }) {
@@ -83,7 +83,7 @@ export function MFHome({ v, props, open }) {
       ) : (
         <>
           <ListTools key="funds" group="funds" items={allFunds} sorts={['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', 'below', 'name']}
-            filter={{ keep: kindNow.keep, node: <KindFilter items={allFunds} cur={kindNow} group={v.x.group} onPick={(ty, st) => setT({ ty, st })} /> }}
+            filter={{ keep: kindNow.keep, button: <KindButton items={allFunds} cur={kindNow} onPick={(k) => setT(kindParams(k))} />, node: <KindPicked items={allFunds} cur={kindNow} group={v.x.group} onPick={(k) => setT(kindParams(k))} /> }}
             ph="Search fund, fund house or portfolio" noun={['fund', 'funds']}
             text={(f) => `${fundText(f)} ${f.pos.map((x) => `${props.dn(v.portBy(x.pid)?.name || '')} ${props.mv(v.portBy(x.pid)?.owner || '', 'name')}`).join(' ')}`}
             render={(f, terms) => <FundCard key={f.code} f={f} terms={terms} onOpen={() => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code }))} />}
@@ -128,7 +128,7 @@ function Closed({ v, props, open }) {
 }
 
 // ── one portfolio ──
-export function MFPortfolio({ q, v, props, open, back }) {
+export function MFPortfolio({ q, v, props, open, back, toList }) {
   const [sp, setT] = useUrlTab()
   const tab = ['perf', 'insights', 'txns'].includes(sp.get('tab')) ? sp.get('tab') : 'funds'
   const setTab = (t) => setT({ tab: t === 'funds' ? null : t })
@@ -162,14 +162,14 @@ export function MFPortfolio({ q, v, props, open, back }) {
         <Summary o={q} sip={q.sip} chips={goalChips} nav={q.pos.length || q.p.txns?.length ? <NavStat pid={q.id} onOpen={() => openPerf(setT)} /> : null}
           bench={q.pos.length || q.p.txns?.length ? <BenchRow pid={q.id} onOpen={() => openPerf(setT)} /> : null} />
         {q.pos.length > 0 && !inl && <Strip items={acts} />}
-        <Tabs items={[['funds', 'Funds', q.pos.length, Layers], ['perf', 'Performance', null, Activity], ['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', null, ReceiptText]]} cur={tab}
-          onPick={setTab} sub={tab === 'insights' ? <InsightPills level="p" /> : null} subKey={sp.get('i')} actions={q.pos.length ? acts : null} onInline={setInl} />
+        <Tabs items={[['ports', 'Portfolios', v.ports.length, Briefcase], ['funds', 'Funds', q.pos.length, Layers], ['perf', 'Performance', null, Activity], ['insights', 'Insights', null, ChartColumn], ['txns', 'Transactions', null, ReceiptText]]} cur={tab}
+          onPick={(t) => (t === 'ports' ? toList() : setTab(t))} sub={tab === 'insights' ? <InsightPills level="p" /> : null} subKey={sp.get('i')} actions={q.pos.length ? acts : null} onInline={setInl} />
         <div className="mf-tabbody">
         {tab === 'perf' ? <Suspense fallback={perfWait}><FundNav pid={q.id} o={q} /></Suspense>
           : tab === 'insights' ? <MFInsights v={v} props={props} level="p" pid={q.id} txns={q.p.txns} value={q.value} />
           : tab === 'txns' ? <MFTxns raw={q.p.txns} v={v} props={props} open={open} scope="p" /> : q.pos.length ? (
           <ListTools key={'pf' + q.id + sp.get('p')} group="pfunds" items={funds} sorts={['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', ...(q.tsum ? ['gap'] : []), 'below', 'name']}
-            filter={{ keep: kindNow.keep, node: <KindFilter items={funds} cur={kindNow} group={v.x.group} onPick={(ty, st) => setT({ ty, st })} /> }}
+            filter={{ keep: kindNow.keep, button: <KindButton items={funds} cur={kindNow} onPick={(k) => setT(kindParams(k))} />, node: <KindPicked items={funds} cur={kindNow} group={v.x.group} onPick={(k) => setT(kindParams(k))} /> }}
             ph="Search fund in this portfolio" noun={['fund', 'funds']} text={(x) => fundText(x)}
             render={(x, terms) => <FundCard key={x.key} f={v.fundBy(x.code)} x={x} terms={terms} onOpen={() => open({ p: q.id, f: x.code })} />}
             table={{ key: (x) => x.key, open: (x) => open({ p: q.id, f: x.code }), cols: [...TCOLS, COL.bench, COL.gap, COL.below], name: (x, terms) => <FundName f={v.fundBy(x.code)} terms={terms} kind={x.kind} /> }} />

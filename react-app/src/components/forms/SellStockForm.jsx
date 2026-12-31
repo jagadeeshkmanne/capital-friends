@@ -6,8 +6,9 @@ import { useData } from '../../context/DataContext'
 import { useFamily } from '../../context/FamilyContext'
 import { formatINR } from '../../data/familyData'
 import { FormField, FormInput, FormDateInput, FormSelect, FormActions } from '../Modal'
+import { parseDate } from '../../utils/mfMetrics'
 
-export default function SellStockForm({ portfolioId, initialData, signalDetail, onSave, onCancel }) {
+export default function SellStockForm({ portfolioId, initialData, signalDetail, onSave, onCancel, submitLabel = 'Sell Stock' }) {
   const { stockPortfolios, stockHoldings, stockTransactions } = useData()
   const { selectedMember } = useFamily()
 
@@ -67,15 +68,15 @@ export default function SellStockForm({ portfolioId, initialData, signalDetail, 
     if (!form.portfolioId || !form.symbol) return null
     const buys = (stockTransactions || [])
       .filter(t => t.portfolioId === form.portfolioId && t.symbol === form.symbol && t.type === 'BUY' && t.date)
-      .map(t => new Date(t.date))
-      .filter(d => !isNaN(d))
+      .map(t => parseDate(t.date))
+      .filter(Boolean)
       .sort((a, b) => a - b)
     if (!buys.length) return null
     const firstBuyDate = buys[0]
     const today = new Date()
     const daysHeld = Math.floor((today - firstBuyDate) / (1000 * 60 * 60 * 24))
     const daysToLTCG = 365 - daysHeld
-    return { firstBuyDate, daysHeld, daysToLTCG, isLocked: daysHeld < 30, isLTCG: daysHeld >= 365 }
+    return { firstBuyDate, daysHeld, daysToLTCG, isLTCG: daysHeld >= 365 }
   }, [stockTransactions, form.portfolioId, form.symbol])
 
   const totalAmount = useMemo(() => {
@@ -150,17 +151,15 @@ export default function SellStockForm({ portfolioId, initialData, signalDetail, 
 
       {holdingPeriod && (
         <div className={`rounded-lg px-3 py-2.5 border ${
-          holdingPeriod.isLocked
-            ? 'bg-red-500/10 border-red-500/30'
-            : holdingPeriod.isLTCG
-              ? 'bg-emerald-500/10 border-emerald-500/30'
-              : holdingPeriod.daysToLTCG <= 60
-                ? 'bg-amber-500/10 border-amber-500/30'
-                : 'bg-[var(--bg-inset)] border-[var(--border-light)]'
+          holdingPeriod.isLTCG
+            ? 'bg-emerald-500/10 border-emerald-500/30'
+            : holdingPeriod.daysToLTCG <= 60
+              ? 'bg-amber-500/10 border-amber-500/30'
+              : 'bg-[var(--bg-inset)] border-[var(--border-light)]'
         }`}>
           <div className="flex items-center justify-between">
             <div>
-              <p className={`text-xs font-medium mb-0.5 ${holdingPeriod.isLocked ? 'text-red-400' : holdingPeriod.isLTCG ? 'text-emerald-400' : 'text-[var(--text-secondary)]'}`}>
+              <p className={`text-xs font-medium mb-0.5 ${holdingPeriod.isLTCG ? 'text-emerald-400' : 'text-[var(--text-secondary)]'}`}>
                 Holding Period: {holdingPeriod.daysHeld} days
               </p>
               <p className="text-xs text-[var(--text-dim)]">
@@ -168,9 +167,7 @@ export default function SellStockForm({ portfolioId, initialData, signalDetail, 
               </p>
             </div>
             <div className="text-right">
-              {holdingPeriod.isLocked ? (
-                <p className="text-xs font-semibold text-red-400">Min 30-day hold — {30 - holdingPeriod.daysHeld} days left</p>
-              ) : holdingPeriod.isLTCG ? (
+              {holdingPeriod.isLTCG ? (
                 <p className="text-xs font-semibold text-emerald-400">LTCG eligible (12.5% tax)</p>
               ) : holdingPeriod.daysToLTCG <= 60 ? (
                 <p className="text-xs font-semibold text-amber-400">{holdingPeriod.daysToLTCG} days to LTCG</p>
@@ -251,7 +248,7 @@ export default function SellStockForm({ portfolioId, initialData, signalDetail, 
         <FormInput value={form.notes} onChange={(v) => set('notes', v)} placeholder="Optional notes..." />
       </FormField>
 
-      <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel={holdingPeriod?.isLocked ? `Locked (${30 - holdingPeriod.daysHeld}d left)` : 'Sell Stock'} loading={saving} disabled={holdingPeriod?.isLocked} />
+      <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel={submitLabel} loading={saving} />
     </div>
   )
 }

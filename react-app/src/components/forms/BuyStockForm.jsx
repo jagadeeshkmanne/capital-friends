@@ -9,7 +9,7 @@ import { FormField, FormInput, FormDateInput, FormSelect, FormActions } from '..
 import { useMask } from '../../context/MaskContext'
 import StockSearchInput from './StockSearchInput'
 
-export default function BuyStockForm({ portfolioId, initialData, existingHolding, onSave, onCancel }) {
+export default function BuyStockForm({ portfolioId, initialData, existingHolding, onSave, onCancel, submitLabel = 'Buy Stock' }) {
   const { stockPortfolios, stockHoldings } = useData()
   const { selectedMember } = useFamily()
   const { mv } = useMask()
@@ -175,7 +175,7 @@ export default function BuyStockForm({ portfolioId, initialData, existingHolding
         <FormInput value={form.notes} onChange={(v) => set('notes', v)} placeholder="Optional notes..." />
       </FormField>
 
-      <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel="Buy Stock" loading={saving} />
+      <FormActions onCancel={onCancel} onSubmit={handleSubmit} submitLabel={submitLabel} loading={saving} />
     </div>
   )
 }

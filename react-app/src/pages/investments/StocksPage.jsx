@@ -1,4 +1,4 @@
-// Stocks: the family's stock portfolios with their data and windows (buy, sell, import, edit). The screens are in
+// Stocks: the family's stock portfolios with their data and windows (import, add a transaction, edit). The screens are in
 // ./stocks: the same design as Mutual Funds on a laptop and a phone.
 import { useState, useMemo } from 'react'
 import { useFamily } from '../../context/FamilyContext'
@@ -21,6 +21,22 @@ import LaptopFrame from '../../components/LaptopFrame'
 import Stocks from './stocks'
 
 const stockOf = (h) => (h ? { symbol: h.symbol, companyName: h.companyName, exchange: h.exchange } : undefined)
+
+/** One buy or sell written down by hand: Bought or Sold on top, then its form. pid: the portfolio; stock: the one it was opened from. */
+function AddTransaction({ pid, stock, canSell, onBuy, onSell, onCancel }) {
+  const [side, setSide] = useState('buy')
+  const form = { portfolioId: pid || undefined, initialData: stockOf(stock), onCancel, submitLabel: 'Add' }
+  const tab = (k, label, off) => <button type="button" role="tab" aria-selected={side === k} disabled={off} title={off ? 'You hold no stocks to sell' : undefined} className={side === k ? 'on' : ''} onClick={() => setSide(k)}>{label}</button>
+  return (
+    <div className="space-y-4">
+      <div className="mf-page mf-addtx">
+        <div className="mf-seg" role="tablist" aria-label="Bought or sold">{tab('buy', 'Bought')}{tab('sell', 'Sold', !canSell)}</div>
+        <p className="mf-hint">This only records it here. Nothing is bought or sold at your broker.</p>
+      </div>
+      {side === 'buy' ? <BuyStockForm key="buy" {...form} onSave={onBuy} /> : <SellStockForm key="sell" {...form} onSave={onSell} />}
+    </div>
+  )
+}
 
 export default function StocksPage() {
   const { selectedMember } = useFamily()
@@ -98,26 +114,26 @@ export default function StocksPage() {
   }
 
   async function handleBuy(data) {
-    showBlockUI('Recording purchase...')
+    showBlockUI('Saving...')
     try {
       await buyStock(data)
-      showToast('Stock purchase recorded')
+      showToast('Transaction added')
       setModal(null)
     } catch (err) {
-      showToast(err.message || 'Failed to record purchase', 'error')
+      showToast(err.message || 'Could not add the transaction', 'error')
     } finally {
       hideBlockUI()
     }
   }
 
   async function handleSell(data) {
-    showBlockUI('Recording sale...')
+    showBlockUI('Saving...')
     try {
       await sellStock(data)
-      showToast('Stock sale recorded')
+      showToast('Transaction added')
       setModal(null)
     } catch (err) {
-      showToast(err.message || 'Failed to record sale', 'error')
+      showToast(err.message || 'Could not add the transaction', 'error')
     } finally {
       hideBlockUI()
     }
@@ -177,13 +193,9 @@ export default function StocksPage() {
         />
       </Modal>
 
-      <Modal open={!!modal?.buy} onClose={() => setModal(null)} title="Buy Stock" wide>
-        <BuyStockForm
-          portfolioId={typeof modal?.buy === 'string' ? modal.buy : undefined}
-          initialData={stockOf(modal?.stock)}
-          onSave={handleBuy}
-          onCancel={() => setModal(null)}
-        />
+      <Modal open={!!modal?.addTxn} onClose={() => setModal(null)} title="Add transaction" wide>
+        {modal?.addTxn && <AddTransaction {...modal.addTxn} canSell={(stockHoldings || []).some((h) => h.quantity > 0 && portfolios.some((p) => p.portfolioId === h.portfolioId))}
+          onBuy={handleBuy} onSell={handleSell} onCancel={() => setModal(null)} />}
       </Modal>
 
       <Modal open={!!modal && typeof modal === 'object' && 'importFile' in modal} onClose={() => setModal(null)} title="Import Stocks from Excel / CSV" wide>
@@ -198,15 +210,6 @@ export default function StocksPage() {
 
       <Modal open={!!modal?.importDemat} onClose={() => setModal(null)} title="Import shares from a CDSL / NSDL statement" wide>
         {modal?.importDemat && <ImportDematForm onCancel={() => setModal(null)} />}
-      </Modal>
-
-      <Modal open={!!modal?.sell} onClose={() => setModal(null)} title="Sell Stock" wide>
-        <SellStockForm
-          portfolioId={typeof modal?.sell === 'string' ? modal.sell : undefined}
-          initialData={stockOf(modal?.stock)}
-          onSave={handleSell}
-          onCancel={() => setModal(null)}
-        />
       </Modal>
 
       <Modal open={!!modal?.editTxn} onClose={() => setModal(null)} title="Edit Transaction">

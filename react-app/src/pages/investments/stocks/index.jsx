@@ -18,12 +18,19 @@ export default function Stocks(props) {
   // Back goes to the page this one was opened from, else one level up: stock → its portfolio → all of them
   const back = () => (location.state?.cfFrom != null ? navigate(-1) : setSp(pid && code ? { p: pid } : {}, { replace: true }))
   const open = (q) => setSp(q, { state: { cfFrom: sp.toString() } })
+  // the Portfolios tab on a portfolio's page: back to the list where it was left, or the list itself
+  const many = v.ports.length > 1
+  const toList = () => {
+    const from = location.state?.cfFrom != null ? new URLSearchParams(location.state.cfFrom) : null
+    if (from && !['p', 's', 'sold'].some((k) => from.get(k)) && (from.get('tab') || (many ? 'portfolios' : 'stocks')) === 'portfolios') return navigate(-1)
+    setSp(many ? {} : { tab: 'portfolios' }, { replace: true })
+  }
   const all = { v, props, open, back }
   const gone = sold ? v.sold.find((o) => o.code === sold) : null
   if (gone) return <StockSold key={'sd' + sold} o={gone} {...all} />
   const q = pid ? v.portBy(pid) : null
   const x = code ? (q ? q.pos.find((y) => y.code === code) : v.stockBy(code)) : null
   if (x) return <StockPage key={(pid || 'all') + code} x={x} {...all} />
-  if (q) return <StockPortfolio key={pid} q={q} {...all} />
+  if (q) return <StockPortfolio key={pid} q={q} {...all} toList={toList} />
   return <StocksHome v={v} props={props} open={open} />
 }
