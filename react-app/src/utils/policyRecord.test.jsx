@@ -38,9 +38,13 @@ const POLICIES = [
     status: 'Active', dynamicFields: { employer: 'yes', helpline: '1800 2666' } },
 ]
 
+/** without what the form asks on every health policy: its kind and whom it covers (a policy added before has neither) */
+const plain = (r) => { const d = { ...r.dynamicFields }; delete d.healthKind; delete d.covers; return { ...r, dynamicFields: d } }
+
 describe('A policy detail filled in from the plan', () => {
   it('saves exactly what the Insurance form saves when nothing is changed', async () => {
-    for (const p of POLICIES) expect(policyRecord(p)).toEqual(await formSaves(p))
+    for (const p of POLICIES) expect(policyRecord(p)).toEqual(plain(await formSaves(p)))
+    expect((await formSaves(POLICIES[1])).dynamicFields).toMatchObject({ healthKind: 'base', covers: ['M1'] })
   })
   it('changes only that detail, and keeps everything else on the policy', () => {
     const p = POLICIES[0], before = policyRecord(p)
@@ -61,6 +65,7 @@ describe('A policy detail filled in from the plan', () => {
     for (const b of v.getAllByRole('button', { name: 'Update' })) fireEvent.click(b)
     await new Promise((r) => setTimeout(r, 0))
     expect(saved.dynamicFields.employer).toBe('yes')
+    saved = plain(saved)
     expect({ ...saved, dynamicFields: { ...saved.dynamicFields, employer: undefined } }).toEqual({ ...policyRecord(POLICIES[1]), dynamicFields: { ...policyRecord(POLICIES[1]).dynamicFields, employer: undefined } })
     cleanup()
     // shown ticked, and unticking it saves that too

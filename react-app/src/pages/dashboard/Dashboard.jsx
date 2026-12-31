@@ -1,3 +1,4 @@
+import { coversPerson } from '../../utils/insurance'
 import { useMemo } from 'react'
 import HomeView from './HomeView'
 import useActionItems, { daysUntil } from '../../hooks/useActionItems'
@@ -101,7 +102,7 @@ export default function Dashboard() {
     const totalEMI = activeLiabilities.reduce((s, l) => s + l.emiAmount, 0)
 
     // Insurance
-    const activeInsurance = filterOwner((insurancePolicies || []).filter((p) => p.status === 'Active'), 'memberId')
+    const activeInsurance = (insurancePolicies || []).filter((p) => p.status === 'Active' && (selectedMember === 'all' || coversPerson(p, selectedMember)))
 
     // Reminders
     const activeReminders = filterOwner((reminderList || []).filter((r) => r.isActive !== false && r.status !== 'Completed'), 'familyMemberId')

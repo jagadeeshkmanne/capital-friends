@@ -2,6 +2,7 @@
 //   gas-webapp/GoalsEngine.js  the goals (the family email calls cfGoalsEngine_().forEmail(data), EmailReports.js): the same goal
 //                              split, statuses, steps and Add money as the Goals page, even when nobody has opened the app
 //   gas-webapp/Deposits.js     the value of a fixed or recurring deposit today (cfDeposits_().withDepositsToday(list))
+//   gas-webapp/InsuranceRules.js  a policy's next premium or renewal, its end and its kind (cfInsurance_().dueOf(policy, now))
 // Run: npm run build:gas (deploy-all.sh webapp runs it before clasp push). esbuild comes with Vite.
 import { build } from 'esbuild'
 import { writeFileSync } from 'node:fs'
@@ -33,3 +34,4 @@ async function make(from, to, name, fn, say) {
 }
 await make('goalsForEmail.js', 'GoalsEngine.js', 'CFGoals', 'cfGoalsEngine_', "The app's own goals code, for the family email: cfGoalsEngine_().forEmail(data) (EmailReports.js).")
 await make('deposits.js', 'Deposits.js', 'CFDeposits', 'cfDeposits_', "The app's own sums for fixed and recurring deposits: depositsToday_ in OtherInvestments.js uses them.")
+await make('insurance.js', 'InsuranceRules.js', 'CFInsurance', 'cfInsurance_', "The app's own rules for insurance dates and top-ups: EmailTemplate.js uses them.")

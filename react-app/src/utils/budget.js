@@ -143,7 +143,7 @@ const goesOn = (till) => !(till === 'retire' || /^\d{4}$/.test(String(till || ''
 
 // policies whose premium stops when work stops (term and life cover is bought for the working years)
 const WORK_COVER = /term|life/i
-const PER_YEAR = { Monthly: 12, Quarterly: 4, 'Half-Yearly': 2, 'Half Yearly': 2, Annual: 1, Yearly: 1 }
+const PER_YEAR = { Monthly: 12, Quarterly: 4, 'Half-Yearly': 2, 'Half Yearly': 2, Annual: 1, Yearly: 1, 'One time': 0 }
 
 /**
  * What the app fills in by itself, each { key, group, name, sub, month, till, after }:
@@ -164,7 +164,7 @@ export function autoRows({ liabilityList, insurancePolicies, mfTransactions, mfH
   // insurance premiums, spread over the year
   for (const p of insurancePolicies || []) {
     if (p.status && p.status !== 'Active') continue
-    const yr = num(p.premium) * (PER_YEAR[p.premiumFrequency] || 1)
+    const yr = num(p.premium) * (PER_YEAR[p.premiumFrequency] ?? 1)
     if (!(yr > 0)) continue
     const work = WORK_COVER.test(p.policyType || '')
     rows.push({ key: `ins:${p.policyId}`, group: 'premium', name: p.policyName || p.policyType || 'Policy', sub: [p.policyType, p.company].filter(Boolean).join(' · '),

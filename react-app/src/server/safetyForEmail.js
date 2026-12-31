@@ -9,6 +9,7 @@ import { withGoalMembers } from '../utils/goalExtras'
 import { withPortfolioOwners } from '../utils/portfolioOwners'
 import { withLentToday, withFamilyLoansToday, loanNow } from '../utils/moneyLent'
 import { firstName, loanName, placeAsk } from '../utils/safetyPlan'
+import { coversOf, healthKind, deductibleOf } from '../utils/insurance'
 import { formatINR } from '../data/familyData'
 
 const num = (v) => Number(v) || 0
@@ -70,6 +71,7 @@ function hospital(m) {
       m.equityGoals.length > 0 && `Equity funds are for ${and(m.equityGoals.slice(0, 3))}: Need money never sells them in a loss.${m.borrow.mf >= 1e5 ? ` A loan against the mutual funds gives up to ${L(m.borrow.mf)} without selling.` : ''}`,
     ].filter(Boolean) })
   const steps = p ? [
+    m.covers.length > 0 && step('Use the covers in this order', 'Show the first one’s card at the hospital. When it is used up, claim the rest from the next one.', { notes: m.covers.map((c) => `${c.who}: ${c.text}.`) }),
     step(`Go to a hospital on ${ins}’s list`, `Then ${ins} pays the covered bill directly (cashless). At the insurance (TPA) desk, ask for cashless.`),
     step('Show the e-card and a photo ID', `${p.em.familyNote ? firstSentence(p.em.familyNote) : `The health card from ${ins}.`} Aadhaar, PAN or a driving licence works as the ID.`,
       { notes: [String(p.em.familyNote || '').slice(firstSentence(p.em.familyNote).length).trim(), p.em.papersAt && !/^https?:/i.test(p.em.papersAt) ? `Papers: ${p.em.papersAt}` : ''].filter(Boolean),
@@ -283,7 +285,8 @@ export function safety(raw, nowMs, ownerEmail) {
   }
   // what the plan says, without today's values (they move every day): the people, the policies and their numbers, the
   // loans, the places and the documents. A change here is worth a new copy before the next three months are up.
-  out.sig = JSON.stringify([out.contacts, m.health.concat(m.term).map((p) => [p.policyId, p.company, p.policyNumber, p.nominee, num(p.sumAssured), p.em.helpline, p.em.agentPhone, p.em.papersAt]),
+  out.sig = JSON.stringify([out.contacts, m.health.concat(m.term).map((p) => [p.policyId, p.company, p.policyNumber, p.nominee, num(p.sumAssured), p.em.helpline, p.em.agentPhone, p.em.papersAt,
+    ...(healthKind(p) !== 'base' || coversOf(p).length > 1 ? [healthKind(p), deductibleOf(p), coversOf(p)] : [])]),
     (d.liabilityList || []).filter((l) => l.status !== 'Closed' && l.status !== 'Inactive').map((l) => [l.liabilityId, l.liabilityType, l.lenderName]),
     m.s.places, m.s.folder?.id || '', Object.keys(m.s.docs || {}).map((k) => [k, Object.keys(m.s.docs[k] || {}).sort()]),
     (d.members || []).filter((x) => x.status !== 'Inactive').map((x) => x.memberId)])

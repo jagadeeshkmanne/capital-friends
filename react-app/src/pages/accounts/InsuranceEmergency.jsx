@@ -6,8 +6,9 @@ import { useMask } from '../../context/MaskContext'
 import { useToast } from '../../context/ToastContext'
 import { copyText } from './accountKit'
 import { emergencyOf, stepsFor, telOf, linkOf, noNumberText } from '../../data/insuranceEmergency'
+import { OrderSteps } from './InsuranceHelp'
 
-export default function InsuranceEmergency({ policy, nominee, holder, onEdit }) {
+export default function InsuranceEmergency({ policy, nominee, holder, onEdit, covered, order }) {
   const { mv } = useMask()
   const { showToast } = useToast()
   const e = emergencyOf(policy)
@@ -22,7 +23,7 @@ export default function InsuranceEmergency({ policy, nominee, holder, onEdit }) 
     else showToast('Could not copy. Select the text and copy it instead.', 'error')
   }
   const facts = [
-    ['Insured', policy.insuredMember && mv(policy.insuredMember, 'name')],
+    ['Insured', (covered || policy.insuredMember) && mv(covered || policy.insuredMember, 'name')],
     ['Cover', Number(policy.sumAssured) > 0 && formatINR(Number(policy.sumAssured))],
     ['Nominee', nominee && mv(nominee, 'name')],
     ['Policy no.', policy.policyNumber && mv(policy.policyNumber, 'policy'), policy.policyNumber],
@@ -47,6 +48,13 @@ export default function InsuranceEmergency({ policy, nominee, holder, onEdit }) 
           </div>
         )) : <p className="ie-none">{noNumberText(policy.company, policy.policyType)}</p>}
       </section>
+
+      {order && order.steps.length > 1 && (
+        <section>
+          <h3>Which cover to use first</h3>
+          <OrderSteps order={order} here={policy.policyId} />
+        </section>
+      )}
 
       <section>
         <h3>Where the papers are</h3>

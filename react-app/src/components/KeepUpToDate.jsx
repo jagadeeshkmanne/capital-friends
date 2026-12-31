@@ -39,7 +39,7 @@ const PAGE = {
 const pageOf = (it) => PAGE[it.area === 'safety' && it.tab === 'docs' && !it.fix ? 'docs' : it.area] || PAGE.safety
 // the button's one word: "Open goals" → Open, "Add policy" → Add, "See the plan" → Open
 const word = (act) => (/^see\b/i.test(act || '') ? 'Open' : String(act || 'Open').split(' ')[0])
-const FREQ = [['Annual', 'a year'], ['Monthly', 'a month'], ['Quarterly', 'a quarter']]
+const FREQ = [['Annual', 'a year'], ['Monthly', 'a month'], ['Quarterly', 'a quarter'], ['Half-Yearly', 'every 6 months']]
 const COVER = [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not sure']]
 
 /** the ring: how much of the plan is in (small: the one in the bar on every page) */

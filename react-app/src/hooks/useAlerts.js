@@ -1,3 +1,4 @@
+import { coversPerson } from '../utils/insurance'
 import { useMemo } from 'react'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
@@ -50,7 +51,7 @@ export default function useAlerts() {
     const items = []
 
     // Term life insurance
-    const activeInsurance = filterOwner((insurancePolicies || []).filter((p) => p.status === 'Active'), 'memberId')
+    const activeInsurance = (insurancePolicies || []).filter((p) => p.status === 'Active' && (selectedMember === 'all' || coversPerson(p, selectedMember)))
     const hasTermLife = activeInsurance.some((p) => p.policyType === 'Term Life')
     if (!hasTermLife) {
       items.push({ type: 'critical', title: 'Missing Term Life Insurance', badge: 'Add Policy', navigateTo: '/insurance' })

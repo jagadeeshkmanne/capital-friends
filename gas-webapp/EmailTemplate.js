@@ -1450,17 +1450,25 @@ function buildDashboardPDFHTML(data) {
       var premAmt = parseFloat(ip.premium) || 0;
       var premHtml = premAmt > 0 ? _fmtCur(premAmt) : '-';
       var premFreq = ip.premiumFrequency || '';
-      var premDue = ip.premiumDueDate || ip.renewalDate || '';
-      if (premFreq || premDue) {
+      var premDue = ip.premiumDueDate || ip.renewalDate || '', ipDueSay = 'Due: ', ipKind = '', ipEnds = '', ipAbove = 0;
+      // the policy's own dates, and whether it is a top-up (the app's rules: react-app utils/insurance.js, in InsuranceRules.js)
+      try {
+        var ipR = cfInsurance_(), ipD = ipR.dueOf(ip, new Date()), ipE = ipR.endOf(ip, new Date());
+        if (ipD) { premDue = ipD.date; ipDueSay = ipR.isLife(ip.policyType) ? 'Due: ' : 'Valid until '; }
+        if (ipE) ipEnds = 'Ends: ' + _fmtDate(ipE.date);
+        ipKind = ipR.kindWord(ip); ipAbove = ipR.deductibleOf(ip);
+      } catch (eIpR) {}
+      if (premFreq || premDue || ipEnds) {
         var premD = [];
         if (premFreq) premD.push(_escHtml(premFreq));
-        if (premDue) premD.push('Due: ' + _fmtDate(premDue));
+        if (premDue) premD.push(ipDueSay + _fmtDate(premDue));
+        if (ipEnds) premD.push(ipEnds);
         premHtml += '<div style="font-size:13px;color:#64748b">' + premD.join(' &middot; ') + '</div>';
       }
       h += '<tr' + (ipi < activeInsurance.length - 1 ? ' style="' + _rowBd + '"' : '') + '>';
-      h += '<td style="padding:8px"><div style="font-size:13px;color:#1e293b;font-weight:600">' + _escHtml(ip.company) + ' <span style="background:' + _hexBg(ipColor, 0.08) + ';color:' + ipColor + ';font-size:10px;font-weight:600;padding:2px 5px;border-radius:3px;white-space:nowrap">' + _escHtml(ip.policyType) + '</span></div>'
+      h += '<td style="padding:8px"><div style="font-size:13px;color:#1e293b;font-weight:600">' + _escHtml(ip.company) + ' <span style="background:' + _hexBg(ipColor, 0.08) + ';color:' + ipColor + ';font-size:10px;font-weight:600;padding:2px 5px;border-radius:3px;white-space:nowrap">' + _escHtml(ipKind || ip.policyType) + '</span></div>'
         + '<div style="font-size:11.5px;color:#64748b;margin-top:2px;line-height:1.45">' + [_escHtml(ipMN), ip.policyNumber ? 'No. <span style="font-family:monospace">' + _escHtml(ip.policyNumber) + '</span>' : ''].filter(function (x) { return x; }).join(' &middot; ') + '</div></td>';
-      h += '<td style="padding:6px 8px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(ip.sumAssured) + '</td>';
+      h += '<td style="padding:6px 8px;font-size:13px;font-weight:600;color:#1e293b;text-align:right">' + _fmtCur(ip.sumAssured) + (ipAbove > 0 ? '<div style="font-size:11.5px;font-weight:400;color:#64748b">above ' + _fmtCur(ipAbove) + '</div>' : '') + '</td>';
       h += '<td style="padding:6px 8px;font-size:13px;color:#475569;text-align:right">' + premHtml + '</td>';
       h += '<td style="padding:6px 8px;font-size:13px;font-weight:600;color:#b45309">' + _escHtml(nominee) + '</td></tr>';
     }

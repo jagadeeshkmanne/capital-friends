@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { useData } from '../../context/DataContext'
-import { FormField, FormInput, FormSelect, FormTextarea, FormCheckbox, FormActions } from '../Modal'
+import { ShieldCheck, Layers, Layers2, Check } from 'lucide-react'
+import { FormField, FormInput, FormDateInput, FormSelect, FormTextarea, FormCheckbox, FormActions } from '../Modal'
 import { useMask } from '../../context/MaskContext'
-import { emergencyOf, isHealth, fromOffice, OFFICE_TYPES } from '../../data/insuranceEmergency'
+import { emergencyOf, isHealth, isLife, fromOffice, OFFICE_TYPES } from '../../data/insuranceEmergency'
+import { dynOf, coversOf, HEALTH_KINDS, validFor } from '../../utils/insurance'
+import './insurance-form.css'
 import DocUploads from '../DocUploads'
 import AskNote from '../AskNote'
 
@@ -12,6 +15,9 @@ const Hint = ({ children }) => <p className="mt-1 text-[11px] leading-snug text-
 const POLICY_TYPES = [
   'Term Life', 'Health', 'Motor', 'Home Insurance', 'Travel', 'Personal Accident', 'Life Insurance', 'Others',
 ].map((t) => ({ value: t, label: t }))
+
+const FREQUENCY = [['Annual', 'Every year'], ['Half-Yearly', 'Every 6 months'], ['Quarterly', 'Every 3 months'], ['Monthly', 'Every month'], ['One time', 'Paid once']].map(([value, label]) => ({ value, label }))
+const KIND_ICONS = { base: ShieldCheck, topup: Layers2, super: Layers }
 
 const STATUS_OPTIONS = [
   { value: 'Active', label: 'Active' },
@@ -24,7 +30,7 @@ const STATUS_OPTIONS = [
 export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
   const { mv } = useMask()
   const { activeMembers } = useData()
-  const isEdit = !!initial
+  const isEdit = !!initial, x0 = dynOf(initial)
   const [form, setForm] = useState({
     policyType: initial?.policyType || '',
     company: initial?.company || '',
@@ -40,6 +46,8 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     notes: initial?.notes || '',
     ...emergencyOf(initial),   // agentName, agentPhone, helpline, papersAt, familyNote
     employer: fromOffice(initial),   // the employer's group cover (kept in Dynamic Fields)
+    // its dates; a health policy's kind and deductible, and everyone it covers (utils/insurance.js)
+    startDate: x0.startDate || '', renewalDate: x0.renewalDate || '', maturityDate: x0.maturityDate || '', healthKind: x0.healthKind || 'base', deductible: x0.deductible || '', covers: coversOf(initial),
   })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -55,12 +63,18 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     setErrors((e) => ({ ...e, memberId: undefined }))
   }
 
+  const health = isHealth(form.policyType), life = isLife(form.policyType), above = health && form.healthKind !== 'base'
+  const cover = (id) => { setForm((f) => ({ ...f, covers: f.covers.includes(id) ? f.covers.filter((x) => x !== id) : [...f.covers, id] })); setErrors((e) => ({ ...e, covers: undefined })) }
+
   function validate() {
     const e = {}
     if (!form.policyType) e.policyType = 'Required'
     if (!form.company.trim()) e.company = 'Required'
     if (!form.policyName.trim()) e.policyName = 'Required'
-    if (activeMembers.length > 0 && !form.memberId) e.memberId = 'Required'
+    if (activeMembers.length > 0 && !health && !form.memberId) e.memberId = 'Required'
+    if (activeMembers.length > 0 && health && !form.covers.length) e.covers = 'Tick at least one person'
+    if (above && !(Number(form.deductible) > 0)) e.deductible = 'The amount it starts paying above'
+    if (form.startDate && !life && form.renewalDate && form.renewalDate <= form.startDate) e.renewalDate = 'After the day it started'
     if (!form.sumAssured || Number(form.sumAssured) <= 0) e.sumAssured = 'Must be > 0'
     setErrors(e)
     return Object.keys(e).length === 0
@@ -70,10 +84,17 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     if (!validate()) return
     setSaving(true)
     // the emergency details go in the policy's Dynamic Fields, next to what is already kept there
-    const { agentName, agentPhone, helpline, papersAt, familyNote, employer, ...rest } = form
+    const { agentName, agentPhone, helpline, papersAt, familyNote, employer, startDate, renewalDate, maturityDate, healthKind, deductible, covers, ...rest } = form
+    // a floater: everyone ticked, in the family's order; the policy stays under the person it was added for, if still ticked
+    const people = health ? activeMembers.filter((m) => covers.includes(m.memberId)) : []
+    if (people.length) { rest.memberId = covers.includes(rest.memberId) ? rest.memberId : people[0].memberId; rest.insuredMember = people.map((m) => m.memberName).join(', ') }
     const had = initial?.dynamicFields && typeof initial.dynamicFields === 'object' && Object.prototype.hasOwnProperty.call(initial.dynamicFields, 'employer')
     const dynamicFields = { ...(initial?.dynamicFields || {}), agentName: agentName.trim(), agentPhone: agentPhone.trim(), helpline: helpline.trim(), papersAt: papersAt.trim(), familyNote: familyNote.trim(),
       ...(employer || had ? { employer: employer ? 'yes' : '' } : {}) }
+    const put = (k, v) => { if (v || x0[k]) dynamicFields[k] = v || '' }
+    if (life) { put('renewalDate', rest.premiumFrequency === 'One time' ? '' : renewalDate); put('maturityDate', maturityDate) } else { put('startDate', startDate); put('renewalDate', renewalDate) }
+    if (health) Object.assign(dynamicFields, { healthKind, covers: people.map((m) => m.memberId) })
+    put('deductible', above ? Number(deductible) : '')
     try { await onSave({ ...rest, sumAssured: Number(form.sumAssured), premium: Number(form.premium) || 0, dynamicFields }) } finally { setSaving(false) }
   }
 
@@ -87,7 +108,7 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
           <FormSelect value={form.policyType} onChange={(v) => set('policyType', v)} options={POLICY_TYPES} placeholder="Select type..." />
         </FormField>
         <FormField label="Insurance Company" required error={errors.company}>
-          <FormInput value={form.company} onChange={(v) => set('company', v)} placeholder="e.g., HDFC Life" />
+          <FormInput value={form.company} onChange={(v) => set('company', v)} placeholder={health ? 'e.g., Star Health' : 'e.g., HDFC Life'} />
         </FormField>
       </div>
       {OFFICE_TYPES.includes(form.policyType) && (
@@ -102,15 +123,26 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
           <FormInput sensitive value={form.policyNumber} onChange={(v) => set('policyNumber', v)} placeholder="e.g., HL-2024-78901" />
         </FormField>
         <FormField label="Policy Name" required error={errors.policyName}>
-          <FormInput value={form.policyName} onChange={(v) => set('policyName', v)} placeholder="e.g., Click 2 Protect Life" />
+          <FormInput value={form.policyName} onChange={(v) => set('policyName', v)} placeholder={health ? 'e.g., Family Health Optima' : 'e.g., Click 2 Protect Life'} />
         </FormField>
       </div>
       <p className="-mt-2 text-[11px] text-[var(--text-dim)]">Policy number is optional, but it makes a claim much faster for your family if something happens to you. It stays only in your own Google Sheet.</p>
 
+      {health && <div>
+        <p className="inf-q">What kind of policy is it?</p>
+        <div className="inf-k" role="radiogroup" aria-label="What kind of policy is it?">{Object.entries(HEALTH_KINDS).map(([k, [name, say]]) => { const Icon = KIND_ICONS[k]; return <button key={k} type="button" role="radio" aria-checked={form.healthKind === k} onClick={() => set('healthKind', k)}><Icon size={18} /><span><b>{name}</b><small>{say}</small></span></button> })}</div>
+        {above && <div className="inf-d"><FormField label="Deductible (₹)" required error={errors.deductible}><FormInput type="number" value={form.deductible} onChange={(v) => set('deductible', v)} placeholder="e.g., 1000000" /></FormField><Hint>It pays only the part of the bill above this. The policy document has it. Your base policy, or you, pay up to it.</Hint></div>}
+      </div>}
+      {health && activeMembers.length > 0 && <div>
+        <p className="inf-q">Who does it cover? <span>Tick everyone on a family floater</span></p>
+        <div className="inf-w" role="group" aria-label="Who does it cover?">{activeMembers.map((m) => { const on = form.covers.includes(m.memberId); return <button key={m.memberId} type="button" aria-pressed={on} onClick={() => cover(m.memberId)}><i>{on && <Check size={13} />}</i>{mv(m.memberName, 'name')}</button> })}</div>
+        {errors.covers && <p className="inf-e">{errors.covers}</p>}
+      </div>}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormField label="Insured Member" required={activeMembers.length > 0} error={errors.memberId}>
+        {!health && <FormField label="Insured Member" required={activeMembers.length > 0} error={errors.memberId}>
           <FormSelect value={form.memberId} onChange={setMember} options={memberOptions} placeholder="Select member..." />
-        </FormField>
+        </FormField>}
         <FormField label="Nominee">
           <FormSelect value={form.nominee} onChange={(v) => set('nominee', v)} options={memberOptions.map((o) => ({ ...o, label: o.label.split(' (')[0] }))} placeholder="Select nominee (optional)..." />
         </FormField>
@@ -124,8 +156,22 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
           <FormInput type="number" value={form.premium} onChange={(v) => set('premium', v)} placeholder="e.g., 12500" />
         </FormField>
         <FormField label="Premium Frequency">
-          <FormSelect value={form.premiumFrequency} onChange={(v) => set('premiumFrequency', v)} options={[{ value: 'Annual', label: 'Annual' }, { value: 'Monthly', label: 'Monthly' }, { value: 'Quarterly', label: 'Quarterly' }]} />
+          <FormSelect value={form.premiumFrequency} onChange={(v) => set('premiumFrequency', v)} options={FREQUENCY} />
         </FormField>
+      </div>
+
+      <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {life ? (<>
+            {form.premiumFrequency !== 'One time' && <FormField label="Next premium due on"><FormDateInput value={form.renewalDate} onChange={(v) => set('renewalDate', v)} maxDate={null} /></FormField>}
+            <FormField label={/term/i.test(form.policyType) ? 'Cover ends on' : 'Matures on'}><FormDateInput value={form.maturityDate} onChange={(v) => set('maturityDate', v)} maxDate={null} /></FormField>
+          </>) : (<>
+            <FormField label="Started on"><FormDateInput value={form.startDate} onChange={(v) => set('startDate', v)} maxDate={null} /></FormField>
+            <FormField label="Valid until" error={errors.renewalDate}><FormDateInput value={form.renewalDate} onChange={(v) => set('renewalDate', v)} maxDate={null} /></FormField>
+          </>)}
+        </div>
+        {!life && form.startDate && !form.renewalDate && <div className="inf-y"><span>For</span>{[1, 2, 3].map((n) => <button key={n} type="button" onClick={() => set('renewalDate', validFor(form.startDate, n))}>{n} {n === 1 ? 'year' : 'years'}</button>)}</div>}
+        <Hint>{life ? 'So a premium is never missed and the policy does not lapse.' : 'So it is renewed before it ends. A gap can end the cover.'}</Hint>
       </div>
 
       {isEdit && (

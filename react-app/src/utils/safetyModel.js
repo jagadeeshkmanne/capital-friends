@@ -7,7 +7,8 @@ import { resolvePortfolioOwners } from './fundsDashboard'
 import { lockedValues } from './goalSetAside'
 import { allGoalsToday } from './familyRoad'
 import { withPortfolioSip, monthlyContribution, CONTRIB_TYPES_RE } from './portfolioSip'
-import { emergencyOf, isHealth, isLife } from '../data/insuranceEmergency'
+import { emergencyOf, isLife } from '../data/insuranceEmergency'
+import { healthOrder, coverWords } from './insurance'
 import { formatINR } from '../data/familyData'
 import { isLent, lentNow } from './moneyLent'
 
@@ -55,12 +56,13 @@ export function safetyModel({ settings, members, insurancePolicies, liabilityLis
   const nameOf = (id) => byId[id]?.memberName || ''
   const others = (otherInvList || []).filter(held)
 
-  // ── insurance: the biggest cover first ──
+  // ── insurance: health covers in the order to use them (base first, then the top-ups); life covers the biggest first ──
   const pols = (insurancePolicies || []).filter((p) => (p.status || 'Active') === 'Active').map((p) => ({ ...p, em: emergencyOf(p) }))
   const big = (a, b) => num(b.sumAssured) - num(a.sumAssured)
-  const health = pols.filter((p) => isHealth(p.policyType)).sort(big)
+  const health = healthOrder(pols).steps.map((s) => s.p)
   const healthCover = health.reduce((t, p) => t + num(p.sumAssured), 0)
   const healthLow = healthCover > 0 && healthCover < HEALTH_LOW
+  const covers = coverWords(pols, people, (n) => formatINR(n).replace('.00', ''))   // whose cover comes first, when there is more than one
   const term = pols.filter((p) => isLife(p.policyType)).sort(big)
 
   // ── goals: the emergency fund, and what all goals need today on top of what they have ──
@@ -235,7 +237,7 @@ export function safetyModel({ settings, members, insurancePolicies, liabilityLis
   // the person Family view shows the plan to: the spouse, or another grown-up
   const spouse = people.find((m) => /spouse|wife|husband|partner/i.test(m.relationship || '')) || people.find((m) => !isKid(m) && !/^self$/i.test(m.relationship || ''))
 
-  return { s, people, nameOf, health, healthCover, healthLow, term, terms, ef, all, goalsShort, equityGoals, shortGoals, market: market.state, order, safeTotal, safeAfterEf, growthTotal, borrow, sipBy, sipAll, t,
+  return { s, people, nameOf, health, healthCover, healthLow, covers, term, terms, ef, all, goalsShort, equityGoals, shortGoals, market: market.state, order, safeTotal, safeAfterEf, growthTotal, borrow, sipBy, sipAll, t,
     incomeAll, incomeBy, earners, unknownWhose, unknownIncome, loans, money, started: budget.started, docs: { list, counts, canUpload, sharedNames, folderOwner },
     checks: withNumbers(checks.items, terms), checksDone: checks.done || [], spouse, me }
 }

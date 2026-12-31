@@ -100,6 +100,7 @@ export function Hospital({ m, family, go, mt }) {
       {m.equityGoals.length > 0 && <p>Equity funds are for {and(m.equityGoals.slice(0, 3).map(mt))}: Need money never sells them in a loss.{m.borrow.mf >= 1e5 ? ` A loan against the mutual funds gives up to ${L(m.borrow.mf)} without selling.` : ''}</p>}
     </> }
   const steps = p ? [
+    m.covers.length > 0 && { k: 'order', title: 'Use the covers in this order', text: <>{m.covers.map((c) => <span key={c.who} className="sp-cov"><i>{mt(c.who)}</i>{mt(c.text)}</span>)}Show the first one’s card at the hospital. When it is used up, claim the rest from the next one.</> },
     { k: 'go', title: `Go to a hospital on ${ins}’s list`, text: `Then ${ins} pays the covered bill directly (cashless). At the insurance (TPA) desk, ask for cashless.` },
     { k: 'card', title: 'Show the e-card and a photo ID', text: <>{p.em.familyNote ? mt(p.em.familyNote.split(/(?<=\.)\s/)[0]) : `The health card from ${ins}.`} Aadhaar, PAN or a driving licence works as the ID.</>,
       more: (p.em.familyNote || p.em.papersAt) && <>{p.em.familyNote && <p>{mt(p.em.familyNote)}</p>}

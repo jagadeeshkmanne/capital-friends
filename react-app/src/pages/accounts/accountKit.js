@@ -7,6 +7,7 @@ import { useFamily } from '../../context/FamilyContext'
 import { useToast } from '../../context/ToastContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { formatINR } from '../../data/familyData'
+import { coversPerson } from '../../utils/insurance'
 
 // the tabs in menu order: [address, name]. /accounts/<address> opens a tab.
 export const ACCOUNT_TABS = [['family', 'Family'], ['bank', 'Bank Accounts'], ['investment', 'Investment Accounts'], ['insurance', 'Insurance'], ['loans', 'Loans'], ['budget', 'Income & expenses']]
@@ -25,7 +26,7 @@ export function useAccountLists() {
       family: live(members),
       bank: whose(live(banks), 'memberId'),
       investment: whose(live(investmentAccounts), 'memberId'),
-      insurance: whose(live(insurancePolicies), 'memberId'),
+      insurance: insurancePolicies && selectedMember !== 'all' ? live(insurancePolicies).filter((p) => coversPerson(p, selectedMember)) : live(insurancePolicies),   // a floater is each of its people's
       loans: whose(live(liabilityList), 'familyMemberId'),
     }
   }, [members, banks, investmentAccounts, insurancePolicies, liabilityList, selectedMember])
@@ -152,9 +153,9 @@ export const rateText = (r) => `${(Number(r) || 0).toFixed(2).replace(/\.?0+$/, 
 export const exactINR = (n) => (Math.abs(n) < 100000 ? `₹${Math.round(n).toLocaleString('en-IN')}` : formatINR(n))
 
 // a policy's premium for one year, and as people say it ("₹12,500 a year")
-const PER_YEAR = { Monthly: 12, Quarterly: 4, 'Half-Yearly': 2, 'Half Yearly': 2, Annual: 1, Yearly: 1 }
-const EVERY = { Monthly: 'a month', Quarterly: 'a quarter', 'Half-Yearly': 'every 6 months', 'Half Yearly': 'every 6 months' }
-export const yearlyPremium = (p) => (Number(p.premium) || 0) * (PER_YEAR[p.premiumFrequency] || 1)
+const PER_YEAR = { Monthly: 12, Quarterly: 4, 'Half-Yearly': 2, 'Half Yearly': 2, Annual: 1, Yearly: 1, 'One time': 0 }
+const EVERY = { Monthly: 'a month', Quarterly: 'a quarter', 'Half-Yearly': 'every 6 months', 'Half Yearly': 'every 6 months', 'One time': 'paid once' }
+export const yearlyPremium = (p) => (Number(p.premium) || 0) * (PER_YEAR[p.premiumFrequency] ?? 1)
 export function premiumText(p) {
   const n = Number(p.premium) || 0
   return n > 0 ? `${exactINR(n)} ${EVERY[p.premiumFrequency] || 'a year'}` : null

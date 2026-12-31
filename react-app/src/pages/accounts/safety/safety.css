@@ -357,3 +357,5 @@
 .sp-nl:hover { color: var(--text-primary) }
 .sp-dopt .du-add { flex: 1 1 280px }
 .sp-dopt .du-add .kd-in { max-width: 340px }
+/* the covers of each group of people, in the order to use them */
+.sp-cov { display: block; margin-bottom: 5px; color: var(--text-secondary) } .sp-cov i { display: block; font-style: normal; font-weight: 600; color: var(--text-primary) }
