@@ -6,8 +6,9 @@
  * waiting. Here, on Google's side, there is no such limit (the master database reads the same site for the all-time
  * highs). One copy of each fund is kept for 6 hours and shared by every family that holds it.
  *
- * Returns { code: { t0, dt, n } | null }, oldest first: t0 = the first day (days since 1 Jan 1970), dt = days from the
- * one before for every later NAV, n = the NAVs. null: the site had nothing for that fund just now.
+ * Returns { code: { t0, dt, n, c } | null }, oldest first: t0 = the first day (days since 1 Jan 1970), dt = days from the
+ * one before for every later NAV, n = the NAVs, c = AMFI's category for the fund (left out when the site has none).
+ * null: the site had nothing for that fund just now.
  */
 var NAVH_MAX = 12;            // funds in one call
 var NAVH_TTL = 6 * 3600;      // seconds a shared copy is kept (the longest CacheService allows)
@@ -43,7 +44,7 @@ function getNavHistories_(codes, fresh) {
     out[c] = null;
     if (r.getResponseCode() !== 200) return;
     try {
-      var rows = JSON.parse(r.getContentText()).data || [];
+      var doc = JSON.parse(r.getContentText()), rows = doc.data || [];
       var pts = [];
       rows.forEach(function (x) {
         var p = String(x.date).split('-');   // dd-mm-yyyy
@@ -59,6 +60,7 @@ function getNavHistories_(codes, fresh) {
         h.n.push(pts[k][1]);
         prev = pts[k][0];
       }
+      if (doc.meta && doc.meta.scheme_category) h.c = String(doc.meta.scheme_category);   // AMFI's category ("Equity Scheme - Flexi Cap Fund"), for the type filter on Funds
       out[c] = h;
       var s = JSON.stringify(h);
       if (s.length < 95000) keep['navh_' + c] = s;   // CacheService keeps up to 100 KB a fund

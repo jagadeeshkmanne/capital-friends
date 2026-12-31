@@ -7,6 +7,8 @@ import { useIsPhone } from '../../../components/native'
 import { keepScroll } from '../../../utils/scrollKeep'
 import './mf.css'
 import { useMFView } from './model'
+import { useFundExtras } from './useFundExtras'
+import { useData } from '../../../context/DataContext'
 import { MFHome, MFPortfolio, MFFund, MFStops, MFBelow } from './screens'
 import { MFDrifted, MFRebalance, MFTargets } from './rebal'
 import { MFClosed, MFSold } from './txns'
@@ -21,7 +23,10 @@ export default function MutualFundsNew(props) {
   const location = useLocation()
   const pid = sp.get('p'), fkey = sp.get('f'), fcode = sp.get('fund'), view = sp.get('v'), tab = sp.get('tab'), sold = sp.get('sold')
   useEffect(() => { setSelectedPortfolioId(pid || 'all') }, [pid, setSelectedPortfolioId])
-  const v = useMFView({ portfolioData: props.portfolioData })
+  const v0 = useMFView({ portfolioData: props.portfolioData })
+  const { mfTransactions } = useData()
+  const x = useFundExtras(v0, mfTransactions)   // each fund's type, and the same money in its index
+  const v = useMemo(() => ({ ...v0, x }), [v0, x])
   const phone = useIsPhone()
   // Drifted, Rebalance, Targets, Fund house stops and Below high open as a dialog over the page they came from (like Add
   // family: a window on a laptop, a page sliding up on a phone); the page keeps its place while it opens and closes

@@ -9,6 +9,8 @@ import { useData } from '../../../context/DataContext'
 import { MFTxns, SoldFunds } from './txns'
 import { MFInsights, InsightPills } from './insights'
 import { Summary, NavStat, BenchRow, Strip, Tabs, useUrlTab, ListTools, PickList, PortCard, FundCard, PortName, FundName, FName, Trio, Badge, StopSwitches, Tap, useFmt, pc, rate, sipText, TCOLS, COL, Below, SubScreen } from './ui'
+import { KindFilter, VsBars } from './kindUI'
+import { pickedKind } from './useFundExtras'
 import { useMask } from '../../../context/MaskContext'
 import { folioOf, maskFolio } from '../../../utils/folio'
 import { sipLine } from '../../../utils/sipView'
@@ -24,7 +26,7 @@ function openPerf(setT) {
   requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.mf-page .mf-tabbody')?.scrollIntoView({ behavior: 'smooth', block: 'start' })))
 }
 
-const fundText = (x) => `${x.name} ${x.full || ''} ${x.house || ''} ${x.cat || ''}`
+const fundText = (x) => `${x.name} ${x.full || ''} ${x.house || ''} ${x.cat || ''} ${x.kind ? `${x.kind.type} ${x.kind.sub}` : ''}`
 
 /** The fund's own text for the search: name, full name, house, type */
 function useFundTextOf(v) { return (x) => { const f = v.fundBy(x.code); return f ? fundText(f) : x.name } }
@@ -47,6 +49,8 @@ export function MFHome({ v, props, open }) {
   const fT = useFundTextOf(v)
   const allTx = useMemo(() => (props.portfolioData || []).flatMap((p) => p.txns || []), [props.portfolioData])
   const [inl, setInl] = useState(false)   // the actions sit beside the tabs (laptop) instead of in the strip
+  const allFunds = useMemo(() => v.funds.map((f) => ({ ...f, sortName: f.name, kind: v.x.kind(f.code), vs: v.x.vs(f.code) })), [v])
+  const kindNow = pickedKind(allFunds, sp)
   const acts = [
     { icon: FileUp, label: 'Import', short: true, dot: imp?.due ? 'blue' : null, title: imp?.due ? 'New SIPs are in your CAMS statement, not in the app yet' : 'Import your CAMS statement', onClick: () => navigate('/import') },
     { icon: FolderPlus, label: 'New portfolio', short: true, onClick: () => props.setModal('addPortfolio') },
@@ -76,7 +80,8 @@ export function MFHome({ v, props, open }) {
         </>
       ) : (
         <>
-          <ListTools key="funds" group="funds" items={v.funds.map((f) => ({ ...f, sortName: f.name }))} sorts={['value', 'profit', 'profitPct', 'xirr', 'invested', 'below', 'name']}
+          <ListTools key="funds" group="funds" items={allFunds} sorts={['value', 'profit', 'profitPct', 'xirr', 'ahead', 'invested', 'below', 'name']}
+            filter={{ keep: kindNow.keep, node: <KindFilter items={allFunds} cur={kindNow} group={v.x.group} onPick={(ty, st) => setT({ ty, st })} /> }}
             ph="Search fund, fund house or portfolio" noun={['fund', 'funds']}
             text={(f) => `${fundText(f)} ${f.pos.map((x) => `${props.dn(v.portBy(x.pid)?.name || '')} ${props.mv(v.portBy(x.pid)?.owner || '', 'name')}`).join(' ')}`}
             render={(f, terms) => <FundCard key={f.code} f={f} terms={terms} onOpen={() => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code }))} />}
@@ -134,7 +139,8 @@ export function MFPortfolio({ q, v, props, open, back }) {
     <button type="button" onClick={() => props.setModal({ editPortfolio: q.p })} aria-label="Edit portfolio" title="Edit portfolio"
       className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-white/5"><Pencil size={17} /></button>
   ), [q.p])   // eslint-disable-line react-hooks/exhaustive-deps
-  const funds = q.pos.map((x) => ({ ...x, full: v.fundBy(x.code)?.full, house: v.fundBy(x.code)?.house, cat: v.fundBy(x.code)?.cat, sortName: x.name, gap: q.tsum ? Math.abs(x.now - x.target) : null, tsum: q.tsum, isOff: q.off.includes(x) }))
+  const funds = q.pos.map((x) => ({ ...x, full: v.fundBy(x.code)?.full, house: v.fundBy(x.code)?.house, cat: v.fundBy(x.code)?.cat, kind: v.x.kind(x.code), vs: v.x.vs(x.code, q.id), sortName: x.name, gap: q.tsum ? Math.abs(x.now - x.target) : null, tsum: q.tsum, isOff: q.off.includes(x) }))
+  const kindNow = pickedKind(funds, sp)
   const [plan, setPlan] = useState(null)   // a planned fund picked from the list
   const { inr: inrP } = useFmt()
   const goalChips = goals.length ? goals.map((g) => (
@@ -160,10 +166,11 @@ export function MFPortfolio({ q, v, props, open, back }) {
         {tab === 'perf' ? <Suspense fallback={perfWait}><FundNav pid={q.id} o={q} /></Suspense>
           : tab === 'insights' ? <MFInsights v={v} props={props} level="p" pid={q.id} txns={q.p.txns} value={q.value} />
           : tab === 'txns' ? <MFTxns raw={q.p.txns} v={v} props={props} open={open} scope="p" /> : q.pos.length ? (
-          <ListTools key={'pf' + q.id + sp.get('p')} group="pfunds" items={funds} sorts={['value', 'profit', 'profitPct', 'xirr', 'invested', ...(q.tsum ? ['gap'] : []), 'below', 'name']}
+          <ListTools key={'pf' + q.id + sp.get('p')} group="pfunds" items={funds} sorts={['value', 'profit', 'profitPct', 'xirr', 'ahead', 'invested', ...(q.tsum ? ['gap'] : []), 'below', 'name']}
+            filter={{ keep: kindNow.keep, node: <KindFilter items={funds} cur={kindNow} group={v.x.group} onPick={(ty, st) => setT({ ty, st })} /> }}
             ph="Search fund in this portfolio" noun={['fund', 'funds']} text={(x) => fundText(x)}
             render={(x, terms) => <FundCard key={x.key} f={v.fundBy(x.code)} x={x} terms={terms} onOpen={() => open({ p: q.id, f: x.code })} />}
-            table={{ key: (x) => x.key, open: (x) => open({ p: q.id, f: x.code }), cols: [...TCOLS, COL.gap, COL.below], name: (x, terms) => <FundName f={v.fundBy(x.code)} terms={terms} /> }} />
+            table={{ key: (x) => x.key, open: (x) => open({ p: q.id, f: x.code }), cols: [...TCOLS, COL.gap, COL.below], name: (x, terms) => <FundName f={v.fundBy(x.code)} terms={terms} kind={x.kind} /> }} />
         ) : (
           <div className="mf-card mf-empty"><span>No funds in this portfolio yet. They come in with your CAMS import, or move them here from another portfolio.</span>
             <button type="button" className="mf-btn pri" onClick={() => props.navigate('/import')}><FileUp size={16} />Import CAMS statement</button></div>
@@ -215,6 +222,7 @@ export function MFFund({ f, pid, v, props, open, swap = open, toPortfolio = (p) 
   const lastSip = sipPos ? txns.find((t) => t.portfolioId === sipPos.pid && !isSell(t) && /SIP/i.test(String(t.transactionType || ''))) : null
   const toggle = (kind) => { const h = (pos[0] || f.pos[0]).h; if (kind === 'sip') props.onToggleSip(h); else props.onToggleLump(h) }
   const { masked } = useMask()
+  const kind = v.x.kind(f.code), vs = v.x.vs(f.code, pid || (one ? one.pid : null))   // its type, and the same money in its index
   const folio = one ? folioOf(txns) : null
   const sip = sipLine(v.sips, pos.map((x) => `${x.pid}::${x.code}`))
   // ⋯ in the app bar: delete the fund from this portfolio (it asks first)
@@ -226,7 +234,7 @@ export function MFFund({ f, pid, v, props, open, swap = open, toPortfolio = (p) 
     <div className="mf-card mf-fh">
       {/* the fund's name is the page's title already: here only what kind of fund it is and since when */}
       <div className="mf-fht" title={f.name}><Badge house={f.house} name={f.full} /><span style={{ minWidth: 0 }}>
-        <small>{[f.tag, f.cat, since ? `held since ${MONTHS[since.getMonth()]} ${since.getFullYear()}` : ''].filter(Boolean).join(' · ')}</small></span></div>
+        <small>{[kind.known ? kind.type : '', kind.sub || (kind.type === f.cat ? '' : f.cat), f.tag, since ? `held since ${MONTHS[since.getMonth()]} ${since.getFullYear()}` : ''].filter(Boolean).join(' · ')}</small></span></div>
       {(f.source === 'api' || f.pos.length > 1) && (
         <div className="mf-chips">
           {f.source === 'api' && f.asOf && <span className="mf-chip c-up" title="From the fund house's monthly portfolio disclosure">● Portfolio as of {MONTHS[(+f.asOf.slice(5, 7) || 1) - 1]} {f.asOf.slice(0, 4)}{f.house ? ` · ${f.house}` : ''}</span>}
@@ -263,7 +271,7 @@ export function MFFund({ f, pid, v, props, open, swap = open, toPortfolio = (p) 
         {head}
         <div className="mf-fgrid">
         <div className="mf-fcol">
-        <Summary o={{ ...o, value, cost, moneyIn: pos.reduce((s, x) => s + x.moneyIn, 0), realised: pos.reduce((s, x) => s + x.realised, 0) }} sip={sip} />
+        <Summary o={{ ...o, value, cost, moneyIn: pos.reduce((s, x) => s + x.moneyIn, 0), realised: pos.reduce((s, x) => s + x.realised, 0) }} sip={sip} bench={vs && o.xirr != null ? <VsBars vs={vs} own={o.xirr} /> : kind.why ? <div className="mf-vsb"><p>{kind.why}</p></div> : null} />
         {!inl && <Strip items={acts} />}
         </div>
         <div className="mf-card mf-navc">

@@ -11,7 +11,8 @@
  */
 
 const BASE = 'https://jagadeeshkmanne.github.io/capital-friends-india-mf-data/v1'
-const STORE = 'cf.holdings.v1'
+const STORE = 'cf.holdings.v2'   // v2: with AMFI's category, gold and silver
+const OLD_STORE = 'cf.holdings.v1'
 // How long a look at the index is trusted. The index is one small file that says which fund houses have published
 // something new, so it is read on just about every load: that way a correction to the data reaches a family on their
 // next load instead of a day later, while a fund's own file is still fetched only when its fund house has moved on.
@@ -77,6 +78,8 @@ export function splitOf(doc) {
     fundName: doc.name || '',
     scheme: (doc.scheme && doc.scheme.name) || '',
     fundHouse: (doc.fundHouse && doc.fundHouse.name) || '',
+    category: doc.category || '',      // AMFI's own, "Equity Scheme - Flexi Cap Fund" (utils/fundKind.js)
+    gold: round(a.gold), silver: round(a.silver),
     month: (doc.scheme && doc.scheme.month) || '',
     lookThrough: !!doc.lookThrough,
     assetAllocation: keep({
@@ -99,7 +102,7 @@ function read() {
   } catch { return { checkedAt: 0, houses: {}, funds: {} } }
 }
 function write(state) {
-  try { localStorage.setItem(STORE, JSON.stringify(state)) } catch { /* a full or blocked store: this month's figures simply are not kept */ }
+  try { localStorage.removeItem(OLD_STORE); localStorage.setItem(STORE, JSON.stringify(state)) } catch { /* a full or blocked store: this month's figures simply are not kept */ }
 }
 
 async function getJson(path, signal) {
@@ -118,6 +121,15 @@ async function getFunds(codes, signal) {
     got.forEach(([c, d]) => { if (d !== undefined) out[c] = d })   // undefined = could not be read; try again next time
   }
   return out
+}
+
+/** What this browser already has for these funds, at once, without the network: the first screen shows it while the
+ *  newest is being checked. null when it has nothing yet. */
+export function keptHoldings(fundCodes) {
+  const state = read(), byCode = {}
+  let month = ''
+  ;(fundCodes || []).forEach((c) => { const f = state.funds[c]; if (f && f.d) { byCode[c] = f.d; if (f.d.month > month) month = f.d.month } })
+  return Object.keys(byCode).length ? { byCode, notCovered: [], month, checkedAt: state.checkedAt || 0, offline: false } : null
 }
 
 /**
@@ -183,7 +195,7 @@ export function mergeAllocations(own, published) {
     byCode[code] = {
       fundCode: code, fundName: p.fundName, assetAllocation: p.assetAllocation, equityAllocation: p.equityAllocation,
       geoAllocation: p.geoAllocation, updatedAt: null, source: 'api', asOf: p.month, scheme: p.scheme,
-      fundHouse: p.fundHouse, lookThrough: p.lookThrough,
+      fundHouse: p.fundHouse, lookThrough: p.lookThrough, category: p.category || '', gold: p.gold || 0, silver: p.silver || 0,
     }
   })
   ;(own || []).forEach((a) => {

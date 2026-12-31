@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useRef, us
 import * as api from '../services/api'
 import * as idb from '../services/idb'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
-import { loadPublishedHoldings, mergeAllocations } from '../utils/publishedHoldings'
+import { loadPublishedHoldings, keptHoldings, mergeAllocations } from '../utils/publishedHoldings'
 import { useAuth } from './AuthContext'
 import { withGoalMembers, nextGoalExtras } from '../utils/goalExtras'
 import { withPortfolioOwners } from '../utils/portfolioOwners'
@@ -864,6 +864,7 @@ export function DataProvider({ children }) {
   useEffect(() => {
     if (!heldFundCodes) { setPublishedHoldings(null); return }
     const ac = new AbortController()
+    setPublishedHoldings((now) => now || keptHoldings(heldFundCodes.split(',')))   // what this browser kept, while the newest is checked
     loadPublishedHoldings(heldFundCodes.split(','), { signal: ac.signal }).then(setPublishedHoldings).catch(() => {})
     return () => ac.abort()
   }, [heldFundCodes])

@@ -1,0 +1,84 @@
+// What the Funds list knows about each fund besides its money: its type and sub-type, from AMFI's own category and what
+// the fund holds (utils/fundKind.js), and what the same money would have made in its category's index (utils/
+// fundVsIndex.js, utils/benchmarks.js). Both come a moment after the page: until then neither is shown.
+import { useEffect, useMemo, useState } from 'react'
+import { useData } from '../../../context/DataContext'
+import { getNavHistories } from '../../../utils/navHistory'
+import { useIndexes, benchName, benchWhat } from '../../../utils/benchmarks'
+import { kindOf, heldOf, indexesFor, whyNoIndex } from '../../../utils/fundKind'
+import { vsIndex, together } from '../../../utils/fundVsIndex'
+
+const key = (code, pid) => `${pid || ''}::${code}`
+const NONE = { type: 'Other', sub: '', known: false }
+
+/** v: useMFView's; returns { kind(code), vs(code, pid?), group(items) }
+ *   kind: { type, sub, known, why } (why: in words, when its kind has no index)
+ *   vs:   { name, what, xirr, ahead, first, want, from } (fractions) or null: a fund of a kind with no index, too new for
+ *         an XIRR, or prices not loaded. first: false when another index stands in for one that began later (want)
+ *   group: the funds shown, taken together: { xirr, index } */
+export function useFundExtras(v, mfTransactions) {
+  const { funds, ports } = v
+  const { assetAllocations } = useData()
+  // AMFI's category and the portfolio come with each fund's published file (also kept in this browser)
+  const pub = useMemo(() => new Map((assetAllocations || []).map((a) => [String(a.fundCode), a])), [assetAllocations])
+  // a fund without a published category: AMFI's, as its price history gives it
+  const ask = funds.filter((f) => !pub.get(f.code)?.category).map((f) => f.code).join(',')
+  const [cats, setCats] = useState({})
+  useEffect(() => {
+    if (!ask) return undefined
+    let on = true
+    getNavHistories(ask.split(',')).then((m) => {
+      if (on) setCats(Object.fromEntries([...m].filter(([, h]) => h.cat).map(([c, h]) => [c, h.cat])))
+    }).catch(() => { /* it stays under Other */ })
+    return () => { on = false }
+  }, [ask])
+  const kinds = useMemo(() => new Map(funds.map((f) => {
+    const a = pub.get(f.code), k = kindOf(a?.category || cats[f.code], heldOf(a))
+    return [f.code, { ...k, why: whyNoIndex(k) }]
+  })), [funds, pub, cats])
+  const chains = useMemo(() => new Map(funds.map((f) => [f.code, indexesFor(kinds.get(f.code), f.name)])), [funds, kinds])
+  const bench = useIndexes(useMemo(() => [...new Set([...chains.values()].flat())].sort().join(','), [chains]))
+  return useMemo(() => {
+    const now = new Date()
+    const byFund = {}
+    for (const t of mfTransactions || []) (byFund[String(t.fundCode || '')] ||= []).push(t)
+    const open = new Set(ports.map((q) => q.id))
+    const of = (code, pid) => (byFund[code] || []).filter((t) => (pid ? t.portfolioId === pid : open.has(t.portfolioId)))
+    const all = new Map()
+    const put = (code, pid, own) => {
+      const indexes = chains.get(code) || []
+      const r = indexes.length ? vsIndex({ txns: of(code, pid), own, indexes, bench, now }) : null
+      if (r) all.set(key(code, pid), { ...r, name: benchName(r.code), what: benchWhat(r.code), first: r.code === indexes[0], want: benchName(indexes[0]) })
+    }
+    if (bench) for (const f of funds) { put(f.code, null, f.xirr); for (const x of f.pos) put(f.code, x.pid, x.xirr) }
+    return {
+      kind: (code) => kinds.get(String(code)) || NONE,
+      vs: (code, pid) => { const r = all.get(key(String(code), pid)); return r?.ahead != null ? r : null },
+      // items: [{ code, pid?, value, xirr }]. A fund whose own history is not complete would make the total wrong: then none
+      group: (items) => {
+        if (!items.length || items.some((x) => x.xirr == null && x.why !== 'too-new')) return { xirr: null, index: null }
+        return together(items.map((x) => ({ txns: of(x.code, x.pid), value: x.value, vs: all.get(key(x.code, x.pid)) })), now)
+      },
+    }
+  }, [funds, ports, kinds, chains, bench, mfTransactions])
+}
+
+// ── words and picks shared by the screens ──
+const pct = (x) => `${x < 0 ? '−' : ''}${Math.abs(x * 100).toFixed(1)}%`
+/** within 0.05% a year a fund is level with its index (an index fund against its own index): no colour, no arrow */
+export const level = (vs) => Math.abs(vs.ahead) < 0.0005
+export const aheadText = (vs) => (level(vs) ? 'level' : `${Math.abs(vs.ahead * 100).toFixed(1)}% ${vs.ahead > 0 ? 'ahead' : 'behind'}`)
+export const aheadTone = (vs) => (level(vs) ? '' : vs.ahead > 0 ? 'up' : 'down')
+export const aheadMark = (vs) => (level(vs) ? '' : vs.ahead > 0 ? '▲ ' : '▼ ')
+const later = (vs) => (vs.first ? '' : ` ${vs.want} index funds began after your first purchase, so the ${vs.name} is used.`)
+/** a fund against its index in words: on its page, and as the hover text in the lists */
+export const sameMoney = (vs, since) => `The same money, on the same dates${since ? ` since ${since}` : ''}, ${vs.what}.${later(vs)}`
+export const vsText = (vs) => `${sameMoney(vs)} It made ${pct(vs.xirr)} a year; this fund is ${level(vs) ? 'level with it' : aheadText(vs)}.`
+
+/** what kind of funds to list, from the page's address (?ty=Equity&st=Flexi+Cap); a type or sub-type not held is ignored */
+export function pickedKind(items, sp) {
+  const type = items.some((x) => x.kind?.type === sp.get('ty')) ? sp.get('ty') : null
+  const inType = type ? items.filter((x) => x.kind.type === type) : items
+  const sub = inType.some((x) => x.kind?.sub === sp.get('st')) ? sp.get('st') : null
+  return { type, sub, keep: (x) => (!type || x.kind?.type === type) && (!sub || x.kind?.sub === sub) }
+}

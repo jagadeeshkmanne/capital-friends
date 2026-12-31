@@ -486,3 +486,26 @@ small.mf-ptag.mf-ptag.in { display: inline; margin: 0 0 0 6px }
 .mf-subt small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--ion-color-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 ion-content.mf-subc { --padding-start: 16px; --padding-end: 16px; --padding-top: 4px; --padding-bottom: 0 }
 ion-footer.mf-subf > .mf-page { padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px); border-top: 1px solid var(--border) }
+
+/* ── the type filter on Funds, and a fund against its index ── */
+.mf-kf { display: grid; gap: 8px; margin-top: 12px; min-width: 0 }
+.mf-kcs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 2px } .mf-kcs::-webkit-scrollbar { display: none }
+.mf-kc { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13.5px; white-space: nowrap; color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--border); cursor: pointer }
+.mf-kc em { font-style: normal; font-size: 12px; color: var(--text-muted) }
+.mf-kc:hover { border-color: var(--border-input) }
+.mf-kc.on { background: var(--mf-on); border-color: transparent; color: var(--text-primary); font-weight: 500 } .mf-kc.on em { color: var(--text-secondary) }
+.mf-kcs.sub .mf-kc { height: 30px; padding: 0 10px; font-size: 13px; border-radius: 9px }
+.mf-kc:focus-visible { outline: 2px solid var(--mf-btn); outline-offset: 1px }
+.mf-ks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 12px; padding: 12px 16px }
+.mf-ks small { display: block; font-size: 11.5px; color: var(--text-muted); white-space: nowrap } .mf-ks b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap }
+.mf-ks b.up, .mf-ks small.up { color: var(--mf-up) } .mf-ks b.down, .mf-ks small.down { color: var(--mf-down) } .mf-ks b.dim { color: var(--text-dim) }
+@container mfp (max-width: 480px) { .mf-ks { grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 6px; padding: 10px 12px } .mf-ks small { font-size: 11px } .mf-ks b { font-size: 13px } }
+.mf-vs { display: flex; align-items: baseline; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-muted); white-space: nowrap }
+.mf-vs span { min-width: 0; overflow: hidden; text-overflow: ellipsis } .mf-vs b { font-weight: 500; font-size: 13px; color: var(--text-primary) }
+.mf-vs em { margin-left: auto; font-style: normal; font-weight: 500 } .mf-vs em.up, .mf-vsb em.up { color: var(--mf-up) } .mf-vs em.down, .mf-vsb em.down { color: var(--mf-down) }
+.mf-vsb { flex: 1 1 100%; display: grid; gap: 7px; padding-top: 14px; margin-top: 2px; border-top: 1px solid var(--border) }
+.mf-vsb .h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px } .mf-vsb .h b { font-weight: 500; font-size: 13.5px } .mf-vsb .h em { font-style: normal; font-weight: 500 }
+.mf-vsb .r { display: grid; grid-template-columns: 92px minmax(0, 1fr) 58px; align-items: center; gap: 10px; font-size: 13px; color: var(--text-secondary) }
+.mf-vsb .r i { display: block; height: 10px; border-radius: 5px; background: var(--mf-up) } .mf-vsb .r i.ix { background: var(--mf-blue) } .mf-vsb .r i.neg { background: var(--mf-down) }
+.mf-vsb .r b { text-align: right; font-weight: 500; color: var(--text-primary) }
+.mf-vsb p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted) }

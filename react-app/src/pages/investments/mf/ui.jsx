@@ -15,6 +15,7 @@ import { BENCH, useBenchHistories, against } from '../../../utils/benchmarks'
 import { Sheet, useIsPhone } from '../../../components/native'
 import { houseBadge } from '../../../utils/fundLabel'
 import { profitOf } from './model'
+import { vsText, aheadText, aheadTone, aheadMark } from './useFundExtras'
 
 /** Money as the app writes it (₹1.03 Cr, ₹22.56 L, ₹5.0K), hidden as ₹ •••• while amounts are hidden. */
 export function useFmt() {
@@ -330,6 +331,7 @@ export const SORTS = {
   invested: ['Invested', 'Invested', (o) => o.moneyIn],
   gap: ['Furthest off target', 'Off target', (o) => o.gap],
   below: ['Furthest below its high', 'Below high', (o) => o.below],
+  ahead: ['Ahead of its index', 'vs index', (o) => o.vs?.ahead ?? null],
   name: ['Name', 'Name', (o) => o.sortName],
   cost: ['Current cost', 'Cost', (o) => o.cost],
   unr: ['Unrealised profit', 'Unrealised', (o) => profitOf(o).unr],
@@ -365,8 +367,9 @@ function useSort(group, sorts, cols = TCOLS) {
 /**
  * A list with search (when there are more than five) and sort.
  * items: [{ ...numbers, sortName }]; text(item) is what the search looks through; render(item, terms) draws a card.
+ * filter: { keep(item), node }: node (the KindFilter chips) sits under the search, and only the items kept are listed.
  */
-export function ListTools({ group, items, sorts, ph, noun, text, render, empty, table }) {
+export function ListTools({ group, items, sorts, ph, noun, text, render, empty, table, filter }) {
   const [q, setQ] = useState('')
   const tcols = table?.cols || TCOLS
   const [s, setS] = useSort(group, sorts, tcols)
@@ -385,9 +388,10 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
   // a row needs about 74px a column besides the name: narrower than that, cards
   const cols = width >= 290 + tcols.length * 74 ? tcols : null
   const n = items.length, canSearch = n > 5
+  const kept = filter ? items.filter(filter.keep) : items
   const terms = (canSearch ? q : '').toLowerCase().split(/\s+/).filter(Boolean)
   const get = SORTS[s.by][2]
-  const list = items.filter((x) => terms.every((t) => text(x).toLowerCase().includes(t))).sort((a, b) => {
+  const list = kept.filter((x) => terms.every((t) => text(x).toLowerCase().includes(t))).sort((a, b) => {
     const va = get(a), vb = get(b)
     if (va == null || vb == null || Number.isNaN(va) || Number.isNaN(vb)) return va == null || Number.isNaN(va) ? (vb == null || Number.isNaN(vb) ? 0 : 1) : -1
     return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * s.dir
@@ -431,7 +435,8 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
           <div className="mf-page mf-sheet" style={{ paddingBottom: 0 }}>{opts}<p className="mf-hint">Tap the ticked one again to flip the order.</p></div>
         </Sheet>
       )}
-      {terms.length > 0 && <div className="mf-meta n"><span>{list.length} of {n} {noun[1]}</span><button type="button" className="mf-lnk" onClick={() => setQ('')}>Clear</button></div>}
+      {filter?.node}
+      {terms.length > 0 && <div className="mf-meta n"><span>{list.length} of {kept.length} {noun[1]}</span><button type="button" className="mf-lnk" onClick={() => setQ('')}>Clear</button></div>}
       <div ref={box}>
         {!list.length ? <div className="mf-card mf-empty"><span>No {noun[1]} match “{q}”.</span><button type="button" className="mf-btn" onClick={() => setQ('')}>Clear search</button></div>
           : table && cols && !phone ? <Table list={list} terms={terms} s={s} pick={pick} table={table} noun={noun} cols={cols} top={terms.length ? 0 : 12} />
@@ -458,7 +463,8 @@ function Table({ list, terms, s, pick, table, noun, cols, top }) {
     if (k === 'gap') return <NowTarget x={o} />
     if (k === 'sip') return o.sip?.on ? inr(o.sip.total) : <span className="dim">—</span>
     const x = rate(k === 'xirr' ? o.xirr : o.cagr)
-    return x == null ? <span className="dim">{k === 'xirr' && o.why === 'too-new' ? 'Too new' : '—'}</span> : <b className={tone(x)}>{pc(x)}</b>
+    if (x == null) return <span className="dim">{k === 'xirr' && o.why === 'too-new' ? 'Too new' : '—'}</span>
+    return <><b className={tone(x)}>{pc(x)}</b>{k === 'xirr' && o.vs && <small className={aheadTone(o.vs)} title={vsText(o.vs)}>index {pc(rate(o.vs.xirr))}</small>}</>
   }
   return (
     <div className="mf-card mf-tbl" style={{ marginTop: top, '--n': cols.length }} role="table" aria-label={noun[1]}>
@@ -647,7 +653,7 @@ export function FundCard({ f, x, terms = [], onOpen }) {
   const o = x || f
   return (
     <Tap className="mf-card mf-pc" onClick={onOpen} title={f.name}>
-      <div className="mf-pch"><Badge house={f.house} name={f.full} /><span className="t"><FName x={f} terms={terms} /></span><ChevronRight size={16} /></div>
+      <div className="mf-pch"><Badge house={f.house} name={f.full} /><span className="t"><FName x={f} terms={terms} kind={o.kind} /></span><ChevronRight size={16} /></div>
       <div className="mf-pcv n"><b>{inr(o.value)}</b><span>invested {inr(o.moneyIn)}</span></div>
       <Trio o={o} sm />
       <div className="mf-kp k4 n">
@@ -656,6 +662,7 @@ export function FundCard({ f, x, terms = [], onOpen }) {
         <div><small>CAGR</small><b>{rateOf(o, 'cagr')}</b></div>
         <div><small>Below high</small><b><Below v={f.below} /></b></div>
       </div>
+      {o.vs && <VsLine vs={o.vs} />}
     </Tap>
   )
 }
@@ -663,20 +670,25 @@ export function FundCard({ f, x, terms = [], onOpen }) {
  * A fund's name up to its plan ("Parag Parikh Flexi Cap Fund", as the sheet writes it) with its plan small under it
  * ("Direct · Growth"). dense: rows that already carry a line of numbers show the plan only when another of your funds
  * has the same name (its Direct and Regular plans), so the two can be told apart.
+ * kind: its sub-type goes first in that line ("Flexi Cap · Direct · Growth").
  */
-export function FName({ x, terms = [], dense, inline }) {
-  const tag = x?.tag && (!dense || x.dup) ? x.tag : ''
+export function FName({ x, terms = [], dense, inline, kind }) {
+  const tag = [kind?.sub, x?.tag && (!dense || x.dup) ? x.tag : ''].filter(Boolean).join(' · ')
   return <><b><Hl text={x?.base || x?.name || ''} terms={terms} /></b>{tag ? <small className={`mf-ptag${inline ? ' in' : ''}`}>{tag}</small> : null}</>
 }
 /** The name cell of a fund's row in the laptop table: the badge (its fund house) and its name */
-export function FundName({ f, terms = [] }) {
+export function FundName({ f, terms = [], kind = f.kind }) {
   return (
     <div className="mf-tn2" title={f.name}><Badge house={f.house} name={f.full} />
-      <span className="t"><FName x={f} terms={terms} /></span>
+      <span className="t"><FName x={f} terms={terms} kind={kind} /></span>
     </div>
   )
 }
 
+/** one line on a fund's card: what the same money made in its index */
+function VsLine({ vs }) {
+  return <div className="mf-vs n" title={vsText(vs)}><span>Same money in {vs.name}</span><b>{pc(rate(vs.xirr))}</b><em className={aheadTone(vs)}>{aheadMark(vs)}{aheadText(vs)}</em></div>
+}
 /** Two switch rows for a fund: has the fund house stopped new SIPs / lump sums? */
 export function StopSwitches({ sipStop, lsStop, onSip, onLump }) {
   const row = (on, title, sub, fn) => (

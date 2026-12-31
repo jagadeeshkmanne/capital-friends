@@ -19,13 +19,68 @@ export const BENCH = [
 ]
 export const DAY = 86400
 
+// ── each fund against its own category's index (Mutual Funds → Funds): AMFI's first benchmark for the category ──
+// Loaded only when the family holds such a fund. Codes and plans checked in AMFI's list of funds (4 Dec 2026).
+export const MORE = [
+  // Axis (Oct 2019); spares: HDFC, Bandhan
+  { code: '147666', alt: ['149868', '149832'], name: 'Nifty 100' },
+  // Edelweiss (Dec 2021); spares: Zerodha, ICICI Prudential
+  { code: '149343', alt: ['152156', '152482'], name: 'LargeMidcap 250' },
+  // HDFC (Aug 2024); spare: Navi
+  { code: '152778', alt: ['152751'], name: 'Multicap 50:25:25' },
+  // what the mixes below hold besides the Nifty 50 (all since Jan 2013). Corporate bonds: HDFC; spares ICICI Prudential, Aditya Birla
+  { code: '118987', alt: ['120692', '119533'], name: 'bonds' },
+  // short-term debt: HDFC; spares ICICI Prudential, SBI
+  { code: '119016', alt: ['120754', '119816'], name: 'short-term debt' },
+  // arbitrage: Kotak; spares SBI, ICICI Prudential
+  { code: '119771', alt: ['119574', '120364'], name: 'arbitrage' },
+  // gold: Nippon India; spares HDFC, SBI
+  { code: '118663', alt: ['119132', '119788'], name: 'gold' },
+]
+// Hybrid funds are measured against a mix. No fund follows these mixes, and NSE gives their daily values only for a fee,
+// so each is put together from the funds above in NSE's own shares, set back to them every month:
+//   NIFTY 50 Hybrid Composite Debt 65:35 (aggressive hybrid), 50:50 (balanced hybrid, balanced advantage), 15:85
+//   (conservative hybrid), and NIFTY Equity Savings (35% Nifty 50, 30% arbitrage, 35% short-term debt).
+// Multi asset: AMFI sets no mix and each fund house uses its own. This is the usual one (HDFC's: 65% Nifty 50, 22.5%
+// debt, 10% gold, 2.5% silver).
+export const MIXES = {
+  'mix:65': { name: 'Nifty 50 + bonds 65:35', what: '65% in a Nifty 50 index fund and 35% in a bond fund', set: 'the mix AMFI sets for this category', parts: [['120716', 65], ['118987', 35]] },
+  'mix:50': { name: 'Nifty 50 + bonds 50:50', what: 'half in a Nifty 50 index fund and half in a bond fund', set: 'the mix AMFI sets for this category', parts: [['120716', 50], ['118987', 50]] },
+  'mix:15': { name: 'Nifty 50 + bonds 15:85', what: '15% in a Nifty 50 index fund and 85% in a bond fund', set: 'the mix AMFI sets for this category', parts: [['120716', 15], ['118987', 85]] },
+  'mix:es': { name: 'Nifty 50 + arbitrage + debt 35:30:35', what: '35% in a Nifty 50 index fund, 30% in an arbitrage fund and 35% in a short-term debt fund', set: 'the mix AMFI sets for this category', parts: [['120716', 35], ['119771', 30], ['119016', 35]] },
+  'mix:ma': { name: 'Nifty 50 + bonds + gold 65:25:10', what: '65% in a Nifty 50 index fund, 25% in a bond fund and 10% in gold', set: 'the usual mix (AMFI sets none for this category)', parts: [['120716', 65], ['118987', 25], ['118663', 10]] },
+}
+/** the name an index goes by, and what the same money would have been put in */
+export const benchName = (id) => (MIXES[id] || BENCH.find((b) => b.code === id) || MORE.find((b) => b.code === id))?.name || ''
+export const benchWhat = (id) => (MIXES[id] ? `${MIXES[id].what}, ${MIXES[id].set}` : `in a ${benchName(id)} index fund`)
+
+/** A mix of price histories as one: parts [[history, share], …], back to those shares on the first day of each month.
+ *  It has a price on every day any part has one, from the day they all began; null when a part is missing. */
+export function mixOf(parts) {
+  if (!parts.length || parts.some(([h]) => !h?.times?.length)) return null
+  const from = Math.max(...parts.map(([h]) => h.times[0])), to = Math.min(...parts.map(([h]) => h.times[h.times.length - 1]))
+  const days = [...new Set(parts.flatMap(([h]) => h.times))].filter((t) => t >= from && t <= to).sort((a, b) => a - b)
+  if (!days.length) return null
+  const all = parts.reduce((s, [, w]) => s + w, 0), at = parts.map(() => 0)
+  const price = (k, t) => { const h = parts[k][0]; while (at[k] + 1 < h.times.length && h.times[at[k] + 1] <= t) at[k]++; return h.navs[at[k]] }
+  let units = null, month = -1
+  const navs = days.map((t) => {
+    const px = parts.map((_, k) => price(k, t))
+    const v = units ? units.reduce((s, u, k) => s + u * px[k], 0) : 100
+    const m = new Date(t * 1000).getUTCMonth()
+    if (m !== month) { units = parts.map(([, w], k) => (v * w) / all / px[k]); month = m }
+    return v
+  })
+  return { times: days, navs }
+}
+
 // up to date: a NAV in the last 10 days (weekends and holidays have none)
 const current = (h) => !!h?.times?.length && Date.now() / 1000 - h.times[h.times.length - 1] < 10 * 86400
 /** Each index's daily NAVs, keyed by its first fund's code: that fund's, or the first spare's that came. */
-async function loadIndexes() {
-  const first = await getNavHistories(BENCH.map((b) => b.code)).catch(() => new Map())
+async function loadIndexes(list = BENCH) {
+  const first = await getNavHistories(list.map((b) => b.code)).catch(() => new Map())
   const out = new Map()
-  await Promise.all(BENCH.map(async (b) => {
+  await Promise.all(list.map(async (b) => {
     let h = first.get(b.code)
     if (!current(h)) {
       for (const c of b.alt) {
@@ -53,6 +108,32 @@ export function useBenchHistories() {
     return () => { on = false }
   }, [tick])
   return [map, () => { shared = null; setMap(null); setTick((t) => t + 1) }]
+}
+
+const more = new Map()   // code -> its history (a promise), one load a page visit
+const loadMore = (code) => {
+  if (!more.has(code)) more.set(code, loadIndexes(MORE.filter((b) => b.code === code)).then((m) => { if (!m.has(code)) more.delete(code); return m.get(code) || null }))
+  return more.get(code)
+}
+/** The indexes and mixes asked for (their ids, comma-separated), each as one price history: Map(id -> { times, navs }),
+ *  null until they have come. One that did not come is left out, and the Nifty 50 or 500 stands in where it can. */
+export function useIndexes(ids) {
+  const [base] = useBenchHistories()
+  const [got, setGot] = useState(null)
+  useEffect(() => {
+    if (!base) return undefined
+    let on = true
+    const want = ids.split(',').filter(Boolean)
+    const codes = [...new Set(want.flatMap((id) => (MIXES[id] ? MIXES[id].parts.map(([c]) => c) : [id])))].filter((c) => !BENCH.some((b) => b.code === c))
+    Promise.all(codes.map((c) => loadMore(c).then((h) => [c, h]))).then((rows) => {
+      if (!on) return
+      const all = new Map([...base, ...rows.filter(([, h]) => h)])
+      for (const id of want) if (MIXES[id]) { const m = mixOf(MIXES[id].parts.map(([c, w]) => [all.get(c), w])); if (m) all.set(id, m) }
+      setGot(all)
+    })
+    return () => { on = false }
+  }, [base, ids])
+  return got
 }
 
 /** The last point on or before day t in a sorted list (timeOf(i) gives the i-th day), or -1. */

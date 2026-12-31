@@ -36,14 +36,15 @@ const okCode = (code) => /^\d+$/.test(code) && Number(code) < 900000000   // SIF
 // a copy from today, unless the page wants the newest NAV (fresh) and the copy misses the last weekday's (at most every 2 hours)
 const isFresh = (c, fresh) => !!c && c.day === today() && !(fresh && lastNavDay(c) < lastWeekday() && Date.now() - (c.at || 0) > 2 * 3600e3)
 
-/** The server's short form { t0, dt, n } (days since 1970, days between NAVs, NAVs; oldest first) as { times, navs }. */
+/** The server's short form { t0, dt, n, c } (days since 1970, days between NAVs, NAVs, oldest first; and AMFI's category
+ *  for the fund, "Equity Scheme - Flexi Cap Fund") as { times, navs, cat }. */
 function fromServer(code, h) {
   if (!h || !Array.isArray(h.n) || !h.n.length || !Array.isArray(h.dt) || h.dt.length !== h.n.length - 1) return null
   const times = new Array(h.n.length)
   let d = Number(h.t0) || 0
   times[0] = d * 86400
   for (let i = 1; i < h.n.length; i++) { d += Number(h.dt[i - 1]) || 0; times[i] = d * 86400 }
-  return { code, day: today(), at: Date.now(), times, navs: h.n.map(Number) }
+  return { code, day: today(), at: Date.now(), times, navs: h.n.map(Number), cat: String(h.c || '') }
 }
 
 // a few at a time: the server takes up to 12 funds a call, the site one fund a download
@@ -72,7 +73,7 @@ function fromSite(code) {
           const [dd, mm, yy] = String(x.date).split('-').map(Number)
           return [Date.UTC(yy, mm - 1, dd) / 1000, parseFloat(x.nav)]
         }).filter((x) => x[0] && x[1] > 0).sort((a, b) => a[0] - b[0])
-        if (rows.length) return { code, day: today(), at: Date.now(), times: rows.map((x) => x[0]), navs: rows.map((x) => x[1]) }
+        if (rows.length) return { code, day: today(), at: Date.now(), times: rows.map((x) => x[0]), navs: rows.map((x) => x[1]), cat: String(j.meta?.scheme_category || '') }
       } catch { /* refused (CORS) or offline */ }
     }
     return null
@@ -99,7 +100,7 @@ function download(codes, fresh) {
 }
 
 /** Load many codes: today's copies from this browser, the rest from our server in one or two calls.
- *  Returns Map(code -> { times: [UTC day seconds ascending], navs: [number] }); a fund with nothing at all is left out.
+ *  Returns Map(code -> { times: [UTC day seconds ascending], navs: [number], cat: AMFI's category or '' }); a fund with nothing at all is left out.
  *  opts.fresh: also fetch again while the copy misses the last weekday's NAV, for pages that act on the newest NAV
  *  (Fund rule, Stock rule): Monday's NAV shows up the next morning instead of a day later. */
 export async function getNavHistories(codes, ...more) {
