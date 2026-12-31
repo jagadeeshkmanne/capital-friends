@@ -3,7 +3,7 @@
 // added on 31 March. From the opening date come the lock-in, the day it matures and its 5-year extensions.
 // Rules: Public Provident Fund Scheme, 2019. Tests: ppf.test.js (and 4,000 accounts against a separate calculation).
 // No React here: the server's copy (server/deposits.js) runs the same code.
-import { readPaid, paidReturn } from './payments.js'
+import { readPaid, paidReturn, goingTo, addPaid } from './payments.js'
 
 /** The government's rate from that month on, % a year. It is set every quarter: add a line when it changes. */
 export const PPF_RATES = [['1986-04', 12], ['2000-01', 11], ['2001-03', 9.5], ['2002-03', 9], ['2003-03', 8], ['2011-12', 8.6], ['2012-04', 8.8], ['2013-04', 8.7], ['2016-04', 8.1], ['2016-10', 8], ['2017-04', 7.9], ['2017-07', 7.8],
@@ -30,11 +30,12 @@ export const partFrom = (opened) => `${fyOf(opened) + 6}-04-01`
 const dynOf = (i) => { try { let d = i?.dynamicFields || {}; if (typeof d === 'string') d = JSON.parse(d); if (typeof d === 'string') d = JSON.parse(d); return d && typeof d === 'object' ? d : {} } catch { return {} } }
 export const isPpfType = (type) => /^ppf\b|public provident/i.test(String(type || '').trim())
 
-/** what is known of an account: { opened, base: { fy, v, put } or null, paid: [{ d, a }], bank: { 2024: 45312 }, extended }
- *  base: the passbook's balance on a 31 March (fy: the year that ended), to start from without every old deposit. */
-export function termsOf(i) {
-  const d = dynOf(i), b = d.base, base = b && num(b.v) > 0 && Number.isInteger(Number(b.fy)) ? { fy: Number(b.fy), v: num(b.v), put: num(b.put) } : null
-  return { opened: isoDay(d.openedOn), base, paid: readPaid(d).filter((x) => !base || x.d > yearEnd(base.fy)), bank: d.bankInterest && typeof d.bankInterest === 'object' ? d.bankInterest : {},
+/** what is known of an account: { opened, base: { fy, v, put } or null, paid: [{ d, a }], bank: { 2024: 45312 }, extended, going }
+ *  base: the passbook's balance on a 31 March (fy: the year that ended), to start from without every old deposit.
+ *  going: a deposit that goes on by itself; its payments up to today are in paid (until it matures, unless it goes on with deposits) */
+export function termsOf(i, now = new Date()) {
+  const d = dynOf(i), b = d.base, opened = isoDay(d.openedOn), g = goingTo(d.going, now), stop = opened && d.extended !== 'with' ? maturesOn(opened) : '9999', base = b && num(b.v) > 0 && Number.isInteger(Number(b.fy)) ? { fy: Number(b.fy), v: num(b.v), put: num(b.put) } : null
+  return { opened, base, paid: addPaid(readPaid(d), g.paid.filter((x) => x.d < stop)).filter((x) => !base || x.d > yearEnd(base.fy)), going: g.going && g.going.next < stop ? g.going : null, bank: d.bankInterest && typeof d.bankInterest === 'object' ? d.bankInterest : {},
     extended: d.extended === 'with' || d.extended === 'without' ? d.extended : '', monthly: num(d.monthlyContribution) }
 }
 
@@ -67,7 +68,7 @@ function yearOf(fy, open, rows, until) {
  *   ahead     { each, atEnd }: what it comes to on the day it matures (or its 5 years end) if each year goes on like the last one
  */
 export function ppfOn(i, now = new Date()) {
-  const t = termsOf(i), today = ymd(now), missing = [...(t.opened && t.opened <= today ? [] : ['opened']), ...(t.base || t.paid.some((x) => x.d <= today) ? [] : ['money'])]
+  const t = termsOf(i, now), today = ymd(now), missing = [...(t.opened && t.opened <= today ? [] : ['opened']), ...(t.base || t.paid.some((x) => x.d <= today) ? [] : ['money'])]
   if (missing.length) return { ok: false, missing, t }
   const paid = t.paid.filter((x) => x.d <= today), thisFy = fyOf(today), fy0 = fyOf(t.opened), years = []
   let open = t.base ? t.base.v : 0
@@ -99,7 +100,7 @@ export function ppfOn(i, now = new Date()) {
   }
   const lend = thisFy >= fy0 + 2 && thisFy <= fy0 + 5 ? closeOf(thisFy - 2) : null, sum = paid.reduce((s, x) => s + x.a, 0), put = t.base && !(t.base.put > 0) ? null : (t.base?.put || 0) + sum
   // the last full year's deposits (or this year's), and how much of that year's interest they earned by their dates
-  const lastPut = [...years].reverse().find((y) => !y.now && y.put > 0) || years.find((y) => y.put > 0), each = matured && t.extended !== 'with' ? 0 : lastPut?.put || t.monthly * 12
+  const lastPut = [...years].reverse().find((y) => !y.now && y.put > 0) || years.find((y) => y.put > 0), each = matured && t.extended !== 'with' ? 0 : t.going ? (t.going.a * 12) / t.going.every : lastPut?.put || t.monthly * 12
   const earns = (d) => { const [, m, k] = d.split('-').map(Number); return (12 - ((m + 8) % 12) - (k > 5 ? 1 : 0)) / 12 }
   const mine = lastPut ? paid.filter((x) => x.a > 0 && fyOf(x.d) === lastPut.fy) : [], weight = mine.length ? mine.reduce((s, x) => s + x.a * earns(x.d), 0) / mine.reduce((s, x) => s + x.a, 0) : 6.5 / 12
   const r = rateOn(today.slice(0, 7)) / 100

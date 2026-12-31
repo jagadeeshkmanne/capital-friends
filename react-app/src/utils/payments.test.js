@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readPaid, packPaid, paidSum, everyMonth, addPaid, paidReturn } from './payments'
+import { readPaid, packPaid, paidSum, everyMonth, addPaid, paidReturn, goingTo } from './payments'
 
 const NOW = new Date(2026, 11, 31)
 describe('payments by hand', () => {
@@ -21,5 +21,9 @@ describe('payments by hand', () => {
     expect(paidReturn([{ d: '2025-12-31', a: 100000 }], 112000, NOW)).toBeCloseTo(0.12, 3)
     const p = everyMonth({ amount: 5000, from: '2022-01', to: '2026-12', now: NOW }), i = Math.pow(1.1, 1 / 365.25), v = p.reduce((s, x) => s + x.a * Math.pow(i, (NOW - new Date(`${x.d}T00:00:00`)) / 864e5), 0); expect(paidReturn(p, v, NOW)).toBeCloseTo(0.1, 2)
     expect(paidReturn([{ d: '2026-12-01', a: 5000 }], 5100, NOW)).toBe(null); expect(paidReturn([], 5100, NOW)).toBe(null)
+  })
+  it('one that goes on: every month, 3 months or year from its day, and the next one', () => {
+    const on = (g, d) => goingTo(g, new Date(d)); expect(on({ a: 100, every: 3, day: 31, next: '2026-01-31' }, '2026-11-10T00:00').paid.map((x) => x.d)).toEqual(['2026-01-31', '2026-04-30', '2026-07-31', '2026-10-31']); expect(on({ a: 100, every: 12, day: 5, next: '2024-04-05' }, '2027-04-04T00:00').going.next).toBe('2027-04-05')
+    expect(on({ a: 100, every: 1, day: 5, next: '2027-02-05' }, '2027-01-10T00:00')).toEqual({ paid: [], going: { a: 100, every: 1, day: 5, next: '2027-02-05' } }); expect(goingTo(null)).toEqual({ paid: [], going: null }); expect(goingTo({ a: 0, next: '2027-01-01' }).going).toBe(null)
   })
 })

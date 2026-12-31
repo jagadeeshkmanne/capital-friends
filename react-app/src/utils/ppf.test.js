@@ -54,6 +54,12 @@ describe('ppf', () => {
     const p = ppfOn(acc({ openedOn: '2019-05-02', paid: [['2019-05-02', 1000], ['2021-07-01', 160000], ['2022-07-01', 499], ['2026-04-02', 100]] }), NOW); expect(p.years.filter((y) => y.short).map((y) => y.fy)).toEqual([2020, 2022, 2023, 2024, 2025]); expect(p.years.filter((y) => y.over).map((y) => y.fy)).toEqual([2021]); expect(p.thisYear.min).toBe(false)
     expect(ppfOn(acc({ openedOn: '2019-05-02', paid: [['2022-07-01', 5000]] }), NOW).years[0].fy).toBe(2019)   // the years before the first deposit are there too
   })
+  it('a deposit that goes on by itself is added on its day, until it matures (or on, with deposits)', () => {
+    const d = { openedOn: '2026-04-01', paid: [['2026-04-05', 5000]], going: { a: 5000, every: 1, day: 5, next: '2026-05-05' } }, p = ppfOn(acc(d), NOW); expect(p.t.paid.map((x) => x.d)).toEqual(['2026-04-05', '2026-05-05', '2026-06-05', '2026-07-05', '2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05', '2026-12-05', '2027-01-05'])
+    expect(p.t.going).toEqual({ a: 5000, every: 1, day: 5, next: '2027-02-05' }); expect(p.thisYear.put).toBe(50000); expect(p.ahead.each).toBe(60000)
+    const old = { openedOn: '2010-05-01', base: { fy: 2024, v: 100000 }, going: { a: 1000, every: 1, day: 31, next: '2025-12-31' } }, a = ppfOn(acc(old), NOW), b = ppfOn(acc({ ...old, extended: 'with' }), NOW)   // matured on 1 April 2026
+    expect(a.t.paid.map((x) => x.d)).toEqual(['2025-12-31', '2026-01-31', '2026-02-28', '2026-03-31']); expect(a.t.going).toBe(null); expect(b.t.paid.length).toBe(13); expect(b.t.going.next).toBe('2027-01-31')
+  })
   it('on 31 March the year is over: its interest is in the balance', () => {
     const p = ppfOn(acc({ openedOn: '2025-04-01', paid: [['2025-04-01', 120000]] }), new Date(2026, 2, 31)); expect(p.soFar).toBe(0); expect(p.book).toBe(120000 + 8520); expect(p.thisYear.put).toBe(120000)
   })

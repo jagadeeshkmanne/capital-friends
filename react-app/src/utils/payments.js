@@ -23,6 +23,16 @@ export function everyMonth({ amount, from, to, day = 5, tier = 0, every = 1, now
   }
   return out
 }
+/** One that goes on by itself: { a, every (months), day, next: '2027-02-05' }. Its payments from that day up to today, and the
+ *  same with the day after them: { paid, going } */
+export function goingTo(g, now = new Date()) {
+  if (!(Number(g?.a) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(g?.next || ''))) return { paid: [], going: null }
+  const every = [1, 3, 12].includes(Number(g.every)) ? Number(g.every) : 1, day = Number(g.day) || Number(g.next.slice(8)), at = (k) => { const n = Number(g.next.slice(0, 4)) * 12 + Number(g.next.slice(5, 7)) - 1 + k * every, y = Math.floor(n / 12), m = (n % 12) + 1; return `${y}-${two(m)}-${two(Math.min(day, new Date(y, m, 0).getDate()))}` }
+  const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, paid = []
+  let k = 0
+  while (at(k) <= today && k < 720) paid.push({ d: at(k++), a: Number(g.a), t: Number(g.t) || 0 })
+  return { paid, going: { a: Number(g.a), every, day, next: at(k), ...(g.t ? { t: g.t } : {}) } }
+}
 /** these added to those: a payment of the same day and tier is there already, so it is not added again */
 export function addPaid(list, more) {
   const had = new Set(list.map((x) => `${x.d}|${x.t || 0}|${x.a < 0}`))
