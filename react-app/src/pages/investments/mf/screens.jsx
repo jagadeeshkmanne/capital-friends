@@ -9,7 +9,7 @@ import { useData } from '../../../context/DataContext'
 import { MFTxns, SoldFunds } from './txns'
 import { MFInsights, InsightPills } from './insights'
 import { Summary, NavStat, BenchRow, Strip, Tabs, useUrlTab, ListTools, PickList, PortCard, FundCard, PortName, FundName, FName, Trio, Badge, StopSwitches, Tap, useFmt, pc, rate, sipText, TCOLS, COL, Below, SubScreen } from './ui'
-import { KindButton, KindPicked, VsBars } from './kindUI'
+import { KindFilter, KindTotal, VsBars } from './kindUI'
 import { pickedKind, kindParams } from './useFundExtras'
 import { useMask } from '../../../context/MaskContext'
 import { folioOf, maskFolio } from '../../../utils/folio'
@@ -83,7 +83,7 @@ export function MFHome({ v, props, open }) {
       ) : (
         <>
           <ListTools key="funds" group="funds" items={allFunds} sorts={['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', 'below', 'name']}
-            filter={{ keep: kindNow.keep, button: <KindButton items={allFunds} cur={kindNow} onPick={(k) => setT(kindParams(k))} />, node: <KindPicked items={allFunds} cur={kindNow} group={v.x.group} onPick={(k) => setT(kindParams(k))} /> }}
+            filter={{ keep: kindNow.keep, pills: <KindFilter items={allFunds} cur={kindNow} onPick={(k) => setT(kindParams(k))} />, node: <KindTotal items={allFunds} cur={kindNow} group={v.x.group} /> }}
             ph="Search fund, fund house or portfolio" noun={['fund', 'funds']}
             text={(f) => `${fundText(f)} ${f.pos.map((x) => `${props.dn(v.portBy(x.pid)?.name || '')} ${props.mv(v.portBy(x.pid)?.owner || '', 'name')}`).join(' ')}`}
             render={(f, terms) => <FundCard key={f.code} f={f} terms={terms} onOpen={() => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code }))} />}
@@ -169,7 +169,7 @@ export function MFPortfolio({ q, v, props, open, back, toList }) {
           : tab === 'insights' ? <MFInsights v={v} props={props} level="p" pid={q.id} txns={q.p.txns} value={q.value} />
           : tab === 'txns' ? <MFTxns raw={q.p.txns} v={v} props={props} open={open} scope="p" /> : q.pos.length ? (
           <ListTools key={'pf' + q.id + sp.get('p')} group="pfunds" items={funds} sorts={['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', ...(q.tsum ? ['gap'] : []), 'below', 'name']}
-            filter={{ keep: kindNow.keep, button: <KindButton items={funds} cur={kindNow} onPick={(k) => setT(kindParams(k))} />, node: <KindPicked items={funds} cur={kindNow} group={v.x.group} onPick={(k) => setT(kindParams(k))} /> }}
+            filter={{ keep: kindNow.keep, pills: <KindFilter items={funds} cur={kindNow} onPick={(k) => setT(kindParams(k))} />, node: <KindTotal items={funds} cur={kindNow} group={v.x.group} /> }}
             ph="Search fund in this portfolio" noun={['fund', 'funds']} text={(x) => fundText(x)}
             render={(x, terms) => <FundCard key={x.key} f={v.fundBy(x.code)} x={x} terms={terms} onOpen={() => open({ p: q.id, f: x.code })} />}
             table={{ key: (x) => x.key, open: (x) => open({ p: q.id, f: x.code }), cols: [...TCOLS, COL.bench, COL.gap, COL.below], name: (x, terms) => <FundName f={v.fundBy(x.code)} terms={terms} kind={x.kind} /> }} />

@@ -1,7 +1,7 @@
-// Mutual Funds: the Filter beside Sort (types and sub-types, several together), and a fund against its index on its own
-// page. What they show is worked out in useFundExtras.js (utils/fundKind.js, utils/fundVsIndex.js).
+// Mutual Funds: the filters over a list of funds (types and sub-types, several together), and a fund against its index on
+// its own page. What they show is worked out in useFundExtras.js (utils/fundKind.js, utils/fundVsIndex.js).
 import { useMemo, useState } from 'react'
-import { Check, ListFilter, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, X } from 'lucide-react'
 import { Sheet, useIsPhone } from '../../../components/native'
 import { useFmt, pc, rate, tone, BENCH_TIP } from './ui'
 import { InfoTip } from '../../../components/PageSummary'
@@ -17,6 +17,7 @@ const tally = (list, k) => {
   for (const x of list) { const name = x.kind?.[k] || ''; if (!name) continue; const c = m.get(name) || { name, n: 0, value: 0 }; c.n++; c.value += x.value; m.set(name, c) }
   return [...m.values()].sort((a, b) => b.value - a.value)
 }
+const onFirst = (list, on) => [...list.filter(on), ...list.filter((x) => !on(x))]
 /** the types held, the biggest first, each with its sub-types; null when there is nothing to choose between */
 const kindsOf = (items) => {
   const types = tally(items, 'type').map((t) => ({ ...t, subs: tally(items.filter((x) => x.kind?.type === t.name), 'sub') }))
@@ -24,78 +25,85 @@ const kindsOf = (items) => {
 }
 
 /**
- * The Filter button beside Sort: how many kinds are picked, and the panel to pick them in (under the button on a laptop,
- * sliding up on a phone). Every type held is a line: tap the type for all of it, or its sub-types for only those. As many
- * as you like together; the list changes as you tap. items carry kind; cur: pickedKind's; onPick(pick).
+ * The filters of a list of funds, one row of pills as on Groww: Category (a small list: a type, then its sub-types) and a
+ * pill for each type held. A tap turns a pill on or off, as many together as you like; the sub-types picked in the list
+ * get a pill of their own. The list of funds changes at once. items carry kind; cur: pickedKind's; onPick(pick).
  */
-export function KindButton({ items, cur, onPick, noun = ['fund', 'funds'] }) {
+export function KindFilter({ items, cur, onPick, noun = ['fund', 'funds'] }) {
   const [open, setOpen] = useState(false)
+  const [at, setAt] = useState(null)   // the type whose sub-types are open in the list
   const phone = useIsPhone()
   const types = useMemo(() => kindsOf(items), [items])
   if (!types) return null   // one kind only, or their categories have not come yet
-  const only = types.length === 1, shown = items.filter(cur.keep).length
-  const pill = (label, n, on, go, cls = '') => <button key={label} type="button" className={`mf-kc${cls}${on ? ' on' : ''}`} aria-pressed={on} onClick={go}>{on && <Check size={14} />}{label}<em>{n}</em></button>
+  const only = types.length === 1 ? types[0] : null, shown = items.filter(cur.keep).length
   const tap = (type, sub) => onPick(tapKind(cur.pick, type, sub))
-  const body = (
-    <div className="mf-fk">
-      {types.map((t) => {
-        const subs = cur.pick.get(t.name)
-        return (
-          <div key={t.name} className="mf-fkr" role="group" aria-label={t.name}>
-            {!only && pill(t.name, t.n, !!subs && !subs.size, () => tap(t.name), ` ty${subs?.size ? ' part' : ''}`)}
-            {t.subs.length > 1 && <div className="mf-fks">{t.subs.map((x) => pill(x.name, x.n, !!subs?.has(x.name), () => tap(t.name, x.name)))}</div>}
-          </div>
-        )
-      })}
-      <div className="mf-fkf">
-        <button type="button" className="mf-btn" disabled={!cur.n} onClick={() => onPick(new Map())}>Clear</button>
-        <button type="button" className="mf-btn pri" onClick={() => setOpen(false)}>Show {shown} {shown === 1 ? noun[0] : noun[1]}</button>
+  const whole = (t) => !!cur.pick.get(t) && !cur.pick.get(t).size, has = (t, x) => !!cur.pick.get(t)?.has(x)
+  const pill = (label, n, on, go) => <button key={label} type="button" className={`mf-kc${on ? ' on' : ''}`} aria-pressed={on} onClick={go}>{label}{on ? <X size={13} /> : <em>{n}</em>}</button>
+  const show = () => { setAt(null); setOpen(!open) }, shut = () => setOpen(false)
+  const type = types.find((t) => t.name === at)
+  const line = (label, n, on, go) => <button key={label} type="button" className={`mf-cl${on ? ' on' : ''}`} aria-pressed={on} onClick={go}><span>{label}</span><em>{n}</em><i>{on && <Check size={16} />}</i></button>
+  const list = (
+    <div className="mf-cat">
+      {type ? (<>
+        <button type="button" className="mf-clb" onClick={() => setAt(null)}><ArrowLeft size={17} />{type.name}</button>
+        <div className="mf-cls">
+          {line(`All ${type.name.toLowerCase()}`, type.n, whole(type.name), () => tap(type.name))}
+          {type.subs.map((x) => line(x.name, x.n, has(type.name, x.name), () => tap(type.name, x.name)))}
+        </div>
+      </>) : (
+        <div className="mf-cls">
+          {types.map((t) => {
+            const subs = cur.pick.get(t.name), said = whole(t.name) ? 'All' : [...(subs || [])].join(', ')
+            return t.subs.length > 1
+              ? <button key={t.name} type="button" className={`mf-cl${said ? ' on' : ''}`} onClick={() => setAt(t.name)}><span>{t.name}{said && <small>{said}</small>}</span><em>{t.n}</em><i><ChevronRight size={16} /></i></button>
+              : line(t.name, t.n, whole(t.name), () => tap(t.name))
+          })}
+        </div>
+      )}
+      <div className="mf-clf">
+        <button type="button" className="mf-lnk" disabled={!cur.n} onClick={() => onPick(new Map())}>Clear all</button>
+        <button type="button" className="mf-btn pri" onClick={shut}>Show {shown} {shown === 1 ? noun[0] : noun[1]}</button>
       </div>
     </div>
   )
+  const subs = [...cur.pick].flatMap(([t, v]) => [...v].map((x) => [t, x]))
   return (
-    <>
-      <button type="button" className={`mf-btn mf-sortb mf-filb${cur.n ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label={cur.n ? `Filter, ${cur.n} picked` : 'Filter'}>
-        <ListFilter size={16} /><span>Filter</span>{cur.n > 0 && <em>{cur.n}</em>}
-      </button>
-      {open && !phone && (
-        <>
-          <div className="mf-scrim" onClick={() => setOpen(false)} />
-          <div className="mf-sortm mf-film" role="dialog" aria-label="Filter"><h6>Show only · pick one or more</h6>{body}</div>
-        </>
+    <div className="mf-filt" role="group" aria-label="Show only">
+      {!only && (
+        <div className="mf-catw">
+          <button type="button" className={`mf-kc${subs.length ? ' on' : ''}${open ? ' open' : ''}`} onClick={show} aria-haspopup="dialog" aria-expanded={open}>Category{subs.length > 0 && <b>{subs.length}</b>}<ChevronDown size={14} /></button>
+          {open && !phone && <><div className="mf-scrim" onClick={shut} /><div className="mf-catm" role="dialog" aria-label="Category">{list}</div></>}
+        </div>
       )}
-      {phone && (
-        <Sheet open={open} onClose={() => setOpen(false)} title="Show only · pick one or more">
-          <div className="mf-page mf-sheet" style={{ paddingBottom: 0 }}>{body}</div>
-        </Sheet>
-      )}
-    </>
+      {!only && <i className="dv" />}
+      <div className="mf-qp">
+        {/* what is picked comes first, so it is in sight on a phone; a type with some of its sub-types picked is said by them */}
+        {!only && subs.map(([t, x]) => <button key={`${t}/${x}`} type="button" className="mf-kc on" aria-pressed="true" onClick={() => tap(t, x)}>{x}<X size={13} /></button>)}
+        {only ? onFirst(only.subs, (x) => has(only.name, x.name)).map((x) => pill(x.name, x.n, has(only.name, x.name), () => tap(only.name, x.name)))
+          : onFirst(types.filter((t) => !cur.pick.get(t.name)?.size), (t) => whole(t.name)).map((t) => pill(t.name, t.n, whole(t.name), () => tap(t.name)))}
+      </div>
+      {cur.n > 0 && <button type="button" className="mf-lnk clr" onClick={() => onPick(new Map())}>Clear all</button>}
+      {phone && <Sheet open={open} onClose={shut} title="Category"><div className="mf-page mf-sheet" style={{ paddingBottom: 0 }}>{list}</div></Sheet>}
+    </div>
   )
 }
 
-/** Under the search box, once something is picked: each pick with an ×, and those funds taken together: value, share of all,
- *  profit, XIRR, and what the same money would have made in their benchmarks. group(items) → { xirr, index }. */
-export function KindPicked({ items, cur, onPick, group }) {
+/** Once something is picked: those funds taken together: value, share of all, profit, XIRR, and what the same money would
+ *  have made in their benchmarks. group(items) → { xirr, index }. */
+export function KindTotal({ items, cur, group }) {
   const { inr } = useFmt()
   if (!cur.n) return null
   const picked = items.filter(cur.keep), g = group(picked)
   const value = picked.reduce((s, x) => s + x.value, 0), total = items.reduce((s, x) => s + x.value, 0)
   const tot = picked.reduce((s, x) => s + profitOf(x).tot, 0), put = picked.reduce((s, x) => s + x.moneyIn, 0)
   const xi = rate(g?.xirr), ix = rate(g?.index)
-  const chips = [...cur.pick].flatMap(([t, subs]) => (subs.size ? [...subs].map((x) => [x, t, x]) : [[t, t, null]]))
   return (
-    <div className="mf-kf">
-      <div className="mf-fkp">
-        {chips.map(([label, t, x]) => <button key={`${t}/${x || ''}`} type="button" className="mf-kc on" onClick={() => onPick(tapKind(cur.pick, t, x))} aria-label={`Stop showing only ${label}`}>{label}<X size={14} /></button>)}
-        {chips.length > 1 && <button type="button" className="mf-lnk" onClick={() => onPick(new Map())}>Clear all</button>}
-      </div>
-      <div className="mf-card mf-ks n">
-        <div><small>Value</small><b>{inr(value)}</b></div>
-        <div><small>Share</small><b>{share(value, total)}</b></div>
-        <div><small>Profit</small><b className={tone(tot)}>{inr(tot, 1)}</b><small className={tone(tot)}>{put > 0 ? `${tot >= 0 ? '▲' : '▼'}${Math.abs((tot / put) * 100).toFixed(1)}%` : '—'}</small></div>
-        <div><small>XIRR</small><b className={xi == null ? 'dim' : tone(xi)}>{xi == null ? '—' : pc(xi)}</b></div>
-        <div><small>Benchmark <InfoTip text={BENCH_TIP} /></small><b className={ix == null ? 'dim' : ''}>{ix == null ? '—' : pc(ix)}</b></div>
-      </div>
+    <div className="mf-card mf-ks n">
+      <div><small>Value</small><b>{inr(value)}</b></div>
+      <div><small>Share</small><b>{share(value, total)}</b></div>
+      <div><small>Profit</small><b className={tone(tot)}>{inr(tot, 1)}</b><small className={tone(tot)}>{put > 0 ? `${tot >= 0 ? '▲' : '▼'}${Math.abs((tot / put) * 100).toFixed(1)}%` : '—'}</small></div>
+      <div><small>XIRR</small><b className={xi == null ? 'dim' : tone(xi)}>{xi == null ? '—' : pc(xi)}</b></div>
+      <div><small>Benchmark <InfoTip text={BENCH_TIP} /></small><b className={ix == null ? 'dim' : ''}>{ix == null ? '—' : pc(ix)}</b></div>
     </div>
   )
 }

@@ -369,7 +369,8 @@ function useSort(group, sorts, cols = TCOLS) {
 /**
  * A list with search (when there are more than five) and sort.
  * items: [{ ...numbers, sortName }]; text(item) is what the search looks through; render(item, terms) draws a card.
- * filter: { keep(item), button, node }: the Filter button beside Sort, and what is picked under the search; only the items kept are listed.
+ * filter: { keep(item), pills, node }: the filter pills (beside the search on a laptop, under it on a phone), and what is picked
+ * taken together; only the items kept are listed.
  */
 export function ListTools({ group, items, sorts, ph, noun, text, render, empty, table, filter }) {
   const [q, setQ] = useState('')
@@ -420,7 +421,7 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
             {q && <button type="button" className="clr" onClick={() => setQ('')} aria-label="Clear search"><X size={15} /></button>}
           </label>
         ) : <span className="mf-count">{n} {n === 1 ? noun[0] : noun[1]}</span>}
-        {filter?.button}
+        {filter?.pills}
         {n > 1 && (
           <button type="button" className="mf-btn mf-sortb" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-label="Sort">
             <ArrowUpDown size={16} /><span>{SORTS[s.by][1]}</span><em>{dirMark(s.by, s.dir)}</em>
