@@ -10,12 +10,14 @@ import { getPaperBook, getPaperLive } from '../services/api'
 import { getNavHistory } from '../utils/navHistory'
 import { outcomes, lastAndAllSales } from '../utils/tradeOutcome'
 import SalesCheck, { pc as salePct, saleTone, saleWord } from '../components/SalesCheck'
-import { RULE, WORDS_STOCKS, replay, nextDue, checks, fundShare, limitsAt, split, ap, day } from '../utils/fundRule'
+import { RULE, READ, WORDS_STOCKS, replay, nextDue, checks, fundShare, limitsAt, split, ap, day } from '../utils/fundRule'
 import { ruleNav } from '../utils/momentumTrade'
 
 // Hidden admin page (/admin/paper): the STOCK rule, book H. 15 momentum stocks from the 1000 most-traded NSE stocks, with the
 // stock / gold / liquid split from the fund rule (G) on the Midcap150 Momentum 50 index fund, stocks never above 70% and (from
-// 11 Nov 2026) never below 20%; from 1 Jan 2027 at most 65% in stocks and 50% in gold (paper.py book_next, sent with the snapshot).
+// 11 Nov 2026) never below 20%; from 1 Jan 2027 at most 65% in stocks and 50% in gold (paper.py book_next, sent with the snapshot);
+// from 4 Jan 2027 the limit on stocks moves with the month's cheap / dear reading of the market: 100% / 65% / 50% (paper.py
+// book_val, value.py; the snapshot's `val` and, for the day ahead, `ahead.val`).
 // Same three tabs as the Fund rule page: Live (what to hold now), Paper (₹10 lakh book H, run each morning by paper.py and
 // pushed here as a snapshot), Rule (why today's split, how the stocks are picked, the back-test). Information, not advice.
 const CAP = 0.70                       // stocks never above 70% of the money (paper.py book_smax), until the snapshot's new limits start
@@ -26,11 +28,23 @@ const NAMES = { fund: 'Stocks', gold: 'Gold', liq: 'Liquid fund' }
 const COLORS = { fund: 'bg-lime-400', gold: 'bg-amber-400', liq: 'bg-slate-400' }
 const REPORT_URL = 'https://claude.ai/artifact/3x1q76KFSqD3bdA58UkiPr'
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
-// back-test of 25 Dec 2026, Jul 2015 - Sep 2026: the live program itself run day by day with the rule from 1 Jan 2027 (picks every
-// Wednesday, sold below rank 110; at most 65% in stocks and 50% in gold; a part corrected when more than 10% off its share),
-// decided on the close, traded at the next close, 0.2% per trade, a trade skipped when the stock is locked at its circuit limit
-const BT_YEARS = [['2016', 18.7, 5.1], ['2017', 53.4, 37.7], ['2018', 0.5, -2.1], ['2019', 20.5, 9.0], ['2020', 92.8, 17.9], ['2021', 29.5, 31.6],
-  ['2022', 17.0, 4.2], ['2023', 37.0, 26.9], ['2024', 25.8, 16.2], ['2025', 28.4, 7.8], ['2026 to Sep', 33.8, -6.8]]
+// back-test of 30 Dec 2026, 1 Jul 2015 - 18 Dec 2026: the live program itself run day by day with the rule from 4 Jan 2027 (picks
+// every Wednesday, sold below rank 110; stocks up to 100% / 65% / 50% by the month's cheap / dear reading, gold up to 50%; a part
+// corrected when more than 10% off its share), decided on the close, traded at the next close, 0.2% per trade, a trade skipped
+// when the stock is locked at its circuit limit. The years are before tax, against the Nifty 500 with dividends.
+const BT_YEARS = [['2016', 17.9, 5.1], ['2017', 52.2, 37.7], ['2018', 3.0, -2.1], ['2019', 21.2, 9.0], ['2020', 94.3, 17.9], ['2021', 27.8, 31.6],
+  ['2022', 19.1, 4.2], ['2023', 38.9, 26.9], ['2024', 28.5, 16.2], ['2025', 28.4, 7.8], ['2026 to 18 Dec', 31.2, 1.9]]
+// the month's cheap / dear limit as the rule code wants it (fundRule.js limitsAt): the day each reading first counted in the paper
+// book, the reading made this morning for the day ahead (`next`: the book records it the next morning) and, failing that, the one
+// today's look-ahead ran on
+const valOf = (data) => {
+  const v = data?.books?.H?.val, a = data?.ahead
+  if (!v?.day) return null
+  const days = Array.isArray(v.days) ? [...v.days] : []
+  if (a?.val && a.for && !a.error) days.push([a.for, a.val.r])
+  if (v.next?.from) days.push([v.next.from, v.next.r])
+  return { day: v.day, cheap: v.cheap, dear: v.dear, days: days.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && READ[e[1]]).sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)) }
+}
 // the signal fund: the one chosen on the Fund rule page (same browser), else the Tata Nifty Midcap 150 Momentum 50 index fund
 const signalCode = () => { try { return JSON.parse(localStorage.getItem('cf-fund-rule') || '{}').signal || 150738 } catch { return 150738 } }
 
@@ -247,12 +261,16 @@ export default function PaperBookPage() {
   // paper.py's book_ftd is off, as since 12 Nov 2026); a switch due at the next close is known a day early
   const ruleState = data?.books?.H?.rule_state || null
   const liftsKey = JSON.stringify(ruleState?.ftd_lifts || [])
-  const limKey = JSON.stringify(data?.books?.H?.limits || null)
-  const ruleOpt = useMemo(() => ({ floor: FLOOR, floorFrom: FLOOR_FROM, lifts: JSON.parse(liftsKey), limits: JSON.parse(limKey) }), [liftsKey, limKey])
+  const limKey = JSON.stringify(data?.books?.H?.limits || null), valKey = JSON.stringify(valOf(data))
+  const ruleOpt = useMemo(() => ({ floor: FLOOR, floorFrom: FLOOR_FROM, lifts: JSON.parse(liftsKey), limits: JSON.parse(limKey), val: JSON.parse(valKey) }), [liftsKey, limKey, valKey])
   const R = useMemo(() => (hist ? replay(hist, CAP, WORDS_STOCKS, ruleOpt) : null), [hist, ruleOpt])
   const N = useMemo(() => (hist && R ? nextDue(hist, R, CAP, WORDS_STOCKS, ruleOpt) : null), [hist, R, ruleOpt])
-  const lim = ruleOpt.limits, at = N?.date || R?.asOf || data?.updated || '', LM = limitsAt(at, CAP, lim)      // the limits that hold now (or at the switch due)
+  const aFor = data?.ahead?.for && !data.ahead.error ? data.ahead.for : ''       // the day today's look-ahead is for: its limits hold from this morning
+  const lim = ruleOpt.limits, at = N?.date || [R?.asOf || data?.updated || '', aFor].sort().pop(), LM = limitsAt(at, CAP, lim, ruleOpt.val)      // the limits that hold now (or at the switch due)
   const limSoon = lim && lim.day > at ? lim : null         // new limits still to come
+  const mval = ruleOpt.val, valOn = !!mval && LM.read !== undefined          // the cheap / dear limit: sent with the snapshot, and started
+  const bv = data?.books?.H?.val   // the reading in force on that day, in full: the one waiting for its first day, the look-ahead's, or the book's own
+  const valNow = [bv?.next?.from && at >= bv.next.from ? bv.next : null, data?.ahead?.val && aFor && aFor <= at ? data.ahead.val : null, bv?.now].find((v) => v?.m && v.m === at.slice(0, 7)) || null
   const C = R ? checks(R, N, LM.cap, FLOOR, LM.gold) : null   // the Rule tab's four checks (the newer ones when a switch is due)
   const atFloor = !!C && C.x < 1 && fundShare(C.e, C.x, C.up, LM.cap) < FLOOR   // the guard's half is below the 20% minimum
   const fastLifted = !!C?.lift && !C.fast && C.fgap < -RULE.fastBand
@@ -310,7 +328,9 @@ export default function PaperBookPage() {
   const rankNow = Object.fromEntries((data.ranks || []).map((r) => [r[0], r[1]]))
   const ranksN = (data.ranks || []).length || 40   // how far the snapshot's rank list goes (top 50 from 12 Nov 2026)
   const twoRanks = (b.holdings || []).some((h) => h[9] != null)        // the rank on the day each stock was bought, sent since 25 Dec 2026
-  const picks = (b.target?.length ? b.target.map((t) => ({ s: t[0], rank: t[2] })) : view.hold.filter((h) => isStock(h.row[0])).map((h) => ({ s: h.row[0], rank: h.row[7] })))
+  // the morning the paper book starts again (paper.py book_restart): today's close buys a fresh list, which today's look-ahead already has
+  const restartPicks = data.ahead?.restart && !data.ahead.error && data.ahead.for > (data.updated || '') ? (data.ahead.hold || []).filter((h) => isStock(h[0])) : []
+  const picks = (restartPicks.length ? restartPicks.map((h) => ({ s: h[0], rank: h[4] })) : b.target?.length ? b.target.map((t) => ({ s: t[0], rank: t[2] })) : view.hold.filter((h) => isStock(h.row[0])).map((h) => ({ s: h.row[0], rank: h.row[7] })))
     .sort((x, y) => (rankNow[x.s] ?? 999) - (rankNow[y.s] ?? 999) || (x.rank ?? 999) - (y.rank ?? 999))   // strongest today first
   const each = picks.length ? (amount * tgt.fund) / picks.length : 0
   const moves = N ? K.map((k) => ({ k, d: (N.target[k] - now[k]) * amount })).filter((m) => Math.abs(m.d) > Math.max(500, LM.band * Math.max(N.target[m.k], now[m.k]) * amount)) : []
@@ -359,6 +379,7 @@ export default function PaperBookPage() {
         </div>
       </div>
       {hist === null && <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm font-semibold text-amber-400">Could not load the index fund's prices (api.mfapi.in), so this shows the paper book's split from its last update.</div>}
+      {restartPicks.length > 0 && <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs text-[var(--text-secondary)]"><span className="font-semibold text-sky-300">The paper book starts again at the {day(data.ahead.for)} close with ₹10 lakh.</span> The Live tab already shows its {restartPicks.length} stocks and split; the Paper tab shows the old book until the next morning update.</div>}
       {!isAdmin && <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] px-4 py-2.5 text-xs text-[var(--text-muted)]">Shared with you as a learning record: a mechanical rule and its paper book, run by Jagadeesh. Information, not a recommendation; nothing here is personal advice.</div>}
 
       {/* three tabs, as on the Fund rule page */}
@@ -534,7 +555,7 @@ export default function PaperBookPage() {
         {R ? <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              ['12 months', C.r12 >= RULE.hi ? 'strong' : C.r12 < RULE.lo ? 'weak' : 'normal', `The index fund ${C.r12 < 0 ? 'fell' : 'rose'} ${ap(C.r12)} in a year`, C.e === RULE.eLo ? 'Base share 20% in stocks' : C.e === RULE.eHi ? `Base share 80%, held at most ${p0(LM.cap)}` : 'Base share 50% in stocks', C.e === RULE.eMid ? 'ok' : C.e === RULE.eLo ? 'warn' : 'good'],
+              ['12 months', C.r12 >= RULE.hi ? 'strong' : C.r12 < RULE.lo ? 'weak' : 'normal', `The index fund ${C.r12 < 0 ? 'fell' : 'rose'} ${ap(C.r12)} in a year`, C.e === RULE.eLo ? 'Base share 20% in stocks' : C.e === RULE.eHi ? (LM.cap < RULE.eHi ? `Base share 80%, held at most ${p0(LM.cap)}` : 'Base share 80% in stocks') : 'Base share 50% in stocks', C.e === RULE.eMid ? 'ok' : C.e === RULE.eLo ? 'warn' : 'good'],
               ['Recent weeks', C.x < 1 ? 'guard on' : C.lift ? 'lifted' : C.up ? 'notch up' : 'quiet', `${ap(C.gap)} ${C.gap < 0 ? 'below' : 'above'} the 50-day average`, C.x < 1 ? (atFloor ? 'Stocks held at the 20% minimum' : 'Half the stock money parked in gold') : C.lift ? `Follow-through day on ${day(C.lift[0])}: guard lifted early` : C.up ? (C.e >= LM.cap ? `Already at the ${p0(LM.cap)} maximum` : 'One step more in stocks') : 'Base share stays', C.x < 1 ? 'warn' : C.lift || C.up ? 'good' : 'ok'],
               ['Sharp fall', C.fast ? 'yes' : fastLifted ? 'lifted' : 'no', `${ap(C.fgap)} ${C.fgap < 0 ? 'below' : 'above'} the 20-day average`, C.fast ? 'Stock money above the 20% minimum waits in liquid' : fastLifted ? `Follow-through day on ${day(C.lift[0])}: back in stocks` : 'Nothing moved to liquid for this', C.fast ? 'bad' : fastLifted ? 'good' : 'ok'],
               ['Gold limit', C.goldOver > 0.001 ? 'hit' : 'not hit', `Gold is never more than ${p0(LM.gold)}`, C.goldOver > 0.001 ? `${Math.round(C.goldOver * 100)}% waits in liquid instead` : 'All the rest is in gold', C.goldOver > 0.001 ? 'warn' : 'ok'],
@@ -547,15 +568,37 @@ export default function PaperBookPage() {
               </div>
             ))}
           </div>
-          <p className="text-xs text-[var(--text-dim)] -mt-1">{N ? `Checks from the ${day(R.asOf)} close; the switch is at the ${day(N.date)} close. ` : ''}The same checks as the Fund rule page, on the Midcap150 Momentum 50 index fund's price: the week's last close and the month's last close{N ? '' : '; the switch is at the next close'}. Here stocks are at most {p0(LM.cap)} of the money (80% on that page) and never below 20% (taken from liquid first, then gold), and gold at most {p0(LM.gold)}.{limSoon ? ` From ${day(limSoon.day)}: at most ${p0(limSoon.smax)} in stocks and ${p0(limSoon.gmax)} in gold.` : ''}</p>
+          {mval && (() => {   // the month's cheap / dear limit on stocks (paper.py val_cap): its own strip, the fifth check
+            const r = valOn ? LM.read : null, normal = valOn ? LM.base : (limSoon?.smax ?? LM.cap)
+            const hi = { C: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400', N: 'border-sky-500/40 bg-sky-500/10 text-sky-300', D: 'border-amber-500/40 bg-amber-500/10 text-amber-400' }
+            const said = !valOn ? `From ${day(mval.day)} the most in stocks follows the market’s price.`
+              : `${r === 'C' ? 'The Nifty 500 is cheap against its own last 10 years' : r === 'D' ? 'The Nifty 500 is dear against its own last 10 years, and company profits are not speeding up' : r === 'N' ? (valNow?.base === 'D' ? 'The Nifty 500 is dear, but company profits are speeding up, so the month counts as normal' : 'The Nifty 500 is neither cheap nor dear against its own last 10 years') : 'No cheap / dear reading yet, so the month counts as normal'}: stocks up to ${p0(LM.cap)}${LM.est ? ' until this month’s reading is in (with the morning update)' : ' this month'}.`
+            return (
+              <div className={`${CARD} px-4 py-3`}>
+                <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-dim)]">Market price</p>
+                    <span className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${r === 'C' ? 'bg-emerald-500/15 text-emerald-400' : r === 'D' ? 'bg-amber-500/15 text-amber-400' : 'bg-[var(--bg-inset)] text-[var(--text-muted)]'}`}>{!valOn ? `from ${short(mval.day)}` : r ? READ[r] : 'no reading'}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold max-sm:w-full">
+                    <span className="max-sm:hidden font-normal text-[var(--text-dim)]">Most in stocks</span>
+                    {[['C', 'Cheap', mval.cheap], ['N', 'Normal', normal], ['D', 'Dear', mval.dear]].map(([k, t, v]) => (
+                      <span key={k} className={`whitespace-nowrap text-center px-2 py-1 rounded-lg border max-sm:flex-1 ${r === k ? hi[k] : 'border-[var(--border)] text-[var(--text-dim)]'}`}>{t} {p0(v)}</span>))}
+                  </div>
+                </div>
+                <p className="mt-1.5 text-sm text-[var(--text-primary)]">{said}</p>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">Read on the month’s first trading day: the Nifty 500’s P/E, P/B and dividend yield against their own last 10 years. Cheap when two of the three are in the cheaper half; dear when two are in the dearest fifth and company profits are not speeding up.{valOn && valNow?.pl?.length === 3 ? ` This month: P/E at ${Math.round(valNow.pl[0] * 100)}, P/B at ${Math.round(valNow.pl[1] * 100)}, yield at ${Math.round(valNow.pl[2] * 100)}, where 0 is the cheapest of those 10 years and 100 the dearest.` : ''}</p>
+              </div>)
+          })()}
+          <p className="text-xs text-[var(--text-dim)] -mt-1">{N ? `Checks from the ${day(R.asOf)} close; the switch is at the ${day(N.date)} close. ` : ''}The same checks as the Fund rule page, on the Midcap150 Momentum 50 index fund's price: the week's last close and the month's last close{N ? '' : '; the switch is at the next close'}. Here stocks are at most {p0(LM.cap)} of the money{valOn ? ' this month' : ''} (80% on that page) and never below 20% (taken from liquid first, then gold), and gold at most {p0(LM.gold)}.{limSoon ? ` From ${day(limSoon.day)}: at most ${p0(limSoon.smax)} in stocks and ${p0(limSoon.gmax)} in gold.` : ''}</p>
         </> : <p className="text-sm text-[var(--text-dim)]">{hist === undefined ? 'Loading the index fund\'s prices…' : 'The index fund\'s prices did not load, so the four checks are not shown.'}</p>}
 
         <div className={`${CARD} overflow-hidden`}>
-          <div className={HEAD}><h3 className="text-sm font-bold text-[var(--text-primary)]">When it trades</h3><span className="text-xs text-[var(--text-dim)]">{weekly ? 'about 39 days a year' : ''}</span></div>
+          <div className={HEAD}><h3 className="text-sm font-bold text-[var(--text-primary)]">When it trades</h3><span className="text-xs text-[var(--text-dim)]">{weekly ? 'about 40 days a year' : ''}</span></div>
           <div className="divide-y divide-[var(--border-row)]">
-            {[['Monday', 'Market check, from Friday’s close. Money moves between stocks, gold and the liquid fund only when a check above changes, about 5 times a year.'],
+            {[['Monday', 'Market check, from Friday’s close. Money moves between stocks, gold and the liquid fund only when a check above changes, about 6 times a year.'],
               [weekly ? pickDay : 'Once a month', `Stock picks, from ${weekly && data.pick_day > 0 ? DAYS[data.pick_day - 1] + '’s' : 'the previous'} close. A stock that ranks below ${KEEP} is sold and the best new one takes its place${weekly ? ': about one a week' : ''}.`],
-              ['Month’s first day', 'The 12-month check.'],
+              ['Month’s first day', mval ? 'The 12-month check, and the cheap / dear reading that sets the most in stocks for the month.' : 'The 12-month check.'],
               ['Small drifts', `Left alone. Stocks and gold are put right on those days only when more than ${p0(LM.band)} away from their share.`]].map(([w, t]) => (
               <div key={w} className="px-4 py-2.5 sm:flex sm:gap-4">
                 <p className="sm:w-36 shrink-0 text-sm font-semibold text-[var(--text-primary)]">{w}</p><p className="min-w-0 text-sm text-[var(--text-secondary)]">{t}</p>
@@ -575,9 +618,9 @@ export default function PaperBookPage() {
         </div>
 
         <div className={`${CARD} overflow-hidden`}>
-          <div className={HEAD}><h3 className="text-sm font-bold text-[var(--text-primary)]">Back-test</h3><span className="text-xs text-[var(--text-dim)]">Jul 2015 – Sep 2026 · the rule from 1 Jan 2027 · 0.2% per trade</span></div>
+          <div className={HEAD}><h3 className="text-sm font-bold text-[var(--text-primary)]">Back-test</h3><span className="text-xs text-[var(--text-dim)]">Jul 2015 – Dec 2026 · the rule from 4 Jan 2027 · 0.2% per trade</span></div>
           <div className="px-4 py-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {[['Before tax', '30.4%', 'a year · Nifty 500 12.0%'], ['After tax', '26.1%', 'a year · tax paid each April'], ['Worst fall', '−15.4%', 'Nifty 500 −38.1%'], ['Worst 12 months', '−8.5%', '4% of 12-month spans lost']].map(([l, v, s]) => (
+            {[['Before tax', '31.1%', 'a year · Nifty 500 12.7%'], ['After tax', '26.1%', 'a year · tax paid each April'], ['Worst fall', '−15.4%', 'Nifty 500 −38.1%'], ['Worst 12 months', '−8.9%', 'after tax · 5% of 12-month spans lost']].map(([l, v, s]) => (
               <div key={l} className="rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] px-3 py-2.5 min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-dim)]">{l}</p>
                 <p className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">{v}</p>
@@ -586,7 +629,7 @@ export default function PaperBookPage() {
           </div>
           <div className="px-4 pb-3 overflow-x-auto">
             <table className="w-full max-w-md">
-              <thead><tr className="border-b border-[var(--border-light)]"><th className={`${TH} text-left !px-0`}>Year</th><th className={`${TH} text-right`}>H</th><th className={`${TH} text-right`}>Nifty 500</th></tr></thead>
+              <thead><tr className="border-b border-[var(--border-light)]"><th className={`${TH} text-left !px-0`}>Year</th><th className={`${TH} text-right`}>H, before tax</th><th className={`${TH} text-right`}>Nifty 500</th></tr></thead>
               <tbody>
                 {BT_YEARS.map(([y, h, n]) => (
                   <tr key={y} className="border-b border-[var(--border-row)] last:border-0">
@@ -597,7 +640,7 @@ export default function PaperBookPage() {
               </tbody>
             </table>
           </div>
-          <p className="px-4 pb-3 text-[11px] text-[var(--text-dim)]">Expect less than this: one stock, Adani Green in 2020, made about 2.5 points a year of it. On 100 random lists with a third of the stocks left out, the same rule made 23.3% a year after tax on average, with a worst fall of −18.7%; the monthly picks used until 1 Jan 2027 made 21.6% and −22.2%. The worst 3 years made 15.6% a year (median 30.4%), the worst 5 years 21.3% (median 33.3%). Tested and left out, because each made less: stop-loss, taking profit, trailing stops, selling when India VIX is high. Without dividends and without the broker’s charge of about ₹15 for each stock sold. A back-test, not a forecast{isAdmin ? <>; <a href={REPORT_URL} target="_blank" rel="noreferrer" className="font-semibold text-sky-300 hover:text-sky-200">older report</a></> : ''}.</p>
+          <p className="px-4 pb-3 text-[11px] text-[var(--text-dim)]">Expect less than this. Three stocks made nearly 6 points a year of it (Adani Green in 2020, HEG in 2018, Cupid in 2024); without them the rule made 20.3% a year after tax, with a worst fall of −15.7%. On 16 random lists with a third of the stocks left out it made 23.3% a year after tax on average, with worst falls of −16.8% on average and −17.5% at the deepest. The cheap / dear limit on stocks (from 4 Jan 2027) added about 1 point a year: it helped most in 2015, 2022 and 2026 and cost some in 2016, 2017 and 2021. Without it the rule made 24.9% a year after tax with a worst fall of −15.6%, and −22.7% at the deepest on the 16 lists. After tax, the worst 3 years made 11.9% a year (median 26.5%) and the worst 5 years 18.7% (median 28.2%). Tested and left out, because each made less or fell more: stop-loss, taking profit, trailing stops, selling when India VIX is high, filters on P/E and profit growth, picking by company size, shorting index futures. Without dividends and without the broker’s charge of about ₹15 for each stock sold. A back-test, not a forecast{isAdmin ? <>; <a href={REPORT_URL} target="_blank" rel="noreferrer" className="font-semibold text-sky-300 hover:text-sky-200">older report</a></> : ''}.</p>
         </div>
 
         {R && R.log.length > 0 && <div className={`${CARD} overflow-hidden`}>

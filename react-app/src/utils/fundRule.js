@@ -2,8 +2,10 @@
 // page (book H: 15 momentum stocks, at most 70%). Both decide on the Nifty Midcap150 Momentum 50 index fund's NAV: the month's
 // last NAV for the 12-month trend, the week's last NAV for the 50-day guard and the 20-day crash guard; the switch is at the next
 // NAV. `cap` is the most in the fund (or the stocks); `W` the words used in the reasons. Book H only (from 11 Nov 2026, paper.py
-// h_targets / ftd_check): never below 20% in stocks, and a follow-through day lifts the guards early (`opt`); and from the day
-// its snapshot names (1 Jan 2027, paper.py book_next) its own limits, 65% in stocks and 50% in gold. Information, not advice.
+// h_targets / ftd_check): never below 20% in stocks, and a follow-through day lifts the guards early (`opt`); from the day
+// its snapshot names (1 Jan 2027, paper.py book_next) its own limits, 65% in stocks and 50% in gold; and from the day `val`
+// names (4 Jan 2027, paper.py book_val / val_cap) the limit on stocks moves with the month's reading of the market: 100% while
+// it is cheap, 50% while it is dear, 65% otherwise. Information, not advice.
 
 export const RULE = { lo: 0, hi: 0.20, eLo: 0.2, eMid: 0.5, eHi: 0.8, k: 50, band: 0.02, cut: 0.5, notch: { 0.5: 0.8, 0.8: 1 }, fundMax: 0.8,
   fastK: 20, fastBand: 0.04, goldCap: 0.6, tradeBand: 0.05, look: 248 }
@@ -14,9 +16,23 @@ export const iso = (t) => new Date(t * 1000).toISOString().slice(0, 10)
 export const isoWeek = (d) => { const x = new Date(d + 'T00:00:00Z'); const n = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - n + 3); const y = x.getUTCFullYear(); const j4 = new Date(Date.UTC(y, 0, 4)); return y + '-' + Math.round(1 + ((x - j4) / 864e5 - 3 + ((j4.getUTCDay() + 6) % 7)) / 7) }
 export const trendE = (r) => (r < RULE.lo ? RULE.eLo : r > RULE.hi ? RULE.eHi : RULE.eMid)
 export const fundShare = (e, x, up, cap = RULE.fundMax) => Math.min(cap, x < 1 ? e * x : up ? (RULE.notch[e] ?? e) : e)   // never above 80% (fund.py fund_max)
+export const READ = { C: 'cheap', N: 'normal', D: 'dear' }
 /** The limits on day `d`: the most in the fund (or the stocks), the most in gold, and how far a part may drift before it is
- *  corrected. `lim` (book H, from the paper book's snapshot): { day, smax, gmax, split }, its own from that day on. */
-export const limitsAt = (d, cap = RULE.fundMax, lim = null) => (lim?.day && d >= lim.day ? { cap: lim.smax, gold: lim.gmax, band: lim.split || RULE.tradeBand } : { cap, gold: RULE.goldCap, band: RULE.tradeBand })
+ *  corrected. `lim` (book H, from the paper book's snapshot): { day, smax, gmax, split }, its own from that day on.
+ *  `val` (book H): { day, cheap, dear, days: [[day, 'C' | 'N' | 'D'], ...] }, from `day` on the month's reading of the market
+ *  moves the most in stocks: cheap -> val.cheap, dear -> val.dear, normal -> the book's own limit (`base`). `days` holds the
+ *  day each reading first counted (a month's first trading day; a letter set by hand, the day it counts from): the one in
+ *  force on `d` is the newest on or before it. When that one is from an earlier month, this month is not read yet (`est`:
+ *  the next morning update settles it); with none at all the month is normal. Without `val`, or before its day, the result
+ *  is as it always was: { cap, gold, band }. */
+export const limitsAt = (d, cap = RULE.fundMax, lim = null, val = null) => {
+  const L = lim?.day && d >= lim.day ? { cap: lim.smax, gold: lim.gmax, band: lim.split || RULE.tradeBand } : { cap, gold: RULE.goldCap, band: RULE.tradeBand }
+  if (!val?.day || !d || d < val.day) return L
+  let at = '', r = null
+  for (const e of Array.isArray(val.days) ? val.days : []) if (Array.isArray(e) && typeof e[0] === 'string' && READ[e[1]] && e[0] <= d && e[0] >= at) { at = e[0]; r = e[1] }
+  const top = r === 'C' ? Number(val.cheap) : r === 'D' ? Number(val.dear) : NaN
+  return { ...L, base: L.cap, read: r, est: !!r && at.slice(0, 7) !== d.slice(0, 7), cap: top > 0 && top <= 1 ? top : L.cap }
+}
 export function targets(e, x, up, fast, cap = RULE.fundMax, floor = 0, goldCap = RULE.goldCap) {
   const fs = fundShare(e, x, up, cap)
   const w = fast ? { fund: 0, gold: 1 - fs, liq: fs } : { fund: fs, gold: 1 - fs, liq: 0 }
@@ -38,7 +54,7 @@ export const WORDS_STOCKS = { Sig: 'The momentum index fund', sigL: 'the momentu
  *  opt, book H only: floor = the least in stocks from the floorFrom NAV on; lifts = the follow-through days paper.py found,
  *  [the close it came on, the close the guards came off at, the index's rise that day]. The NAVs have no traded value, so the
  *  page takes them from the paper book and lifts the guards at that NAV, after the week's checks, as paper.py does.
- *  limits = its own limits and their first day (limitsAt). */
+ *  limits = its own limits and their first day; val = the readings of the market, the day each first counted, and the limit's first day (limitsAt). */
 export function replay(hist, cap = RULE.fundMax, W = WORDS, opt = {}) {
   const floor = opt.floor || 0, floorFrom = opt.floorFrom || ''
   const lifts = (opt.lifts || []).filter((l) => l?.[1]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))
@@ -70,9 +86,11 @@ export function replay(hist, cap = RULE.fundMax, W = WORDS, opt = {}) {
       const l = lifts[L]
       if (S.x < 1 || S.fast) { why.push(`Follow-through day on ${day(l[0])}: the index rose${l[2] ? ' ' + ap(l[2]) : ''} on higher NSE traded value, so the guards come off early and the ${W.money} comes back`); S.x = 1; S.fast = false; S.lift = l }
     }
-    const fl = floor && d >= floorFrom ? floor : 0, lm = limitsAt(d, cap, opt.limits), t = targets(S.e, S.x, S.up, S.fast, lm.cap, fl, lm.gold)
+    const fl = floor && d >= floorFrom ? floor : 0, lm = limitsAt(d, cap, opt.limits, opt.val), t = targets(S.e, S.x, S.up, S.fast, lm.cap, fl, lm.gold)
     if (!same(t, S.target)) {
-      if (opt.limits && p < opt.limits.day && d >= opt.limits.day) why.push(`New limits: at most ${Math.round(lm.cap * 100)}% ${W.inX} and ${Math.round(lm.gold * 100)}% in gold`)
+      if (opt.limits && p < opt.limits.day && d >= opt.limits.day) why.push(`New limits: at most ${Math.round((lm.base ?? lm.cap) * 100)}% ${W.inX} and ${Math.round(lm.gold * 100)}% in gold`)
+      if (lm.read !== undefined && S.target && lm.cap !== limitsAt(p, cap, opt.limits, opt.val).cap)      // the month's reading moved the limit (paper.py val_cap)
+        why.push(lm.read ? `The market reads ${READ[lm.read]} this month: at most ${Math.round(lm.cap * 100)}% ${W.inX}` : `No cheap / dear reading this month: at most ${Math.round(lm.cap * 100)}% ${W.inX}`)
       if (t.fund > targets(S.e, S.x, S.up, S.fast, lm.cap, 0, lm.gold).fund + 1e-9) why.push(`Never less than ${Math.round(fl * 100)}% ${W.inX} (the rule from ${day(floorFrom)})`)
       log.push({ date: d, why: why.join('. ') || 'Start of the history', target: t })
     }
@@ -84,8 +102,8 @@ export function replay(hist, cap = RULE.fundMax, W = WORDS, opt = {}) {
 /** A switch due at the next NAV is known before that NAV is out: when the last NAV closed its week (Friday's NAV, seen on the
  *  weekend or on Monday) or its month (seen on the 1st). The next NAV is the weekday after the last one we have; when that day
  *  has already passed (Tuesday early morning, Monday's NAV not in yet) the switch still shows, with past = true, instead of
- *  the old split. Book H: also when its 20% minimum or its new limits start, or a follow-through day comes, at that NAV
- *  (`opt`, as for replay).
+ *  the old split. Book H: also when its 20% minimum, its new limits or its cheap / dear limit start, or a follow-through day
+ *  comes, at that NAV (`opt`, as for replay).
  *  Returns { date, target, why, S (the checks that make it), past } of that switch, or null. */
 export function nextDue(hist, R, cap = RULE.fundMax, W = WORDS, opt = {}) {
   const add = (d, k) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10) }
@@ -94,7 +112,7 @@ export function nextDue(hist, R, cap = RULE.fundMax, W = WORDS, opt = {}) {
   let next = add(R.asOf, 1); while (wd(next) === 0 || wd(next) === 6) next = add(next, 1)
   const due = (d) => !!d && d > R.asOf && d <= next                     // H: a rule start or a follow-through day the NAVs have not reached
   if (isoWeek(next) === isoWeek(R.asOf) && next.slice(0, 7) === R.asOf.slice(0, 7)                    // no week / month check at that NAV
-    && !(opt.floor && due(opt.floorFrom)) && !due(opt.limits?.day) && !(opt.lifts || []).some((l) => due(l?.[1]))) return null
+    && !(opt.floor && due(opt.floorFrom)) && !due(opt.limits?.day) && !due(opt.val?.day) && !(opt.lifts || []).some((l) => due(l?.[1]))) return null
   const P = replay({ times: [...hist.times, Date.parse(next + 'T00:00:00Z') / 1000], navs: [...hist.navs, hist.navs[hist.navs.length - 1]] }, cap, W, opt)
   return same(P.target, R.target) ? null : { date: next, target: P.target, why: P.log[0]?.why || '', S: P, past: next < today }
 }
