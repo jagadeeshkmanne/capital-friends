@@ -10,7 +10,7 @@ import { page } from './pageImports'
 // Every page of the app loads the first time it is opened (see pageImports.js); the layouts show "Loading" meanwhile.
 // The home page stays in the first download, so a visitor sees it at once.
 const AccountsPage = lazy(page.AccountsPage)
-const OtherInvestmentsTab = lazy(page.OtherInvestmentsTab)
+const OtherInvestments = lazy(page.OtherInvestments)
 const MutualFundsPage = lazy(page.MutualFundsPage)
 const FundsDashboardPage = lazy(page.FundsDashboardPage)
 const StocksPage = lazy(page.StocksPage)
@@ -41,6 +41,8 @@ const MomentumTradePage = lazy(() => import('./pages/MomentumTradePage'))
 const NeedMoneyPage = lazy(() => import('./pages/NeedMoneyPage'))
 // Import stocks (beta): every stock file in one page, open to every signed-in user
 const StockTradesImportPage = lazy(() => import('./pages/investments/StockTradesImportPage'))
+const EpfImportPage = lazy(() => import('./pages/investments/EpfImportPage'))
+const StatementImportPage = lazy(() => import('./pages/investments/StatementImportPage'))
 
 export default function App() {
   return (
@@ -71,8 +73,12 @@ export default function App() {
           <Route path="investments/mutual-funds" element={<MutualFundsPage />} />
           <Route path="investments/funds" element={<FundsDashboardPage />} />
           <Route path="investments/stocks" element={<StocksPage />} />
+          <Route path="investments/import-epf" element={<Suspense fallback={<PageLoading />}><EpfImportPage /></Suspense>} />
+          <Route path="investments/import-statement" element={<Suspense fallback={<PageLoading />}><StatementImportPage /></Suspense>} />
           <Route path="investments/stocks/import-trades" element={<Suspense fallback={<PageLoading />}><StockTradesImportPage /></Suspense>} />
-          <Route path="investments/other" element={<OtherInvestmentsTab />} />
+          <Route path="investments" element={<Navigate to="/investments/all" replace />} />
+          {/* all of them, and a page for each kind: EPF, PPF, NPS, deposits, gold … (utils/otherKinds.js); /investments/other is the old address */}
+          <Route path="investments/:kind" element={<OtherInvestments />} />
 
           {/* Goals */}
           {/* one Goals page (summary, to do, timeline, goal cards); old links to the classic page open it */}

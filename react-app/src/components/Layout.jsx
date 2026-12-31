@@ -21,6 +21,8 @@ import FeedbackAsk from './FeedbackAsk'
 import FeedbackTip from './FeedbackTip'
 import SideNav from './SideNav'
 import AdminTabs from './AdminTabs'
+import InvestTabs from './InvestTabs'
+import { hasInvestTabs } from '../utils/otherKinds'
 import DailyUpdatesBanner from './DailyUpdatesBanner'
 import GoalsReachBanner from './GoalsReachBanner'
 import KeepUpToDate from './KeepUpToDate'
@@ -80,6 +82,7 @@ export default function Layout() {
               Updating your fund values. After an import your sheet needs up to a minute to work out every NAV and value.
             </div>
           )}
+          {hasInvestTabs(pathname) && <InvestTabs />}
           <DailyUpdatesBanner />
           <GoalsReachBanner />
           <KeepUpToDate />

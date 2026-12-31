@@ -26,6 +26,8 @@ import KeepUpToDate from '../components/KeepUpToDate'
 import FolderShare from '../pages/accounts/safety/useFolderShare'
 import PhoneProfile from './PhoneProfile'
 import MarketTicker from '../components/MarketTicker'
+import InvestTabs from '../components/InvestTabs'
+import { hasInvestTabs } from '../utils/otherKinds'
 
 
 // the bottom bar: Home, the three places used most, and More (every other page, as a grid of icon tiles).
@@ -46,7 +48,7 @@ const tabTop = (path) => TABS.find((t) => t.key === tabOf(path))?.root || '/more
 
 const LOGO = `${import.meta.env.BASE_URL}logo-mark.png`
 // step-by-step screens keep the whole height: no bottom tab bar there
-const FOCUS = /^\/(health-check|import|investments\/stocks\/import-trades)/
+const FOCUS = /^\/(health-check|import|investments\/stocks\/import-trades|investments\/import-(statement|epf))/
 // admin / research pages: a row of chips to hop between them (replaces the page, so Back still goes to More)
 const ADMIN_TABS = [['/admin/fund-rule', 'Fund rule'], ['/admin/paper', 'Stock rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback']]
 
@@ -177,6 +179,7 @@ export default function PhoneLayout() {
                 Updating your fund values. Up to a minute after an import.
               </div>
             )}
+            {hasInvestTabs(pathname) && !bar?.onBack && <InvestTabs />}
             <DailyUpdatesBanner />
             <GoalsReachBanner />
             <KeepUpToDate />

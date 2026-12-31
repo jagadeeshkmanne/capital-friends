@@ -84,6 +84,6 @@ export async function readDematPdf(file, password) {
   if (!/CDSL|NSDL/.test(text)) throw new Error('This does not look like a CDSL / NSDL statement (CAS).')
   const { parseDematCas } = await import('./dematParser')
   const res = parseDematCas(lines)
-  if (!res.accounts.some((a) => a.holdings.length)) throw new Error('No shares found in this statement. (Its demat accounts may be empty for this month.)')
+  if (!res.accounts.some((a) => a.holdings.length) && !res.bonds.length && !res.nps) throw new Error('No shares, bonds or NPS found in this statement. (Its demat accounts may be empty for this month.)')
   return res
 }

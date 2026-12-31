@@ -2,6 +2,8 @@
 // Input: the text lines of the PDF (linesFromTextItems). Output: each demat account with its holdings.
 // The statement has quantity, market price and value for each ISIN, but NOT the buy price.
 
+import { readBondsAndNps } from './dematBonds'
+
 const ISIN_RE = /\b(IN[A-Z0-9]{10})\b/
 const NUM_RE = /^-?\d[\d,]*(\.\d+)?$/
 const num = (s) => parseFloat(String(s).replace(/,/g, ''))
@@ -65,7 +67,7 @@ function nsdlBroker(texts) {
 }
 
 /**
- * @returns {{ holder, pan, asOf, depository, accounts: [{ depository, broker, dpId, clientId, boId, holdings: [{ isin, name, qty, price, value }] }] }}
+ * @returns {{ holder, pan, asOf, depository, accounts: [{ depository, broker, dpId, clientId, boId, holdings: [{ isin, name, qty, price, value }] }], bonds, nps }}
  */
 export function parseDematCas(lines) {
   const out = { holder: '', pan: '', asOf: '', depository: '', accounts: [] }
@@ -167,7 +169,11 @@ export function parseDematCas(lines) {
   }
   if (!out.asOf) { const m = lines.join('\n').match(/period\s+from\s+\S+\s+to\s+(\d{2}-\d{2}-\d{4}|\d{2}-[A-Za-z]{3}-\d{4})/i); if (m) out.asOf = m[1] }
   out.accounts = out.accounts.filter((a) => a.holdings.length || a.broker)
-  return out
+  // bonds, government securities, gold bonds and NPS (dematBonds.js): never among the shares
+  const more = readBondsAndNps(lines, out)
+  const isBond = new Set(more.bonds.map((b) => b.isin))
+  for (const a of out.accounts) a.holdings = a.holdings.filter((h) => !isBond.has(h.isin))
+  return Object.assign(out, more)
 }
 
 /** Short broker name for a portfolio: "SHAREKHAN LIMITED" → "Sharekhan", "GROWW INVEST TECH PRIVATE LIMITED" → "Groww". */

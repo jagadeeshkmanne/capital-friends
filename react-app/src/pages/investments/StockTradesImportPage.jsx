@@ -11,6 +11,7 @@ import * as api from '../../services/api'
 import { readTableFile, buildStockIndex, matchStock, findColumns } from '../../utils/holdingsImport'
 import ImportDematForm from '../../components/forms/ImportDematForm'
 import ImportStocksForm from '../../components/forms/ImportStocksForm'
+import StatementGuide from '../../components/forms/StatementGuide'
 import { parseTradeHistory, parseIciciTransactionPdf, groupAccounts, summarize, fileChecks } from '../../utils/tradeHistoryImport'
 import { matchMemberName, nameFit } from '../../utils/nameMatch'
 
@@ -285,7 +286,7 @@ export default function StockTradesImportPage() {
             <div><p className="font-semibold text-[var(--text-primary)] mb-1">ICICI Direct</p>
               <ol className="list-decimal pl-4 space-y-0.5"><li>Best: the quarterly <strong>Equity Transaction Statement</strong> PDFs (TRX-Equity_….PDF, emailed by ICICI Securities or under Reports). Upload every quarter at once.</li><li>Or: Equity → <strong>Order book</strong> / Trade book with the widest date range, <strong>exported</strong> as CSV.</li></ol></div>
             <div><p className="font-semibold text-[var(--text-primary)] mb-1">CDSL / NSDL statement</p>
-              <ol className="list-decimal pl-4 space-y-0.5"><li>The monthly <strong>CAS</strong> emailed by CDSL or NSDL: one statement covers every demat of that PAN.</li><li>Upload the PDF. The password is usually your PAN in capitals.</li></ol></div>
+              <StatementGuide /></div>
             <div><p className="font-semibold text-[var(--text-primary)] mb-1">Any other broker</p>
               <ol className="list-decimal pl-4 space-y-0.5"><li><button type="button" onClick={() => downloadFile('stock-trades-template.xlsx', 'stock-trades-template.xlsx')} className="text-violet-400 font-semibold">Download the Excel template</button>.</li><li>One row per buy or sell: date, Buy/Sell, symbol or ISIN, quantity, price, broker.</li><li>Upload it here. Only stocks you hold today? Use the <button type="button" onClick={() => downloadFile('stock-holdings-sample.xlsx', 'stock-holdings-template.xlsx')} className="text-violet-400 font-semibold">holdings template</button> instead.</li></ol></div>
           </div>

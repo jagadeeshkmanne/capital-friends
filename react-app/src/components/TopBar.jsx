@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Bell, ChevronDown, Check, Users, Download, Eye, EyeOff, LogOut } from 'lucide-react'
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Check, Users, Download, Eye, EyeOff, LogOut } from 'lucide-react'
 import { useFamily } from '../context/FamilyContext'
 import { useAuth } from '../context/AuthContext'
 import { useMask } from '../context/MaskContext'
 import { useInstall } from './InstallApp'
 import { desktopTitle } from './Header'
+import { trailOf } from '../utils/navTrail'
+import { usePhoneBar } from './native'
 import useActionItems, { useUnseenActions } from '../hooks/useActionItems'
 import { GetHelpPill } from './GetHelp'
 import { openGetHelp, INSTAGRAM_URL } from './getHelpLinks'
@@ -15,7 +17,9 @@ import './shell.css'
 // Web top bar: the page's name, then whose money you are viewing, Install app, the bell (opens the Action Items page,
 // its count is the same list as on Home), Get help (Instagram) and your avatar (Hide Amounts, Sign Out, About · Privacy · Terms · Get help). The pages are in the side menu.
 export default function TopBar() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const bar = usePhoneBar(), above = trailOf(pathname, search), inner = above.length > 0 && !!bar?.title   // inner: an account opened inside a page (EPF › Ravi Verma)
+  const trail = inner ? [...above, [desktopTitle(pathname), pathname]] : above     // the pages above this one
   const { selectedMember, setSelectedMember, familyMembers = [] } = useFamily()
   const { user, signOut } = useAuth()
   const { masked, toggleMask, mv } = useMask()
@@ -41,7 +45,13 @@ export default function TopBar() {
 
   return (
     <header className="tb">
-      <h1 className="tb-title">{desktopTitle(pathname)}</h1>
+      {trail.length > 0 && (
+        <nav className="tb-trail" aria-label="Where you are">
+          <Link to={trail[trail.length - 1][1]} className="tb-back" onClick={(e) => { if (inner && bar.onBack) { e.preventDefault(); bar.onBack() } }} aria-label={`Back to ${trail[trail.length - 1][0]}`} title={`Back to ${trail[trail.length - 1][0]}`}><ChevronLeft size={20} /></Link>
+          {trail.map(([name, to]) => <span key={to}><Link to={to}>{name}</Link><ChevronRight size={15} aria-hidden="true" /></span>)}
+        </nav>
+      )}
+      <h1 className="tb-title">{inner ? bar.title : desktopTitle(pathname)}{inner && bar.subtitle && <> <small>{bar.subtitle}</small></>}</h1>
       <span className="tb-grow" />
 
       <div className="tb-pop-at">

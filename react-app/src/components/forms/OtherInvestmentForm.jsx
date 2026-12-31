@@ -3,12 +3,22 @@ import { useData } from '../../context/DataContext'
 import { formatINR } from '../../data/familyData'
 import { FormField, FormInput, FormSelect, FormTextarea, FormActions, DeleteButton, FormDateInput } from '../Modal'
 import { useMask } from '../../context/MaskContext'
+import { useFamily } from '../../context/FamilyContext'
 import { useMetalPrices, metalLiveValue } from '../../utils/metals'
 import { CONTRIB_TYPES_RE } from '../../utils/portfolioSip'
 import { OFFICIAL_RATES } from '../../utils/fixedIncome'
 import DocUploads from '../DocUploads'
 import AskNote from '../AskNote'
 import MoneyLentForm from './MoneyLentForm'
+import NpsSchemes from './NpsSchemes'
+import Payments from './Payments'
+import { readPaid, packPaid, paidSum } from '../../utils/payments'
+import BondForm from './BondForm'
+import GoldBondForm from './GoldBondForm'
+import { kindByKey, kindOf } from '../../utils/otherKinds'
+import { isBondType } from '../../utils/bondType'
+import { useNps } from '../../hooks/useNps'
+import { npsHolding } from '../../utils/nps'
 
 // a date from the form (yyyy-mm-dd) or the sheet (dd/mm/yyyy) as yyyy-mm-dd, so two dates compare
 const dayKey = (v) => { const t = String(v || '').trim(), m = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : t.slice(0, 10) }
@@ -40,6 +50,7 @@ const LOAN_SUGGESTIONS = {
   'Real Estate': 'Home Loan',
 }
 
+const TYPE_WORDS = { 'Physical Gold': 'Jewellery, coins, bars', 'Digital Gold': 'Digital gold', 'Sovereign Gold Bond': 'Gold bond (SGB)', 'Physical Silver': 'Silver', 'Digital Silver': 'Digital silver', 'Fixed Deposit': 'Fixed deposit', 'Recurring Deposit': 'Recurring deposit', 'Unlisted Shares': 'Unlisted shares' }
 const TYPE_OPTIONS = INVESTMENT_TYPES.map((t) => ({ value: t.value, label: t.value }))
 const CATEGORY_OPTIONS = ['Equity', 'Debt', 'Cash', 'Gold', 'Silver', 'Property', 'Alternative', 'Other'].map((c) => ({ value: c, label: c }))
 const STATUS_OPTIONS = [
@@ -85,6 +96,7 @@ function parseDynamic(v) {
 export default function OtherInvestmentForm({ initial, onSave, onDelete, onCancel, presetType = '' }) {
   const { mv } = useMask()
   const { activeMembers, liabilityList } = useData()
+  const { selectedMember } = useFamily()
   const isEdit = !!initial
 
   function getCategory(type) {
@@ -102,7 +114,8 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
     investmentCategory: initial?.investmentCategory || (presetType ? getCategory(presetType) : ''),
     investmentName: initial?.investmentName || '',
     customType: isStandardType ? (initial?.customType || '') : initType,
-    familyMemberId: initial?.familyMemberId || '',
+    // whose it is: the person picked at the top of the app, or the only member, is filled in
+    familyMemberId: initial?.familyMemberId || (selectedMember && selectedMember !== 'all' ? selectedMember : (activeMembers || []).length === 1 ? activeMembers[0].memberId : ''),
     investedAmount: initial?.investedAmount || '',
     currentValue: initial?.currentValue || '',
     linkedLiabilityIds: initial?.linkedLiabilityId ? initial.linkedLiabilityId.split(',').map(s => s.trim()).filter(Boolean) : [],
@@ -117,6 +130,13 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
   const [rate, setRate] = useState(initDynamic.interestRate ? String(initDynamic.interestRate) : '')
   const [monthly, setMonthly] = useState(initDynamic.monthlyContribution ? String(initDynamic.monthlyContribution) : '')
   const [purity, setPurity] = useState(initDynamic.purity || '')
+  // NPS by its units: [{ id, units }], priced from NPS Trust's list
+  const [schemes, setSchemes] = useState(Array.isArray(initDynamic.schemes) ? initDynamic.schemes : [])
+  const isNps = /^nps$/i.test(form.investmentType || ''), nps = useNps(isNps)
+  const npsNow = isNps && nps.rows ? npsHolding(schemes, nps.rows) : null
+  // each payment with its date: what was put in is then worked out, and the yearly return
+  const [paid, setPaid] = useState(() => readPaid(initDynamic)), putIn = isNps && paid.length ? Math.max(0, paidSum(paid)) : 0
+  const isBond = isBondType(form.investmentType)
   const [calculatedValue, setCalculatedValue] = useState(null)
   const [showQuickLoan, setShowQuickLoan] = useState(false)
   const [quickLoan, setQuickLoan] = useState({
@@ -158,13 +178,16 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
     if (!form.investmentType) e.investmentType = 'Required'
     if (form.investmentType === 'Other' && !form.customType?.trim()) e.customType = 'Specify the type'
     if (!form.investmentName.trim()) e.investmentName = 'Required'
+    if (!form.familyMemberId && (activeMembers || []).length) e.familyMemberId = 'Pick whose it is'
     
     // currentValue is required UNLESS it's a metal type with a positive weight
     const hasMetalWeight = isMetalType(form.investmentType) && Number(weightGrams) > 0
-    if (!hasMetalWeight && (!form.currentValue || Number(form.currentValue) < 0)) {
+    const worked = npsNow?.total > 0   // NPS by its units: worked out, nothing to type
+    if (!hasMetalWeight && !worked && (!form.currentValue || Number(form.currentValue) < 0)) {
       e.currentValue = 'Required'
     }
 
+    if (isNps && schemes.some((s) => (Number(s.units) > 0) !== !!s.id)) e.schemes = 'Each scheme needs its name and its units'
     // gold and silver need their grams: price moves are growth, more grams are new money (the price is kept up to date)
     if (isMetalType(form.investmentType) && !(Number(weightGrams) > 0)) e.weightGrams = 'Enter the grams'
     // an FD needs its maturity date: plans use it to know when its money is free (no early-withdrawal penalty)
@@ -191,11 +214,13 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
       finalCurrentValue = calculatedValue
     }
 
+    if (npsNow?.total > 0) finalCurrentValue = Math.round(npsNow.total * 100) / 100
+
     const data = {
       ...form,
       investmentType: form.investmentType === 'Other' ? form.customType.trim() : form.investmentType,
       familyMember: form.familyMemberId, // GAS expects 'familyMember'
-      investedAmount: Number(form.investedAmount) || 0,
+      investedAmount: putIn || Number(form.investedAmount) || 0,
       currentValue: finalCurrentValue,
       linkedLiabilityId: form.linkedLiabilityIds.join(','), // Convert array back to comma-separated for GAS
     }
@@ -218,6 +243,7 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
       const { interestRate: _old, ...keep } = initDynamic   // a rate cleared here goes back to the official one
       data.dynamicFields = { ...keep, ...(data.dynamicFields || {}), monthlyContribution: Number(monthly) || 0, ...(Number(rate) > 0 ? { interestRate: Number(rate) } : {}) }
     }
+    if (isNps) data.dynamicFields = { ...(data.dynamicFields || {}), schemes: schemes.filter((s) => s.id && Number(s.units) > 0).map((s) => ({ id: s.id, units: Number(s.units) })), paid: packPaid(paid) }
     if (showQuickLoan && quickLoan.lenderName) {
       data.quickLoan = {
         liabilityType: LOAN_SUGGESTIONS[form.investmentType] || 'Personal Loan',
@@ -236,6 +262,26 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
 
   const memberOptions = (activeMembers || []).map((m) => ({ value: m.memberId, label: `${mv(m.memberName, 'name')} (${m.relationship})` }))
 
+  // added from a kind's page (gold, deposits …): its own types as buttons, not the list of every type there is
+  const mine = presetType && !initial ? (kindByKey(kindOf({ investmentType: presetType }))?.types || []).filter((t) => INVESTMENT_TYPES.some((x) => x.value === t)) : []
+  const types = mine.length > 1 && mine.includes(presetType) && <div className="ty" role="group" aria-label="What is it?">{mine.map((t) => <button key={t} type="button" aria-pressed={form.investmentType === t} onClick={() => setType(t)}>{TYPE_WORDS[t] || t}</button>)}</div>
+
+  // a government gold bond: its series is picked, the value follows the gold price
+  if (form.investmentType === 'Sovereign Gold Bond') return (
+    <div className="space-y-4">
+      <AskNote id={initial?.investmentId} />{types}
+      <GoldBondForm initial={initial} member={form.familyMemberId} memberOptions={memberOptions} onSave={onSave} onDelete={onDelete} onCancel={onCancel} />
+    </div>
+  )
+
+  // a bond: found by its company or ISIN, the rest fills in
+  if (isBond) return (
+    <div className="space-y-4">
+      <AskNote id={initial?.investmentId} />{types}
+      <BondForm onGold={initial ? undefined : () => setType('Sovereign Gold Bond')} initial={initial} member={form.familyMemberId} memberOptions={memberOptions} onSave={onSave} onDelete={onDelete} onCancel={onCancel} />
+    </div>
+  )
+
   // money lent to family or friends: its own fields (who, when, interest, how it comes back), what is owed worked out
   if (form.investmentType === 'Money lent') return (
     <div className="space-y-4">
@@ -248,14 +294,14 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
   return (
     <div className="space-y-4">
       <AskNote id={initial?.investmentId} />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {types || (mine.length !== 1 && <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Investment Type" required error={errors.investmentType}>
           <FormSelect value={form.investmentType} onChange={setType} options={TYPE_OPTIONS} placeholder="Select type..." />
         </FormField>
         <FormField label="Category">
           <FormSelect value={form.investmentCategory} onChange={(v) => set('investmentCategory', v)} options={CATEGORY_OPTIONS} placeholder="Auto-selected..." />
         </FormField>
-      </div>
+      </div>)}
 
       {form.investmentType === 'Other' && (
         <FormField label="Custom Type" required error={errors.customType}>
@@ -265,28 +311,35 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Investment Name" required error={errors.investmentName}>
-          <FormInput sensitive value={form.investmentName} onChange={(v) => set('investmentName', v)} placeholder="e.g., HDFC FD - 7.5%" />
+          <FormInput sensitive value={form.investmentName} onChange={(v) => set('investmentName', v)} placeholder={{ gold: 'e.g., Gold chain', deposits: 'e.g., HDFC FD - 7.5%', property: 'e.g., Flat in Kondapur', epf: 'e.g., EPF - Ravi', ppf: 'e.g., PPF - SBI', nps: 'e.g., NPS - Ravi', cash: 'e.g., HDFC savings' }[kindOf(form)] || 'A name you will know it by'} />
         </FormField>
-        <FormField label="Family Member">
-          <FormSelect value={form.familyMemberId} onChange={(v) => set('familyMemberId', v)} options={memberOptions} placeholder="Select member (optional)..." />
+        <FormField label="Family Member" required error={errors.familyMemberId}>
+          <FormSelect value={form.familyMemberId} onChange={(v) => set('familyMemberId', v)} options={memberOptions} placeholder="Whose is it?" />
         </FormField>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Invested Amount">
-          <FormInput type="number" value={form.investedAmount} onChange={(v) => set('investedAmount', v)} placeholder="e.g., 500000" />
+          {putIn > 0
+            ? <div className="flex h-[38px] items-center rounded-lg border border-[var(--border)] bg-[var(--bg-inset)] px-3 text-sm tabular-nums text-[var(--text-primary)]">{formatINR(putIn)}<span className="ml-2 text-[11px] text-[var(--text-dim)]">from the payments below</span></div>
+            : <FormInput type="number" value={form.investedAmount} onChange={(v) => set('investedAmount', v)} placeholder="e.g., 500000" />}
         </FormField>
         <FormField label="Current Value" required={!isMetalType(form.investmentType)} error={errors.currentValue}>
-          <FormInput type="number" value={form.currentValue} onChange={(v) => set('currentValue', v)} placeholder="e.g., 537500" />
+          {npsNow?.total > 0
+            ? <div className="flex h-[38px] items-center rounded-lg border border-[var(--border)] bg-[var(--bg-inset)] px-3 text-sm tabular-nums text-[var(--text-primary)]">{formatINR(npsNow.total)}<span className="ml-2 text-[11px] text-[var(--text-dim)]">worked out below</span></div>
+            : <FormInput type="number" value={form.currentValue} onChange={(v) => set('currentValue', v)} placeholder="e.g., 537500" />}
         </FormField>
       </div>
 
+      {isNps && nps.rows && <NpsSchemes value={schemes} onChange={(v) => { setSchemes(v); setErrors((e) => ({ ...e, schemes: undefined, currentValue: undefined })) }} rows={nps.rows} error={errors.schemes} />}
       {CONTRIB_TYPES_RE.test(form.investmentType || '') && (
         <FormField label="Monthly contribution (optional)">
           <FormInput type="number" value={monthly} onChange={setMonthly} placeholder={/epf|vpf/i.test(form.investmentType) ? 'yours + employer, e.g., 7200' : 'e.g., 5000'} />
           <p className="text-[11px] text-[var(--text-dim)] mt-1">What goes in every month. Your goals count it like a SIP, so retirement doesn't look short when it isn't.</p>
         </FormField>
       )}
+
+      {isNps && <Payments value={paid} onChange={setPaid} tiers monthly={monthly} />}
 
       {/fixed deposit|^fd$/i.test(form.investmentType) && (
         <FormField label="Maturity date" required error={errors.maturityDate}>

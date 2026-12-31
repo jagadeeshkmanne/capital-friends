@@ -6,6 +6,7 @@
 // write down (where gold or the property papers are) is never asked: only that the family knows.
 // One slim amber line at the top of each page under Family (and Other Investments) says how many are left; tapping it
 // opens the tab.
+import { KIND_PATHS } from '../utils/otherKinds'
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { ChevronRight, CircleAlert, ExternalLink, HeartPulse, Briefcase, ShieldCheck, FolderOpen, Calculator, Check, Plus, Upload, Users, HandCoins, Target,
@@ -203,7 +204,7 @@ function Item({ it, mt, go }) {
 
 // the page each part of the app is on, to say how many items are on the page open now
 const AREA_AT = [['/accounts/family', 'family'], ['/accounts/bank', 'family'], ['/accounts/investment', 'family'], ['/accounts/budget', 'budget'],
-  ['/accounts/loans', 'loans'], ['/accounts/insurance', 'insurance'], ['/investments/other', 'other'], ['/goals', 'goals']]
+  ['/accounts/loans', 'loans'], ['/accounts/insurance', 'insurance'], ['/investments/all', 'other'], ['/investments/other', 'other'], ...KIND_PATHS.map((p) => [p, 'other']), ['/goals', 'goals']]
 
 /** the slim line on top of every page (not on the Safety plan, which holds the list itself) */
 export default function KeepUpToDate() {

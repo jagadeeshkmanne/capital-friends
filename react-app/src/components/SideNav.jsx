@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import {
-  Home, PieChart, CandlestickChart, Layers, Gem, Target, Bell, ClipboardCheck, Users, HandCoins, Banknote, ShieldCheck,
+  Home, PieChart, CandlestickChart, Layers, LayoutGrid, Target, Bell, ClipboardCheck, Users, HandCoins, Banknote, ShieldCheck,
   CreditCard, Settings, MessageSquareText, TrendingUp, CalendarCheck, BookUser, LineChart, FlaskConical, Compass, Inbox, ChevronDown, Wrench, ShieldPlus, ArrowLeftRight,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { openFeedback } from './FeedbackForm'
+import { KIND_PATHS } from '../utils/otherKinds'
 import './shell.css'
 import { useCanTakeOut } from '../hooks/useBudget'
 import { usePlanChecks } from '../hooks/usePlanChecks'
@@ -22,10 +23,11 @@ const LOGO_ICON = `${import.meta.env.BASE_URL}logo-mark.png`   // trimmed, the s
 const GROUPS = [
   { key: 'invest', title: 'Investments', icon: TrendingUp, items: [
     // All Funds and Import statement are part of Mutual Funds (tabs and buttons on that page), so it stays lit there
+    // every kind has its own page, one tap away in the row of icons on top of them (InvestTabs)
+    ['/investments/all', 'All investments', LayoutGrid, '#2dd4bf', ['/investments/other', ...KIND_PATHS]],
     ['/investments/mutual-funds', 'Mutual Funds', PieChart, '#8b5cf6', ['/investments/funds', '/import']],
     ['/investments/stocks', 'Stocks', CandlestickChart, '#818cf8'],
-    ['/sif', 'SIF', Layers, '#94a3b8', null, 'soon'],
-    ['/investments/other', 'Other Investments', Gem, '#2dd4bf']] },
+    ['/sif', 'SIF', Layers, '#94a3b8', null, 'soon']] },
   { key: 'plan', title: 'Planning', icon: CalendarCheck, items: [
     ['/goals', 'Goals', Target, '#f472b6', ['/retirement-buckets']], ['/need-money', 'Need money', Banknote, '#fcd34d'], ['/reminders', 'Reminders', Bell, '#fbbf24'],
     ['/health-check', 'Financial Checkup', ClipboardCheck, '#34d399']] },
@@ -55,7 +57,7 @@ export function useSideNavOverride(mode) {
 // The phone keeps its Menu page with every tile (NAV_GROUPS above).
 const WEB_GROUPS = ['family', 'invest', 'plan'].map((k) => GROUPS.find((g) => g.key === k)).map((g) => ({ ...g, items: g.items.filter((it) => !it[5]) }))
 // the pages a dot can mark, and the part of the list each one holds
-export const AREA_OF = { '/accounts/family': 'family', '/goals': 'goals', '/accounts/budget': 'budget', '/accounts/loans': 'loans', '/accounts/insurance': 'insurance', '/investments/other': 'other', '/accounts/safety': 'safety' }
+export const AREA_OF = { '/accounts/family': 'family', '/goals': 'goals', '/accounts/budget': 'budget', '/accounts/loans': 'loans', '/accounts/insurance': 'insurance', '/investments/all': 'other', '/accounts/safety': 'safety' }
 
 export default function SideNav() {
   const { pathname } = useLocation()

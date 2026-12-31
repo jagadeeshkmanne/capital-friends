@@ -339,6 +339,10 @@ export const SORTS = {
   unr: ['Unrealised profit', 'Unrealised', (o) => profitOf(o).unr],
   real: ['Realised profit', 'Realised', (o) => profitOf(o).real],
   cagr: ['CAGR', 'CAGR', (o) => o.cagr],
+  // EPF, bonds, gold … (../others): their own facts
+  gain: ['Profit', 'Profit', (o) => o.gain], rate: ['Interest rate', 'Rate', (o) => o.rate || null], income: ['Interest rate', 'Rate', (o) => o.rate || null], monthly: ['Every month', 'A month', (o) => o.monthly || null],
+  matures: ['Maturity date', 'Maturity', (o) => o.matureAt ?? null], back: ['What you get back', 'Get back', (o) => o.back || null], grams: ['Weight', 'Weight', (o) => o.grams || null], loan: ['Loan left', 'Loan', (o) => o.loan || null], yours: ['Yours after the loan', 'Yours', (o) => o.yours ?? null], upd: ['Last updated', 'Updated', (o) => o.age ?? null],
+  units: ['Units', 'Units', (o) => o.units || null], nav: ['Price today', 'Price', (o) => o.nav || null], share: ['Share', 'Share', (o) => o.value],
 }
 // the columns a laptop shows for a portfolio or a fund, each sorting the list when its heading is clicked:
 // the money columns, then what each list adds (SIP a month for portfolios, now / target and below high for funds)
@@ -454,7 +458,8 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
 export const BENCH_TIP = 'What the same money, on the same dates, would have made in the fund\'s benchmark: the index AMFI sets for its category. Nifty 500 for a flexi cap fund, Midcap 150 for a mid cap fund, a mix of Nifty 50 and bonds for a hybrid fund. Green: your fund did better. Red: the benchmark did.'
 // a fund's or a stock's average price a unit (a portfolio has none)
 const avgOf = (o) => (o.units > 0 && o.cost > 0 ? o.cost / o.units : 0)
-/** Portfolios or funds as a table: one row each, every number in its column. table: { name(x, terms), open(x), key(x) } */
+/** Portfolios or funds as a table: one row each, every number in its column. table: { name(x, terms), open(x), key(x) }, and for a page
+ *  with its own columns cell(k, x) (undefined: the usual one) and widths { k: css } */
 function Table({ list, terms, s, pick, table, noun, cols, top }) {
   const { inr, masked } = useFmt()
   const pct = (p) => (p == null ? <small className="dim">—</small> : <small className={tone(p)}>{p >= 0 ? '▲' : '▼'}{Math.abs(p).toFixed(1)}%</small>)
@@ -477,7 +482,7 @@ function Table({ list, terms, s, pick, table, noun, cols, top }) {
     return <><b className={tone(x)} title="XIRR: a year, counting when each rupee went in and came out">{pc(x)}</b><small className={g == null ? 'dim' : 'mut'} title="CAGR: a year, on what the units you hold cost">{g == null ? '—' : pc(g)}</small></>
   }
   return (
-    <div className="mf-card mf-tbl" style={{ marginTop: top, '--cols': cols.map(([k]) => ({ ahead: 'minmax(126px, 1.6fr)', gap: 'minmax(78px, 1fr)' }[k] || 'minmax(64px, 1fr)')).join(' ') }} role="table" aria-label={noun[1]}>
+    <div className="mf-card mf-tbl" style={{ marginTop: top, '--cols': cols.map(([k]) => (table.widths?.[k] || { ahead: 'minmax(126px, 1.6fr)', gap: 'minmax(78px, 1fr)' }[k] || 'minmax(64px, 1fr)')).join(' ') }} role="table" aria-label={noun[1]}>
       <div className="mf-tr h" role="row">
         <button type="button" role="columnheader" className={s.by === 'name' ? 'on' : ''} onClick={() => pick('name')}>{noun[1][0].toUpperCase() + noun[1].slice(1)}{s.by === 'name' && <em>{dirMark('name', s.dir)}</em>}</button>
         {cols.map(([k, l]) => {
@@ -489,7 +494,7 @@ function Table({ list, terms, s, pick, table, noun, cols, top }) {
       {list.map((x) => (
         <Tap key={table.key(x)} className="mf-tr" onClick={() => table.open(x)}>
           <div className="nm" role="cell">{table.name(x, terms)}</div>
-          {cols.map(([k]) => <div key={k} className="c n" role="cell">{cell(k, x.o || x)}</div>)}
+          {cols.map(([k]) => <div key={k} className="c n" role="cell">{table.cell?.(k, x) ?? cell(k, x.o || x)}</div>)}
           <ChevronRight size={16} className="chev" />
         </Tap>
       ))}

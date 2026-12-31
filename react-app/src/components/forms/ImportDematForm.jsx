@@ -10,11 +10,16 @@ import { loadStocks, clearStocksCache, stocksFromCache } from './StockSearchInpu
 import { buildStockIndex } from '../../utils/holdingsImport'
 import { shortBroker } from '../../utils/cas/dematParser'
 import { matchMemberName, nameFit } from '../../utils/nameMatch'
+import { extrasOf, goneFrom } from '../../utils/cas/dematExtras'
+import { fillBonds } from '../../utils/bondList'
+import { useNps } from '../../hooks/useNps'
+import StatementExtras from './StatementExtras'
 
 // Import the shares from a CDSL / NSDL statement (CAS). The PDF is read in the browser; only the
 // holdings go to the user's sheet. One CAS covers every demat account of a PAN (CDSL and NSDL), so each
 // account in it goes into its own stock portfolio — an existing one, or a new one created here.
 // The statement has no buy price: the statement price is used unless the user types their own.
+// Its bonds, gold bonds and NPS go to Other Investments (StatementExtras): new, or bringing the one already there up to date.
 
 const NEW = '__new__'
 const NEW_MEMBER = '__new_member__'   // the statement's holder is not in Family yet: added on import
@@ -34,8 +39,9 @@ const MON = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', 
 // "31-08-2026" (CDSL) or "30-Sep-2026" (NSDL) → "2026-09-30"
 const isoFromDmy = (s) => { const m = String(s || '').match(/^(\d{2})-(\d{2}|[A-Za-z]{3})-(\d{4})$/); const mm = m && (/\d/.test(m[2]) ? m[2] : MON[m[2].toLowerCase()]); return mm ? `${m[3]}-${mm}-${m[1]}` : '' }
 
-export default function ImportDematForm({ onCancel, initialFile }) {
-  const { stockPortfolios, stockHoldings, activeMembers, activeInvestmentAccounts, addStockPortfolio, importStocks, otherInvList, addOtherInvestment, addMember, addInvestmentAccount } = useData()
+// bare: the page already explains which statement (StatementImportPage)
+export default function ImportDematForm({ onCancel, initialFile, bare, onRead }) {
+  const { stockPortfolios, stockHoldings, activeMembers, activeInvestmentAccounts, addStockPortfolio, importStocks, otherInvList, addOtherInvestment, updateOtherInvestment, refreshOtherInvestments, addMember, addInvestmentAccount } = useData()
   const { user } = useAuth()
   const { mv } = useMask()
   const fileRef = useRef(null)
@@ -48,7 +54,14 @@ export default function ImportDematForm({ onCancel, initialFile }) {
   const [accts, setAccts] = useState([])        // per account: { ownerId, portfolioId, newName, iaId, rows }
   const [date, setDate] = useState('')
   const [saving, setSaving] = useState(false)
+  const [over, setOver] = useState(false)       // a file held over the drop box
   const [result, setResult] = useState(null)
+  const [exOwner, setExOwner] = useState('')    // bonds, gold bonds, NPS: whose, which are ticked, what was paid, the details typed
+  const [exTick, setExTick] = useState({})
+  const [exPaid, setExPaid] = useState({})
+  const [exFix, setExFix] = useState({})
+  const [exLink, setExLink] = useState({})      // { isin: '' }: not the bond typed by hand that looks like it
+  const { rows: npsRows, failed: npsFailed } = useNps(!!cas?.nps)
 
   // opened from the Import stocks page with the PDF already chosen
   useEffect(() => { if (initialFile) { setFile(initialFile); read(initialFile) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,12 +72,14 @@ export default function ImportDematForm({ onCancel, initialFile }) {
       const { readDematPdf } = await import('../../utils/cas/casPdf')
       if (stocksFromCache()) clearStocksCache()
       const [res, stocks] = await Promise.all([readDematPdf(f, password), loadStocks()])
+      res.bonds = await fillBonds(res.bonds)   // the rate and maturity date a CDSL statement does not print (utils/bondList)
       const idx = buildStockIndex(stocks)
       // owner: name and PAN matched to Family (word order, initials, spellings, middle names: utils/nameMatch)
       const found = matchMemberName(activeMembers || [], res.holder, res.pan)
       // nobody matches (first sign-in, or a family member not added yet): add the holder to Family on import
       const ownerId = found ? found.memberId : res.holder ? NEW_MEMBER : ''
-      setCas(res); setNeedPw(false)
+      setCas(res); setNeedPw(false); onRead?.()
+      setExOwner(ownerId); setExTick({}); setExPaid({}); setExFix({}); setExLink({})
       setDate(isoFromDmy(res.asOf) || new Date().toISOString().slice(0, 10))
       setAccts(res.accounts.filter((a) => a.holdings.length).map((a) => {
         const rows = a.holdings.map((h, k) => {
@@ -82,6 +97,8 @@ export default function ImportDematForm({ onCancel, initialFile }) {
       else setError(e.message || 'Could not read this statement')
     } finally { setReading(false) }
   }
+
+  function pick(f) { if (f) { setFile(f); setCas(null); setPw(''); read(f) } }
 
   // the owner's portfolio for this demat account (same demat account linked, else same broker), or a new one
   // Each demat account in the statement is its own investment account + portfolio. Found by its client ID first
@@ -121,8 +138,12 @@ export default function ImportDematForm({ onCancel, initialFile }) {
   const already = (r) => (otherInvList || []).some((o) => String(o.notes || '').includes(r.isin))
   const takeUnlisted = (a) => a.rows.filter((r) => !r.stock && !r.fund && r.unlisted && !already(r))
   const nStocks = accts.reduce((s, a) => s + take(a).length, 0), nUnl = accts.reduce((s, a) => s + takeUnlisted(a).length, 0)
-  const total = nStocks + nUnl
-  const ready = accts.every((a) => (!take(a).length || (a.ownerId && (a.portfolioId !== NEW || (a.newName.trim() && a.iaId)))) && (!takeUnlisted(a).length || a.ownerId))
+  const extras = useMemo(() => (cas ? extrasOf(cas, { list: otherInvList || [], owner: exOwner, ownerName: exOwner === NEW_MEMBER ? '' : (activeMembers || []).find((m) => m.memberId === exOwner)?.memberName || '', asOf: isoFromDmy(cas.asOf), source: `${cas.depository || 'CAS'} statement`, npsRows, links: exLink }) : []), [cas, otherInvList, exOwner, activeMembers, npsRows, exLink])
+  const exOff = new Set(extras.filter((x) => !(exTick[x.key] ?? !(x.same || x.older))).map((x) => x.key)), exTake = extras.filter((x) => !exOff.has(x.key))
+  // bonds of an earlier statement that are not in this one: matured or sold (ticked by itself only when the maturity date has passed, or an NPS entry that is joined with another)
+  const gone = useMemo(() => (cas ? goneFrom(cas, { list: otherInvList || [], owner: exOwner, asOf: isoFromDmy(cas.asOf) }) : []), [cas, otherInvList, exOwner]), goneTake = gone.filter((g) => exTick[g.key] ?? (g.matured || !!g.merged))
+  const total = nStocks + nUnl + exTake.length + goneTake.length
+  const ready = accts.every((a) => (!take(a).length || (a.ownerId && (a.portfolioId !== NEW || (a.newName.trim() && a.iaId)))) && (!takeUnlisted(a).length || a.ownerId)) && (!exTake.length || !!exOwner)
 
   async function handleImport() {
     setSaving(true); setError('')
@@ -130,13 +151,15 @@ export default function ImportDematForm({ onCancel, initialFile }) {
     try {
       // first: anyone / any demat account the statement needs that the app doesn't have yet
       const work = accts.filter((a) => take(a).length || takeUnlisted(a).length)
-      if (work.some((a) => a.ownerId === NEW_MEMBER)) {
+      let exId = exOwner
+      if (work.some((a) => a.ownerId === NEW_MEMBER) || (exTake.length && exOwner === NEW_MEMBER)) {
         // you, when Family is empty (first sign-in) or the name is yours
         const self = !(activeMembers || []).some((m) => m.relationship === 'Self') && (!(activeMembers || []).length || !user?.name || !!nameFit(user.name, cas.holder))
         const r = await addMember({ memberName: holderName(), relationship: self ? 'Self' : 'Other', email: self ? user?.email || '' : '', includeInEmailReports: true, pan: cas.pan || '', aadhar: '', mobile: '', dynamicFields: {} })
         const id = r?.memberId || r?.data?.memberId || r?.id
         if (!id) throw new Error(r?.message || r?.error || `Could not add ${holderName()} to Family`)
         work.forEach((a) => { if (a.ownerId === NEW_MEMBER) a.ownerId = id })
+        if (exId === NEW_MEMBER) exId = id
       }
       for (const a of work) {
         if (!take(a).length || a.portfolioId !== NEW || a.iaId !== NEW_ACCT) continue
@@ -158,6 +181,19 @@ export default function ImportDematForm({ onCancel, initialFile }) {
         await (k === unl.length - 1 ? addOtherInvestment(data) : api.createOtherInvestment(data))   // the last one reloads the list
       }
       if (unl.length) done.push({ name: 'Other Investments → Unlisted Shares', count: unl.length, unit: 'holding' })
+      for (const g of goneTake) await api.updateOtherInvestment({ investmentId: g.i.investmentId, ...g.build() })
+      if (goneTake.length && !exTake.length) await refreshOtherInvestments()
+      const past = goneTake.filter((g) => !g.merged).length
+      if (past) done.push({ name: 'Sold or matured', count: past, unit: 'bond' })
+      // bonds, gold bonds, NPS: the last one reloads the list
+      const saved = { Bonds: 0, Gold: 0, NPS: 0 }
+      for (let k = 0; k < exTake.length; k++) {
+        const x = exTake[k], data = { ...x.build(exPaid[x.key], exFix[x.key]), familyMember: exId, familyMemberId: exId }, last = k === exTake.length - 1
+        if (x.had) await (last ? updateOtherInvestment(x.had.investmentId, data) : api.updateOtherInvestment({ investmentId: x.had.investmentId, ...data }))
+        else await (last ? addOtherInvestment(data) : api.createOtherInvestment(data))
+        saved[x.kind === 'nps' ? 'NPS' : x.kind === 'gold' ? 'Gold' : 'Bonds']++
+      }
+      Object.entries(saved).filter(([, n]) => n).forEach(([name, count]) => done.push({ name, count, unit: name === 'NPS' ? 'account' : name === 'Gold' ? 'gold bond' : 'bond' }))
       for (const a of accts) {
         const rows = take(a), unlRows = takeUnlisted(a)
         a.rows.filter((r) => !rows.includes(r) && !unlRows.includes(r)).forEach((r) => skipped.push({ symbol: r.stock?.symbol || r.name || r.isin, reason: !r.stock ? (already(r) ? 'Already in Other Investments' : whyNot(r)) : 'Left out by you' }))
@@ -193,7 +229,7 @@ export default function ImportDematForm({ onCancel, initialFile }) {
       {result.done.map((d, i) => (
         <div key={i} className="flex items-center gap-3 rounded-lg px-4 py-3 bg-emerald-500/10 border border-emerald-500/30">
           <CheckCircle2 size={20} className="text-emerald-400 shrink-0" />
-          <p className="text-sm text-[var(--text-primary)]"><strong>{d.count}</strong> {d.unit || 'stock'}{d.count === 1 ? '' : 's'} added to <strong>{mv(d.name, 'name')}</strong>.</p>
+          <p className="text-sm text-[var(--text-primary)]"><strong>{d.count}</strong> {d.unit || 'stock'}{d.count === 1 ? '' : 's'} saved in <strong>{mv(d.name, 'name')}</strong>.</p>
         </div>
       ))}
       {result.skipped.length > 0 && (
@@ -212,16 +248,25 @@ export default function ImportDematForm({ onCancel, initialFile }) {
   return (
     <div className="space-y-4">
       {/* file */}
-      <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg-inset)] px-4 py-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => fileRef.current?.click()} disabled={reading} className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-violet-600 hover:bg-violet-500 rounded-lg disabled:opacity-50">
-            <Upload size={14} /> {reading ? 'Reading…' : file ? 'Choose another PDF' : 'Choose statement PDF'}
-          </button>
-          {file && <span className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]"><FileText size={14} /> {file.name}</span>}
+      {bare ? (
+        <div className={`si-drop${over ? ' over' : ''}${cas ? ' small' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files?.[0]) }}>
+          <button type="button" className={cas ? 'si-again' : 'si-pick'} onClick={() => fileRef.current?.click()} disabled={reading}><Upload size={cas ? 15 : 17} />{reading ? 'Reading…' : file ? 'Choose another PDF' : 'Choose statement PDF'}</button>
+          {file && <span className="si-file"><FileText size={14} /> {file.name}</span>}
+          {!cas && <p>{file ? 'You see everything it found before anything is saved.' : 'or drop it here. You see everything it found before anything is saved.'}</p>}
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); if (fileRef.current) fileRef.current.value = '' }} />
         </div>
-        <p className="text-xs text-[var(--text-dim)] mt-2">The monthly <strong>CAS from CDSL or NSDL</strong> (emailed to you, or downloaded from their website). One statement has every demat account of that PAN. The file is read on this device. Tested with CDSL statements; NSDL is new — if anything looks wrong, tell us.</p>
-        <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFile(f); setCas(null); setPw(''); read(f) } if (fileRef.current) fileRef.current.value = '' }} />
-      </div>
+      ) : (
+        <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg-inset)] px-4 py-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={reading} className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-violet-600 hover:bg-violet-500 rounded-lg disabled:opacity-50">
+              <Upload size={14} /> {reading ? 'Reading…' : file ? 'Choose another PDF' : 'Choose statement PDF'}
+            </button>
+            {file && <span className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]"><FileText size={14} /> {file.name}</span>}
+          </div>
+          <p className="text-xs text-[var(--text-dim)] mt-2">The monthly <strong>CAS from CDSL or NSDL</strong> (emailed to you, or downloaded from their website). One statement has every demat account of that PAN. The file is read on this device. Tested with CDSL statements; NSDL is new — if anything looks wrong, tell us.</p>
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); if (fileRef.current) fileRef.current.value = '' }} />
+        </div>
+      )}
 
       {needPw && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 space-y-2">
@@ -236,7 +281,9 @@ export default function ImportDematForm({ onCancel, initialFile }) {
       )}
       {error && <p className="text-xs text-rose-500">{error}</p>}
 
-      {cas && (<>
+      {cas && <StatementExtras items={extras} gone={gone.map((g) => ({ ...g, on: exTick[g.key] ?? (g.matured || !!g.merged) }))} onLink={(k, same) => setExLink((l) => { const n = { ...l }; if (same) delete n[k]; else n[k] = ''; return n })} owner={exOwner} ownerOptions={memberOptions} onOwner={setExOwner} off={exOff} onTick={(k, on) => setExTick((t) => ({ ...t, [k]: on }))} paid={exPaid} onPaid={(k, v) => setExPaid((p) => ({ ...p, [k]: v }))} fix={exFix} onFix={(k, v) => setExFix((f) => ({ ...f, [k]: { ...f[k], ...v } }))} npsSeen={cas.npsSeen} loadingNps={!!cas.nps && !npsRows && !npsFailed} mv={mv} />}
+
+      {cas && accts.length > 0 && (<>
         <div className="flex items-start gap-2 rounded-lg px-3 py-2.5 bg-sky-500/10 border border-sky-500/25 text-xs text-[var(--text-secondary)]">
           <Info size={14} className="text-sky-400 shrink-0 mt-0.5" />
           <p>The statement has no buy price, so each stock's <strong>statement price</strong> is used as your buy price (profit starts from that day). Type your real average price where you know it — you can also edit it later in Transactions.</p>
@@ -318,8 +365,8 @@ export default function ImportDematForm({ onCancel, initialFile }) {
         })}
       </>)}
 
-      <FormActions onCancel={onCancel} onSubmit={handleImport} loading={saving} disabled={!cas || !total || !ready || !date}
-        submitLabel={!total ? 'Import' : [nStocks && `Import ${nStocks} stock${nStocks === 1 ? '' : 's'}`, nUnl && `${nStocks ? '+ ' : 'Add '}${nUnl} unlisted`].filter(Boolean).join(' ')} />
+      {(!bare || cas) && <FormActions onCancel={onCancel} onSubmit={handleImport} loading={saving} disabled={!cas || !total || !ready || !date}
+        submitLabel={!total ? 'Import' : [nStocks && `Import ${nStocks} stock${nStocks === 1 ? '' : 's'}`, nUnl && `${nStocks ? '+ ' : 'Add '}${nUnl} unlisted`, exTake.length > 0 && `${nStocks || nUnl ? '+ ' : 'Import '}${exTake.length} ${exTake.every((x) => x.kind === 'nps') ? 'NPS' : exTake.some((x) => x.kind === 'nps') ? 'bonds and NPS' : exTake.length === 1 ? 'bond' : 'bonds'}`, !nStocks && !nUnl && !exTake.length && 'Save'].filter(Boolean).join(' ')} />}
     </div>
   )
 }

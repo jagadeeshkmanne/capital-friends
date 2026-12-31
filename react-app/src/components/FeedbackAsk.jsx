@@ -10,7 +10,7 @@ import { popupOpen } from './FoundUsDialog'
 // optional problem / idea / comment, one screen: FeedbackForm). The server decides when (askCheckin in auth:me,
 // gas-webapp/AppFeedback.js): 7 days after signing up, then every 30 days; "Not now" asks again 7 days later.
 // After the welcome question is answered, and once the app has been calm (no pop-up open, tab visible) for 20 seconds.
-const BUSY = /^\/(health-check|import|investments\/stocks\/import-trades|admin)/
+const BUSY = /^\/(health-check|import|investments\/stocks\/import-trades|investments\/import-(statement|epf)|admin)/
 const LOCAL_KEY = 'cf_feedback_asked'   // asked in this browser in the last 3 days: let the server's answer catch up
 let asked = false                        // once per page load
 

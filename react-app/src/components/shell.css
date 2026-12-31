@@ -130,3 +130,7 @@
 .adm-tab:hover { color: var(--text-primary) }
 .adm-tab.on { color: var(--text-primary); font-weight: 600 }
 .adm-tab.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2.5px; border-radius: 2px; background: #00b386 }
+.tb-title small { margin-left: 10px; font-size: 13px; font-weight: 400; color: var(--text-muted) }
+/* on a page inside another: an arrow one step up, then the pages above it, then this page's name */
+.tb-trail { display: flex; align-items: center; min-width: 0; margin-left: -6px; font-size: 14.5px; color: var(--text-muted); white-space: nowrap } .tb-trail > span { display: inline-flex; align-items: center; gap: 5px; margin-right: 5px } .tb-trail > span a:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px } .tb-trail svg { flex: none; color: var(--text-dim) }
+.tb-back { display: grid; place-items: center; width: 34px; height: 34px; margin-right: 10px; border: 1px solid var(--border-input); border-radius: 10px } .tb-back svg { color: var(--text-primary) !important } .tb-back:hover { background: var(--bg-hover) }

@@ -25,7 +25,7 @@ export const FOUND_US_OPTIONS = [
 const HELLO = 'Hi! One quick question.'
 const CONFETTI = ['#8b5cf6', '#34d399', '#fbbf24', '#f472b6', '#60a5fa', '#f87171']
 // pages where someone is in the middle of a task: ask on the next page instead
-const BUSY = /^\/(import|investments\/stocks\/import-trades)/
+const BUSY = /^\/(import|investments\/stocks\/import-trades|investments\/import-(statement|epf))/
 const LATER_KEY = 'cf_foundus_later'
 // the family's sheet, made a moment ago at their first sign-in (AuthContext): said once, at the top of this dialog
 const SHEET_READY_KEY = 'cf_sheet_ready'

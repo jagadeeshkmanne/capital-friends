@@ -18,7 +18,7 @@ import { usePlanChecks } from '../hooks/usePlanChecks'
 const ON_BAR = ['/dashboard', '/investments/mutual-funds', '/investments/stocks', '/goals']
 // one or two short words, so every tile is the same height
 const SHORT = {
-  '/investments/other': 'Others', '/health-check': 'Checkup', '/accounts/family': 'Members', '/accounts/budget': 'Income & expenses',
+  '/investments/all': 'All', '/health-check': 'Checkup', '/accounts/family': 'Members', '/accounts/budget': 'Income & expenses',
   '/accounts/insurance': 'Insurance', '/accounts/loans': 'Loans', '/accounts/safety': 'Safety plan', '/admin/feedback': 'Feedback',
 }
 

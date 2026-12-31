@@ -4,7 +4,7 @@ export const page = {
   Dashboard: () => import('./pages/dashboard/Dashboard'),
   ActionItemsPage: () => import('./pages/ActionItemsPage'),
   AccountsPage: () => import('./pages/accounts/AccountsPage'),
-  OtherInvestmentsTab: () => import('./pages/accounts/OtherInvestmentsTab'),
+  OtherInvestments: () => import('./pages/investments/others/index'),
   MutualFundsPage: () => import('./pages/investments/MutualFundsPage'),
   FundsDashboardPage: () => import('./pages/investments/FundsDashboardPage'),
   StocksPage: () => import('./pages/investments/StocksPage'),
@@ -23,7 +23,7 @@ export const page = {
 }
 
 // fetched in the background once the app is open: the pages people move between most
-const MAIN = ['Dashboard', 'MutualFundsPage', 'GoalsPlanPage', 'StocksPage', 'AccountsPage', 'OtherInvestmentsTab', 'ActionItemsPage', 'SettingsPage']
+const MAIN = ['Dashboard', 'MutualFundsPage', 'GoalsPlanPage', 'StocksPage', 'AccountsPage', 'OtherInvestments', 'ActionItemsPage', 'SettingsPage']
 let started = false
 export function prefetchPages() {
   if (started || typeof window === 'undefined') return undefined

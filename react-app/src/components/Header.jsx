@@ -1,4 +1,5 @@
 import { usePhoneBar } from './native'
+import { KINDS, kindPath } from '../utils/otherKinds'
 import { loanLabel } from '../utils/moneyLent'
 import { useMemo, useState, useRef, useEffect } from 'react'
 import { Sun, Moon, Users, ChevronDown, Check, LogOut, ChevronRight, ChevronLeft, Bell, TrendingDown, Scale, X, Settings as SettingsIcon, Eye, EyeOff, CircleAlert, Lightbulb, ShieldCheck, MessageSquareText, Smile } from 'lucide-react'
@@ -146,7 +147,7 @@ const DIALOG_TITLES = { buyopp: 'Funds below their high', rebalance: 'Rebalance 
 // phone: the pages a bottom tab or a top tab opens (no Back button there)
 const TAB_PATHS = ['/dashboard', '/investments/mutual-funds', '/investments/funds', '/investments/stocks', '/goals', '/more']
 const TITLES = [
-  ['/dashboard', 'Home'], ['/action-items', 'Action Items'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/other', 'Other Investments'],
+  ['/dashboard', 'Home'], ['/action-items', 'Action Items'], ['/investments/mutual-funds', 'Mutual Funds'], ['/investments/stocks', 'Stocks'], ['/investments/import-statement', 'Import statement'], ['/investments/import-epf', 'Import EPF passbook'], ['/investments/all', 'All investments'], ['/investments/other', 'All investments'], ...KINDS.map((k) => [kindPath(k.key), k.name]),
   ['/accounts', 'Members & accounts'], ['/accounts/insurance', 'Insurance'], ['/accounts/loans', 'Loans'], ['/accounts/budget', 'Income & expenses'], ['/accounts/safety', 'Safety plan'], ['/goals', 'Goals'], ['/more', 'More'], ['/reminders', 'Reminders'], ['/settings', 'Settings'], ['/investments/funds', 'All Funds'], ['/reports', 'Reports'], ['/need-money', 'Need money'], ['/retirement-buckets', 'Retirement Buckets'], ['/import', 'Import Statement'], ['/admin/paper', 'Stock rule'], ['/admin/fund-rule', 'Fund rule'], ['/momentum-trade', 'Momentum trade'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback'],
   ['/health-check', 'Financial Checkup'], ['/check', '3-month check'], ['/about', 'About'],
 ]

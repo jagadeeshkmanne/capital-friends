@@ -1,0 +1,21 @@
+/* the row of icons on top of the investment pages. Its box keeps its height, so nothing jumps when the row turns slim */
+.iv-mark { display: block; height: 1px; margin-bottom: -1px }
+.iv-w { position: sticky; top: 0; z-index: 20; min-height: 86px; margin-bottom: 14px; pointer-events: none }
+.iv { pointer-events: auto; display: flex; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card); overflow-x: auto; scrollbar-width: none; position: relative }
+.iv::-webkit-scrollbar { display: none }
+.iv-it { flex: 1 0 84px; max-width: 128px; display: grid; justify-items: center; gap: 5px; padding: 7px 4px 6px; border-radius: 11px; font: inherit; color: var(--text-muted); cursor: pointer }
+.iv-it i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); transition: background .15s, color .15s }
+.iv-it span { font-size: 12px; font-weight: 500; line-height: 1.2; white-space: nowrap }
+.iv-it:hover { background: var(--bg-hover); color: var(--text-primary) }
+.iv-it.on { background: color-mix(in srgb, var(--c) 13%, transparent); color: var(--text-primary) } .iv-it.on span { font-weight: 600 } .iv-it.on i { background: var(--c); color: #0f1629 }
+.iv-it.add i { border: 1.5px dashed var(--border-input); background: transparent }
+.iv-it:focus-visible { outline: 2px solid #00b386; outline-offset: -2px }
+[data-theme="light"] .iv-it i { color: color-mix(in srgb, var(--c) 60%, #0f172a) } [data-theme="light"] .iv-it.on i { color: #0f172a }
+/* a phone: edge to edge under the app bar, sliding sideways */
+.cf-phone .iv-w { margin: -8px -16px 12px } .cf-phone .iv { padding: 8px 12px; border-width: 0 0 1px; border-radius: 0 } .cf-phone .iv-it { flex: 0 0 auto; min-width: 66px; padding-inline: 5px } .cf-phone .iv-it i { width: 38px; height: 38px } .cf-phone .iv-it span { font-size: 11.5px }
+/* scrolled: one slim line, icon and name side by side */
+.iv-w.slim .iv { padding: 5px 6px; border-radius: 0 0 14px 14px; border-top-color: transparent; box-shadow: 0 12px 22px -12px rgba(0, 0, 0, .55) }
+.iv-w.slim .iv-it { flex: 1 0 auto; max-width: none; min-width: 0; grid-auto-flow: column; align-items: center; justify-content: center; gap: 7px; padding: 4px 10px } .iv-w.slim .iv-it i { width: 26px; height: 26px; border-radius: 8px } .iv-w.slim .iv-it i svg { width: 15px; height: 15px } .iv-w.slim .iv-it span { font-size: 12.5px }
+.cf-phone .iv-w.slim .iv { padding: 5px 10px; border-radius: 0 } .cf-phone .iv-w.slim .iv-it { flex: 0 0 auto }
+/* a phone's own tabs (Portfolios, Funds …) stay just under it */
+.cf-phone-content .iv-w ~ * .cf-top-tabs-wrap, .cf-phone-content .iv-w ~ .cf-top-tabs-wrap { top: 44px }

@@ -333,6 +333,7 @@ export const deleteLiability = (liabilityId) => callAPI('liability:delete', { li
 // Other Investments
 export const getOtherInvestments = () => callAPI('otherinv:list')
 export const createOtherInvestment = (data) => callAPI('otherinv:create', data)
+export const getNpsSchemes = () => callAPI('nps:schemes')
 export const updateOtherInvestment = (data) => callAPI('otherinv:update', data)
 export const deleteOtherInvestment = (investmentId) => callAPI('otherinv:delete', { investmentId })
 
