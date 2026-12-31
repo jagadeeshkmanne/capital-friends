@@ -502,24 +502,30 @@ ion-footer.mf-subf > .mf-page { padding: 10px 16px calc(env(safe-area-inset-bott
 .mf-kc em { font-style: normal; font-size: 12px; color: var(--text-dim) } .mf-kc svg { flex: none; color: var(--text-muted) }
 .mf-kc:hover { border-color: var(--text-dim) }
 .mf-kc.on, .mf-kc.open { color: var(--text-primary); background: rgba(0, 179, 134, .14); border-color: var(--mf-btn) } .mf-kc.on svg { color: var(--text-secondary) }
-.mf-kc b { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 600; color: #fff; background: var(--mf-btn) }
+/* a type with only some of its sub-types: the type in bold, then which; its × is a button of its own */
+.mf-kc.two { padding: 0; gap: 0; cursor: default } .mf-kc.two button { display: inline-flex; align-items: center; height: 100%; color: inherit } .mf-kc.two button:first-child { gap: 6px; padding: 0 4px 0 13px; color: var(--text-secondary) } .mf-kc.two button:last-child { padding: 0 11px 0 5px } .mf-kc.two b { font-weight: 600; color: var(--text-primary) }
 .mf-kc.open svg { transform: rotate(180deg) }
 .mf-kc:focus-visible { outline: 2px solid var(--mf-btn); outline-offset: 1px }
 .mf-filt .clr { flex: none; margin-left: auto; padding: 0 4px; font-size: 13px; white-space: nowrap }
 .mf-tools:has(.mf-filt) .mf-srch { flex: 0 6 300px; min-width: 170px } .mf-tools:has(.mf-filt) .mf-count { flex: none; margin-right: 10px }
 @container mfp (max-width: 860px) { .mf-tools:has(.mf-filt) { flex-wrap: wrap } .mf-tools:has(.mf-filt) .mf-srch { flex: 1 1 200px } .mf-tools:has(.mf-filt) .mf-count { flex: 1 1 auto; margin: 0 } .mf-filt { order: 3; flex: 1 1 100% } .mf-qp { flex: 1 1 auto } }
-@container mfp (max-width: 480px) { .mf-filt, .mf-qp { gap: 6px } .mf-filt .dv { display: none } .mf-filt .mf-kc { padding: 0 11px } }
-/* the Category list: a type, then its sub-types; a tick on what is picked */
+@container mfp (max-width: 480px) { .mf-filt, .mf-qp { gap: 6px } .mf-filt .dv { display: none } .mf-filt .mf-kc { padding: 0 11px } .mf-filt .mf-kc.two { padding: 0 } }
+/* the Category panel: main types on the left (their icon, and how many of their sub-types are picked), the sub-types of the one tapped on the right as tick boxes */
 .mf-catw { position: relative; flex: none }
-.mf-catm { position: absolute; left: 0; top: 42px; z-index: 30; width: 268px; border-radius: 16px; background: var(--bg-dropdown); border: 1px solid var(--border-input); box-shadow: 0 16px 40px rgba(0, 0, 0, .45) }
-.mf-cls { padding: 6px; min-height: 176px; max-height: 336px; overflow-y: auto }
-.mf-cl { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 6px 8px 6px 12px; border-radius: 10px; font-size: 14px; text-align: left; color: var(--text-secondary) }
-.mf-cl:hover { background: var(--bg-hover) } .mf-cl > span { flex: 1; min-width: 0 } .mf-cl em { flex: none; font-style: normal; font-size: 12.5px; color: var(--text-dim) } .mf-cl i { flex: none; display: grid; place-items: center; width: 18px; color: var(--text-dim) }
-.mf-cl small { display: block; margin-top: 1px; font-size: 12px; color: var(--mf-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.mf-cl.on { color: var(--text-primary); font-weight: 500 } .mf-cl.on small { font-weight: 400 } .mf-cl.on i { color: var(--mf-accent) }
-.mf-clb { display: flex; align-items: center; gap: 10px; width: 100%; height: 48px; padding: 0 16px; font-size: 14.5px; font-weight: 600; color: var(--text-primary); border-bottom: 1px solid var(--border) } .mf-clb svg { color: var(--text-muted) }
-.mf-clf { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 12px 18px; border-top: 1px solid var(--border) } .mf-clf .mf-btn { height: 38px } .mf-clf .mf-lnk:disabled { opacity: .4 }
-.mf-sheet .mf-cl { min-height: 50px; font-size: 15.5px } .mf-sheet .mf-cls { padding: 4px 0; min-height: 240px; max-height: 52vh } .mf-sheet .mf-clb { padding: 0 8px } .mf-sheet .mf-clf { padding: 12px 8px 4px } .mf-sheet .mf-clf .mf-btn { height: 46px; padding-inline: 26px }
+.mf-catm { position: absolute; left: 0; top: 42px; z-index: 30; width: 428px; border-radius: 16px; overflow: hidden; background: var(--bg-dropdown); border: 1px solid var(--border-input); box-shadow: 0 16px 40px rgba(0, 0, 0, .45) }
+.mf-cat2 { display: grid; grid-template-columns: 178px minmax(0, 1fr) }
+.mf-cll { background: var(--bg-inset); padding: 8px 0 }
+.mf-cm { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 4px 10px 4px 11px; font-size: 14px; font-weight: 500; text-align: left; color: var(--text-secondary); border-left: 3px solid transparent }
+.mf-cm:hover { color: var(--text-primary) } .mf-cm.at { background: var(--bg-dropdown); color: var(--text-primary); font-weight: 600; border-left-color: var(--mf-btn) } .mf-cm > span { flex: 1; min-width: 0 }
+.mf-cm i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px } .mf-cm em { flex: none; display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; font-style: normal; font-size: 11px; font-weight: 600; color: #fff; background: var(--mf-btn) }
+.mf-clr { display: grid; align-content: start; gap: 5px; padding: 9px; max-height: 330px; overflow-y: auto }
+.mf-cl { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 4px 8px 4px 10px; border-radius: 10px; font-size: 13.5px; text-align: left; color: var(--text-secondary); background: rgba(148, 163, 184, .08); border: 1px solid transparent }
+.mf-cl:hover { border-color: var(--border-input) } .mf-cl.on { color: var(--text-primary); background: rgba(0, 179, 134, .17); border-color: rgba(0, 179, 134, .5) } .mf-cl > span { flex: 1; min-width: 0 }
+.mf-cl i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--text-dim); color: #fff } .mf-cl.on i, .mf-cl.part i { background: var(--mf-btn); border-color: var(--mf-btn) }
+.mf-cl em { flex: none; display: grid; place-items: center; min-width: 20px; height: 19px; padding: 0 6px; border-radius: 10px; font-style: normal; font-size: 11.5px; color: var(--text-muted); background: rgba(148, 163, 184, .14) }
+.mf-clf { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-top: 1px solid var(--border) } .mf-clf .mf-btn { height: 36px } .mf-clf .mf-lnk:disabled { opacity: .4 }
+.mf-sheet .mf-cat2 { grid-template-columns: 40% minmax(0, 1fr); min-height: 250px; margin-inline: -4px; border-radius: 14px; overflow: hidden; border: 1px solid var(--border) } .mf-sheet .mf-cm { min-height: 50px; gap: 8px; padding-inline: 7px 8px; font-size: 14px } .mf-sheet .mf-cm.at { background: transparent } .mf-sheet .mf-cl { min-height: 44px; font-size: 14.5px } .mf-sheet .mf-cl i { width: 20px; height: 20px } .mf-sheet .mf-clr { max-height: 50vh; padding: 8px }
+.mf-sheet .mf-clf { padding: 12px 4px 4px; border-top: 0 } .mf-sheet .mf-clf .mf-btn { height: 46px; padding-inline: 26px }
 .mf-page.mf-addtx { display: grid; gap: 10px; padding-bottom: 0 } .mf-addtx .mf-seg { justify-self: start } .mf-addtx .mf-seg button { min-width: 92px } .mf-addtx .mf-seg button:disabled { opacity: .4 } .mf-addtx .mf-hint { margin: 0; font-size: 12.5px; color: var(--text-muted) }
 .mf-ks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 12px; margin-top: 12px; padding: 12px 16px }
 .mf-ks small { display: block; font-size: 11.5px; color: var(--text-muted); white-space: nowrap } .mf-ks b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap }

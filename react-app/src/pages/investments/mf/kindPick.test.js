@@ -5,7 +5,8 @@ const funds = [['A', 'Equity', 'Flexi Cap'], ['B', 'Equity', 'Mid Cap'], ['C', '
   .map(([name, type, sub]) => ({ name, kind: type ? { type, sub } : { known: false } }))
 const at = (q) => pickedKind(funds, new URLSearchParams(q))
 const names = (cur) => funds.filter(cur.keep).map((f) => f.name).join('')
-const taps = (...list) => { let pick = new Map(); for (const [t, s] of list) pick = tapKind(pick, t, s); return at(Object.fromEntries(Object.entries(kindParams(pick)).filter(([, v]) => v))) }
+const subsOf = (t) => [...new Set(funds.filter((f) => f.kind.type === t).map((f) => f.kind.sub))]
+const taps = (...list) => { let pick = new Map(); for (const [t, s] of list) pick = tapKind(pick, t, s, subsOf(t)); return at(Object.fromEntries(Object.entries(kindParams(pick)).filter(([, v]) => v))) }
 
 describe('the Filter: several types and sub-types together', () => {
   it('nothing picked: every fund', () => { expect(names(at(''))).toBe('ABCDEFGX'); expect(at('').n).toBe(0) })
@@ -15,8 +16,10 @@ describe('the Filter: several types and sub-types together', () => {
     expect(taps(['Hybrid'], ['Equity', 'Flexi Cap'], ['Equity', 'Mid Cap']).n).toBe(3)
   })
   it('a sub-type of the same name in another type is not taken along', () => { expect(names(taps(['Debt', 'Index']))).toBe('G') })
-  it('the first sub-type narrows a type that is on; the last one off takes the type off', () => {
-    expect(names(taps(['Equity'], ['Equity', 'Index']))).toBe('C')
+  it('a whole type has every sub-type ticked: a tap takes that one out, the others stay; the last one off takes the type off', () => {
+    expect(names(taps(['Equity'], ['Equity', 'Index']))).toBe('AB')
+    expect(names(taps(['Equity'], ['Equity', 'Index'], ['Equity', 'Index']))).toBe('ABC'); expect(taps(['Equity'], ['Equity', 'Index'], ['Equity', 'Index']).n).toBe(1)
+    expect(names(taps(['Hybrid'], ['Hybrid', 'Aggressive Hybrid'], ['Hybrid', 'Balanced Advantage'], ['Debt']))).toBe('DG')
     expect(names(taps(['Equity', 'Index'], ['Equity', 'Index'], ['Debt']))).toBe('DG')
     expect(names(taps(['Equity'], ['Equity']))).toBe('ABCDEFGX')
   })

@@ -111,13 +111,14 @@ const kindsHeld = (items) => {
   for (const { kind } of items) if (kind?.type) { if (!m.has(kind.type)) m.set(kind.type, new Set()); if (kind.sub) m.get(kind.type).add(kind.sub) }
   return m
 }
-/** One tap in the Filter. A type: all of it, or off again. A sub-type: the first one narrows its type to it, the next ones add to it. */
-export function tapKind(pick, type, sub) {
-  const next = new Map([...pick].map(([t, subs]) => [t, new Set(subs)])), subs = next.get(type)
-  if (!sub) { if (subs && !subs.size) next.delete(type); else next.set(type, new Set()) }
-  else if (!subs?.size) next.set(type, new Set([sub]))
-  else if (!subs.delete(sub)) subs.add(sub)
-  else if (!subs.size) next.delete(type)
+/** One tap in the filter. A type: all of it, or off again. A sub-type: on or off; when its whole type is on, every sub-type is
+ *  ticked, so a tap takes that one out and the others stay (all: the sub-types of the type that are held). */
+export function tapKind(pick, type, sub, all = []) {
+  const next = new Map([...pick].map(([t, subs]) => [t, new Set(subs)])), had = next.get(type)
+  if (!sub) { if (had && !had.size) next.delete(type); else next.set(type, new Set()); return next }
+  const subs = had && !had.size ? new Set(all) : had || new Set()
+  if (!subs.delete(sub)) subs.add(sub)
+  if (subs.size) next.set(type, subs); else next.delete(type)
   return next
 }
 /** the picked kinds as they are kept in the page's address */
