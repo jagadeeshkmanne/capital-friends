@@ -295,11 +295,19 @@ var CFDeposits = (() => {
   ];
   var PPF_MAX = 15e4;
   var PPF_MIN = 500;
-  var rateOn = (month) => {
-    let r = PPF_RATES[0][1];
-    for (const [from, x] of PPF_RATES) if (from <= month) r = x;
+  var rateOn = (month, own = []) => {
+    let r = PPF_RATES[0][1], at = "";
+    for (const [from, x] of PPF_RATES) if (from <= month) {
+      r = x;
+      at = from;
+    }
+    for (const [from, x] of own) if (from <= month && from >= at) {
+      r = x;
+      at = from;
+    }
     return r;
   };
+  var ratesOf = (raw) => (Array.isArray(raw) ? raw : []).map((x) => [String((x == null ? void 0 : x[0]) || ""), Number(x == null ? void 0 : x[1])]).filter(([m, r]) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && r > 0 && r <= 20).sort((a, b) => a[0] < b[0] ? -1 : 1);
   var two3 = (n) => String(n).padStart(2, "0");
   var num2 = (v) => Number(v) || 0;
   var ymd2 = (d) => `${d.getFullYear()}-${two3(d.getMonth() + 1)}-${two3(d.getDate())}`;
@@ -333,11 +341,12 @@ var CFDeposits = (() => {
       paid: addPaid(readPaid(d), g.paid.filter((x) => x.d < stop)).filter((x) => !base || x.d > yearEnd(base.fy)),
       going: g.going && g.going.next < stop ? g.going : null,
       bank: d.bankInterest && typeof d.bankInterest === "object" ? d.bankInterest : {},
+      rates: ratesOf(d.rates),
       extended: d.extended === "with" || d.extended === "without" ? d.extended : "",
       monthly: num2(d.monthlyContribution)
     };
   }
-  function yearOf(fy, open, rows, until) {
+  function yearOf(fy, open, rows, until, own) {
     let interest = 0, months = 0, k = 0, bal = open;
     for (let q = 0; q < 12; q++) {
       const y = q < 9 ? fy : fy + 1, m = (q + 3) % 12 + 1, key = `${y}-${two3(m)}`, end = `${key}-${two3(new Date(y, m, 0).getDate())}`;
@@ -348,7 +357,7 @@ var CFDeposits = (() => {
         low = Math.min(low, bal);
       }
       if (end > until) continue;
-      interest += Math.max(0, low) * rateOn(key) / 1200;
+      interest += Math.max(0, low) * rateOn(key, own) / 1200;
       months += 1;
     }
     return { interest, months, bal };
@@ -360,9 +369,9 @@ var CFDeposits = (() => {
     const paid = t.paid.filter((x) => x.d <= today), thisFy = fyOf(today), fy0 = fyOf(t.opened), years = [];
     let open = t.base ? t.base.v : 0;
     for (let fy = t.base ? t.base.fy + 1 : Math.min(fy0, fyOf(paid[0].d)); fy <= thisFy; fy++) {
-      const rows = paid.filter((x) => fyOf(x.d) === fy), done = yearEnd(fy) <= today, w = yearOf(fy, open, rows, today), own = num2(t.bank[fy]);
-      const interest = done ? own > 0 ? own : Math.round(w.interest) : w.interest, put2 = rows.reduce((s, x) => s + Math.max(0, x.a), 0), out = rows.reduce((s, x) => s + Math.max(0, -x.a), 0);
-      years.push({ fy, open, put: put2, out, interest, worked: Math.round(w.interest), bank: done && own > 0, months: w.months, close: w.bal + (done ? interest : 0), now: !done, over: fy >= 2014 && put2 > PPF_MAX });
+      const rows = paid.filter((x) => fyOf(x.d) === fy), done = yearEnd(fy) <= today, w = yearOf(fy, open, rows, today, t.rates), own = num2(t.bank[fy]);
+      const interest = done ? own > 0 ? own : Math.round(w.interest + 4e-8) : w.interest, put2 = rows.reduce((s, x) => s + Math.max(0, x.a), 0), out = rows.reduce((s, x) => s + Math.max(0, -x.a), 0);
+      years.push({ fy, open, put: put2, out, interest, worked: Math.round(w.interest + 4e-8), bank: done && own > 0, months: w.months, close: w.bal + (done ? interest : 0), now: !done, over: fy >= 2014 && put2 > PPF_MAX });
       open = w.bal + (done ? interest : 0);
     }
     const last = years[years.length - 1] || null, live = !!(last == null ? void 0 : last.now), soFar = live ? last.interest : 0, book = last ? last.close : t.base.v, value = book + soFar;
@@ -393,9 +402,10 @@ var CFDeposits = (() => {
       return (12 - (m + 8) % 12 - (k > 5 ? 1 : 0)) / 12;
     };
     const mine = lastPut ? paid.filter((x) => x.a > 0 && fyOf(x.d) === lastPut.fy) : [], weight = mine.length ? mine.reduce((s, x) => s + x.a * earns(x.d), 0) / mine.reduce((s, x) => s + x.a, 0) : 6.5 / 12;
-    const r = rateOn(today.slice(0, 7)) / 100;
+    const rate = rateOn(today.slice(0, 7), t.rates), later = rateOn("9999-12", t.rates), r = later / 100;
     const share = (a, b) => Math.min(1, Math.max(0, (Date.parse(today) - Date.parse(a)) / (Date.parse(b) - Date.parse(a))));
-    let atEnd = value + (live ? book * r * (12 - last.months) / 12 : 0);
+    let atEnd = value;
+    if (live) for (let q = last.months; q < 12; q++) atEnd += book * rateOn(`${q < 9 ? thisFy : thisFy + 1}-${two3((q + 3) % 12 + 1)}`, t.rates) / 1200;
     for (let fy = thisFy + 1; fy < fyOf(next); fy++) atEnd = atEnd * (1 + r) + each * (1 + r * weight);
     return {
       ok: true,
@@ -407,7 +417,7 @@ var CFDeposits = (() => {
       put,
       earned: put == null ? value - t.base.v - sum : value - put,
       years,
-      rate: r * 100,
+      rate,
       opened: t.opened,
       matures: end,
       partFrom: part,
@@ -421,7 +431,7 @@ var CFDeposits = (() => {
       thisYear: { fy: thisFy, put: nowRow.put, left: Math.max(0, PPF_MAX - nowRow.put), min: nowRow.put >= PPF_MIN, closed: matured && t.extended !== "with" },
       take,
       loan: lend != null ? Math.floor(lend / 4) : 0,
-      ahead: { each, atEnd: Math.round(atEnd) },
+      ahead: { each, atEnd: Math.round(atEnd), rate: later },
       xirr: paidReturn(t.base ? [{ d: yearEnd(t.base.fy), a: t.base.v }, ...paid] : paid, value, now),
       since: t.base ? yearEnd(t.base.fy) : ""
     };

@@ -43,7 +43,7 @@ function row(i, { metals, loans, now, npsRows }) {
   return {
     i, id: i.investmentId, kind, type, name: i.investmentName || type, who: i.familyMemberId || '', whoName: i.familyMemberName || '',
     value, invested, profit: self ? dep.earned : p ? p.earned : value - invested, noCost: !(put > 1), live: live > 0 || self || !!p, dep, ppf, paid, xirr: p ? p.xirr : paid.length ? paidReturn(paid, value, now) : epf ? epfReturn([epf])?.rate ?? null : null,
-    rate: num(dyn.interestRate) || (official ? OFFICIAL_RATES[official] : 0), rateOfficial: !num(dyn.interestRate) && !!official,
+    rate: p ? p.rate : num(dyn.interestRate) || (official ? OFFICIAL_RATES[official] : 0), rateOfficial: p ? !p.t.rates.length : !num(dyn.interestRate) && !!official,
     nps, epf, units: num(dyn.units), isin: String(dyn.isin || ''), payout: String(dyn.payout || ''), back, income,
     monthly: num(dyn.monthlyContribution), matures, days: matures ? daysTo(matures, now) : null,
     grams: num(dyn.weightGrams), purity: String(dyn.purity || ''), loan: linked.reduce((s, l) => s + num(l.outstandingBalance), 0), loans: linked,

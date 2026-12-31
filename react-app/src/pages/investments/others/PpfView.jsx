@@ -26,7 +26,7 @@ export function PpfDetail({ r, edit, onPaidOut }) {
       <div className="dp">
         <div className="dp-e n"><span><small>{p.matured ? `${nth(p.block.n)[0].toUpperCase()}${nth(p.block.n).slice(1)} 5 years from` : 'Opened'}</small><b>{day(p.matured ? p.block.from : p.opened)}</b></span><span><small>{p.matured ? 'They end on' : 'Matures'}</small><b>{day(p.next)}</b></span></div>
         <div className="dp-b" role="img" aria-label={`${Math.round(at * 100)}% of its time has passed`}><i style={{ width: `${at * 100}%` }} />{!p.matured && <u style={{ left: `${mark}%` }} title={`Part of it can be taken out from ${day(p.partFrom)}`} />}<em style={{ left: `${here}%` }}>Today</em></div>
-        <p className="n">{left(p.daysLeft)}{p.ahead.atEnd > 0 && <> · about <b>{inr(p.ahead.atEnd)}</b> by then, at {p.ahead.each > 0 ? `${inr(p.ahead.each)} a year and ` : ''}{p.rate}%</>}{p.matured && p.t.extended ? ` · ${p.t.extended === 'with' ? 'with deposits' : 'without deposits'}` : ''}</p>
+        <p className="n">{left(p.daysLeft)}{p.ahead.atEnd > 0 && <> · about <b>{inr(p.ahead.atEnd)}</b> by then, at {p.ahead.each > 0 ? `${inr(p.ahead.each)} a year and ` : ''}{p.ahead.rate}%</>}{p.matured && p.t.extended ? ` · ${p.t.extended === 'with' ? 'with deposits' : 'without deposits'}` : ''}</p>
         {p.t.going && <p className="dp-n n"><Repeat size={15} />{inr(p.t.going.a)} {EVERY[p.t.going.every]} goes in by itself · next on {day(p.t.going.next)}</p>}
         {!p.matured && <p className="pp-k"><i />Part of it can be taken out {p.thisYear.fy >= Number(p.partFrom.slice(0, 4)) ? 'since' : 'from'} {day(p.partFrom)}</p>}
         {p.matured && !p.t.extended && <div className="dp-m"><span><b>Matured on {day(p.matures)}.</b> Did you extend it for 5 years?{p.formBy ? ` The form to go on with deposits is taken until ${day(p.formBy)}.` : ''}</span><button type="button" onClick={() => pick('with')}><CirclePlus size={14} />With deposits</button><button type="button" onClick={() => pick('without')}><CircleSlash size={14} />Without</button><button type="button" onClick={() => onPaidOut(r.i)}><Banknote size={14} />Paid out</button></div>}
@@ -42,7 +42,7 @@ export function PpfDetail({ r, edit, onPaidOut }) {
       </div></div>
       {short.length > 0 && <p className="ep-bad pp-w"><AlertTriangle size={14} /><span><b>Less than ₹500 in {spans(short)}.</b> Did you put money in? Add it. If not, the account stops until ₹500 and a ₹50 fee are paid for each such year.</span></p>}
       {over.length > 0 && <p className="ep-bad pp-w"><AlertTriangle size={14} /><span><b>More than ₹1.5 lakh in {spans(over)}.</b> The part above it earns no interest. Check these deposits.</span></p>}
-      <p className="np-f">Interest is worked out every month on the lowest balance after the 5th, at the government’s rate, and added on 31 March. Money put in by the 5th earns that month too.</p>
+      <p className="np-f">Interest is worked out every month on the lowest balance after the 5th, at the government’s rate{p.t.rates.length > 0 && `, and at the one you typed (${p.t.rates.map(([m, r]) => `${r}% from ${day(`${m}-01`).slice(2)}`).join(', ')})`}, and added on 31 March. Money put in by the 5th earns that month too.</p>
     </section>
   )
 }

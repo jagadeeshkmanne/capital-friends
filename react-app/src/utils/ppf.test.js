@@ -1,7 +1,7 @@
 // PPF worked out from its deposits (ppf.js). The figures are the scheme's rules by hand; 4,000 random accounts were also compared
 // with a separate day-by-day calculation (all the same to the paisa).
 import { describe, it, expect } from 'vitest'
-import { ppfOn, withPpfToday, rateOn, maturesOn, partFrom, fyOf, isoDay, isPpfType, PPF_RATES } from './ppf'
+import { ppfOn, withPpfToday, rateOn, ratesOf, addRate, quarterOf, maturesOn, partFrom, fyOf, isoDay, isPpfType, PPF_RATES } from './ppf'
 import { OFFICIAL_RATES } from './fixedIncome'
 
 const NOW = new Date(2027, 0, 10), acc = (dynamicFields, x = {}) => ({ investmentId: 'I', investmentType: 'PPF', status: 'Active', currentValue: 5, investedAmount: 3, dynamicFields, ...x })
@@ -13,7 +13,13 @@ describe('ppf', () => {
     expect(fyOf('2026-03-31')).toBe(2025); expect(fyOf('2026-04-01')).toBe(2026); expect(isoDay('15/06/2012')).toBe('2012-06-15'); expect(isoDay('soon')).toBe('')
   })
   it('the rate of each quarter, and the app’s official rate is the newest', () => {
-    expect(['2011-11', '2011-12', '2016-09', '2016-10', '2020-03', '2020-04', '2026-12'].map(rateOn)).toEqual([8, 8.6, 8.1, 8, 7.9, 7.1, 7.1]); expect(OFFICIAL_RATES.PPF).toBe(PPF_RATES[PPF_RATES.length - 1][1])
+    expect(['2011-11', '2011-12', '2016-09', '2016-10', '2020-03', '2020-04', '2026-12'].map((m) => rateOn(m))).toEqual([8, 8.6, 8.1, 8, 7.9, 7.1, 7.1]); expect(OFFICIAL_RATES.PPF).toBe(PPF_RATES[PPF_RATES.length - 1][1])
+  })
+  it('a rate the family types holds from its month, until a newer one', () => {
+    const own = [['2027-04', 7.5]]; expect(['2027-03', '2027-04', '2030-01'].map((m) => rateOn(m, own))).toEqual([7.1, 7.5, 7.5]); expect(rateOn('2018-02', [['2017-08', 9]])).toBe(7.6)   // the government's next one came after it
+    expect(addRate(own, '2027-04', 7.4)).toEqual([['2027-04', 7.4]]); expect(addRate(own, '2027-04', 7.1)).toEqual([]); expect(addRate(own, '2028-01', 7.2)).toEqual([['2027-04', 7.5], ['2028-01', 7.2]]); expect(ratesOf([['2027-13', 7], ['soon', 7], ['2027-04', 0], ['2027-01', '7.3'], null])).toEqual([['2027-01', 7.3]]); expect(['2027-01-01', '2027-03-31', '2027-12-05'].map(quarterOf)).toEqual(['2027-01', '2027-01', '2027-10'])
+    const d = { openedOn: '2020-04-05', base: { fy: 2025, v: 1200000 } }, of = (rates, now) => ppfOn(acc({ ...d, rates }), now), end = new Date(2027, 11, 31)
+    expect(of([['2027-10', 8]], end).soFar - of([], end).soFar).toBeCloseTo((of([], end).book * 0.9 * 3) / 1200, 6); expect(of([['2027-10', 8]], end)).toMatchObject({ rate: 8, ahead: { rate: 8 } }); expect(of([['2027-10', 8]], NOW)).toMatchObject({ rate: 7.1, ahead: { rate: 8 } })
   })
   it('a deposit by the 5th earns that month, one after it does not', () => {
     const of = (d) => ppfOn(acc({ openedOn: '2026-04-01', paid: [['2026-04-01', 1000], [d, 99000]] }), new Date(2026, 4, 31)).soFar
@@ -29,7 +35,7 @@ describe('ppf', () => {
   })
   it('from a passbook balance: nine months at 7.1%, and what it comes to', () => {
     const p = ppfOn(acc({ openedOn: '2015-06-15', base: { fy: 2025, v: 1000000, put: 700000 }, paid: [['2026-03-20', 9999], ['2026-04-03', 150000]] }), NOW)   // the one before that day is in the balance already
-    expect(p.value).toBeCloseTo(1211237.5, 2); expect(p.put).toBe(850000); expect(p.ahead).toEqual({ each: 150000, atEnd: 2334819 }); expect(p.take).toEqual({ amount: null, say: 'half', needs: 2022 }); expect(p.since).toBe('2026-03-31')
+    expect(p.value).toBeCloseTo(1211237.5, 2); expect(p.put).toBe(850000); expect(p.ahead).toEqual({ each: 150000, atEnd: 2334819, rate: 7.1 }); expect(p.take).toEqual({ amount: null, say: 'half', needs: 2022 }); expect(p.since).toBe('2026-03-31')
   })
   it('the bank’s own interest of a year replaces ours, and the next years follow it', () => {
     const a = ppfOn(acc({ openedOn: '2016-04-05', paid: yearly(2016, 2026), bankInterest: { 2016: 12500 } }), NOW); expect(a.years[0]).toMatchObject({ interest: 12500, worked: 12075, bank: true, close: 162500 }); expect(a.book).toBeGreaterThan(2400310)
