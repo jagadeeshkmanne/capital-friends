@@ -15,6 +15,8 @@ import Payments from './Payments'
 import { readPaid, packPaid, paidSum } from '../../utils/payments'
 import BondForm from './BondForm'
 import GoldBondForm from './GoldBondForm'
+import DepositForm from './DepositForm'
+import { isDepositType } from '../../utils/deposits'
 import { kindByKey, kindOf } from '../../utils/otherKinds'
 import { isBondType } from '../../utils/bondType'
 import { useNps } from '../../hooks/useNps'
@@ -271,6 +273,14 @@ export default function OtherInvestmentForm({ initial, onSave, onDelete, onCance
     <div className="space-y-4">
       <AskNote id={initial?.investmentId} />{types}
       <GoldBondForm initial={initial} member={form.familyMemberId} memberOptions={memberOptions} onSave={onSave} onDelete={onDelete} onCancel={onCancel} />
+    </div>
+  )
+
+  // a deposit: worked out from its amount, rate and dates
+  if (isDepositType(form.investmentType)) return (
+    <div className="space-y-4">
+      <AskNote id={initial?.investmentId} />{types}
+      <DepositForm key={/recurring/i.test(form.investmentType) ? 'rd' : 'fd'} type={form.investmentType} initial={initial} member={form.familyMemberId} memberOptions={memberOptions} onSave={onSave} onDelete={onDelete} onCancel={onCancel} />
     </div>
   )
 

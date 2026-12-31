@@ -11,6 +11,7 @@ import { KINDS, kindOf } from '../../../utils/otherKinds'
 import { npsHolding } from '../../../utils/nps'
 import { savedEpf, epfReturn } from '../../../utils/epf/passbook'
 import { readPaid, paidSum, paidReturn } from '../../../utils/payments'
+import { depositOn, isDepositType } from '../../../utils/deposits'
 
 const num = (v) => Number(v) || 0
 /** an investment's extra fields (kept as JSON text in the sheet, sometimes twice over) */
@@ -31,6 +32,7 @@ function row(i, { metals, loans, now, npsRows }) {
   // NPS kept by its units: the price list the page shows (the server does the same for everyone else)
   const nps = kind === 'nps' && npsRows && Array.isArray(dyn.schemes) && dyn.schemes.length ? npsHolding(dyn.schemes, npsRows) : null, units = nps?.total || 0
   const live = metalLiveValue(type, dyn, metals) || units, value = live > 0 ? live : num(i.currentValue)
+  const dep = kind === 'deposits' && isDepositType(type) ? depositOn(i, now) : null, self = !!dep?.ok && !dep.t.byHand && dep.started   // worked out from its terms
   const epf = kind === 'epf' ? savedEpf(dyn) : null, paid = readPaid(dyn), put = paid.length ? paidSum(paid) : num(i.investedAmount), invested = put > 1 ? put : value
   const linked = String(i.linkedLiabilityId || '').split(',').map((x) => loans[x.trim()]).filter(Boolean)
   const official = OFFICIAL.find(([re]) => re.test(type))?.[1], matures = dateOf(dyn.maturityDate)
@@ -38,12 +40,12 @@ function row(i, { metals, loans, now, npsRows }) {
   const back = kind === 'bonds' ? num(dyn.faceValue) * num(dyn.units) : 0, income = kind === 'bonds' ? ((back || value) * num(dyn.interestRate)) / 100 : 0
   return {
     i, id: i.investmentId, kind, type, name: i.investmentName || type, who: i.familyMemberId || '', whoName: i.familyMemberName || '',
-    value, invested, profit: value - invested, noCost: !(put > 1), live: live > 0, paid, xirr: paid.length ? paidReturn(paid, value, now) : epf ? epfReturn([epf])?.rate ?? null : null,
+    value, invested, profit: self ? dep.earned : value - invested, noCost: !(put > 1), live: live > 0 || self, dep, paid, xirr: paid.length ? paidReturn(paid, value, now) : epf ? epfReturn([epf])?.rate ?? null : null,
     rate: num(dyn.interestRate) || (official ? OFFICIAL_RATES[official] : 0), rateOfficial: !num(dyn.interestRate) && !!official,
     nps, epf, units: num(dyn.units), isin: String(dyn.isin || ''), payout: String(dyn.payout || ''), back, income,
     monthly: num(dyn.monthlyContribution), matures, days: matures ? daysTo(matures, now) : null,
     grams: num(dyn.weightGrams), purity: String(dyn.purity || ''), loan: linked.reduce((s, l) => s + num(l.outstandingBalance), 0), loans: linked,
-    months: live > 0 ? null : monthsOld(i, now), stale: isStale(i, undefined, now),
+    months: live > 0 || self ? null : monthsOld(i, now), stale: isStale(i, undefined, now),
   }
 }
 const sum = (list, k) => list.reduce((s, x) => s + x[k], 0)

@@ -12,6 +12,8 @@ import { addWordOf, byMember, inDays, schemesOf } from './model'
 import { NpsDetail, NpsSchemeList } from './NpsAccounts'
 import { EpfDetail, EpfMonths } from './EpfAccounts'
 import PaidRows from './PaidRows'
+import { DepositDetail, Instalments } from './DepositView'
+import { kindWord } from '../../../utils/deposits'
 import { epfReturn } from '../../../utils/epf/passbook'
 import { paidReturn } from '../../../utils/payments'
 
@@ -32,7 +34,7 @@ function Sum({ value, boxes, line = [], children }) {
   return (
     <div className="mf-card mf-sum">
       <div className="mf-vb"><span className="mf-lab">Current value<button type="button" onClick={toggleMask} aria-label={masked ? 'Show amounts' : 'Hide amounts'}>{masked ? <EyeOff size={14} /> : <Eye size={14} />}</button></span><div className="mf-big n">{inr(value)}</div></div>
-      <div className="mf-trio n">{boxes.map((b) => <div key={b.label} className="mf-pc3"><span>{b.label}</span><b className={b.tone || ''}>{b.value}</b><small className={b.subTone || 'mut'}>{b.sub || '\u00a0'}</small></div>)}</div>
+      <div className="mf-trio n">{boxes.map((b) => <div key={b.label} className="mf-pc3"><span>{b.label}</span><b className={`${b.tone || ''}${String(b.value).length > 9 ? ' lg' : ''}`}>{b.value}</b><small className={b.subTone || 'mut'}>{b.sub || '\u00a0'}</small></div>)}</div>
       {line.length > 0 && <div className="mf-kv n">{line.map((b) => <div key={b.label}><span>{b.label}</span><b className={b.tone || ''}>{b.value}</b></div>)}</div>}
       {children}
     </div>
@@ -108,12 +110,14 @@ function Past({ v, edit, mv, kind }) {
 // ── one kind, member by member ──
 const FACTS = {
   epf: [['xirr', 'XIRR'], ['rate', 'Rate'], ['monthly', 'Every month']], ppf: [['rate', 'Rate'], ['monthly', 'Every month'], ['matures', 'Matures']], nps: [['xirr', 'XIRR'], ['monthly', 'Every month']],
-  deposits: [['rate', 'Rate'], ['matures', 'Matures']], bonds: [['income', 'Interest'], ['matures', 'Matures'], ['back', 'You get back']], gold: [['grams', 'Weight'], ['matures', 'Matures']], property: [['loan', 'Loan left'], ['yours', 'Yours after it']],
+  deposits: [['yearly', 'Yearly return'], ['rate', 'Rate'], ['matures', 'Matures'], ['atEnd', 'At maturity']], bonds: [['income', 'Interest'], ['matures', 'Matures'], ['back', 'You get back']], gold: [['grams', 'Weight'], ['matures', 'Matures']], property: [['loan', 'Loan left'], ['yours', 'Yours after it']],
 }
 const PAID = { Monthly: 'paid monthly', Quarterly: 'paid every 3 months', 'Half-yearly': 'paid every 6 months', Yearly: 'paid yearly', 'At maturity': 'paid at maturity' }
 /** one fact of an investment: { v, s (under it), tone } or null */
 function fact(key, r, inr) {
-  if (key === 'rate') return r.rate > 0 ? { v: `${r.rate}%`, s: r.rateOfficial ? 'official' : 'a year' } : null
+  if (key === 'rate') return r.rate > 0 ? { v: `${r.rate}%`, s: r.dep?.ok ? kindWord(r.dep.t) : r.rateOfficial ? 'official' : 'a year' } : null
+  if (key === 'yearly') return !r.dep ? null : r.dep.ok ? { v: `${(r.dep.yearly * 100).toFixed(2)}%`, tone: 'up' } : { v: 'Add terms', tone: 'amb' }
+  if (key === 'atEnd') return r.dep?.ok ? { v: inr(r.dep.atEnd), s: r.dep.t.paidOut ? 'and its interest' : '' } : null
   if (key === 'xirr') return r.xirr != null ? { v: `${(r.xirr * 100).toFixed(1)}%`, s: 'a year', tone: tone(r.xirr) } : null
   if (key === 'income') return r.rate > 0 ? { v: `${r.rate}%`, s: `${inr(r.income)} a year`, s2: PAID[r.payout] || '' } : null
   if (key === 'back') return r.back > 0 ? { v: inr(r.back), s: 'at maturity' } : null
@@ -122,13 +126,13 @@ function fact(key, r, inr) {
   if (key === 'grams') return r.grams > 0 ? { v: `${r.grams} g`, s: r.purity } : null
   if (key === 'loan') return r.loan > 0 ? { v: inr(r.loan), s: r.loans.map((l) => l.liabilityType).join(', ') } : null
   if (key === 'yours') return r.loan > 0 ? { v: inr(r.value - r.loan) } : null
-  return r.live ? { v: 'Live', s: 'today’s rate', tone: 'up' } : r.months == null ? null : { v: r.months < 1 ? 'This month' : agoText(r.months), tone: r.stale ? 'amb' : '' }
+  return r.dep?.ok && r.live ? null : r.live ? { v: 'Live', s: 'today’s rate', tone: 'up' } : r.months == null ? null : { v: r.months < 1 ? 'This month' : agoText(r.months), tone: r.stale ? 'amb' : '' }
 }
 /** the top card of a kind: three boxes and a line under them */
 function topOf(k, d, inr, metals, nps) {
   const withPaid = d.rows.filter((r) => r.paid.length), paidRet = withPaid.length ? paidReturn(withPaid.flatMap((r) => r.paid), withPaid.reduce((s, r) => s + r.value, 0)) : null
   const books = d.rows.map((r) => r.epf).filter(Boolean), epf = books.length ? { you: books.reduce((s, a) => s + a.you, 0), employer: books.reduce((s, a) => s + a.employerShare, 0) } : null, ret = books.length ? epfReturn(books) : null
-  const add = (key) => d.rows.reduce((s, r) => s + (r[key] || 0), 0), next = nextToMature(d.rows), rates = [...new Set(d.rows.map((r) => r.rate).filter(Boolean))], noCost = d.rows.every((r) => r.noCost)
+  const deps = d.rows.filter((r) => r.dep?.ok && r.value > 0), add = (key) => d.rows.reduce((s, r) => s + (r[key] || 0), 0), next = nextToMature(d.rows), rates = [...new Set(d.rows.map((r) => r.rate).filter(Boolean))], noCost = d.rows.every((r) => r.noCost)
   const month = add('monthly'), grams = add('grams'), loan = add('loan'), income = add('income'), back = add('back')
   const gain = { label: earned(k.key), value: noCost ? '—' : inr(d.profit, 1), tone: noCost ? 'dim' : tone(d.profit), sub: noCost ? 'add what you put in' : pct(d.profit, d.invested), subTone: noCost ? 'mut' : tone(d.profit) }
   const mature = next && { label: 'Next to mature', value: dayText(next.matures), short: `${MON[next.matures.getMonth()]} ${next.matures.getFullYear()}`, sub: inDays(next.days), subTone: next.days <= 60 ? 'amb' : 'mut' }, monthly = month > 0 && { label: 'Every month', value: inr(month), sub: 'goes in' }
@@ -137,7 +141,7 @@ function topOf(k, d, inr, metals, nps) {
   const extra = {
     bonds: [income > 0 && { label: 'Interest a year', value: inr(income), sub: `${inr(income / 12)} a month` }, back > 0 && { label: 'You get back', value: inr(back), sub: 'at maturity' }, mature, rate],
     nps: [paidRet != null && { label: 'XIRR', value: `${(paidRet * 100).toFixed(1)}%`, sub: 'a year', tone: tone(paidRet) }, monthly, nps?.t1 > 0 && { label: 'Tier 1', value: inr(nps.t1), sub: 'for retirement' }, nps?.t2 > 0 && { label: 'Tier 2', value: inr(nps.t2), sub: 'any time' }],
-    epf: [ret && { label: 'Return a year', value: `${(ret.rate * 100).toFixed(1)}%`, sub: `XIRR to Mar ${ret.to}` }, monthly, epf?.you > 0 && { label: 'Your share', value: inr(epf.you), sub: `${Math.round((epf.you / (epf.you + epf.employer)) * 100)}% of it` }, epf?.employer > 0 && { label: 'Employer’s', value: inr(epf.employer) }, rate], ppf: [rate, mature && { ...mature, label: 'Matures' }, monthly], deposits: [rate, mature],
+    epf: [ret && { label: 'Return a year', value: `${(ret.rate * 100).toFixed(1)}%`, sub: `XIRR to Mar ${ret.to}` }, monthly, epf?.you > 0 && { label: 'Your share', value: inr(epf.you), sub: `${Math.round((epf.you / (epf.you + epf.employer)) * 100)}% of it` }, epf?.employer > 0 && { label: 'Employer’s', value: inr(epf.employer) }, rate], ppf: [rate, mature && { ...mature, label: 'Matures' }, monthly], deposits: [deps.length > 0 && { label: 'Yearly return', value: `${(deps.reduce((s, r) => s + r.dep.yearly * r.value, 0) / deps.reduce((s, r) => s + r.value, 0) * 100).toFixed(2)}%`, sub: deps.length > 1 ? 'on average' : 'a year', tone: 'up' }, mature && { ...mature, label: d.n === 1 ? 'Matures' : mature.label }, deps.length === d.rows.length && { label: 'At maturity', value: inr(deps.reduce((s, r) => s + r.dep.atEnd, 0)) }, monthly, rate],
     gold: [grams > 0 && { label: 'Weight', value: `${+grams.toFixed(1)} g`, sub: '' }, grams > 0 && metals?.gold24 && { label: '24K today', value: `₹${Math.round(metals.gold24).toLocaleString('en-IN')}`, sub: 'a gram' }],
     property: [loan > 0 && { label: 'Loans left', value: inr(loan), sub: '' }, loan > 0 && { label: 'Yours after loans', value: inr(d.value - loan), sub: '' }],
   }[k.key] || []
@@ -176,7 +180,7 @@ export function KindPage({ k, v, metals, mv, member, everyone, phone, canReceive
   const Gain = ({ r }) => <><b className={r.noCost ? 'dim' : tone(r.profit)}>{r.noCost ? '—' : inr(r.profit, 1)}</b>{!r.noCost && <small className={tone(r.profit)}>{pct(r.profit, r.invested)}</small>}</>
   const Val = ({ r }) => <><b>{inr(r.value)}</b><small className="mut">{r.noCost ? '—' : inr(r.invested)}</small></>
   const Name = ({ r, terms = [], who }) => <div className="mf-tn2 nm"><Icon I={I} c={k.color} /><span className="t"><b><Hl text={mv(r.name, 'name')} terms={terms} /></b>{(who || under(r)) && <small className="mut">{[who, under(r)].filter(Boolean).join(' · ')}</small>}</span></div>
-  const person = (r) => (everyone && r.whoName ? mv(first(r.whoName), 'name') : '')
+  const person = (r) => (everyone && r.whoName ? mv(first(r.whoName), 'name') : ''), openRow = (r) => (k.key === 'deposits' && r.dep ? open({ p: r.id }) : edit(r.i))
   // EPF and NPS: one row an account, as Mutual Funds has its portfolios; it opens the account's own page
   const accounts = () => (phone ? <div className="mf-grid">{d.rows.map((r) => (
     <Tap key={r.id} className="mf-card mf-pc" onClick={() => open({ p: r.id })}>
@@ -196,7 +200,7 @@ export function KindPage({ k, v, metals, mv, member, everyone, phone, canReceive
     </div>
   ))
   const Card = ({ r, terms = [], who }) => (
-    <Tap className="mf-card mf-pc" onClick={() => edit(r.i)}>
+    <Tap className="mf-card mf-pc" onClick={() => openRow(r)}>
       <div className="mf-pch"><Icon I={I} c={k.color} /><span className="t"><b><Hl text={mv(r.name, 'name')} terms={terms} /></b>{(who || under(r)) && <small>{[who, under(r)].filter(Boolean).join(' · ')}</small>}</span>{receive(r)}<ChevronRight size={16} /></div>
       <div className="mf-pcv n"><b>{inr(r.value)}</b><span>{r.noCost ? '' : `invested ${inr(r.invested)}`}</span></div>
       <div className={`mf-kp n${cols.length > 2 ? ' k4' : ''}`}>
@@ -210,7 +214,7 @@ export function KindPage({ k, v, metals, mv, member, everyone, phone, canReceive
     <ListTools key={k.key} group={`oi-${k.key}`} items={d.rows.map((r) => ({ ...r, r, sortName: r.name, moneyIn: r.invested, gain: r.profit, matureAt: r.matures ? r.matures.getTime() : null, yours: r.loan > 0 ? r.value - r.loan : null, age: r.live ? 0 : r.months }))}
       sorts={['value', 'invested', 'gain', ...cols.map(([key]) => key), 'name']} ph={`Search ${k.noun[0]} or person`} noun={k.noun} text={(x) => `${x.name} ${x.type} ${x.isin} ${mv(x.whoName, 'name')}`}
       render={(x, terms) => <Card key={x.id} r={x.r} terms={terms} who={person(x)} />}
-      table={{ key: (x) => x.id, open: (x) => edit(x.i), cols: [['value', 'Value / invested'], ['gain', earned(k.key)], ...cols], widths: Object.fromEntries(['value', 'gain', ...cols.map(([key]) => key)].map((key) => [key, w(key)])), name: (x, terms) => <Name r={x.r} terms={terms} who={person(x)} />, cell: (key, x) => (key === 'value' ? <Val r={x.r} /> : key === 'gain' ? <Gain r={x.r} /> : <Fact c={key} r={x.r} />) }} />
+      table={{ key: (x) => x.id, open: (x) => openRow(x.r), cols: [['value', 'Value / invested'], ['gain', earned(k.key)], ...cols], widths: Object.fromEntries(['value', 'gain', ...cols.map(([key]) => key)].map((key) => [key, w(key)])), name: (x, terms) => <Name r={x.r} terms={terms} who={person(x)} />, cell: (key, x) => (key === 'value' ? <Val r={x.r} /> : key === 'gain' ? <Gain r={x.r} /> : <Fact c={key} r={x.r} />) }} />
   )
   const people = () => (phone ? groups.map((g) => (
     <section key={g.who || 'none'} className="oi-sec">{!g.solo && <Head g={g} />}<div className="mf-grid">{g.rows.map((r) => <Card key={r.id} r={r} />)}</div></section>
@@ -220,7 +224,7 @@ export function KindPage({ k, v, metals, mv, member, everyone, phone, canReceive
       {groups.map((g) => [
         !g.solo && <Head key={`h${g.who}`} g={g} />,
         ...g.rows.map((r) => (
-          <Tap key={r.id} className="mf-tr" onClick={() => edit(r.i)}>
+          <Tap key={r.id} className="mf-tr" onClick={() => openRow(r)}>
             <Name r={r} /><span className="c n"><Val r={r} /></span><span className="c n"><Gain r={r} /></span>{cols.map(([key]) => <span key={key} className="c n"><Fact c={key} r={r} /></span>)}
             <span className="c">{receive(r)}</span><ChevronRight size={16} className="chev" />
           </Tap>
@@ -263,23 +267,23 @@ export function AddPicker({ onPick }) {
 }
 
 // ── one EPF or NPS account ──
-const accName = (r, everyone, mv) => mv(everyone && r.whoName ? r.whoName : r.name, 'name')
-const accSub = (r, everyone, mv) => [everyone && r.whoName && mv(r.name, 'name'), r.epf?.upto && `up to ${MON[Number(r.epf.upto.slice(5)) - 1]} ${r.epf.upto.slice(0, 4)}`, (r.nps?.list || []).find((s) => s.row)?.row.house].filter(Boolean).join(' · ')
+const accName = (r, everyone, mv) => mv(everyone && r.whoName && !r.dep ? r.whoName : r.name, 'name')
+const accSub = (r, everyone, mv) => (r.dep ? [everyone && r.whoName && mv(r.whoName, 'name'), r.type, r.dep.t.paidOut && 'non-cumulative', r.dep.t.added && !r.dep.t.rd && 'cumulative'] : [everyone && r.whoName && mv(r.name, 'name'), r.epf?.upto && `up to ${MON[Number(r.epf.upto.slice(5)) - 1]} ${r.epf.upto.slice(0, 4)}`, (r.nps?.list || []).find((s) => s.row)?.row.house]).filter(Boolean).join(' · ')
 export function AccountPage({ k, r, v, mv, everyone, canReceive, onReceive, edit, go, back, toList }) {
   const { inr } = useFmt()
   const [sp, setT] = useUrlTab(), [inl, setInl] = useState(false)
-  const isEpf = k.key === 'epf', schemes = isEpf ? [] : schemesOf([r]), tierSum = (t) => schemes.filter((x) => x.tier === t).reduce((s, x) => s + x.value, 0)
-  const money = isEpf ? (r.epf?.rows || []).filter((x) => x.you || x.employer).length : r.paid.length, tab = sp.get('tab') === 'txns' && money ? 'txns' : 'main'
+  const isEpf = k.key === 'epf', dep = r.dep, schemes = isEpf || dep ? [] : schemesOf([r]), tierSum = (t) => schemes.filter((x) => x.tier === t).reduce((s, x) => s + x.value, 0)
+  const money = isEpf ? (r.epf?.rows || []).filter((x) => x.you || x.employer).length : dep ? (dep.ok && dep.t.rd ? dep.nPaid || dep.n : 0) : r.paid.length, tab = sp.get('tab') === 'txns' && money ? 'txns' : 'main'
   const goImport = () => go('/investments/import-epf'), n = v.kind(k.key)?.n || 1
-  const top = topOf(k, { rows: [r], value: r.value, invested: r.invested, profit: r.profit, n: 1 }, inr, null, isEpf ? null : { t1: tierSum(1), t2: tierSum(2) })
-  const acts = [isEpf && { icon: FileUp, label: 'Import', title: 'Import a newer passbook: it updates this one', onClick: goImport }, { icon: Pencil, label: isEpf ? 'Edit' : 'Edit or add payments', title: 'Change this account', onClick: () => edit(r.i) }, canReceive(r.i) && { icon: Banknote, label: 'Paid out?', title: `${r.type} has paid out: move its money to a savings account`, onClick: () => onReceive(r.i) }].filter(Boolean)
+  const top = topOf(k, { rows: [r], value: r.value, invested: r.invested, profit: r.profit, n: 1 }, inr, null, isEpf || dep ? null : { t1: tierSum(1), t2: tierSum(2) })
+  const acts = [isEpf && { icon: FileUp, label: 'Import', title: 'Import a newer passbook: it updates this one', onClick: goImport }, { icon: Pencil, label: isEpf || dep ? 'Edit' : 'Edit or add payments', title: dep ? 'Change this deposit' : 'Change this account', onClick: () => edit(r.i) }, canReceive(r.i) && { icon: Banknote, label: 'Paid out?', title: `${r.type} has paid out: move its money to a savings account`, onClick: () => onReceive(r.i) }].filter(Boolean)
   return (
     <Screen k={r.id} title={accName(r, everyone, mv)} subtitle={accSub(r, everyone, mv) || k.full} onBack={back}>
       <div className="mf-page">
-        <Sum value={r.value} boxes={top.boxes} line={top.line.filter((x) => x.label !== k.noun[1][0].toUpperCase() + k.noun[1].slice(1))} />
+        <Sum value={r.value} boxes={top.boxes} line={top.line.map((x) => (dep && x.label === 'Invested' ? { ...x, label: 'Put in' } : x)).filter((x) => x.label !== k.noun[1][0].toUpperCase() + k.noun[1].slice(1))} />
         {!inl && <Strip items={acts} />}
-        <Tabs items={[['list', 'Accounts', n, KIND_ICON[k.key]], ['main', isEpf ? 'Year by year' : 'Schemes', isEpf ? null : schemes.length || null, isEpf ? CalendarDays : Layers], money > 0 && ['txns', 'Transactions', money, ReceiptText]].filter(Boolean)} cur={tab} onPick={(t) => (t === 'list' ? toList() : setT({ tab: t === 'main' ? null : t }))} actions={acts} onInline={setInl} />
-        <div className="mf-tabbody">{tab === 'txns' ? (isEpf ? <EpfMonths rows={[r]} mv={mv} /> : <PaidRows rows={[r]} mv={mv} edit={edit} />) : isEpf ? <EpfDetail r={r} mv={mv} edit={edit} onImport={goImport} /> : <NpsDetail r={r} mv={mv} edit={edit} />}</div>
+        <Tabs items={[['list', dep ? 'Deposits' : 'Accounts', n, KIND_ICON[k.key]], ['main', isEpf || dep ? 'Year by year' : 'Schemes', isEpf || dep ? null : schemes.length || null, isEpf || dep ? CalendarDays : Layers], money > 0 && ['txns', dep ? 'Instalments' : 'Transactions', money, ReceiptText]].filter(Boolean)} cur={tab} onPick={(t) => (t === 'list' ? toList() : setT({ tab: t === 'main' ? null : t }))} actions={acts} onInline={setInl} />
+        <div className="mf-tabbody">{dep ? (tab === 'txns' ? <Instalments r={r} /> : <DepositDetail r={r} edit={edit} onPaidOut={onReceive} />) : tab === 'txns' ? (isEpf ? <EpfMonths rows={[r]} mv={mv} /> : <PaidRows rows={[r]} mv={mv} edit={edit} />) : isEpf ? <EpfDetail r={r} mv={mv} edit={edit} onImport={goImport} /> : <NpsDetail r={r} mv={mv} edit={edit} />}</div>
       </div>
     </Screen>
   )

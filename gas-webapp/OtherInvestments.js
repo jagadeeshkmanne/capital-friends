@@ -125,7 +125,7 @@ function getAllInvestments(strict) {
       });
     });
 
-    return investments;
+    return depositsToday_(investments);
   } catch (error) {
     Logger.log('Error in getAllInvestments: ' + error.message);
     if (strict) throw error; // the app load must know the read failed (it reports it in _errors)
@@ -573,3 +573,16 @@ function getLoanTypeSuggestion(investmentType) {
 // ============================================================================
 // END OF OTHERINVESTMENTS.GS
 // ============================================================================
+
+/**
+ * Fixed and recurring deposits at today's value, worked out from their rate and dates by the app's own code (Deposits.js is made
+ * from react-app/src/utils/deposits.js). A deposit without all its terms, or whose value is typed, stays as the sheet has it.
+ */
+function depositsToday_(list) {
+  try {
+    return cfDeposits_().withDepositsToday(list);
+  } catch (e) {
+    Logger.log('Deposits: ' + e.message);
+    return list;
+  }
+}

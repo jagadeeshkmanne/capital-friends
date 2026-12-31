@@ -305,7 +305,7 @@ function getMemberOtherInvestments(memberId) {
   const headers = data[1]; // Row 2 is headers
   const investments = [];
 
-  var metalPrices = null; // fetched only when needed
+  var metalPrices = null, npsPrices = null; // fetched only when needed
 
   for (let i = 3; i <= sheet.getLastRow(); i++) { // Data starts from row 3
     const row = data[i - 1];
@@ -326,19 +326,28 @@ function getMemberOtherInvestments(memberId) {
             const live = metalLiveValue_(investmentType, dynamicFields, metalPrices);
             if (live > 0) currentValue = live;
           }
+          // NPS held by its units: value at NPS Trust's latest price (Nps.js), as the app shows it
+          if (dynamicFields && Array.isArray(dynamicFields.schemes) && dynamicFields.schemes.length) {
+            if (!npsPrices) npsPrices = npsPrices_();
+            const nps = npsLiveValue_(dynamicFields, npsPrices);
+            if (nps > 0) currentValue = nps;
+          }
         }
       } catch (e) {
         // Ignore parsing errors and use static currentValue
       }
+
+      // a fixed or recurring deposit: worked out from its terms (OtherInvestments.js)
+      const today = depositsToday_([{ investmentType: investmentType, investedAmount: row[7] || 0, currentValue: currentValue, dynamicFields: decodeHtmlEntities(row[10] || ''), status: status }])[0];
 
       investments.push({
         investmentId: row[0],
         investmentType: investmentType,
         investmentCategory: row[2],
         investmentName: row[3],
-        investedAmount: row[7] || 0,
-        currentValue: currentValue,
-        gainLoss: currentValue - (row[7] || 0)
+        investedAmount: today.investedAmount,
+        currentValue: today.currentValue,
+        gainLoss: today.currentValue - today.investedAmount
       });
     }
   }

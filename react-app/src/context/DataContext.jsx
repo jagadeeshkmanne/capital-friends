@@ -7,6 +7,7 @@ import { useAuth } from './AuthContext'
 import { withGoalMembers, nextGoalExtras } from '../utils/goalExtras'
 import { withPortfolioOwners } from '../utils/portfolioOwners'
 import { withLentToday, withFamilyLoansToday } from '../utils/moneyLent'
+import { withDepositsToday } from '../utils/deposits'
 
 const DataContext = createContext()
 
@@ -918,8 +919,9 @@ export function DataProvider({ children }) {
   // MF portfolios carry no owner of their own (the backend sends ownerId: ''): the owner is the investment account's
   // member. Resolved once here so "Viewing as <person>" works everywhere (dashboard, header pill, alerts, forms, reports).
   const mfPortfoliosOwned = useMemo(() => withPortfolioOwners(mfPortfolios, investmentAccounts, members), [mfPortfolios, investmentAccounts, members])
-  // money lent to family or friends: its current value is what is owed today (the interest grows every day)
-  const otherInvToday = useMemo(() => withLentToday(otherInvList), [otherInvList])
+  // money lent to family or friends: its current value is what is owed today (the interest grows every day); a deposit's is
+  // worked out from its terms
+  const otherInvToday = useMemo(() => withDepositsToday(withLentToday(otherInvList)), [otherInvList])
   // money borrowed from family or friends: its Outstanding is what is owed today
   const loansToday = useMemo(() => withFamilyLoansToday(liabilityList), [liabilityList])
   const activeBanks = (banks || []).filter((b) => b.status === 'Active')

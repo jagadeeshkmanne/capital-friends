@@ -45,3 +45,4 @@
 .oi-ic, .np-h .mf-av { flex: none }
 .np.one { margin-top: 12px; padding-top: 14px } .oi-tbl.acc .mf-tr .mf-av { width: 34px; height: 34px; border-radius: 50%; font-size: 13.5px } .mf-pch > .mf-av { width: 34px; height: 34px; border-radius: 50%; font-size: 13.5px }
 .oi-note { display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 12px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; line-height: 1.45; text-align: left; color: var(--text-secondary) } .oi-note:hover { background: var(--bg-hover) } .oi-note span { flex: 1; min-width: 0 } .oi-note b { font-weight: 600; color: var(--text-primary) } .oi-note svg { flex: none; color: var(--text-dim) } .oi-note svg:first-child { color: #fbbf24 }
+@container mfp (max-width: 480px) { .mf-pc3 b.lg { font-size: 14px; letter-spacing: -.01em } }

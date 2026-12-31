@@ -3,6 +3,7 @@
 // they never go stale.
 
 import { isHeld } from './held.js'
+import { worksItself } from './deposits.js'
 const parse = (s) => {
   const v = String(s || '').trim()
   const dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(v)
@@ -13,8 +14,9 @@ const parseDyn = (v) => { if (v && typeof v === 'object') return v; try { return
 
 /** gold or silver kept by weight: its value follows the price by itself */
 export const valuedByWeight = (i) => /gold|silver/i.test(String(i?.investmentType || '')) && Number(parseDyn(i?.dynamicFields).weightGrams) > 0
-/** money lent: what is owed is worked out every day from what was given, the interest and what came back */
-const workedOut = (i) => /^money lent$/i.test(String(i?.investmentType || '').trim())
+/** money lent: what is owed is worked out every day from what was given, the interest and what came back; a deposit with all its
+ *  terms: from its rate and dates */
+const workedOut = (i) => /^money lent$/i.test(String(i?.investmentType || '').trim()) || worksItself(i)
 
 /** whole months since it was last updated, or null when the date is not known */
 export function monthsOld(i, now = new Date()) {

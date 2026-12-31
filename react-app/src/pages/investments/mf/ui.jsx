@@ -341,7 +341,7 @@ export const SORTS = {
   cagr: ['CAGR', 'CAGR', (o) => o.cagr],
   // EPF, bonds, gold … (../others): their own facts
   gain: ['Profit', 'Profit', (o) => o.gain], rate: ['Interest rate', 'Rate', (o) => o.rate || null], income: ['Interest rate', 'Rate', (o) => o.rate || null], monthly: ['Every month', 'A month', (o) => o.monthly || null],
-  matures: ['Maturity date', 'Maturity', (o) => o.matureAt ?? null], back: ['What you get back', 'Get back', (o) => o.back || null], grams: ['Weight', 'Weight', (o) => o.grams || null], loan: ['Loan left', 'Loan', (o) => o.loan || null], yours: ['Yours after the loan', 'Yours', (o) => o.yours ?? null], upd: ['Last updated', 'Updated', (o) => o.age ?? null],
+  matures: ['Maturity date', 'Maturity', (o) => o.matureAt ?? null], back: ['What you get back', 'Get back', (o) => o.back || null], atEnd: ['At maturity', 'At maturity', (o) => (o.dep?.ok ? o.dep.atEnd : null)], yearly: ['Yearly return', 'Yearly return', (o) => (o.dep?.ok ? o.dep.yearly : null)], grams: ['Weight', 'Weight', (o) => o.grams || null], loan: ['Loan left', 'Loan', (o) => o.loan || null], yours: ['Yours after the loan', 'Yours', (o) => o.yours ?? null], upd: ['Last updated', 'Updated', (o) => o.age ?? null],
   units: ['Units', 'Units', (o) => o.units || null], nav: ['Price today', 'Price', (o) => o.nav || null], share: ['Share', 'Share', (o) => o.value],
 }
 // the columns a laptop shows for a portfolio or a fund, each sorting the list when its heading is clicked:
