@@ -466,6 +466,9 @@ function routeAction(action, params, userRecord) {
     case 'stock:quote':
       return getQuote(params.symbol, params.date);
 
+    case 'stock:highs':
+      return getStockHighs(params.symbols);
+
     case 'stocks:us-list':
       return getUsStocksList();
 

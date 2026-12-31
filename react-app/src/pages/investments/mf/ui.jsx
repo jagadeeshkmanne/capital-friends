@@ -16,6 +16,7 @@ import { Sheet, useIsPhone } from '../../../components/native'
 import { houseBadge } from '../../../utils/fundLabel'
 import { profitOf } from './model'
 import { vsText, aheadText, aheadTone, aheadMark } from './useFundExtras'
+import { InfoTip } from '../../../components/PageSummary'
 
 /** Money as the app writes it (₹1.03 Cr, ₹22.56 L, ₹5.0K), hidden as ₹ •••• while amounts are hidden. */
 export function useFmt() {
@@ -332,18 +333,18 @@ export const SORTS = {
   gap: ['Furthest off target', 'Off target', (o) => o.gap],
   below: ['Furthest below its high', 'Below high', (o) => o.below],
   yr: ['Furthest below its 52-week high', '52-week high', (o) => o.yr],
-  ahead: ['Ahead of its index', 'vs index', (o) => o.vs?.ahead ?? null],
+  ahead: ['Ahead of its benchmark', 'vs benchmark', (o) => o.vs?.ahead ?? null],
   name: ['Name', 'Name', (o) => o.sortName],
   cost: ['Current cost', 'Cost', (o) => o.cost],
   unr: ['Unrealised profit', 'Unrealised', (o) => profitOf(o).unr],
   real: ['Realised profit', 'Realised', (o) => profitOf(o).real],
   cagr: ['CAGR', 'CAGR', (o) => o.cagr],
-  sip: ['SIP a month', 'SIP', (o) => (o.sip?.on ? o.sip.total : null)],
 }
 // the columns a laptop shows for a portfolio or a fund, each sorting the list when its heading is clicked:
 // the money columns, then what each list adds (SIP a month for portfolios, now / target and below high for funds)
-export const TCOLS = [['value', 'Value'], ['invested', 'Invested'], ['cost', 'Current cost'], ['profit', 'Total profit'], ['unr', 'Unrealised'], ['real', 'Realised'], ['xirr', 'XIRR'], ['cagr', 'CAGR']]
-export const COL = { sip: ['sip', 'SIP / month'], gap: ['gap', 'Now / target'], below: ['below', 'Below high'] }
+// (the value has the money put in under it, as total profit is the difference; the cost has the average price a unit)
+export const TCOLS = [['value', 'Value / invested'], ['cost', 'Current cost'], ['profit', 'Total profit'], ['unr', 'Unrealised'], ['real', 'Realised'], ['xirr', 'XIRR / CAGR']]
+export const COL = { bench: ['ahead', 'Benchmark'], gap: ['gap', 'Now / target'], below: ['below', 'Below high'] }
 const dirText = (by, d) => (by === 'name' ? (d > 0 ? 'A to Z' : 'Z to A') : d < 0 ? 'High to low ↓' : 'Low to high ↑')
 const dirMark = (by, d) => (by === 'name' ? (d > 0 ? 'A–Z' : 'Z–A') : d < 0 ? '↓' : '↑')
 const SORT_KEY = 'cf.mf.sort'
@@ -447,31 +448,40 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
   )
 }
 
+/** what "Benchmark" means, behind its ⓘ */
+export const BENCH_TIP = 'What the same money, on the same dates, would have made in the fund\'s benchmark: the index AMFI sets for its category. Nifty 500 for a flexi cap fund, Midcap 150 for a mid cap fund, a mix of Nifty 50 and bonds for a hybrid fund. Its name is under each number. ▲ ahead: your fund did better.'
+// a fund's or a stock's average price a unit (a portfolio has none)
+const avgOf = (o) => (o.units > 0 && o.cost > 0 ? o.cost / o.units : 0)
 /** Portfolios or funds as a table: one row each, every number in its column. table: { name(x, terms), open(x), key(x) } */
 function Table({ list, terms, s, pick, table, noun, cols, top }) {
-  const { inr } = useFmt()
+  const { inr, masked } = useFmt()
   const pct = (p) => (p == null ? <small className="dim">—</small> : <small className={tone(p)}>{p >= 0 ? '▲' : '▼'}{Math.abs(p).toFixed(1)}%</small>)
   const money = (v, p) => <><b className={v ? tone(v) : ''}>{inr(v, 1)}</b>{pct(p)}</>
   const cell = (k, o) => {
     const r = profitOf(o)
-    if (k === 'value') return <b>{inr(o.value)}</b>
-    if (k === 'invested') return inr(o.moneyIn)
-    if (k === 'cost') return inr(o.cost)
+    if (k === 'value') return <><b>{inr(o.value)}</b><small className="mut" title="Invested: the money you put in">{inr(o.moneyIn)}</small></>
+    if (k === 'cost') { const a = avgOf(o); return <>{inr(o.cost)}{a > 0 && <small className="mut" title="Your average price">avg {masked ? '₹ ••••' : `₹${a.toLocaleString('en-IN', { maximumFractionDigits: a < 1000 ? 2 : 0 })}`}</small>}</> }
     if (k === 'profit') return money(r.tot, r.totPct)
     if (k === 'unr') return money(r.unr, r.unrPct)
     if (k === 'real') return money(r.real, r.realPct)
     if (k === 'below') return o.yr === undefined ? <Below v={o.below} /> : <><Below v={o.below} amb={20} />{o.yr != null && <small className="dim" title="Below its 52-week high">1 yr {o.yr < 0.5 ? 'at high' : `▼${o.yr.toFixed(1)}%`}</small>}</>
     if (k === 'gap') return <NowTarget x={o} />
-    if (k === 'sip') return o.sip?.on ? inr(o.sip.total) : <span className="dim">—</span>
-    const x = rate(k === 'xirr' ? o.xirr : o.cagr)
-    if (x == null) return <span className="dim">{k === 'xirr' && o.why === 'too-new' ? 'Too new' : '—'}</span>
-    return <><b className={tone(x)}>{pc(x)}</b>{k === 'xirr' && o.vs && <small className={aheadTone(o.vs)} title={vsText(o.vs)}>index {pc(rate(o.vs.xirr))}</small>}</>
+    if (k === 'ahead') {
+      if (!o.vs) return <span className="dim" title={o.kind?.why || ''}>—</span>
+      return <><b title={vsText(o.vs)}>{pc(rate(o.vs.xirr))}</b><small className={aheadTone(o.vs)} title={vsText(o.vs)}>{aheadMark(o.vs)}{aheadText(o.vs)}</small>{o.vs.code && <small className="dim bn" title={vsText(o.vs)}>{o.vs.name}</small>}</>
+    }
+    const x = rate(o.xirr), g = rate(o.cagr)
+    if (x == null) return <span className="dim">{o.why === 'too-new' ? 'Too new' : '—'}</span>
+    return <><b className={tone(x)} title="XIRR: a year, counting when each rupee went in and came out">{pc(x)}</b><small className={g == null ? 'dim' : 'mut'} title="CAGR: a year, on what the units you hold cost">{g == null ? '—' : pc(g)}</small></>
   }
   return (
-    <div className="mf-card mf-tbl" style={{ marginTop: top, '--n': cols.length }} role="table" aria-label={noun[1]}>
+    <div className="mf-card mf-tbl" style={{ marginTop: top, '--cols': cols.map(([k]) => (k === 'ahead' ? 'minmax(94px, 1.3fr)' : 'minmax(64px, 1fr)')).join(' ') }} role="table" aria-label={noun[1]}>
       <div className="mf-tr h" role="row">
         <button type="button" role="columnheader" className={s.by === 'name' ? 'on' : ''} onClick={() => pick('name')}>{noun[1][0].toUpperCase() + noun[1].slice(1)}{s.by === 'name' && <em>{dirMark('name', s.dir)}</em>}</button>
-        {cols.map(([k, l]) => <button key={k} type="button" role="columnheader" className={`c${s.by === k ? ' on' : ''}`} onClick={() => pick(k)} title={`Sort by ${SORTS[k][0].toLowerCase()}`}>{l}{s.by === k && <em>{dirMark(k, s.dir)}</em>}</button>)}
+        {cols.map(([k, l]) => {
+          const head = <button key={k} type="button" role="columnheader" className={`c${s.by === k ? ' on' : ''}`} onClick={() => pick(k)} title={`Sort by ${SORTS[k][0].toLowerCase()}`}>{l}{s.by === k && <em>{dirMark(k, s.dir)}</em>}</button>
+          return k === 'ahead' ? <span key={k} className="c hi">{head}<InfoTip text={table.benchTip || BENCH_TIP} /></span> : head
+        })}
         <span />
       </div>
       {list.map((x) => (
@@ -638,10 +648,11 @@ export function PortCard({ q, terms, name, owner, onOpen, fundText }) {
 }
 /** The name cell of a portfolio's row in the laptop table */
 export function PortName({ q, terms, name, owner, fundText }) {
+  const { inr } = useFmt()
   const via = useVia({ q, terms, name, owner, fundText })
   return (
     <div className="mf-tn2" title={[owner, q.platform].filter(Boolean).join(' · ')}><Avatar name={owner || name} />
-      <span className="t"><b><Hl text={name} terms={terms} /></b>{via.length > 0 && <span className="mf-chips">{via}</span>}</span>
+      <span className="t"><b><Hl text={name} terms={terms} /></b>{q.sip?.on && <small className="mf-ptag n">SIP {inr(q.sip.total)} a month</small>}{via.length > 0 && <span className="mf-chips">{via}</span>}</span>
     </div>
   )
 }
@@ -687,9 +698,9 @@ export function FundName({ f, terms = [], kind = f.kind }) {
   )
 }
 
-/** one line on a fund's card: what the same money made in its index */
-function VsLine({ vs }) {
-  return <div className="mf-vs n" title={vsText(vs)}><span>Same money in {vs.name}</span><b>{pc(rate(vs.xirr))}</b><em className={aheadTone(vs)}>{aheadMark(vs)}{aheadText(vs)}</em></div>
+/** one line on a card: what the same money made in its benchmark */
+export function VsLine({ vs }) {
+  return <div className="mf-vs n" title={vsText(vs)}><span>Same money in {vs.code ? vs.name : 'benchmarks'}</span><b>{pc(rate(vs.xirr))}</b><em className={aheadTone(vs)}>{aheadMark(vs)}{aheadText(vs)}</em></div>
 }
 /** Two switch rows for a fund: has the fund house stopped new SIPs / lump sums? */
 export function StopSwitches({ sipStop, lsStop, onSip, onLump }) {

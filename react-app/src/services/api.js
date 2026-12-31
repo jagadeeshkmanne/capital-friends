@@ -349,6 +349,8 @@ export const getStockPrice = (symbol) => callAPI('stock:price', { symbol })
 export const getUsQuote = (symbol, date) => callAPI('stock:us-quote', { symbol, date })
 // Any Google Finance symbol (NASDAQ:AAPL, LON:VOD, BOM:517015): name, price in its currency, rupee rate (today / on a date)
 export const getQuote = (symbol, date) => callAPI('stock:quote', { symbol, date })
+// { SYMBOL: [price, 52-week high, all-time high] } from Google Finance, a few stocks at a time: see utils/stockHighs.js
+export const getStockHighs = (symbols) => callAPI('stock:highs', { symbols })
 // US stocks and ETFs for the search: [[symbol, ticker, name, exchange, type]]
 export const getUsStocks = () => callAPI('stocks:us-list')
 // Testing clean-up: removes every stock portfolio, transaction and holding of this family

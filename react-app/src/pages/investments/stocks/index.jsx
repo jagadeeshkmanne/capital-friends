@@ -1,0 +1,29 @@
+// Stocks on phone and laptop: the same screens as Mutual Funds, picked from the URL (?p= a portfolio, ?p=…&s= a stock in it,
+// ?s= a stock over every portfolio, ?sold= one no longer held). StocksPage passes the data and the dialogs in.
+import { useMemo } from 'react'
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
+import '../mf/mf.css'
+import { useIndexes } from '../../../utils/benchmarks'
+import { buildStocks, BENCH_IDS } from './model'
+import { StocksHome, StockPortfolio, StockPage, StockSold } from './screens'
+
+export default function Stocks(props) {
+  const { portfolioData, highs } = props
+  const bench = useIndexes(BENCH_IDS)
+  const v = useMemo(() => buildStocks({ portfolioData, highs, bench }), [portfolioData, highs, bench])
+  const [sp, setSp] = useSearchParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const pid = sp.get('p'), code = sp.get('s'), sold = sp.get('sold')
+  // Back goes to the page this one was opened from, else one level up: stock → its portfolio → all of them
+  const back = () => (location.state?.cfFrom != null ? navigate(-1) : setSp(pid && code ? { p: pid } : {}, { replace: true }))
+  const open = (q) => setSp(q, { state: { cfFrom: sp.toString() } })
+  const all = { v, props, open, back }
+  const gone = sold ? v.sold.find((o) => o.code === sold) : null
+  if (gone) return <StockSold key={'sd' + sold} o={gone} {...all} />
+  const q = pid ? v.portBy(pid) : null
+  const x = code ? (q ? q.pos.find((y) => y.code === code) : v.stockBy(code)) : null
+  if (x) return <StockPage key={(pid || 'all') + code} x={x} {...all} />
+  if (q) return <StockPortfolio key={pid} q={q} {...all} />
+  return <StocksHome v={v} props={props} open={open} />
+}

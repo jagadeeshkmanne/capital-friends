@@ -1,6 +1,7 @@
 // Mutual Funds: the type filter over a list of funds, and a fund against its index on its own page. What they show is
 // worked out in useFundExtras.js (utils/fundKind.js, utils/fundVsIndex.js).
-import { useFmt, pc, rate, tone } from './ui'
+import { useFmt, pc, rate, tone, BENCH_TIP } from './ui'
+import { InfoTip } from '../../../components/PageSummary'
 import { profitOf } from './model'
 import { aheadText, aheadTone, aheadMark, level, sameMoney } from './useFundExtras'
 
@@ -47,20 +48,20 @@ export function KindFilter({ items, cur, onPick, group }) {
         <div><small>Share</small><b>{share(value, total)}</b></div>
         <div><small>Profit</small><b className={tone(tot)}>{inr(tot, 1)}</b><small className={tone(tot)}>{put > 0 ? `${tot >= 0 ? '▲' : '▼'}${Math.abs((tot / put) * 100).toFixed(1)}%` : '—'}</small></div>
         <div><small>XIRR</small><b className={xi == null ? 'dim' : tone(xi)}>{xi == null ? '—' : pc(xi)}</b></div>
-        <div title="The same money, on the same dates, in each fund's own index"><small>Index XIRR</small><b className={ix == null ? 'dim' : ''}>{ix == null ? '—' : pc(ix)}</b></div>
+        <div><small>Benchmark <InfoTip text={BENCH_TIP} /></small><b className={ix == null ? 'dim' : ''}>{ix == null ? '—' : pc(ix)}</b></div>
       </div>}
     </div>
   )
 }
 
 /** a fund's own page: the fund and its index as two bars, % a year */
-export function VsBars({ vs, own }) {
+export function VsBars({ vs, own, name = 'This fund' }) {
   const a = rate(own), b = rate(vs.xirr), top = Math.max(Math.abs(a), Math.abs(b), 0.1)
   const bar = (name, v, mine) => <div className="r"><span>{name}</span><i className={mine ? (v < 0 ? 'neg' : 'me') : v < 0 ? 'neg ix' : 'ix'} style={{ width: `${Math.max(2, (Math.abs(v) / top) * 100)}%` }} /><b>{pc(v)}</b></div>
   return (
     <div className="mf-vsb n">
-      <div className="h"><b>Against the index</b><em className={aheadTone(vs)}>{level(vs) ? 'Level with it' : `${aheadMark(vs)}${aheadText(vs)}, a year`}</em></div>
-      {bar('This fund', a, true)}
+      <div className="h"><b>Against its benchmark</b><em className={aheadTone(vs)}>{level(vs) ? 'Level with it' : `${aheadMark(vs)}${aheadText(vs)}, a year`}</em></div>
+      {bar(name, a, true)}
       {bar(vs.name, b, false)}
       <p>{sameMoney(vs, monOf(vs.from))}</p>
     </div>

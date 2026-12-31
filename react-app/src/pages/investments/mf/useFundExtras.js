@@ -66,7 +66,7 @@ export function useFundExtras(v, mfTransactions) {
         const g = together([...q.pos.map((x) => ({ txns: of(x.code, q.id), value: x.value, vs: all.get(key(x.code, q.id)) })), { txns: mine.filter((t) => !held.has(String(t.fundCode || ''))), value: 0, vs: null }], now)
         // the portfolio's own XIRR must come out the same from these rows, or the two could not be compared
         if (g.index == null || g.xirr == null || Math.abs(g.xirr - q.xirr) > 0.003) return null
-        return { xirr: g.index, ahead: q.xirr - g.index, first: true, name: 'the indexes', what: "with each fund's money in its own index (a fund without one, or one you have sold, stays as it is)", who: 'this portfolio' }
+        return { xirr: g.index, ahead: q.xirr - g.index, first: true, name: 'the benchmarks', what: "with each fund's money in its own benchmark (a fund without one, or one you have sold, stays as it is)", who: 'this portfolio' }
       },
     }
   }, [funds, ports, kinds, chains, bench, mfTransactions])

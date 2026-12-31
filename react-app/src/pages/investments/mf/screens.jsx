@@ -31,6 +31,8 @@ const fundText = (x) => `${x.name} ${x.full || ''} ${x.house || ''} ${x.cat || '
 /** The fund's own text for the search: name, full name, house, type */
 function useFundTextOf(v) { return (x) => { const f = v.fundBy(x.code); return f ? fundText(f) : x.name } }
 
+const PORT_TIP = 'What the same money, on the same dates, would have made with each fund\'s share in its own benchmark (the index AMFI sets for its category), added up as this portfolio is split. Funds without one, and the ones you sold, count as they are. ▲ ahead: your portfolio did better.'
+
 // ── home: every portfolio ──
 export function MFHome({ v, props, open }) {
   const navigate = useNavigate()
@@ -70,22 +72,22 @@ export function MFHome({ v, props, open }) {
         : tab === 'insights' ? <MFInsights v={v} props={props} level="mf" txns={allTx} value={v.tot.value} />
         : tab === 'txns' ? <MFTxns raw={allTx} v={v} props={props} open={open} scope="mf" /> : tab === 'portfolios' ? (
         <>
-          <ListTools key="ports" group="ports" items={v.ports.map((q) => ({ ...q, sortName: props.dn(q.name), vs: v.x.port(q) }))} sorts={['value', 'profit', 'profitPct', 'xirr', 'ahead', 'invested', 'name']}
+          <ListTools key="ports" group="ports" items={v.ports.map((q) => ({ ...q, sortName: props.dn(q.name), vs: v.x.port(q) }))} sorts={['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', 'name']}
             ph="Search portfolio, person or fund" noun={['portfolio', 'portfolios']}
             text={(q) => `${props.dn(q.name)} ${props.mv(q.owner, 'name')} ${q.platform} ${q.pos.map(fT).join(' ')}`}
             render={(q, terms) => <PortCard key={q.id} q={q} terms={terms} name={props.dn(q.name)} owner={props.mv(q.owner, 'name')} fundText={fT} onOpen={() => open({ p: q.id })} />}
-            table={{ key: (q) => q.id, open: (q) => open({ p: q.id }), cols: [...TCOLS, COL.sip], name: (q, terms) => <PortName q={q} terms={terms} name={props.dn(q.name)} owner={props.mv(q.owner, 'name')} fundText={fT} /> }}
+            table={{ key: (q) => q.id, open: (q) => open({ p: q.id }), cols: [...TCOLS, COL.bench], benchTip: PORT_TIP, name: (q, terms) => <PortName q={q} terms={terms} name={props.dn(q.name)} owner={props.mv(q.owner, 'name')} fundText={fT} /> }}
             empty={<div className="mf-card mf-empty"><span>No portfolios yet. Import your CAMS statement or create one.</span><button type="button" className="mf-btn pri" onClick={() => navigate('/import')}><FileUp size={16} />Import CAMS statement</button></div>} />
           {v.closed.length > 0 && <Closed v={v} props={props} open={open} />}
         </>
       ) : (
         <>
-          <ListTools key="funds" group="funds" items={allFunds} sorts={['value', 'profit', 'profitPct', 'xirr', 'ahead', 'invested', 'below', 'name']}
+          <ListTools key="funds" group="funds" items={allFunds} sorts={['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', 'below', 'name']}
             filter={{ keep: kindNow.keep, node: <KindFilter items={allFunds} cur={kindNow} group={v.x.group} onPick={(ty, st) => setT({ ty, st })} /> }}
             ph="Search fund, fund house or portfolio" noun={['fund', 'funds']}
             text={(f) => `${fundText(f)} ${f.pos.map((x) => `${props.dn(v.portBy(x.pid)?.name || '')} ${props.mv(v.portBy(x.pid)?.owner || '', 'name')}`).join(' ')}`}
             render={(f, terms) => <FundCard key={f.code} f={f} terms={terms} onOpen={() => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code }))} />}
-            table={{ key: (f) => f.code, open: (f) => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code })), cols: [...TCOLS, COL.below], name: (f, terms) => <FundName f={f} terms={terms} /> }} />
+            table={{ key: (f) => f.code, open: (f) => (f.pos.length > 1 ? open({ fund: f.code }) : open({ p: f.pos[0].pid, f: f.pos[0].code })), cols: [...TCOLS, COL.bench, COL.below], name: (f, terms) => <FundName f={f} terms={terms} /> }} />
           {v.funds.some((f) => f.pos.length > 1) && <p className="mf-note">A fund in more than one portfolio shows once here; open it to see each portfolio.</p>}
           <SoldFunds v={v} props={props} open={open} />
         </>
@@ -166,11 +168,11 @@ export function MFPortfolio({ q, v, props, open, back }) {
         {tab === 'perf' ? <Suspense fallback={perfWait}><FundNav pid={q.id} o={q} /></Suspense>
           : tab === 'insights' ? <MFInsights v={v} props={props} level="p" pid={q.id} txns={q.p.txns} value={q.value} />
           : tab === 'txns' ? <MFTxns raw={q.p.txns} v={v} props={props} open={open} scope="p" /> : q.pos.length ? (
-          <ListTools key={'pf' + q.id + sp.get('p')} group="pfunds" items={funds} sorts={['value', 'profit', 'profitPct', 'xirr', 'ahead', 'invested', ...(q.tsum ? ['gap'] : []), 'below', 'name']}
+          <ListTools key={'pf' + q.id + sp.get('p')} group="pfunds" items={funds} sorts={['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', ...(q.tsum ? ['gap'] : []), 'below', 'name']}
             filter={{ keep: kindNow.keep, node: <KindFilter items={funds} cur={kindNow} group={v.x.group} onPick={(ty, st) => setT({ ty, st })} /> }}
             ph="Search fund in this portfolio" noun={['fund', 'funds']} text={(x) => fundText(x)}
             render={(x, terms) => <FundCard key={x.key} f={v.fundBy(x.code)} x={x} terms={terms} onOpen={() => open({ p: q.id, f: x.code })} />}
-            table={{ key: (x) => x.key, open: (x) => open({ p: q.id, f: x.code }), cols: [...TCOLS, COL.gap, COL.below], name: (x, terms) => <FundName f={v.fundBy(x.code)} terms={terms} kind={x.kind} /> }} />
+            table={{ key: (x) => x.key, open: (x) => open({ p: q.id, f: x.code }), cols: [...TCOLS, COL.bench, COL.gap, COL.below], name: (x, terms) => <FundName f={v.fundBy(x.code)} terms={terms} kind={x.kind} /> }} />
         ) : (
           <div className="mf-card mf-empty"><span>No funds in this portfolio yet. They come in with your CAMS import, or move them here from another portfolio.</span>
             <button type="button" className="mf-btn pri" onClick={() => props.navigate('/import')}><FileUp size={16} />Import CAMS statement</button></div>

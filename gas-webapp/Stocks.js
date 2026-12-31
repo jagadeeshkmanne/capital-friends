@@ -252,6 +252,48 @@ function gfValues_(formulas) {
 }
 
 /**
+ * How high each stock has been, from Google Finance, in its own currency (kept 6 h):
+ * { SYMBOL: [price now, 52-week high, all-time high] }. The all-time high is the highest day Google has for it, with
+ * older prices adjusted for splits and bonuses. A stock Google did not answer for is left out: the page asks again later.
+ * Every cell answers with its own symbol first, so two devices asking at once cannot mix up two stocks.
+ * @param {string[]} symbols EXCHANGE:TICKER, at most 12 in one call (the page asks in turns)
+ */
+var HIGHS_MAX_ = 12;
+function getStockHighs(symbols) {
+  var cache = CacheService.getScriptCache(), out = {}, todo = [];
+  (symbols || []).slice(0, HIGHS_MAX_).forEach(function (raw) {
+    var sym = normDirect_(raw);
+    if (!sym || out[sym] || todo.indexOf(sym) >= 0) return;
+    var hit = cache.get('hi1:' + sym);
+    if (hit) out[sym] = JSON.parse(hit); else todo.push(sym);
+  });
+  var sheet = todo.length ? getSheet(CONFIG.settingsSheet) : null;
+  if (!sheet) return out;
+  var range = sheet.getRange(1, 25, todo.length, 1); // Y1:Y…, far from the settings, beside gfValues_' column Z
+  range.setFormulas(todo.map(function (s) {
+    var g = function (what) { return 'IFERROR(GOOGLEFINANCE("' + s + '", "' + what + '"), 0)'; };
+    return ['="' + s + '|"&' + g('price') + '&"|"&' + g('high52') + '&"|"&IFERROR(MAX(INDEX(GOOGLEFINANCE("' + s + '", "high", DATE(1995, 1, 1), TODAY()), 0, 2)), 0)'];
+  }));
+  var vals = [];
+  for (var k = 0; k < 4; k++) {   // Google can still be loading the long histories
+    if (k) Utilities.sleep(1200);
+    flushSheets_();
+    vals = range.getValues().map(function (r) { return String(r[0]); });
+    if (vals.every(function (v, i) { return v.indexOf(todo[i] + '|') === 0; })) break;
+  }
+  range.clearContent();
+  vals.forEach(function (v, i) {
+    var p = v.split('|');
+    if (p[0] !== todo[i] || p.length !== 4) return;
+    var n = p.slice(1).map(function (x) { return Number(String(x).replace(',', '.')) || 0; });
+    if (!(n[0] > 0) || !(n[1] > 0 || n[2] > 0)) return;
+    out[p[0]] = n;
+    try { cache.put('hi1:' + p[0], JSON.stringify(n), n[1] > 0 && n[2] > 0 ? 21600 : 900); } catch (e) { /* ignore */ }
+  });
+  return out;
+}
+
+/**
  * Quotes for direct symbols in one go (cached 6 h): name, price in its own currency, the currency,
  * today's rupee rate and ₹ price.  dates (optional): { SYMBOL: 'yyyy-mm-dd' } → fxOnDate for that day.
  * @returns {Object} { SYMBOL: { valid, symbol, companyName, currency, priceLocal, fx, fxOnDate, price, exchange, error? } }
