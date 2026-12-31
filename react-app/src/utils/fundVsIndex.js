@@ -74,15 +74,19 @@ export function vsIndex({ txns, own, indexes, bench, now = new Date() }) {
 }
 
 /**
- * Several funds taken together (the equity funds, the small caps…): their XIRR, and their indexes' when every one of them has it.
- *   list: [{ txns, value, vs }]  → { xirr, index } (fractions or null)
+ * Several funds taken together, each against its own index. list: [{ txns, value, vs }] (vs: vsIndex's, or null).
+ * A fund with no index (a gold fund, one already sold) stays on the index side as it is, so only the others make a
+ * difference. { xirr, index }: their own XIRR, and the index's; index is null when less than half of the money today is
+ * in funds that have one.
  */
 export function together(list, now = new Date()) {
   const flows = [], idx = []
-  let value = 0, idxValue = 0, all = list.length > 0
+  let value = 0, idxValue = 0, with_ = 0
   for (const x of list) {
-    flows.push(...flowsOf(rowsOf(x.txns))); value += num(x.value)
-    if (x.vs?.side) { idx.push(...x.vs.side.flows); idxValue += x.vs.side.value } else all = false
+    const own = flowsOf(rowsOf(x.txns)), v = num(x.value), side = x.vs?.side
+    flows.push(...own); value += v
+    idx.push(...(side ? side.flows : own)); idxValue += side ? side.value : v
+    if (side) with_ += v
   }
-  return { xirr: xirrOf(flows, value, now), index: all ? xirrOf(idx, idxValue, now) : null }
+  return { xirr: xirrOf(flows, value, now), index: with_ > 0 && with_ >= value / 2 ? xirrOf(idx, idxValue, now) : null }
 }

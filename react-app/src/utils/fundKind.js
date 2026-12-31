@@ -6,7 +6,8 @@
 //     both wordings are in use, so each has its line here and both give the same sub-type.
 //   • Index funds, ETFs, funds of funds, retirement, children's and life cycle funds can hold anything. AMFI's words say
 //     it for some ("Index Funds - Debt Funds", "Gold ETF"); for the rest the type is what the fund holds (its published
-//     portfolio, looked through): 65% or more in stocks is Equity, and so on.
+//     portfolio, looked through): 65% or more in stocks is Equity, and so on. A fund of funds that holds stocks, bonds
+//     and gold together is Hybrid, Multi Asset, as AMFI calls the plain funds that do.
 //   • Nothing known: Other. Nothing is guessed.
 // Tests: fundKind.test.js (every category in AMFI's list of 14,492 funds, 4 Dec 2026).
 export const TYPES = ['Equity', 'Debt', 'Hybrid', 'Gold & silver', 'Other']
@@ -51,6 +52,8 @@ function typeOf(h) {
 }
 const metalOf = (h) => (h.silver >= 0.65 * (h.gold + h.silver) ? 'Silver' : h.gold >= 0.65 * (h.gold + h.silver) ? 'Gold' : 'Gold & Silver')
 
+/** stocks, bonds and gold or silver together, each at least 7.5% (SEBI asks a multi asset fund for 10% of three) */
+const manyAssets = (h) => !!h && h.equity >= 7.5 && h.debt >= 7.5 && (h.gold || 0) + (h.silver || 0) >= 7.5
 /** Kinds that can hold anything: [the sub-type, the type AMFI's words give, or null when they do not say] */
 function anything(group, rest) {
   const r = rest.toLowerCase()
@@ -75,6 +78,7 @@ export function kindOf(official, held = null) {
   if (/^hybrid scheme/.test(group)) return own('Hybrid', HYBRID)
   const any = o ? anything(group, rest) : null
   if (any) {
+    if (any[0] === 'Fund of Funds' && manyAssets(held)) return { type: 'Hybrid', sub: 'Multi Asset', known: true }
     const type = any[0] === 'Overseas' ? (t === 'Debt' ? t : 'Equity') : any[1] || t   // AMFI's words first; an overseas fund holds foreign shares, or bonds
     if (!type) return { type: 'Other', sub: any[0], known: false }
     if (type === 'Gold & silver') return { type, sub: /^(Gold|Silver)$/.test(any[0]) ? any[0] : metalOf(held), known: true }
@@ -109,11 +113,16 @@ function followed(name) {
   if (/nifty\s*100\b|bse\s*100\b|next\s*50|top\s*100\b/.test(n)) return N100
   return N500
 }
+/** a hybrid fund of a kind AMFI gives no mix for: its mix is told by what it holds */
+export const byHolding = (kind, held) => kind?.type === 'Hybrid' && !MIX[kind.sub] && kind.sub !== 'Arbitrage' && !!held
+const nearest = (h) => (h.gold + h.silver >= 7.5 ? 'mix:ma' : h.equity >= 57.5 ? 'mix:65' : h.equity >= 32.5 ? 'mix:50' : 'mix:15')
 /** The indexes for a fund, best first. An index is followed through an index fund, and some of those began only in 2019,
  *  2021 or 2024: for money that went in earlier the Nifty 500 (2019) or the Nifty 50 (2013) stands in, and the screen
- *  names the one used. A hybrid fund's is a mix (MIXES in utils/benchmarks.js). []: whyNoIndex says why. */
-export function indexesFor(kind, name) {
-  if (kind?.type === 'Hybrid') return MIX[kind.sub] ? [MIX[kind.sub]] : []
+ *  names the one used. A hybrid fund's is a mix (MIXES in utils/benchmarks.js): AMFI's for its category, and for the
+ *  kinds that can hold anything (a fund of funds, a retirement fund) the one nearest to what it holds (held). []:
+ *  whyNoIndex says why. */
+export function indexesFor(kind, name, held = null) {
+  if (kind?.type === 'Hybrid') return MIX[kind.sub] ? [MIX[kind.sub]] : byHolding(kind, held) ? [nearest(held)] : []
   if (kind?.type !== 'Equity' || kind.sub === 'Overseas') return []
   const c = ['Index', 'ETF', 'Fund of Funds'].includes(kind.sub) ? followed(name) : BY_SUB[kind.sub] || N500
   return [...new Set(c === LM250 || c === MC ? [c, N500, N50] : [c, N50])]

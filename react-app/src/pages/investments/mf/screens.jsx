@@ -70,7 +70,7 @@ export function MFHome({ v, props, open }) {
         : tab === 'insights' ? <MFInsights v={v} props={props} level="mf" txns={allTx} value={v.tot.value} />
         : tab === 'txns' ? <MFTxns raw={allTx} v={v} props={props} open={open} scope="mf" /> : tab === 'portfolios' ? (
         <>
-          <ListTools key="ports" group="ports" items={v.ports.map((q) => ({ ...q, sortName: props.dn(q.name) }))} sorts={['value', 'profit', 'profitPct', 'xirr', 'invested', 'name']}
+          <ListTools key="ports" group="ports" items={v.ports.map((q) => ({ ...q, sortName: props.dn(q.name), vs: v.x.port(q) }))} sorts={['value', 'profit', 'profitPct', 'xirr', 'ahead', 'invested', 'name']}
             ph="Search portfolio, person or fund" noun={['portfolio', 'portfolios']}
             text={(q) => `${props.dn(q.name)} ${props.mv(q.owner, 'name')} ${q.platform} ${q.pos.map(fT).join(' ')}`}
             render={(q, terms) => <PortCard key={q.id} q={q} terms={terms} name={props.dn(q.name)} owner={props.mv(q.owner, 'name')} fundText={fT} onOpen={() => open({ p: q.id })} />}

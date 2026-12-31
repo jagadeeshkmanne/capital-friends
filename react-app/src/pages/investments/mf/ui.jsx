@@ -331,6 +331,7 @@ export const SORTS = {
   invested: ['Invested', 'Invested', (o) => o.moneyIn],
   gap: ['Furthest off target', 'Off target', (o) => o.gap],
   below: ['Furthest below its high', 'Below high', (o) => o.below],
+  yr: ['Furthest below its 52-week high', '52-week high', (o) => o.yr],
   ahead: ['Ahead of its index', 'vs index', (o) => o.vs?.ahead ?? null],
   name: ['Name', 'Name', (o) => o.sortName],
   cost: ['Current cost', 'Cost', (o) => o.cost],
@@ -459,7 +460,7 @@ function Table({ list, terms, s, pick, table, noun, cols, top }) {
     if (k === 'profit') return money(r.tot, r.totPct)
     if (k === 'unr') return money(r.unr, r.unrPct)
     if (k === 'real') return money(r.real, r.realPct)
-    if (k === 'below') return <Below v={o.below} />
+    if (k === 'below') return o.yr === undefined ? <Below v={o.below} /> : <><Below v={o.below} amb={20} />{o.yr != null && <small className="dim" title="Below its 52-week high">1 yr {o.yr < 0.5 ? 'at high' : `▼${o.yr.toFixed(1)}%`}</small>}</>
     if (k === 'gap') return <NowTarget x={o} />
     if (k === 'sip') return o.sip?.on ? inr(o.sip.total) : <span className="dim">—</span>
     const x = rate(k === 'xirr' ? o.xirr : o.cagr)
@@ -588,11 +589,11 @@ export function sipText(s, inr) {
   return `SIP ${inr(s.amount)} ${s.frequency === 'monthly' ? 'monthly' : s.label}`
 }
 
-/** How far a fund's NAV is under its all-time high: ▼18.6% (amber from 5%), "At high" within 0.5% */
-export function Below({ v }) {
+/** How far a fund's NAV is under its all-time high: ▼18.6% (amber from 5%; a stock's from 20%), "At high" within 0.5% */
+export function Below({ v, amb = 5 }) {
   if (v == null || !Number.isFinite(v)) return <span className="dim">—</span>
   if (v < 0.5) return <span className="dim">At high</span>
-  return <span className={`mf-bl${v >= 5 ? ' amb' : ''}`}>▼{pc(v)}</span>
+  return <span className={`mf-bl${v >= amb ? ' amb' : ''}`}>▼{pc(v)}</span>
 }
 /** A fund's share of its portfolio against the target: 33% / 35% (amber when the portfolio counts it off target) */
 export function NowTarget({ x }) {
@@ -629,6 +630,7 @@ export function PortCard({ q, terms, name, owner, onOpen, fundText }) {
             <div><small>CAGR</small><b>{rateOf(q, 'cagr')}</b></div>
             <div><small>SIP / month</small><b>{q.sip?.on ? inr(q.sip.total) : <span className="dim">—</span>}</b></div>
           </div>
+          {q.vs && <VsLine vs={q.vs} />}
         </>
       )}
     </Tap>

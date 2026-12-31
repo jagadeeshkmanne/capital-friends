@@ -46,6 +46,9 @@ describe('fundKind', () => {
     expect(k('Other Scheme - FoF Domestic', EQ)).toBe('Equity / Fund of Funds')
     expect(k('Other Scheme - FoF Domestic', US)).toBe('Equity / Overseas')
     expect(k('Other Scheme - FoF Overseas', US)).toBe('Equity / Overseas')
+    // an "asset allocation" fund of funds holds stocks, bonds and gold: multi asset, however much is in stocks
+    for (const h of [{ equity: 50, abroad: 10, debt: 35, gold: 15, silver: 0 }, { equity: 70, abroad: 15, debt: 18, gold: 12, silver: 0 }, { equity: 40, abroad: 0, debt: 40, gold: 10, silver: 10 }]) expect(k('Fund of Funds Scheme (Domestic) - Fund of Funds Scheme (Domestic)', h)).toBe('Hybrid / Multi Asset')
+    expect(k('Other Scheme - FoF Domestic', { equity: 60, abroad: 0, debt: 40, gold: 0, silver: 0 })).toBe('Hybrid / Fund of Funds')
     expect(k('Overseas Fund of Funds - Fund of Funds investing overseas', AU)).toBe('Equity / Overseas')   // a gold-mining shares fund read as gold
     expect(k('Other Scheme - FoF Overseas', DT)).toBe('Debt / Overseas')
     expect(k('Solution Oriented Scheme - Retirement Fund', EQ)).toBe('Equity / Retirement')
@@ -90,6 +93,13 @@ describe('fundKind', () => {
     expect(ix(I, 'UTI Nifty 50 Index Fund')).toEqual([N50]); expect(ix(I, 'HDFC BSE Sensex Index Fund')).toEqual([N50]); expect(ix(I, 'HDFC NIFTY 100 Index Fund')).toEqual([N100, N50]); expect(ix(I, 'UTI Nifty Next 50 Index Fund')).toEqual([N100, N50])
     expect(ix(I, 'Motilal Oswal Nifty Midcap 150 Index Fund')).toEqual([M150, N50]); expect(ix(I, 'Nippon India Nifty Smallcap 250 Index Fund')).toEqual([S250, N50]); expect(ix(I, 'Zerodha Nifty LargeMidcap 250 Index Fund')).toEqual([LM, N500, N50])
     expect(ix(I, 'HDFC NIFTY500 Multicap 50:25:25 Index Fund')).toEqual([MC, N500, N50]); expect(ix(I, 'UTI Nifty200 Momentum 30 Index Fund')).toEqual([N500, N50]); expect(ix(I, 'HDFC Nifty MidSmallcap 400 Index Fund')).toEqual([N500, N50])
+  })
+  it('a hybrid fund of funds, retirement or index fund: the mix nearest to what it holds', () => {
+    const of = (o, h) => indexesFor(kindOf(o, h), '', h), F = 'Other Scheme - FoF Domestic', x = (equity, debt, gold = 0, silver = 0) => ({ equity, abroad: 0, debt, gold, silver })
+    expect(of(F, x(60, 40))).toEqual(['mix:65']); expect(of(F, x(45, 55))).toEqual(['mix:50']); expect(of(F, x(40, 60))).toEqual(['mix:50'])
+    expect(of(F, x(50, 25, 15, 10))).toEqual(['mix:ma']); expect(of(F, x(30, 60, 10))).toEqual(['mix:ma']); expect(of('Solution Oriented Scheme - Retirement Fund', x(20, 64))).toEqual(['mix:15'])
+    expect(of('Index Funds - Hybrid Fund', x(62, 35))).toEqual(['mix:65']); expect(indexesFor(kindOf('Index Funds - Hybrid Fund'), '')).toEqual([])   // its portfolio not known
+    expect(of('Hybrid Scheme - Arbitrage Fund', x(0, 99))).toEqual([]); expect(of('Hybrid Scheme - Aggressive Hybrid Fund', x(40, 60))).toEqual(['mix:65'])   // AMFI's own mix, whatever it holds today
   })
   it('no index: says why, and says nothing for a fund it does not know', () => {
     for (const [o, h, re] of [['Debt Scheme - Liquid Fund', null, /not free/], ['Hybrid Scheme - Arbitrage Fund', null, /Arbitrage index/], ['Exchange Traded Funds (ETFs) - Gold ETF', null, /price of gold/], ['Other Scheme - FoF Overseas', US, /foreign/]]) {

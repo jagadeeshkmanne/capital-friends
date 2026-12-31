@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../../../context/DataContext'
 import { getNavHistories } from '../../../utils/navHistory'
 import { useIndexes, benchName, benchWhat } from '../../../utils/benchmarks'
-import { kindOf, heldOf, indexesFor, whyNoIndex } from '../../../utils/fundKind'
+import { kindOf, heldOf, indexesFor, byHolding, whyNoIndex } from '../../../utils/fundKind'
 import { vsIndex, together } from '../../../utils/fundVsIndex'
 
 const key = (code, pid) => `${pid || ''}::${code}`
@@ -15,7 +15,8 @@ const NONE = { type: 'Other', sub: '', known: false }
  *   kind: { type, sub, known, why } (why: in words, when its kind has no index)
  *   vs:   { name, what, xirr, ahead, first, want, from } (fractions) or null: a fund of a kind with no index, too new for
  *         an XIRR, or prices not loaded. first: false when another index stands in for one that began later (want)
- *   group: the funds shown, taken together: { xirr, index } */
+ *   group: the funds shown, taken together: { xirr, index }
+ *   port:  a portfolio against its funds' own indexes, in vs's shape (for its row), or null */
 export function useFundExtras(v, mfTransactions) {
   const { funds, ports } = v
   const { assetAllocations } = useData()
@@ -33,10 +34,10 @@ export function useFundExtras(v, mfTransactions) {
     return () => { on = false }
   }, [ask])
   const kinds = useMemo(() => new Map(funds.map((f) => {
-    const a = pub.get(f.code), k = kindOf(a?.category || cats[f.code], heldOf(a))
-    return [f.code, { ...k, why: whyNoIndex(k) }]
+    const a = pub.get(f.code), held = heldOf(a), k = kindOf(a?.category || cats[f.code], held)
+    return [f.code, { ...k, held, near: byHolding(k, held), why: whyNoIndex(k) }]
   })), [funds, pub, cats])
-  const chains = useMemo(() => new Map(funds.map((f) => [f.code, indexesFor(kinds.get(f.code), f.name)])), [funds, kinds])
+  const chains = useMemo(() => new Map(funds.map((f) => [f.code, indexesFor(kinds.get(f.code), f.name, kinds.get(f.code).held)])), [funds, kinds])
   const bench = useIndexes(useMemo(() => [...new Set([...chains.values()].flat())].sort().join(','), [chains]))
   return useMemo(() => {
     const now = new Date()
@@ -48,7 +49,7 @@ export function useFundExtras(v, mfTransactions) {
     const put = (code, pid, own) => {
       const indexes = chains.get(code) || []
       const r = indexes.length ? vsIndex({ txns: of(code, pid), own, indexes, bench, now }) : null
-      if (r) all.set(key(code, pid), { ...r, name: benchName(r.code), what: benchWhat(r.code), first: r.code === indexes[0], want: benchName(indexes[0]) })
+      if (r) all.set(key(code, pid), { ...r, name: benchName(r.code), what: benchWhat(r.code, kinds.get(code)?.near), first: r.code === indexes[0], want: benchName(indexes[0]) })
     }
     if (bench) for (const f of funds) { put(f.code, null, f.xirr); for (const x of f.pos) put(f.code, x.pid, x.xirr) }
     return {
@@ -58,6 +59,14 @@ export function useFundExtras(v, mfTransactions) {
       group: (items) => {
         if (!items.length || items.some((x) => x.xirr == null && x.why !== 'too-new')) return { xirr: null, index: null }
         return together(items.map((x) => ({ txns: of(x.code, x.pid), value: x.value, vs: all.get(key(x.code, x.pid)) })), now)
+      },
+      port: (q) => {
+        if (!bench || q.xirr == null || !q.pos.length) return null
+        const held = new Set(q.pos.map((x) => x.code)), mine = (mfTransactions || []).filter((t) => t.portfolioId === q.id)
+        const g = together([...q.pos.map((x) => ({ txns: of(x.code, q.id), value: x.value, vs: all.get(key(x.code, q.id)) })), { txns: mine.filter((t) => !held.has(String(t.fundCode || ''))), value: 0, vs: null }], now)
+        // the portfolio's own XIRR must come out the same from these rows, or the two could not be compared
+        if (g.index == null || g.xirr == null || Math.abs(g.xirr - q.xirr) > 0.003) return null
+        return { xirr: g.index, ahead: q.xirr - g.index, first: true, name: 'the indexes', what: "with each fund's money in its own index (a fund without one, or one you have sold, stays as it is)", who: 'this portfolio' }
       },
     }
   }, [funds, ports, kinds, chains, bench, mfTransactions])
@@ -73,7 +82,7 @@ export const aheadMark = (vs) => (level(vs) ? '' : vs.ahead > 0 ? '▲ ' : '▼ 
 const later = (vs) => (vs.first ? '' : ` ${vs.want} index funds began after your first purchase, so the ${vs.name} is used.`)
 /** a fund against its index in words: on its page, and as the hover text in the lists */
 export const sameMoney = (vs, since) => `The same money, on the same dates${since ? ` since ${since}` : ''}, ${vs.what}.${later(vs)}`
-export const vsText = (vs) => `${sameMoney(vs)} It made ${pct(vs.xirr)} a year; this fund is ${level(vs) ? 'level with it' : aheadText(vs)}.`
+export const vsText = (vs) => `${sameMoney(vs)} It made ${pct(vs.xirr)} a year; ${vs.who || 'this fund'} is ${level(vs) ? 'level with it' : aheadText(vs)}.`
 
 /** what kind of funds to list, from the page's address (?ty=Equity&st=Flexi+Cap); a type or sub-type not held is ignored */
 export function pickedKind(items, sp) {

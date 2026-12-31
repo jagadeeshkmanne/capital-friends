@@ -52,7 +52,7 @@ export const MIXES = {
 }
 /** the name an index goes by, and what the same money would have been put in */
 export const benchName = (id) => (MIXES[id] || BENCH.find((b) => b.code === id) || MORE.find((b) => b.code === id))?.name || ''
-export const benchWhat = (id) => (MIXES[id] ? `${MIXES[id].what}, ${MIXES[id].set}` : `in a ${benchName(id)} index fund`)
+export const benchWhat = (id, near = false) => (MIXES[id] ? `${MIXES[id].what}, ${near ? 'the mix closest to what this fund holds' : MIXES[id].set}` : `in a ${benchName(id)} index fund`)
 
 /** A mix of price histories as one: parts [[history, share], …], back to those shares on the first day of each month.
  *  It has a price on every day any part has one, from the day they all began; null when a part is missing. */

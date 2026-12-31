@@ -66,13 +66,17 @@ describe('fundVsIndex', () => {
     const fresh = vsIndex({ txns: [buy('2026-12-01', 1000, 10)], own: null, indexes: ['m'], bench, now })
     expect(fresh.ahead).toBe(null); expect(fresh.side.value).toBeGreaterThan(1000)
   })
-  it('several funds together: their XIRR, and the index only when every one has it', () => {
+  it('several funds together: their XIRR and their indexes; a fund without one stays as it is', () => {
     const f1 = [buy('2022-01-03', 100000, 10)], f2 = [buy('2023-01-03', 50000, 10)], bench = new Map([['a', idx]])
     const v1 = vsIndex({ txns: f1, own: 0.1, indexes: ['a'], bench, now }), v2 = vsIndex({ txns: f2, own: 0.1, indexes: ['a'], bench, now })
     const g = together([{ txns: f1, value: 150000, vs: v1 }, { txns: f2, value: 60000, vs: v2 }], now)
     expect(g.index * 100).toBeCloseTo(12, 1)
     expect(g.xirr).toBeCloseTo(xirrOf([...flowsOf(rowsOf(f1)), ...flowsOf(rowsOf(f2))], 210000, now), 9)
-    expect(together([{ txns: f1, value: 150000, vs: v1 }, { txns: f2, value: 60000, vs: null }], now).index).toBe(null)
+    const own = xirrOf([...flowsOf(rowsOf(f1)), ...flowsOf(rowsOf(f2))], 210000, now)
+    const part = together([{ txns: f1, value: 150000, vs: v1 }, { txns: f2, value: 60000, vs: null }], now)
+    expect(part.xirr).toBeCloseTo(own, 9); expect(part.index).toBeCloseTo(xirrOf([...v1.side.flows, ...flowsOf(rowsOf(f2))], v1.side.value + 60000, now), 9)   // f2 counts alike on both sides
+    expect(together([{ txns: f1, value: 50000, vs: v1 }, { txns: f2, value: 60000, vs: null }], now).index).toBe(null)   // most of the money has no index
+    expect(together([{ txns: f2, value: 60000, vs: null }], now).index).toBe(null)
     expect(together([], now)).toEqual({ xirr: null, index: null })
   })
   it('reads dates as the sheet writes them, and skips rows without a date or money', () => {
