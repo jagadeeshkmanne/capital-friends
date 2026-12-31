@@ -8,6 +8,7 @@ import DocUploads from '../DocUploads'
 import AskNote from '../AskNote'
 import MoneyLentForm from './MoneyLentForm'
 import { FAMILY_LOAN } from '../../utils/moneyLent'
+import { dayOfMonth } from '../../utils/autoReminders'
 
 // a loan's extra details as kept in the sheet (an object, or JSON text)
 const dynOf = (v) => { try { let d = v || {}; if (typeof d === 'string') d = JSON.parse(d); if (typeof d === 'string') d = JSON.parse(d); return d && typeof d === 'object' ? d : {} } catch { return {} } }
@@ -16,6 +17,8 @@ const LIABILITY_TYPES = [
   'Home Loan', 'Car Loan', 'Personal Loan', 'Education Loan', 'Gold Loan',
   'Credit Card', 'Business Loan', 'Loan Against Property', FAMILY_LOAN, 'Other',
 ].map((t) => ({ value: t, label: t }))
+
+const EMI_DAYS = Array.from({ length: 31 }, (_, k) => ({ value: String(k + 1), label: dayOfMonth(k + 1) }))
 
 const STATUS_OPTIONS = [
   { value: 'Active', label: 'Active' },
@@ -37,6 +40,7 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
     linkedInvestmentId: initial?.linkedInvestmentId || '',
     status: initial?.status || 'Active',
     notes: initial?.notes || '',
+    emiDay: dynOf(initial?.dynamicFields).emiDay ? String(dynOf(initial.dynamicFields).emiDay) : '',   // the day of the month the EMI goes out (its reminder)
   })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -59,9 +63,10 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
     if (!validate()) return
     setSaving(true)
     try {
+      const { emiDay, ...rest } = form, had = dynOf(initial?.dynamicFields)
       await onSave({
-        ...form,
-        dynamicFields: { ...dynOf(initial?.dynamicFields) },   // its other details stay (the server rewrites them from what is sent)
+        ...rest,
+        dynamicFields: { ...had, ...(emiDay || had.emiDay ? { emiDay: Number(emiDay) || '' } : {}) },   // its other details stay (the server rewrites them from what is sent)
         outstandingBalance: Number(form.outstandingBalance),
         emiAmount: Number(form.emiAmount) || 0,
         interestRate: Number(form.interestRate) || 0,
@@ -114,6 +119,9 @@ export default function LiabilityForm({ initial, onSave, onDelete, onCancel }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="EMI Amount (₹)">
           <FormInput type="number" value={form.emiAmount} onChange={(v) => set('emiAmount', v)} placeholder="e.g., 32000" />
+        </FormField>
+        <FormField label="EMI goes out on">
+          <FormSelect value={form.emiDay} onChange={(v) => set('emiDay', v)} options={EMI_DAYS} placeholder="Day of the month" />
         </FormField>
         <FormField label="Interest Rate (%)">
           <FormInput type="number" value={form.interestRate} onChange={(v) => set('interestRate', v)} placeholder="e.g., 8.5" step="0.01" />

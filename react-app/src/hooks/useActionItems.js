@@ -15,6 +15,7 @@ import { isLent, lentNow, dateText, dayText, rupees, isFamilyLoan, loanNow } fro
 import { isHeld } from '../utils/held'
 import { checkItems, checkDue } from '../utils/quarterlyCheck'
 import { useBudget } from './useBudget'
+import useReminders from './useReminders'
 import { EARNED } from '../utils/budget'
 import { readGoalExtras, retPayOf } from '../utils/goalExtras'
 import { goalWithIncome } from '../utils/retireNeed'
@@ -56,12 +57,12 @@ const stableText = (s) => String(s || '').replace(/₹?\s?\d[\d,.]*\s*(Cr|L|K)?\
 
 /**
  * Action Items: everything that needs you, in one list for Home, the bell and the Action Items page. Never a buy or sell.
- * kind 'todo': something to do (an overdue reminder, missing cover, the Financial Checkup and what it found, a goal whose
+ * kind 'todo': something to do (a date that is late or a week away, missing cover, the Financial Checkup and what it found, a goal whose
  *   date has come, a retirement bucket step). kind 'alert': a fact about the plan you set (a goal short of its target, the emergency fund not full, a
  *   goal's money heavy in equity for the time left, goal money off its planned split or sitting in cash, a portfolio off
  *   the split you chose).
  * r: how important, 1 first; Home shows the first three. key: the same item keeps the same key, so a snooze holds.
- * Shown elsewhere on Home, not here: reminders coming up (Upcoming reminders), funds below or near their high (All-time
+ * Shown elsewhere on Home, not here: dates more than a week away (Reminders), funds below or near their high (All-time
  *   high), how far each goal has got and a first goal (Goals). A new family (nothing added yet) has nothing here.
  * Term life and health cover are a must (no Snooze): "Add your … insurance" until a policy of that kind is in the app or the
  *   Checkup says the family has one. The Checkup is asked for until it is answered (it can be snoozed).
@@ -70,11 +71,12 @@ const stableText = (s) => String(s || '').replace(/₹?\s?\d[\d,.]*\s*(Cr|L|K)?\
  */
 function useComputeActionItems() {
   const { selectedMember } = useFamily()
-  const { settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers } = useData()
+  const { settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers } = useData()
   const { plan: goalsPlan, todo: goalsTodo } = useGoalsPlan()
   const bucketItems = useBucketActions()   // retirement bucket steps; it also keeps the daily email's copy up to date
   const mt = useMaskText()
   const budget = useBudget()
+  const { items: dates } = useReminders()
 
   return useMemo(() => {
     const mine = (items, key) => (selectedMember === 'all' ? items : items.filter((i) => i[key] === selectedMember))
@@ -84,13 +86,12 @@ function useComputeActionItems() {
     const out = []
     const add = (group, kind, r, key, it) => out.push({ group, kind, r, key, ...it })
 
-    // ── Reminders: overdue, longest first (the ones coming up are on Home's Upcoming reminders) ──
-    mine((reminderList || []).filter((r) => r.isActive !== false && r.status !== 'Completed'), 'familyMemberId')
-      .map((r) => ({ r, days: daysUntil(r.dueDate, now) }))
-      .filter(({ days }) => days < 0)
-      .sort((a, b) => a.days - b.days)
-      .forEach(({ r, days }) => add('reminders', 'todo', 1, `rem:${r.reminderId || r.title}`,
-        { title: r.title, description: `${plural(-days, 'day')} overdue${r.description ? `. ${r.description}` : ''}`, action: 'Open', to: '/reminders', fixed: true }))
+    // ── Reminders: what is late, and what is due in the next 7 days (an EMI or a monthly premium goes by itself: not here).
+    //    They stay until marked as paid or done: no Snooze ──
+    dates.filter((r) => !r.rolls && r.days <= 7).forEach((r) => {
+      const when = r.days < 0 ? `${plural(-r.days, 'day')} late` : r.days === 0 ? 'Due today' : r.days === 1 ? 'Due tomorrow' : `Due in ${r.days} days`
+      add('reminders', 'todo', r.days <= 0 ? 1 : 2, r.key, { title: r.title, description: [when, r.amount > 0 && r.flow !== '' ? rupees(r.amount) : '', r.sub].filter(Boolean).join(' · '), action: 'Open', to: '/reminders', fixed: true })
+    })
 
     // ── Insurance and the Financial Checkup: the whole family's, so they show in the Everyone view, once the family has
     //    started (added a fund, a stock, another investment, a goal or a policy) ──
@@ -254,7 +255,7 @@ function useComputeActionItems() {
     return out
       .sort((a, b) => a.r - b.r || (a.kind === b.kind ? 0 : a.kind === 'todo' ? -1 : 1) || GROUP_AT[a.group] - GROUP_AT[b.group])
       .map((it) => ({ ...it, title: mt(it.title), description: mt(it.description || '') }))
-  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, reminderList, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt, budget])
+  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, dates, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt, budget])
 }
 
 /** Snoozes, saved in Settings (one JSON value): a snoozed item leaves Home, the bell and the list until its date,

@@ -2,6 +2,7 @@
 // when it ends, and in which order a family uses its health covers: the base policies first, then a top-up or super top-up for
 // the part of the bill above its deductible. All kept in the policy's Dynamic Fields, so the sheet needs no new columns:
 //   startDate, renewalDate (the next premium of a life policy; the day any other policy is valid until), maturityDate (life),
+//   payYears (a life policy paid for fewer years than it covers: 7 years' premium, cover till 85),
 //   covers: ['MEM-001', …], healthKind: 'topup' | 'super' ('' = base), deductible.
 // No React here (tests: insurance.test.js).
 import { toDay, addMonths, dayText } from './moneyLent.js'
@@ -68,26 +69,48 @@ const MONTHS = { Monthly: 1, Quarterly: 3, 'Half-Yearly': 6, 'Half Yearly': 6, '
 /** how often a premium is paid, in months (0: paid once) */
 export const premiumMonths = (p) => MONTHS[p?.premiumFrequency] ?? 12
 
-/** The next premium of a life policy, or the day another policy is valid until: { date, days, months, late, once } or null.
- *  A premium paid in parts of a year goes to its next date by itself. A yearly one waits: once its day has passed it is late,
- *  until the family says it was paid (renewed below), so a policy never lapses unseen. once: a trip's cover just ends. */
+/** A life policy paid for a fixed number of years: { years, last (its last premium), over (from then on there is none) }, or null.
+ *  over is a little early, so a due date a few days off its first day still counts right. */
+export function payTerm(p) {
+  const x = dynOf(p), years = num(x.payYears), from = toDay(x.startDate), m = premiumMonths(p)
+  if (!isLife(p?.policyType) || !(years > 0) || !from || !m) return null
+  const end = addMonths(from, years * 12); return { years, last: addMonths(from, years * 12 - m), over: new Date(end.getFullYear(), end.getMonth(), end.getDate() - 12) }
+}
+/** every premium of it is paid (the cover goes on) */
+export function paidUp(p, now = new Date()) { const t = payTerm(p), next = toDay(dynOf(p).renewalDate); return !!t && (next || toDay(now)) >= t.over }
+/** how many premiums are left, the next one with them; null when it is not a fixed number */
+export function premiumsLeft(p, now = new Date()) {
+  const t = payTerm(p), next = dueOf(p, now)?.date; if (!t) return null; if (!next) return 0
+  let n = 0; while (addMonths(next, n * premiumMonths(p)) < t.over) n++; return n
+}
+/** how many days before its date it is said: health 45 (to change the insurer, one applies 45 days before), a yearly one 30 */
+export const noticeOf = (p) => { const m = isLife(p?.policyType) ? premiumMonths(p) : 12; return m === 1 ? 3 : m === 3 ? 15 : isHealth(p?.policyType) ? 45 : 30 }
+/** The next premium of a life policy, or the day another policy is valid until: { date, days, months, late, once, rolls } or null.
+ *  A premium paid every month goes on by itself (rolls: the bank takes it). Any other one waits: once its day has passed it is
+ *  late, until the family says it was paid (renewed below), so a policy never lapses unseen. It is late only until the next
+ *  one's notice begins: then that one is said, so no year is ever missed. once: a trip's cover just ends. */
 export function dueOf(p, now = new Date()) {
-  const x = dynOf(p), today = toDay(now), ends = toDay(x.maturityDate), months = isLife(p?.policyType) ? premiumMonths(p) : 12
-  const first = toDay(x.renewalDate)
-  if (!first || (isLife(p?.policyType) && !months)) return null
+  const x = dynOf(p), life = isLife(p?.policyType), today = toDay(now), ends = life ? toDay(x.maturityDate) : null, months = life ? premiumMonths(p) : 12, first = toDay(x.renewalDate)
+  if (!first || !months) return null
+  const once = /travel/i.test(p?.policyType || ''), rolls = months === 1, notice = noticeOf(p)
   let date = first
-  if (months < 12) for (let k = 1; date < today; k++) date = addMonths(first, k * months)   // from its first day, so the 31st stays the 31st
-  if (isLife(p?.policyType) && ends && date >= ends) return null   // the last premium was before it matures
-  const once = /travel/i.test(p?.policyType || '')
-  return { date, days: Math.round((date - today) / DAY), months, late: date < today && !once, once }
+  for (let k = 1; !once; k++) {
+    const next = addMonths(first, k * months)   // from its first day, so the 31st stays the 31st
+    if (rolls ? date >= today : Math.round((next - today) / DAY) > notice) break
+    date = next
+  }
+  if ((ends && date >= ends) || date >= payTerm(p)?.over) return null   // the last premium was before it matures, or its paying years are over
+  return { date, days: Math.round((date - today) / DAY), months, late: date < today && !once, once, rolls }
 }
 /** the day a life policy matures, or a term cover ends: { date, days } or null */
 export function endOf(p, now = new Date()) { const d = isLife(p?.policyType) ? toDay(dynOf(p).maturityDate) : null; return d && { date: d, days: Math.round((d - toDay(now)) / DAY) } }
-/** its dates after "Paid" or "Renewed": on by a year (or its part of one), and the new policy year's first day */
-export function renewed(p) {
-  const x = dynOf(p), d = toDay(x.renewalDate); if (!d) return x
-  const next = dayText(addMonths(d, isLife(p?.policyType) ? premiumMonths(p) || 12 : 12))
-  return isLife(p?.policyType) ? { ...x, renewalDate: next } : { ...x, startDate: dayText(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)), renewalDate: next }
+/** its dates after "Paid" or "Renewed": the one after the date it was asked for, and the new policy year's first day */
+export function renewed(p, now = new Date()) {
+  const x = dynOf(p), life = isLife(p?.policyType), first = toDay(x.renewalDate); if (!first) return x
+  const at = dueOf(p, now)?.date || first, months = (life ? premiumMonths(p) : 12) || 12; let k = 1
+  while (addMonths(first, k * months) <= at) k++
+  const next = dayText(addMonths(first, k * months))
+  return life ? { ...x, renewalDate: next } : { ...x, startDate: dayText(new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1)), renewalDate: next }
 }
 /** valid for so many years from its first day: 12 Jan 2027 for one year is until 11 Jan 2028 */
 export function validFor(start, years) { const d = toDay(start); if (!d) return ''; const e = addMonths(d, years * 12); return dayText(e.getDate() === d.getDate() ? new Date(e.getFullYear(), e.getMonth(), e.getDate() - 1) : e) }

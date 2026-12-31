@@ -7,7 +7,7 @@ import { useFamily } from '../../context/FamilyContext'
 import { useToast } from '../../context/ToastContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { formatINR } from '../../data/familyData'
-import { coversPerson } from '../../utils/insurance'
+import { coversPerson, paidUp } from '../../utils/insurance'
 
 // the tabs in menu order: [address, name]. /accounts/<address> opens a tab.
 export const ACCOUNT_TABS = [['family', 'Family'], ['bank', 'Bank Accounts'], ['investment', 'Investment Accounts'], ['insurance', 'Insurance'], ['loans', 'Loans'], ['budget', 'Income & expenses']]
@@ -37,10 +37,10 @@ export function useAccountLists() {
     addedToast(result) can return [message, type, ms] for a different message after adding. */
 /** "?edit=<id>" in the address ("Open" on one record in Keep your details up to date): opens that record's form, once a
     visit (the page may already be open). list: every record (not the member filter's), idKey: its id field. */
-export function useEditLink(list, idKey, open) {
+export function useEditLink(list, idKey, open, param = 'edit') {
   const [params] = useSearchParams()
   const loc = useLocation()
-  const id = params.get('edit')
+  const id = params.get(param)
   const [seen, setSeen] = useState(null)
   if (id && list && seen !== loc.key) {
     setSeen(loc.key)
@@ -155,7 +155,8 @@ export const exactINR = (n) => (Math.abs(n) < 100000 ? `₹${Math.round(n).toLoc
 // a policy's premium for one year, and as people say it ("₹12,500 a year")
 const PER_YEAR = { Monthly: 12, Quarterly: 4, 'Half-Yearly': 2, 'Half Yearly': 2, Annual: 1, Yearly: 1, 'One time': 0 }
 const EVERY = { Monthly: 'a month', Quarterly: 'a quarter', 'Half-Yearly': 'every 6 months', 'Half Yearly': 'every 6 months', 'One time': 'paid once' }
-export const yearlyPremium = (p) => (Number(p.premium) || 0) * (PER_YEAR[p.premiumFrequency] ?? 1)
+/** 0 once every premium of a policy paid for a fixed number of years is paid */
+export const yearlyPremium = (p) => (paidUp(p) ? 0 : (Number(p.premium) || 0) * (PER_YEAR[p.premiumFrequency] ?? 1))
 export function premiumText(p) {
   const n = Number(p.premium) || 0
   return n > 0 ? `${exactINR(n)} ${EVERY[p.premiumFrequency] || 'a year'}` : null

@@ -9,7 +9,7 @@ import { formatINR } from '../../data/familyData'
 import { useMask } from '../../context/MaskContext'
 import { FormDateInput } from '../../components/Modal'
 import { fromOffice, isHealth, isLife } from '../../data/insuranceEmergency'
-import { dueOf, dynOf, healthGroups, healthKind, deductibleOf, premiumMonths, HEALTH_KINDS } from '../../utils/insurance'
+import { dueOf, dynOf, healthGroups, healthKind, deductibleOf, paidUp, premiumMonths, premiumsLeft, HEALTH_KINDS } from '../../utils/insurance'
 import { dayOf, daysSay, isTerm, live, questions } from './insuranceWords'
 import { exactINR } from './accountKit'
 import './insurance.css'
@@ -27,7 +27,7 @@ export function DueSoon({ list, onPaid, onRenewed, onEdit }) {
       {rows.map(({ p, due, life }) => (
         <div key={p.policyId} className={due.late ? 'late' : ''}>
           <CalendarClock />
-          <span role="button" tabIndex={0} title="Open this policy" onClick={() => onEdit(p)} onKeyDown={(e) => { if (e.key === 'Enter') onEdit(p) }}><b>{mv(nameOf(p), 'name')}</b><small>{life ? <>Premium{Number(p.premium) > 0 && <> of <i className="n">{exactINR(Number(p.premium))}</i></>} due on {dayOf(due.date)}</> : <>{due.late ? 'Was valid' : 'Valid'} until {dayOf(due.date)}</>}</small></span>
+          <span role="button" tabIndex={0} title="Open this policy" onClick={() => onEdit(p)} onKeyDown={(e) => { if (e.key === 'Enter') onEdit(p) }}><b>{mv(nameOf(p), 'name')}</b><small>{life ? <>Premium{Number(p.premium) > 0 && <> of <i className="n">{exactINR(Number(p.premium))}</i></>} due on {dayOf(due.date)}{premiumsLeft(p) === 1 && ', the last one'}</> : <>{due.late ? 'Was valid' : 'Valid'} until {dayOf(due.date)}</>}</small></span>
           <em className={due.late || due.days <= 7 ? 'bad' : 'amb'}>{daysSay(due.days)}</em>
           <button type="button" onClick={() => (life ? onPaid(p) : onRenewed(p))}><Check />{life ? 'Paid' : 'Renewed'}</button>
         </div>
@@ -44,7 +44,7 @@ export function QuickAsk({ list, people, onSave }) {
   return <AskOne key={key(q)} q={q} n={left.length} people={people} mv={mv} onSave={onSave} onSkip={() => setSkip((s) => [...s, key(q)])} />
 }
 function AskOne({ q: { p, ask }, n, people, mv, onSave, onSkip }) {
-  const d = dynOf(p), life = isLife(p.policyType), once = life && !premiumMonths(p)
+  const d = dynOf(p), life = isLife(p.policyType), once = life && (!premiumMonths(p) || paidUp(p))
   const [on, setOn] = useState([p.memberId].filter(Boolean)), [due, setDue] = useState(d.renewalDate || ''), [end, setEnd] = useState(d.maturityDate || ''), [busy, setBusy] = useState(false)
   const name = <b>{mv(nameOf(p), 'name')}</b>, flip = (id) => setOn((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]))
   const ok = ask === 'covers' ? on.length > 0 : !!(due || end)
@@ -55,7 +55,7 @@ function AskOne({ q: { p, ask }, n, people, mv, onSave, onSkip }) {
   }
   return (
     <section className="ih-card ih-ask" aria-label="A quick question">
-      <header><CircleHelp /><span>{ask === 'covers' ? <>Who does {name} cover?</> : life ? <>When is the next premium of {name}, and when does it {isTerm(p) ? 'end' : 'mature'}?</> : <>Until when is {name} valid?</>}</span>{n > 1 && <em>{n} left</em>}</header>
+      <header><CircleHelp /><span>{ask === 'covers' ? <>Who does {name} cover?</> : life ? <>{once ? 'When does' : <>When is the next premium of {name}, and when does it</>}{once ? <> {name}</> : ''} {isTerm(p) ? 'end' : 'mature'}?</> : <>Until when is {name} valid?</>}</span>{n > 1 && <em>{n} left</em>}</header>
       <div>
         {ask === 'covers' ? <div className="ih-who" role="group" aria-label="Who does it cover?">{people.map((m) => { const x = on.includes(m.memberId); return <button key={m.memberId} type="button" aria-pressed={x} onClick={() => flip(m.memberId)}><i>{x && <Check size={13} />}</i>{mv(m.memberName, 'name')}</button> })}</div>
           : <div className="ih-dt">

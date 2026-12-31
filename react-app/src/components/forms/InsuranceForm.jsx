@@ -4,7 +4,8 @@ import { ShieldCheck, Layers, Layers2, Check } from 'lucide-react'
 import { FormField, FormInput, FormDateInput, FormSelect, FormTextarea, FormCheckbox, FormActions } from '../Modal'
 import { useMask } from '../../context/MaskContext'
 import { emergencyOf, isHealth, isLife, fromOffice, OFFICE_TYPES } from '../../data/insuranceEmergency'
-import { dynOf, coversOf, HEALTH_KINDS, validFor } from '../../utils/insurance'
+import { dynOf, coversOf, noticeOf, paidUp, payTerm, premiumsLeft, HEALTH_KINDS, validFor } from '../../utils/insurance'
+import { addMonths, dayText, toDay } from '../../utils/moneyLent'
 import './insurance-form.css'
 import DocUploads from '../DocUploads'
 import AskNote from '../AskNote'
@@ -18,6 +19,10 @@ const POLICY_TYPES = [
 
 const FREQUENCY = [['Annual', 'Every year'], ['Half-Yearly', 'Every 6 months'], ['Quarterly', 'Every 3 months'], ['Monthly', 'Every month'], ['One time', 'Paid once']].map(([value, label]) => ({ value, label }))
 const KIND_ICONS = { base: ShieldCheck, topup: Layers2, super: Layers }
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], sayDay = (d) => `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`
+/** a member's date of birth, when it was added (kept with the member's other details) */
+const birthOf = (m) => { const d = dynOf(m), k = Object.keys(d).find((x) => /^(dob|birthday|date[ _]?of[ _]?birth|birth date)$/i.test(x.trim())); return k ? toDay(d[k]) : null }
 
 const STATUS_OPTIONS = [
   { value: 'Active', label: 'Active' },
@@ -48,6 +53,7 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     employer: fromOffice(initial),   // the employer's group cover (kept in Dynamic Fields)
     // its dates; a health policy's kind and deductible, and everyone it covers (utils/insurance.js)
     startDate: x0.startDate || '', renewalDate: x0.renewalDate || '', maturityDate: x0.maturityDate || '', healthKind: x0.healthKind || 'base', deductible: x0.deductible || '', covers: coversOf(initial),
+    pay: Number(x0.payYears) > 0 ? 'years' : 'all', payYears: x0.payYears || '',   // life: premiums until the cover ends, or for so many years from its first day
   })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -63,7 +69,10 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     setErrors((e) => ({ ...e, memberId: undefined }))
   }
 
-  const health = isHealth(form.policyType), life = isLife(form.policyType), above = health && form.healthKind !== 'base'
+  const health = isHealth(form.policyType), life = isLife(form.policyType), above = health && form.healthKind !== 'base', some = life && form.pay === 'years' && form.premiumFrequency !== 'One time'
+  const plan = some && form.payYears && form.startDate ? { policyType: form.policyType, premiumFrequency: form.premiumFrequency, dynamicFields: { payYears: Number(form.payYears), startDate: form.startDate, renewalDate: form.renewalDate, maturityDate: form.maturityDate } } : null, term = plan && payTerm(plan)
+  // "till age 85": the day, when the app knows the date of birth
+  const born = life ? birthOf(activeMembers.find((m) => m.memberId === form.memberId)) : null, ageAt = born && form.maturityDate ? toDay(form.maturityDate).getFullYear() - born.getFullYear() : ''
   const cover = (id) => { setForm((f) => ({ ...f, covers: f.covers.includes(id) ? f.covers.filter((x) => x !== id) : [...f.covers, id] })); setErrors((e) => ({ ...e, covers: undefined })) }
 
   function validate() {
@@ -75,6 +84,8 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     if (activeMembers.length > 0 && health && !form.covers.length) e.covers = 'Tick at least one person'
     if (above && !(Number(form.deductible) > 0)) e.deductible = 'The amount it starts paying above'
     if (form.startDate && !life && form.renewalDate && form.renewalDate <= form.startDate) e.renewalDate = 'After the day it started'
+    if (some && !(Number(form.payYears) > 0 && Number(form.payYears) <= 60)) e.payYears = 'For how many years'
+    if (some && !form.startDate) e.startDate = 'The day the policy started'
     if (!form.sumAssured || Number(form.sumAssured) <= 0) e.sumAssured = 'Must be > 0'
     setErrors(e)
     return Object.keys(e).length === 0
@@ -84,7 +95,7 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     if (!validate()) return
     setSaving(true)
     // the emergency details go in the policy's Dynamic Fields, next to what is already kept there
-    const { agentName, agentPhone, helpline, papersAt, familyNote, employer, startDate, renewalDate, maturityDate, healthKind, deductible, covers, ...rest } = form
+    const { agentName, agentPhone, helpline, papersAt, familyNote, employer, startDate, renewalDate, maturityDate, healthKind, deductible, covers, pay: _pay, payYears, ...rest } = form
     // a floater: everyone ticked, in the family's order; the policy stays under the person it was added for, if still ticked
     const people = health ? activeMembers.filter((m) => covers.includes(m.memberId)) : []
     if (people.length) { rest.memberId = covers.includes(rest.memberId) ? rest.memberId : people[0].memberId; rest.insuredMember = people.map((m) => m.memberName).join(', ') }
@@ -92,7 +103,7 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
     const dynamicFields = { ...(initial?.dynamicFields || {}), agentName: agentName.trim(), agentPhone: agentPhone.trim(), helpline: helpline.trim(), papersAt: papersAt.trim(), familyNote: familyNote.trim(),
       ...(employer || had ? { employer: employer ? 'yes' : '' } : {}) }
     const put = (k, v) => { if (v || x0[k]) dynamicFields[k] = v || '' }
-    if (life) { put('renewalDate', rest.premiumFrequency === 'One time' ? '' : renewalDate); put('maturityDate', maturityDate) } else { put('startDate', startDate); put('renewalDate', renewalDate) }
+    if (life) { put('renewalDate', rest.premiumFrequency === 'One time' ? '' : renewalDate); put('maturityDate', maturityDate); put('payYears', some ? Number(payYears) : ''); if (some) put('startDate', startDate) } else { put('startDate', startDate); put('renewalDate', renewalDate) }
     if (health) Object.assign(dynamicFields, { healthKind, covers: people.map((m) => m.memberId) })
     put('deductible', above ? Number(deductible) : '')
     try { await onSave({ ...rest, sumAssured: Number(form.sumAssured), premium: Number(form.premium) || 0, dynamicFields }) } finally { setSaving(false) }
@@ -164,14 +175,21 @@ export default function InsuranceForm({ initial, onSave, onDelete, onCancel }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {life ? (<>
             {form.premiumFrequency !== 'One time' && <FormField label="Next premium due on"><FormDateInput value={form.renewalDate} onChange={(v) => set('renewalDate', v)} maxDate={null} /></FormField>}
-            <FormField label={/term/i.test(form.policyType) ? 'Cover ends on' : 'Matures on'}><FormDateInput value={form.maturityDate} onChange={(v) => set('maturityDate', v)} maxDate={null} /></FormField>
+            <div><FormField label={/term/i.test(form.policyType) ? 'Cover ends on' : 'Matures on'}><FormDateInput value={form.maturityDate} onChange={(v) => set('maturityDate', v)} maxDate={null} /></FormField>
+              {born && <label className="inf-age">or till age <input type="number" inputMode="numeric" aria-label="Till age" value={ageAt} onChange={(e) => { const a = Number(e.target.value); if (a > 0 && a <= 120) set('maturityDate', dayText(addMonths(born, a * 12))) }} placeholder="85" /></label>}</div>
           </>) : (<>
             <FormField label="Started on"><FormDateInput value={form.startDate} onChange={(v) => set('startDate', v)} maxDate={null} /></FormField>
             <FormField label="Valid until" error={errors.renewalDate}><FormDateInput value={form.renewalDate} onChange={(v) => set('renewalDate', v)} maxDate={null} /></FormField>
           </>)}
         </div>
+        {life && form.premiumFrequency !== 'One time' && <div className="inf-p">
+          <p className="inf-q">How long do you pay premiums?</p>
+          <div className="inf-s" role="radiogroup" aria-label="How long do you pay premiums?">{[['all', 'Until the cover ends'], ['years', 'For some years only']].map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={form.pay === k} onClick={() => set('pay', k)}>{l}</button>)}</div>
+          {some && <><div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3"><FormField label="Years of premium" required error={errors.payYears}><FormInput type="number" inputMode="numeric" value={form.payYears} onChange={(v) => set('payYears', v)} placeholder="e.g., 7" /></FormField><FormField label="Policy started on" required error={errors.startDate}><FormDateInput value={form.startDate} onChange={(v) => set('startDate', v)} /></FormField></div>
+            {term && <Hint>{paidUp(plan) ? 'Every premium is paid. The cover goes on.' : <>Last premium on <b className="inf-g">{sayDay(term.last)}</b>{form.renewalDate && premiumsLeft(plan) > 0 && ` · ${premiumsLeft(plan)} left`}. The cover goes on after it.</>}</Hint>}</>}
+        </div>}
         {!life && form.startDate && !form.renewalDate && <div className="inf-y"><span>For</span>{[1, 2, 3].map((n) => <button key={n} type="button" onClick={() => set('renewalDate', validFor(form.startDate, n))}>{n} {n === 1 ? 'year' : 'years'}</button>)}</div>}
-        <Hint>{life ? 'So a premium is never missed and the policy does not lapse.' : 'So it is renewed before it ends. A gap can end the cover.'}</Hint>
+        <Hint>{life && form.premiumFrequency === 'Monthly' ? 'An email comes 3 days before it, every month.' : life && form.premiumFrequency === 'One time' ? 'An email comes before it ends.' : `Emails come ${noticeOf(form)} days before, a week before and on the day. If it is not marked as ${life ? 'paid' : 'renewed'}, 4 more.`}</Hint>
       </div>
 
       {isEdit && (

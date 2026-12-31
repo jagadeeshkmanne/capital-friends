@@ -1,14 +1,11 @@
 /**
  * ============================================================================
- * REMINDER NOTIFICATIONS - Email notifications for upcoming reminders
+ * REMINDER NOTIFICATIONS - the family's own reminders in an email of their own
  * ============================================================================
  *
- * Daily trigger checks all active reminders and sends email notifications
- * within the advance notice window (notifyDate <= today <= dueDate).
- * No overdue emails — once due date passes, we stop notifying.
- *
- * Integrates with existing trigger system (installTriggers → installReminderTrigger).
- * Uses same email recipients as wealth report (FamilyMembers with Include in Reports = Yes).
+ * Used only when the one "Action required" email (ActionEmail.js) is switched off: the reminders are in that one. Same dates
+ * and same number of emails as there (react-app utils/autoReminders.js, in ReminderRules.js). Nothing here closes a reminder
+ * or moves its date any more: one that is not marked as done stays late in the app until it is, or until its next date is near.
  */
 
 // ============================================================================
@@ -36,121 +33,31 @@ function checkAndSendReminders() {
       _currentUserSpreadsheetId = userRecord.spreadsheetId;
     }
 
+    // the family's reminders are in the one "Action required" email (ActionEmail.js), with every other date
+    if (typeof actionEmailOn_ === 'function' && actionEmailOn_()) return;
+
     var sheet = getSheet(CONFIG.remindersSheet);
-    if (!sheet) {
-      Logger.log('Reminders sheet not found, skipping');
-      return;
-    }
-
-    var lastRow = sheet.getLastRow();
-    if (lastRow <= 2) {
-      Logger.log('No reminders found, skipping');
-      return;
-    }
-
-    var data = sheet.getRange(3, 1, lastRow - 2, 16).getValues();
+    if (!sheet) return;
     var today = new Date();
     today.setHours(0, 0, 0, 0);
-
-    var dueReminders = [];
-
-    for (var i = 0; i < data.length; i++) {
-      var row = data[i];
-      var reminderId = row[0];
-      var title = row[3];
-      var dueDate = row[5];
-      var advanceNoticeDays = parseInt(row[6]) || 7;
-      var frequency = row[7] || 'One-time';
-      var recurrenceEndDate = row[8];
-      var priority = row[9] || 'Medium';
-      var status = row[10] || '';
-      var lastSentDate = row[12];
-      var isActive = row[15];
-
-      // Skip inactive, cancelled, or completed reminders
-      if (!reminderId || !title) continue;
-      if (isActive === false || isActive === 'No' || isActive === 'FALSE') continue;
-      if (status === 'Cancelled' || status === 'Completed') continue;
-
-      // Parse due date
-      if (!dueDate) continue;
-      var due = new Date(dueDate);
-      if (isNaN(due.getTime())) continue;
-      due.setHours(0, 0, 0, 0);
-
-      // Skip if past due date — no overdue emails
-      if (today > due) {
-        // For recurring reminders past due, auto-advance the due date
-        if (frequency !== 'One-time') {
-          var nextDue = calculateNextDueDate(due, frequency);
-          if (nextDue) {
-            // Check recurrence end date
-            if (recurrenceEndDate) {
-              var endDate = new Date(recurrenceEndDate);
-              if (!isNaN(endDate.getTime()) && nextDue > endDate) continue;
-            }
-            // Update due date in sheet
-            sheet.getRange(i + 3, 6).setValue(nextDue);
-            due = nextDue;
-          } else {
-            continue;
-          }
-        } else {
-          // One-time reminder past due, mark completed and skip
-          sheet.getRange(i + 3, 11).setValue('Completed');
-          continue;
-        }
+    var todayKey = formatDate(today, 'yyyy-MM-dd'), dueReminders = [];
+    var list = getAllReminders(), byId = {};
+    list.forEach(function (r) { byId[r.reminderId] = r; });
+    var ids = sheet.getLastRow() > 2 ? sheet.getRange(3, 1, sheet.getLastRow() - 2, 1).getValues() : [];
+    var rowOf = {}; ids.forEach(function (r, i) { rowOf[r[0]] = i + 3; });
+    // each of its emails once: the day it was last sent says which of them has gone
+    cfReminders_().forMail(JSON.parse(JSON.stringify({ reminderList: list })), today).forEach(function (it) {
+      var id = it.key.split(':')[1], r = byId[id];
+      if (!it.stage || !r || !rowOf[id]) return;
+      if (r.lastSentDate) {
+        if (r.lastSentDate === todayKey) return;
+        var sentAgo = Math.round((today - new Date(r.lastSentDate + 'T00:00:00')) / 864e5);
+        if (cfReminders_().mailStage({ days: it.days + sentAgo, notice: r.advanceNoticeDays }) === it.stage) return;
       }
-
-      // Calculate notification date (due date minus advance notice days)
-      var notifyDate = new Date(due);
-      notifyDate.setDate(notifyDate.getDate() - advanceNoticeDays);
-
-      // Only notify within the window: notifyDate <= today <= dueDate
-      if (today < notifyDate) continue;
-
-      // Check if already sent today
-      if (lastSentDate) {
-        var lastSent = new Date(lastSentDate);
-        lastSent.setHours(0, 0, 0, 0);
-        if (lastSent.getTime() === today.getTime()) continue;
-      }
-
-      // For recurring reminders, check if past recurrence end date
-      if (recurrenceEndDate) {
-        var endDate = new Date(recurrenceEndDate);
-        if (!isNaN(endDate.getTime()) && today > endDate) continue;
-      }
-
-      // Calculate days until due
-      var daysUntilDue = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-
-      dueReminders.push({
-        reminderId: reminderId,
-        type: row[1] || '',
-        familyMember: row[2] || '',
-        title: title,
-        description: row[4] || '',
-        dueDate: due,
-        dueDateStr: formatDateForEmail(due),
-        daysUntilDue: daysUntilDue,
-        frequency: frequency,
-        priority: priority,
-        recipientEmail: row[11] || '',
-        rowIndex: i + 3
-      });
-    }
-
-    if (dueReminders.length === 0) {
-      Logger.log('No reminders due within notification window, skipping email');
-      return;
-    }
-    // the family's reminders are in the one "Action required" email now (ActionEmail.js): when their notice starts and
-    // on the day. This check still moves recurring reminders on and closes one-time ones (above).
-    if (typeof actionEmailOn_ === 'function' && actionEmailOn_()) {
-      Logger.log(dueReminders.length + ' reminder(s) due: they go in the Action required email');
-      return;
-    }
+      dueReminders.push({ reminderId: id, type: r.type, familyMember: r.familyMember, title: r.title, description: r.description, dueDate: it.date, dueDateStr: formatDateForEmail(it.date),
+        daysUntilDue: it.days, frequency: r.frequency, priority: r.priority, recipientEmail: r.recipientEmail, rowIndex: rowOf[id] });
+    });
+    if (!dueReminders.length) return;
 
     Logger.log('Found ' + dueReminders.length + ' reminder(s) in notification window, sending...');
 
@@ -180,11 +87,11 @@ function checkAndSendReminders() {
     }
 
     // Build subject
-    var todayCount = dueReminders.filter(function(r) { return r.daysUntilDue === 0; }).length;
+    var todayCount = dueReminders.filter(function(r) { return r.daysUntilDue <= 0; }).length;
     var upcomingCount = dueReminders.filter(function(r) { return r.daysUntilDue > 0; }).length;
 
     var subjectParts = [];
-    if (todayCount > 0) subjectParts.push(todayCount + ' due today');
+    if (todayCount > 0) subjectParts.push(todayCount + ' due now');
     if (upcomingCount > 0) subjectParts.push(upcomingCount + ' upcoming');
     var subject = 'Capital Friends - Reminders: ' + subjectParts.join(', ');
 
@@ -217,37 +124,6 @@ function checkAndSendReminders() {
 }
 
 // ============================================================================
-// NEXT DUE DATE CALCULATION
-// ============================================================================
-
-/**
- * Calculate the next due date for recurring reminders
- */
-function calculateNextDueDate(currentDueDate, frequency) {
-  var today = new Date();
-  today.setHours(0, 0, 0, 0);
-  var next = new Date(currentDueDate);
-
-  switch (frequency) {
-    case 'Daily':
-      while (next <= today) { next.setDate(next.getDate() + 1); }
-      return next;
-    case 'Weekly':
-      while (next <= today) { next.setDate(next.getDate() + 7); }
-      return next;
-    case 'Monthly':
-      while (next <= today) { next.setMonth(next.getMonth() + 1); }
-      return next;
-    case 'Yearly':
-      while (next <= today) { next.setFullYear(next.getFullYear() + 1); }
-      return next;
-    case 'One-time':
-    default:
-      return null;
-  }
-}
-
-// ============================================================================
 // EMAIL HTML BUILDER — matches approved dark navy design
 // ============================================================================
 
@@ -263,7 +139,7 @@ function buildReminderEmailHTML(reminders) {
   var logoUrl = 'https://capitalfriends.in/email/logo.png';
 
   // Group: due today vs upcoming (no overdue)
-  var dueToday = reminders.filter(function(r) { return r.daysUntilDue === 0; });
+  var dueToday = reminders.filter(function(r) { return r.daysUntilDue <= 0; });   // today, or late
   var upcoming = reminders.filter(function(r) { return r.daysUntilDue > 0; });
 
   var html = '';

@@ -14,7 +14,7 @@ import { AccountCard, AccountsEmpty, Count, Stats, TabBar } from './AccountCard'
 import { exactINR, premiumText, useEditLink, useEditor, yearlyPremium } from './accountKit'
 import InsuranceEmergency from './InsuranceEmergency'
 import { emergencyOf, fromOffice, isHealth, isLife } from '../../data/insuranceEmergency'
-import { coversOf, deductibleOf, dueOf, healthKind, healthOrder, renewed, HEALTH_KINDS } from '../../utils/insurance'
+import { coversOf, deductibleOf, dueOf, healthKind, healthOrder, paidUp, payTerm, premiumsLeft, renewed, HEALTH_KINDS } from '../../utils/insurance'
 import { policyRecord } from '../../utils/policyRecord'
 import { DueSoon, QuickAsk, UseOrder } from './InsuranceHelp'
 import { dayOf, daysSay, endField } from './insuranceWords'
@@ -30,6 +30,7 @@ export default function InsurancePage({ list, member }) {
   const { mv } = useMask()
   const ed = useEditor({ add: addInsurance, update: updateInsurance, remove: deleteInsurance, id: 'policyId', noun: 'insurance policy', short: 'Policy' })
   useEditLink(insurancePolicies, 'policyId', ed.edit)
+  useEditLink(insurancePolicies, 'policyId', (p) => ed.edit({ ...p, dynamicFields: renewed(p) }), 'renew')   // Renewed, on the Reminders page: the new year filled in
   const rows = list || []
   // the totals: cover in force only (a Lapsed or Expired policy is listed, with its status, but pays nothing)
   const inForce = rows.filter((p) => (p.status || 'Active') === 'Active')
@@ -70,7 +71,7 @@ export default function InsurancePage({ list, member }) {
           {list.map((p) => {
             const [Icon, colour] = TYPES[p.policyType] || [ShieldCheck, '#94a3b8']
             const off = p.status && p.status !== 'Active'   // expired or lapsed: say so in place of the type
-            const kind = isHealth(p.policyType) ? healthKind(p) : 'base', due = off ? null : dueOf(p), life = isLife(p.policyType), who = covered(p, true), end = endField(p)
+            const kind = isHealth(p.policyType) ? healthKind(p) : 'base', due = off ? null : dueOf(p), life = isLife(p.policyType), who = covered(p, true), end = endField(p), term = payTerm(p), left = premiumsLeft(p)
             return (
               <AccountCard key={p.policyId} badge={{ icon: Icon, color: colour }} title={p.policyName || p.policyType} onEdit={() => ed.edit(p)}
                 sub={[p.company, off && p.policyType, fromOffice(p) && 'From office'].filter(Boolean).join(' · ')}
@@ -79,8 +80,8 @@ export default function InsurancePage({ list, member }) {
                   { label: 'Cover', value: Number(p.sumAssured) > 0 ? formatINR(Number(p.sumAssured)) : null, tone: 'big', note: deductibleOf(p) > 0 && `above ${formatINR(deductibleOf(p)).replace('.00', '')}` },
                   (!member || coversOf(p).length > 1) && { label: 'Insured', value: mv(who, 'name') },
                   { label: 'Policy no.', value: mv(p.policyNumber, 'policy'), copy: p.policyNumber },
-                  { label: 'Premium', value: premiumText(p) },
-                  !(life && p.premiumFrequency === 'One time') && !fromOffice(p) && { label: life ? 'Next premium' : 'Valid until', value: due && dayOf(due.date), note: due && (due.once && due.days < 0 ? 'ended' : daysSay(due.days)), tone: due && !due.once && (due.late || due.days <= 7 ? 'bad' : due.days <= 45 ? 'amb' : undefined) },
+                  { label: 'Premium', value: premiumText(p), note: term && (paidUp(p) ? `all ${term.years} years paid` : left > 0 && `${left} left · last ${dayOf(term.last)}`) },
+                  !(life && p.premiumFrequency === 'One time') && !fromOffice(p) && { label: life ? 'Next premium' : 'Valid until', value: due ? dayOf(due.date) : paidUp(p) ? 'None, all paid' : null, note: due && (due.once && due.days < 0 ? 'ended' : daysSay(due.days)), tone: due && !due.once && (due.late || due.days <= 7 ? 'bad' : due.days <= 45 ? 'amb' : undefined) },
                   life && (end || { label: /term/i.test(p.policyType) ? 'Cover ends' : 'Matures', value: null }),
                 ]}
                 more={[

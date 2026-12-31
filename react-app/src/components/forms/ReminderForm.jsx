@@ -4,8 +4,8 @@ import { useData } from '../../context/DataContext'
 import { useMask } from '../../context/MaskContext'
 
 const TYPES = [
-  'SIP Due Date', 'Insurance Renewal', 'FD Maturity', 'Loan EMI', 'Investment Review', 'Custom',
-].map((t) => ({ value: t, label: t }))
+  'Custom', 'Investment Review', 'SIP Due Date', 'Insurance Renewal', 'FD Maturity', 'Loan EMI',
+].map((t) => ({ value: t, label: t === 'Custom' ? 'Anything else' : t }))
 
 const FREQUENCIES = [
   { value: 'One-time', label: 'One-time' },
@@ -20,18 +20,19 @@ const PRIORITIES = [
   { value: 'Low', label: 'Low' },
 ]
 
-export default function ReminderForm({ initial, onSave, onDelete, onCancel }) {
+// on: the day tapped on the calendar
+export default function ReminderForm({ initial, on = '', onSave, onDelete, onCancel }) {
   const { mv } = useMask()
   const isEdit = !!initial
   const { activeMembers } = useData()
   const memberOptions = activeMembers.map((m) => ({ value: m.memberId, label: mv(m.memberName, 'name') }))
 
   const [form, setForm] = useState({
-    reminderType: initial?.reminderType || '',
+    reminderType: initial?.reminderType || 'Custom',
     title: initial?.title || '',
     description: initial?.description || '',
-    familyMemberId: initial?.familyMemberId || '',
-    dueDate: initial?.dueDate || '',
+    familyMemberId: initial?.familyMemberId || (activeMembers.length === 1 ? activeMembers[0].memberId : activeMembers.find((m) => m.relationship === 'Self')?.memberId || ''),
+    dueDate: initial?.dueDate || on || '',
     advanceNoticeDays: initial?.advanceNoticeDays?.toString() || '7',
     frequency: initial?.frequency || 'One-time',
     priority: initial?.priority || 'Medium',

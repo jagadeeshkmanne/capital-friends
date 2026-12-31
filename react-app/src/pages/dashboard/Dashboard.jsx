@@ -1,7 +1,8 @@
 import { coversPerson } from '../../utils/insurance'
 import { useMemo } from 'react'
 import HomeView from './HomeView'
-import useActionItems, { daysUntil } from '../../hooks/useActionItems'
+import useActionItems from '../../hooks/useActionItems'
+import useReminders from '../../hooks/useReminders'
 import { useGoalsPlan } from '../../hooks/useGoalsPlan'
 import { useNavigate } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
@@ -221,15 +222,9 @@ export default function Dashboard() {
   const { plan: goalsPlan, todo: goalsTodo } = useGoalsPlan()
   const goalCards = useMemo(() => (goalsPlan?.goals || []).filter((p) => selectedMember === 'all' || !p.goal.familyMemberId || p.goal.familyMemberId === selectedMember), [goalsPlan, selectedMember])
 
-  // Home: reminders due in the next 30 days, soonest first (overdue ones are in Action Items)
-  const upcomingReminders = useMemo(() => {
-    const now = new Date()
-    return data.activeReminders
-      .map((r) => ({ ...r, days: daysUntil(r.dueDate, now) }))
-      .filter((r) => r.days >= 0 && r.days <= 30)
-      .sort((a, b) => a.days - b.days)
-      .slice(0, 5)
-  }, [data.activeReminders])
+  // Home: dates in the next 30 days, soonest first (late ones are in Action Items); an EMI only in its last week
+  const { items: dates } = useReminders()
+  const upcomingReminders = useMemo(() => dates.filter((r) => r.days >= 0 && r.days <= (r.rolls ? 7 : 30)).map((r) => ({ reminderId: r.id, title: r.title, days: r.days, dueDate: r.date })), [dates])
 
   // Home: the date of the fund prices (the newest NAV date of a fund held)
   const pricesAsOf = useMemo(() => {

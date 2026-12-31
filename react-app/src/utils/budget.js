@@ -5,6 +5,7 @@
 // SIPs (Mutual Funds: the CAMS statement, or the SIP on a fund) and monthly contributions (PPF, NPS, RD and the like in Other Investments).
 // Plans read it from here: the emergency fund (months of spending), the retirement goal (what carries on after
 // retiring), Need money (what a loan's EMI would leave).
+import { paidUp } from './insurance'
 import { detectSips } from './sipDetect'
 import { CONTRIB_TYPES_RE, monthlyContribution, withPortfolioSip } from './portfolioSip'
 
@@ -164,7 +165,7 @@ export function autoRows({ liabilityList, insurancePolicies, mfTransactions, mfH
   // insurance premiums, spread over the year
   for (const p of insurancePolicies || []) {
     if (p.status && p.status !== 'Active') continue
-    const yr = num(p.premium) * (PER_YEAR[p.premiumFrequency] ?? 1)
+    const yr = paidUp(p) ? 0 : num(p.premium) * (PER_YEAR[p.premiumFrequency] ?? 1)
     if (!(yr > 0)) continue
     const work = WORK_COVER.test(p.policyType || '')
     rows.push({ key: `ins:${p.policyId}`, group: 'premium', name: p.policyName || p.policyType || 'Policy', sub: [p.policyType, p.company].filter(Boolean).join(' · '),

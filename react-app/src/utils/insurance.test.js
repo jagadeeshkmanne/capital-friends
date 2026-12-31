@@ -1,6 +1,6 @@
 // Insurance: the order of health covers, floaters, and the dates of premiums and renewals (insurance.js)
 import { describe, it, expect } from 'vitest'
-import { coversOf, coversPerson, coverWords, healthOrder, healthGroups, dueOf, endOf, renewed, validFor, premiumMonths } from './insurance'
+import { coversOf, coversPerson, coverWords, healthOrder, healthGroups, dueOf, endOf, renewed, validFor, premiumMonths, noticeOf, payTerm, paidUp, premiumsLeft } from './insurance'
 
 const NOW = new Date(2027, 0, 10, 9), L = 100000
 const pol = (id, sum, dyn = {}, x = {}) => ({ policyId: id, policyType: 'Health', status: 'Active', memberId: 'A', sumAssured: sum, premiumFrequency: 'Annual', dynamicFields: dyn, ...x })
@@ -34,13 +34,26 @@ describe('insurance', () => {
     expect(of([{ ...own, dynamicFields: { covers: ['A', 'B', 'C'] } }])).toEqual([]); expect(of([{ ...own, dynamicFields: {} }, office])).toEqual([]); expect(of([])).toEqual([])   // one for all; an older one that does not say; none
   })
   it('a yearly renewal is late once its day has passed, until it is said to be renewed', () => {
-    const p = pol('H', L, { startDate: '2026-01-06', renewalDate: '2027-01-05' }); expect(day(dueOf(p, NOW))).toEqual(['2027-01-05', -5, true]); const q = { ...p, dynamicFields: renewed(p) }; expect(q.dynamicFields).toMatchObject({ startDate: '2027-01-06', renewalDate: '2028-01-05' }); expect(dueOf(q, NOW).late).toBe(false)
+    const p = pol('H', L, { startDate: '2026-01-06', renewalDate: '2027-01-05' }); expect(day(dueOf(p, NOW))).toEqual(['2027-01-05', -5, true]); const q = { ...p, dynamicFields: renewed(p, NOW) }; expect(q.dynamicFields).toMatchObject({ startDate: '2027-01-06', renewalDate: '2028-01-05' }); expect(dueOf(q, NOW).late).toBe(false)
     expect(day(dueOf(pol('H', L, { renewalDate: '2027-01-10' }), NOW))).toEqual(['2027-01-10', 0, false]); expect(dueOf(pol('H', L), NOW)).toBe(null)
   })
-  it('life: monthly, quarterly and half-yearly premiums go on by themselves; yearly waits; one paid once has none', () => {
+  it('life: a monthly premium goes on by itself; the others wait for Paid, until the next one is near; one paid once has none', () => {
     const of = (f, d, more = {}) => day(dueOf(pol('T', L, { renewalDate: d, ...more }, { policyType: 'Term Life', premiumFrequency: f }), NOW))
-    expect(of('Monthly', '2026-08-31')).toEqual(['2027-01-31', 21, false]); expect(of('Quarterly', '2026-02-05')).toEqual(['2027-02-05', 26, false]); expect(of('Half-Yearly', '2026-03-12')).toEqual(['2027-03-12', 61, false]); expect(of('Annual', '2026-12-30')).toEqual(['2026-12-30', -11, true]); expect(of('One time', '2026-12-30')).toBe(null)
-    expect(of('Monthly', '2026-08-31', { maturityDate: '2027-01-20' })).toBe(null); expect(renewed(pol('T', L, { renewalDate: '2026-12-30' }, { policyType: 'Term Life' })).renewalDate).toBe('2027-12-30'); expect(premiumMonths({})).toBe(12)
+    expect(of('Monthly', '2026-08-31')).toEqual(['2027-01-31', 21, false]); expect(of('Quarterly', '2026-02-05')).toEqual(['2026-11-05', -66, true]); expect(of('Quarterly', '2026-10-24')).toEqual(['2027-01-24', 14, false]); expect(of('Half-Yearly', '2026-09-12')).toEqual(['2026-09-12', -120, true]); expect(of('Annual', '2026-12-30')).toEqual(['2026-12-30', -11, true]); expect(of('One time', '2026-12-30')).toBe(null)
+    expect(of('Monthly', '2026-08-31', { maturityDate: '2027-01-20' })).toBe(null); expect(renewed(pol('T', L, { renewalDate: '2026-12-30' }, { policyType: 'Term Life' }), NOW).renewalDate).toBe('2027-12-30'); expect(premiumMonths({})).toBe(12)
+  })
+  it('one never marked as paid: late, then the next year’s is said in time', () => {
+    const at = (d) => day(dueOf(pol('T', L, { renewalDate: '2025-01-05' }, { policyType: 'Term Life' }), d)); expect(at(new Date(2025, 10, 1))).toEqual(['2025-01-05', -300, true]); expect(at(new Date(2025, 11, 6))).toEqual(['2026-01-05', 30, false]); expect(at(new Date(2026, 0, 6))).toEqual(['2026-01-05', -1, true])
+    expect(renewed(pol('T', L, { renewalDate: '2025-01-05' }, { policyType: 'Term Life' }), new Date(2026, 0, 6)).renewalDate).toBe('2027-01-05')   // Paid is for the one that was asked for
+    expect(noticeOf(pol('H', L))).toBe(45); expect(noticeOf(pol('T', L, {}, { policyType: 'Term Life', premiumFrequency: 'Monthly' }))).toBe(3)
+  })
+  it('seven years of premium, cover till 85: the premiums stop, the cover goes on', () => {
+    const t = (renewalDate, more = {}, x = {}) => pol('T', L, { startDate: '2022-03-12', payYears: 7, maturityDate: '2069-06-01', renewalDate, ...more }, { policyType: 'Term Life', premium: 60000, ...x })
+    expect(day(dueOf(t('2027-03-12'), NOW))).toEqual(['2027-03-12', 61, false]); expect(premiumsLeft(t('2027-03-12'), NOW)).toBe(2); expect(premiumsLeft(t('2028-03-12'), NOW)).toBe(1); expect(paidUp(t('2028-03-12'), NOW)).toBe(false)
+    const last = renewed(t('2028-03-12'), new Date(2028, 2, 12)); expect(last.renewalDate).toBe('2029-03-12'); const done = t('2029-03-12'); expect(dueOf(done, new Date(2029, 2, 1))).toBe(null); expect([paidUp(done, NOW), premiumsLeft(done, NOW)]).toEqual([true, 0]); expect(endOf(done, NOW).date.getFullYear()).toBe(2069)
+    expect(dueOf(t('2029-03-08'), NOW)).toBe(null)   // a few days off its first day
+    expect(paidUp(t(''), NOW)).toBe(false); expect(paidUp(t('', { startDate: '2015-03-12' }), NOW)).toBe(true); expect(premiumsLeft(t('2028-12-12', {}, { premiumFrequency: 'Monthly' }), NOW)).toBe(3); expect(payTerm(pol('T', L, { renewalDate: '2027-03-12' }, { policyType: 'Term Life' }))).toBe(null)
+    expect(dueOf(t('2028-03-12'), new Date(2028, 10, 1)).late).toBe(true); expect(dueOf(t('2028-03-12'), new Date(2029, 2, 1))).toBe(null)   // the last one never marked as paid: it ends by itself a year later
   })
   it('a health policy paid monthly is still valid for its year', () => { expect(day(dueOf(pol('H', L, { renewalDate: '2027-06-30' }, { premiumFrequency: 'Monthly' }), NOW))).toEqual(['2027-06-30', 171, false]) })
   it('a trip’s cover ends, it is not late', () => { expect(dueOf(pol('T', L, { renewalDate: '2026-12-20' }, { policyType: 'Travel' }), NOW)).toMatchObject({ days: -21, late: false, once: true }) })

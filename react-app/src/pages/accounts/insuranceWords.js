@@ -1,6 +1,6 @@
 // The Insurance page's words and what each policy still has to say (used by InsurancePage.jsx and InsuranceHelp.jsx).
 import { fromOffice, isHealth, isLife } from '../../data/insuranceEmergency'
-import { dynOf, endOf, premiumMonths } from '../../utils/insurance'
+import { dynOf, endOf, paidUp, premiumMonths } from '../../utils/insurance'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const dayOf = (d) => `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`
@@ -15,7 +15,7 @@ export function questions(list, people) {
     const d = dynOf(p), life = isLife(p.policyType)
     if (isHealth(p.policyType) && !Array.isArray(d.covers) && people.length > 1) out.push({ p, ask: 'covers' })
     if (fromOffice(p)) continue   // the office renews its own policy
-    if (life ? (premiumMonths(p) > 0 && !d.renewalDate) || !d.maturityDate : !d.renewalDate) out.push({ p, ask: 'dates' })
+    if (life ? (premiumMonths(p) > 0 && !d.renewalDate && !paidUp(p)) || !d.maturityDate : !d.renewalDate) out.push({ p, ask: 'dates' })
   }
   return out
 }

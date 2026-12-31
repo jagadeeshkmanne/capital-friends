@@ -1,235 +1,130 @@
-import { useState, useMemo } from 'react'
-import { lazy as lazyP, Suspense as SuspenseP } from 'react'
-import { useIsPhone } from '../components/native'
-const PhoneList = lazyP(() => import('../phone/PhoneList'))
-import { Plus, Pencil, Bell, BellOff } from 'lucide-react'
-import { SummaryLine } from '../components/PageSummary'
-import { useFamily } from '../context/FamilyContext'
+// Reminders: every date the family has to act on, the late first. Most come by themselves (utils/autoReminders.js): a policy's
+// premium or renewal, a loan's EMI, what matures, money lent or borrowed; the family's own are added here. Three tabs: what is
+// coming, the calendar (ReminderCalendar.jsx), and the dates still missing (each answered right here). Paid, Renewed or Done ends one at once;
+// the bell on a row switches its emails off.
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Bell, BellOff, CalendarDays, CalendarClock, CalendarPlus, Check, ChevronRight, CreditCard, HandCoins, Landmark, Mail, Pencil, Plus, ShieldCheck, Umbrella } from 'lucide-react'
 import { useData } from '../context/DataContext'
+import { useFamily } from '../context/FamilyContext'
 import { useToast } from '../context/ToastContext'
 import { useConfirm } from '../context/ConfirmContext'
-import Modal from '../components/Modal'
+import { useMask } from '../context/MaskContext'
+import { useMaskText } from '../hooks/useMaskText'
+import useReminders from '../hooks/useReminders'
+import Modal, { FormDateInput, FormSelect } from '../components/Modal'
 import ReminderForm from '../components/forms/ReminderForm'
+import PageLoading from '../components/PageLoading'
+import { Tabs, useUrlTab } from './investments/mf/ui'
+import { exactINR } from './accounts/accountKit'
+import { ownDone, readMail, dynOf, MAIL_KEY } from '../utils/autoReminders'
+import { renewed, dueOf } from '../utils/insurance'
+import { policyRecord } from '../utils/policyRecord'
+import ReminderCalendar from './ReminderCalendar'
+import './investments/mf/mf.css'
+import './reminders.css'
 
-const typeBadge = {
-  'SIP Due Date': 'bg-violet-500/15 text-[var(--accent-violet)]',
-  'Insurance Renewal': 'bg-amber-500/15 text-[var(--accent-amber)]',
-  'FD Maturity': 'bg-blue-500/15 text-[var(--accent-blue)]',
-  'Loan EMI': 'bg-rose-500/15 text-[var(--accent-rose)]',
-  'Investment Review': 'bg-emerald-500/15 text-emerald-400',
-  Custom: 'bg-slate-500/15 text-[var(--text-muted)]',
-}
-
-const priorityDot = {
-  High: 'bg-rose-500',
-  Medium: 'bg-amber-500',
-  Low: 'bg-blue-500',
-}
-
-function daysUntil(dateStr) {
-  if (!dateStr) return Infinity
-  const diff = new Date(dateStr) - new Date()
-  return Math.ceil(diff / (24 * 60 * 60 * 1000))
-}
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const KIND = { premium: [ShieldCheck, '#22d3ee'], end: [Umbrella, '#22d3ee'], emi: [CreditCard, '#fb7185'], maturity: [Landmark, '#4fd1a1'], lent: [HandCoins, '#a78bfa'], owe: [HandCoins, '#fb7185'], own: [Bell, '#fbbf24'] }
+const dm = (d) => `${d.getDate()} ${MON[d.getMonth()]}`, dmy = (d) => `${dm(d)} ${d.getFullYear()}`
+const rel = (n) => (n < 0 ? `${-n} day${n === -1 ? '' : 's'} late` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 60 ? `in ${n} days` : `in ${Math.round(n / 30.44)} months`)
+const first = (s) => String(s || '').split(',').map((x) => x.trim().split(/\s+/)[0]).filter(Boolean).join(', ')
+const GROUPS = [['Late', (r) => r.days < 0], ['Next 7 days', (r) => r.days >= 0 && r.days <= 7], ['Next 30 days', (r) => r.days > 7 && r.days <= 30], ['Later', (r) => r.days > 30]]
 
 export default function RemindersPage() {
-  const { selectedMember, member } = useFamily()
-  const { reminderList, addReminder, updateReminder, deleteReminder } = useData()
-  const phone = useIsPhone()
-  const { showToast, showBlockUI, hideBlockUI } = useToast()
-  const confirm = useConfirm()
-  const [modal, setModal] = useState(null)
+  const { member } = useFamily(), data = useData(), { ready, items, missing } = useReminders()
+  const { addReminder, updateReminder, deleteReminder, updateInsurance, updateLiability, updateOtherInvestment, settings, updateSettings } = data
+  const { showToast, showBlockUI, hideBlockUI } = useToast(), confirm = useConfirm(), navigate = useNavigate(), { mv } = useMask(), mt = useMaskText()
+  const [sp, setSp] = useUrlTab(), tab = ['calendar', 'dates'].includes(sp.get('tab')) ? sp.get('tab') : 'main'
+  const [modal, setModal] = useState(null), [all, setAll] = useState(false)
+  if (!ready) return <PageLoading title="Loading reminders" />
 
-  const filtered = useMemo(() => {
-    const active = reminderList.filter((r) => r.isActive !== false)
-    return selectedMember === 'all' ? active : active.filter((r) => r.familyMemberId === selectedMember)
-  }, [reminderList, selectedMember])
-
-  const overdue = filtered.filter((r) => daysUntil(r.dueDate) < 0).length
-  const dueSoon = filtered.filter((r) => { const d = daysUntil(r.dueDate); return d >= 0 && d <= 7 }).length
-  const upcoming = filtered.filter((r) => { const d = daysUntil(r.dueDate); return d > 7 && d <= 30 }).length
-
-  // Sort: overdue first, then by due date ascending
-  const sorted = [...filtered].sort((a, b) => {
-    const da = daysUntil(a.dueDate)
-    const db = daysUntil(b.dueDate)
-    return da - db
-  })
-
-  async function handleSave(data) {
+  async function run(fn, say) {
     showBlockUI('Saving...')
-    try {
-      if (modal?.edit) await updateReminder(modal.edit.reminderId, data)
-      else await addReminder(data)
-      showToast(modal?.edit ? 'Reminder updated' : 'Reminder added')
-      setModal(null)
-    } catch (err) {
-      showToast(err.message || 'Failed to save reminder', 'error')
-    } finally {
-      hideBlockUI()
+    try { await fn(); if (say) showToast(typeof say === 'function' ? say() : say) } catch (err) { showToast(err.message || 'Could not save', 'error') } finally { hideBlockUI() }
+  }
+  const money = (n) => mv(exactINR(n), 'amount')
+  // what its button does: [word, action]; an EMI has none (the bank takes it)
+  function act(r) {
+    if (r.kind === 'premium' && r.life) {
+      const next = renewed(r.ref), d = dueOf({ ...r.ref, dynamicFields: next })
+      return ['Paid', () => run(() => updateInsurance(r.ref.policyId, policyRecord(r.ref, { dynamicFields: next })), d ? `Next premium: ${dmy(d.date)}` : 'Saved. That was the last premium')]
     }
+    if (r.kind === 'premium' && !r.rolls) return ['Renewed', () => navigate(`/accounts/insurance?renew=${r.ref.policyId}`)]
+    if (r.kind === 'own') { const next = ownDone(r.ref); return ['Done', () => run(() => updateReminder(r.ref.reminderId, { ...r.ref, ...next }), next.dueDate ? `Next: ${dmy(new Date(`${next.dueDate}T00:00:00`))}` : 'Done')] }
+    return null
   }
+  const mail = (r) => run(() => updateSettings({ [MAIL_KEY]: JSON.stringify({ ...readMail(settings), [r.id]: r.mail ? 0 : 1 }) }), r.mail ? 'No emails about this one' : 'Emails are on for this one')
+  const open = (r) => (r.kind === 'own' ? setModal({ edit: r.ref }) : navigate(r.to))
+  async function save(d) { await run(async () => { if (modal?.edit) await updateReminder(modal.edit.reminderId, d); else await addReminder(d); setModal(null) }, modal?.edit ? 'Reminder updated' : 'Reminder added') }
+  async function remove() { if (modal?.edit && await confirm('Delete this reminder?', { title: 'Delete Reminder', confirmLabel: 'Delete' })) await run(async () => { await deleteReminder(modal.edit.reminderId); setModal(null) }, 'Reminder deleted') }
 
-  async function handleDelete() {
-    if (modal?.edit && await confirm('Delete this reminder?', { title: 'Delete Reminder', confirmLabel: 'Delete' })) {
-      showBlockUI('Deleting...')
-      try {
-        await deleteReminder(modal.edit.reminderId)
-        showToast('Reminder deleted')
-        setModal(null)
-      } catch (err) {
-        showToast(err.message || 'Failed to delete reminder', 'error')
-      } finally {
-        hideBlockUI()
-      }
-    }
-  }
+  const late = items.filter((r) => r.days < 0), month = items.filter((r) => r.days >= 0 && r.days <= 30), sum = (l, f) => l.filter((r) => r.flow === f).reduce((s, r) => s + r.amount, 0)
+  const pay = sum(late.concat(month), 'out'), get = sum(late.concat(month), 'in')
+  const facts = [late.length > 0 && { k: 'Late', v: late.length, tone: 'down' }, { k: 'Next 30 days', v: month.length }, pay > 0 && { k: 'To pay', v: money(pay) }, get > 0 && { k: 'Coming in', v: money(get), tone: 'up' }].filter(Boolean)
+  const tabs = [['main', 'Coming up', items.length || null, CalendarClock], ['calendar', 'Calendar', null, CalendarDays], missing.length > 0 && ['dates', 'Dates to add', missing.length, CalendarPlus]].filter(Boolean), cur = tab === 'dates' && !missing.length ? 'main' : tab
 
-  function getDueBadge(dateStr) {
-    const days = daysUntil(dateStr)
-    if (days < 0) return { label: `${Math.abs(days)}d overdue`, cls: 'bg-rose-500/20 text-[var(--accent-rose)]' }
-    if (days === 0) return { label: 'Today', cls: 'bg-rose-500/20 text-[var(--accent-rose)]' }
-    if (days <= 7) return { label: `${days}d`, cls: 'bg-amber-500/20 text-[var(--accent-amber)]' }
-    if (days <= 30) return { label: `${days}d`, cls: 'bg-blue-500/20 text-[var(--accent-blue)]' }
-    return { label: `${days}d`, cls: 'bg-slate-500/20 text-[var(--text-muted)]' }
-  }
-
-  const remGroups = [['Overdue', (d) => d < 0], ['Next 7 days', (d) => d >= 0 && d <= 7], ['Later', (d) => d > 7]].map(([title, f]) => ({ title, items: sorted.filter((r) => f(daysUntil(r.dueDate))).map((r) => {
-          const due = getDueBadge(r.dueDate)
-          const prio = { High: '#fb7185', Medium: '#fbbf24', Low: '#60a5fa' }[r.priority]
-          return { key: r.reminderId, title: r.title, sub: `${r.reminderType} · ${r.familyMemberName} · ${r.frequency}`, sub2: [r.dueDate ? `Due ${r.dueDate}` : null, r.description].filter(Boolean).join(' · ') || null,
-            chip: { text: due.label, color: daysUntil(r.dueDate) < 0 ? '#fb7185' : daysUntil(r.dueDate) <= 7 ? '#fbbf24' : '#94a3b8' },
-            chips: [r.status && { text: r.status, color: r.status === 'Pending' ? '#fbbf24' : '#34d399' }, prio && { text: `${r.priority} priority`, color: prio }].filter(Boolean),
-            lead: { icon: Bell, color: '#fbbf24' }, onClick: () => setModal({ edit: r }) }
-        }) }))
   return (
-    <div className="space-y-4">
-      {phone ? <SuspenseP fallback={null}><PhoneList summary={[{ label: 'Overdue', value: overdue, tone: overdue ? 'text-rose-400' : '' }, { label: 'Due this week', value: dueSoon, tone: dueSoon ? 'text-amber-400' : '' }, { label: 'Next 30 days', value: upcoming }]} onAdd={() => setModal('add')} addLabel="Add reminder"
-        empty={{ icon: Bell, title: 'No reminders', text: 'SIP dates, premiums, renewals. You get an email before they are due.' }}
-        tabs={[{ key: 'due', label: 'Due', badge: overdue + dueSoon, none: '✓ Nothing due this week', groups: null }, { key: 'later', label: 'Upcoming', none: 'Nothing later' }, { key: 'all', label: `All (${filtered.length})` }].map((t) => ({ ...t, groups: remGroups.filter((g) => (t.key === 'due' ? g.title !== 'Later' : t.key === 'later' ? g.title === 'Later' : true)) }))}
-        groups={remGroups} /></SuspenseP> : (<>
-      {filtered.length === 0 ? (
-        <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] py-12 flex flex-col items-center gap-3">
-          <BellOff size={32} className="text-[var(--text-dim)]" />
-          <p className="text-sm text-[var(--text-muted)]">No reminders{member ? ` for ${member.memberName}` : ''}</p>
-          <button onClick={() => setModal('add')} className="text-xs font-semibold text-violet-400 hover:text-violet-300">
-            Add a reminder
-          </button>
-        </div>
-      ) : (
-        <>
-          {/* one slim line of counts */}
-          <SummaryLine items={[
-            { icon: Bell, color: '#a78bfa', label: 'active', value: filtered.length },
-            overdue > 0 && { label: 'overdue', value: overdue, tone: 'down' },
-            dueSoon > 0 && { label: 'due this week', value: dueSoon, tone: 'warn' },
-            { label: 'in the next 30 days', value: upcoming },
-          ]} />
-
-          {/* Header with Add */}
-          <div className="flex items-center justify-end px-1">
-            <button onClick={() => setModal('add')} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-400 hover:text-violet-300 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg transition-colors">
-              <Plus size={14} /> Add Reminder
-            </button>
-          </div>
-
-          {/* Reminders Table */}
-          <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">
-            {/* Desktop */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-sm min-w-[680px]">
-                <thead>
-                  <tr className="border-b border-[var(--border-light)] bg-[var(--bg-inset)]">
-                    <th className="text-left py-2.5 px-4 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Reminder</th>
-                    <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Type</th>
-                    {!member && <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Member</th>}
-                    <th className="text-center py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Due Date</th>
-                    <th className="text-center py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Frequency</th>
-                    <th className="text-center py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Status</th>
-                    <th className="w-8 py-2.5 px-2"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sorted.map((r) => {
-                    const due = getDueBadge(r.dueDate)
-                    return (
-                      <tr key={r.reminderId} className="border-b border-[var(--border-light)] last:border-0 hover:bg-[var(--bg-hover)] transition-colors group">
-                        <td className="py-2.5 px-4">
-                          <div className="flex items-center gap-2">
-                            <span className={`w-2 h-2 rounded-full shrink-0 ${priorityDot[r.priority] || 'bg-slate-400'}`} />
-                            <div>
-                              <p className="text-sm font-medium text-[var(--text-primary)]">{r.title}</p>
-                              {r.description && <p className="text-xs text-[var(--text-dim)] truncate max-w-[200px]">{r.description}</p>}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${typeBadge[r.reminderType] || typeBadge.Custom}`}>
-                            {r.reminderType}
-                          </span>
-                        </td>
-                        {!member && <td className="py-2.5 px-3 text-xs text-[var(--text-secondary)]">{r.familyMemberName}</td>}
-                        <td className="py-2.5 px-3 text-center">
-                          <div>
-                            <p className="text-xs text-[var(--text-muted)] tabular-nums">{r.dueDate}</p>
-                            <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full ${due.cls}`}>{due.label}</span>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-center text-xs text-[var(--text-muted)]">{r.frequency}</td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${r.status === 'Pending' ? 'bg-amber-500/15 text-[var(--accent-amber)]' : 'bg-emerald-500/15 text-emerald-400'}`}>
-                            {r.status}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-2">
-                          <button onClick={() => setModal({ edit: r })} className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--text-dim)] hover:text-[var(--text-primary)] transition-all">
-                            <Pencil size={12} />
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile */}
-            <div className="sm:hidden divide-y divide-[var(--row-divider)]">
-              {sorted.map((r) => {
-                const due = getDueBadge(r.dueDate)
-                return (
-                  <div key={r.reminderId} onClick={() => setModal({ edit: r })} className="px-4 py-3.5 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer">
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${priorityDot[r.priority] || 'bg-slate-400'}`} />
-                        <p className="text-sm font-medium text-[var(--text-primary)] truncate">{r.title}</p>
-                      </div>
-                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ml-2 ${typeBadge[r.reminderType] || typeBadge.Custom}`}>
-                        {r.reminderType}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs text-[var(--text-muted)]">{r.familyMemberName} · {r.frequency}</p>
-                      <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full ${due.cls}`}>{due.label}</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </>
-      )}
-
-      </>)}
-      <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.edit ? 'Edit Reminder' : 'Add Reminder'} wide>
-        <ReminderForm
-          initial={modal?.edit || undefined}
-          onSave={handleSave}
-          onDelete={modal?.edit ? handleDelete : undefined}
-          onCancel={() => setModal(null)}
-        />
+    <div className="mf-page rm">
+      {items.length > 0 && <div className="mf-card rm-sum n">{facts.map((f) => <p key={f.k}>{f.k}<b className={f.tone || ''}>{f.v}</b></p>)}</div>}
+      {missing.length > 0 && cur !== 'dates' && <button type="button" className="rm-miss" onClick={() => setSp({ tab: 'dates' })}><CalendarPlus /><span><b>{missing.length} date{missing.length === 1 ? ' is' : 's are'} missing.</b> Add {missing.length === 1 ? 'it' : 'them'} once, and the reminder comes by itself.</span><ChevronRight /></button>}
+      <Tabs items={tabs} cur={cur} onPick={(k) => setSp({ tab: k === 'main' ? null : k })} actions={[{ icon: Plus, label: 'Add reminder', onClick: () => setModal({ add: '' }) }]} />
+      <div className="mf-tabbody">
+        {cur === 'main' && (items.length === 0 ? (
+          <div className="mf-card rm-none"><Bell /><b>No dates yet{member ? ` for ${mv(member.memberName, 'name')}` : ''}</b><span>Policies, loans and deposits bring their dates here by themselves. You can also add your own.</span><button type="button" onClick={() => setModal({ add: '' })}><Plus />Add reminder</button></div>
+        ) : GROUPS.map(([title, f]) => {
+          const list = items.filter(f), shown = title === 'Later' && !all ? list.slice(0, 8) : list
+          return list.length > 0 && (
+            <section key={title} className="rm-g"><h3 className={title === 'Late' ? 'down' : ''}>{title}<em>{list.length}</em></h3>
+              <div className="mf-card rm-l">{shown.map((r) => <Row key={r.id} r={r} act={act(r)} mail={() => mail(r)} open={() => open(r)} mv={mv} mt={mt} money={money} />)}
+                {shown.length < list.length && <button type="button" className="rm-more" onClick={() => setAll(true)}>Show {list.length - shown.length} more</button>}</div>
+            </section>
+          )
+        }))}
+        {cur === 'main' && items.length > 0 && <p className="rm-how"><Mail /><span><b>Emails:</b> when its notice starts (30 days before a yearly date), 7 days before and on the day. Not marked as paid or done: 4 more, up to 24 days late. Then it stays here only. An EMI or a monthly premium: one email, 3 days before.</span></p>}
+        {cur === 'calendar' && <ReminderCalendar items={items} colorOf={(r) => (KIND[r.kind] || KIND.own)[1]} mt={mt} money={money} open={open} onAdd={(d) => setModal({ add: d })} />}
+        {cur === 'dates' && <div className="mf-card rm-l">{missing.map((m) => <Ask key={m.id} m={m} mv={mv} mt={mt} save={(v) => run(() => putDate(m, v, { updateInsurance, updateLiability, updateOtherInvestment }), 'Saved. The reminder is on')} />)}</div>}
+      </div>
+      <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.edit ? 'Edit Reminder' : 'Add Reminder'}>
+        <ReminderForm key={modal?.edit?.reminderId || modal?.add || 'new'} initial={modal?.edit} on={modal?.add} onSave={save} onDelete={modal?.edit ? remove : undefined} onCancel={() => setModal(null)} />
       </Modal>
     </div>
   )
 }
 
+/** a missing date, saved where it belongs: the loan, the policy or the investment, the rest of it as it is */
+function putDate({ kind, ref }, v, d) {
+  if (kind === 'emi') return d.updateLiability(ref.liabilityId, { ...ref, familyMember: ref.familyMemberId, dynamicFields: { ...dynOf(ref), emiDay: Number(v) } })
+  if (kind === 'premium') return d.updateInsurance(ref.policyId, policyRecord(ref, { dynamicFields: { renewalDate: v } }))
+  return d.updateOtherInvestment(ref.investmentId, { ...ref, familyMember: ref.familyMemberId, dynamicFields: { ...dynOf(ref), [kind === 'ppf' ? 'openedOn' : 'maturityDate']: v } })
+}
+
+function Row({ r, act, mail, open, mv, mt, money }) {
+  const [I, color] = KIND[r.kind] || KIND.own, near = r.days <= Math.max(7, r.notice)
+  const sub = [r.whoName && mv(first(r.whoName), 'name'), r.sub && mt(r.sub), r.every > 0 && r.when].filter(Boolean).join(' · ')
+  return (
+    <div className={`rm-r${r.days < 0 ? ' late' : ''}`}>
+      <i style={{ '--c': color }}><I /></i>
+      <div className="rm-t" role="button" tabIndex={0} title={r.kind === 'own' ? 'Change it' : 'Open it'} onClick={open} onKeyDown={(e) => { if (e.key === 'Enter') open() }}><b>{mt(r.title)}</b>{sub && <small>{sub}</small>}</div>
+      <div className="rm-d n"><b>{r.days > 300 || r.date.getFullYear() !== new Date().getFullYear() ? dmy(r.date) : dm(r.date)}</b><small className={r.days < 0 ? 'down' : r.days <= 7 ? 'amb' : ''}>{rel(r.days)}</small></div>
+      <div className={`rm-a n${r.flow === 'in' ? ' up' : ''}`}>{r.amount > 0 ? money(r.amount) : ''}</div>
+      <div className="rm-b">
+        {act && near ? <button type="button" className="ok" onClick={act[1]}><Check />{act[0]}</button> : <button type="button" className="go" onClick={open}>{r.kind === 'own' ? <><Pencil />Edit</> : <>Open<ChevronRight /></>}</button>}
+        <button type="button" className={`ml${r.mail ? ' on' : ''}`} aria-pressed={r.mail} onClick={mail} title={r.mail ? 'Emails are on. Tap to switch them off' : 'Emails are off. Tap to switch them on'} aria-label={r.mail ? 'Emails on' : 'Emails off'}>{r.mail ? <Bell /> : <BellOff />}</button>
+      </div>
+    </div>
+  )
+}
+
+const DAYS = Array.from({ length: 31 }, (_, k) => ({ value: String(k + 1), label: String(k + 1) }))
+function Ask({ m, mt, save }) {
+  const [v, setV] = useState(''), [I, color] = KIND[m.kind === 'ppf' ? 'maturity' : m.kind] || KIND.own
+  return (
+    <div className="rm-r ask">
+      <i style={{ '--c': color }}><I /></i>
+      <div className="rm-t"><b>{mt(m.title)}</b>{m.sub && <small>{mt(m.sub)}</small>}</div>
+      <label><span>{m.ask}</span>{m.kind === 'emi' ? <FormSelect value={v} onChange={setV} options={DAYS} placeholder="Day" /> : <FormDateInput value={v} onChange={setV} maxDate={m.kind === 'ppf' ? undefined : null} />}</label>
+      <button type="button" className="ok" disabled={!v} onClick={() => save(v)}>Save</button>
+    </div>
+  )
+}

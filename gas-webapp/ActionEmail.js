@@ -4,7 +4,7 @@
  * ============================================================================
  * The family gets two emails. The Family Financial Blueprint (EmailTemplate.js, once a month) says what the family
  * has, where it is, and what to do if something happens. This one comes only when something needs doing, at most
- * once a day: dates coming up (insurance renewals, FD maturities, their own reminders), the goals' steps (add money,
+ * once a day: dates coming up or late (premiums and renewals, EMIs, what matures, their own reminders), the goals' steps (add money,
  * make goal money safer), the retirement buckets, funds that just crossed a level below their all-time high,
  * portfolios to rebalance, the monthly statement, and the checkup (a missing nominee, the family emergency note).
  *
@@ -15,6 +15,7 @@ var AE_CARD_ = 'background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;m
 var AE_TH_ = 'padding:8px 10px;font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;background:#f8fafc';
 var AE_TD_ = 'padding:10px;font-size:13px;color:#334155;border-top:1px solid #f1f5f9;vertical-align:top';
 var AE_DAY_ = 864e5;
+var AE_REMINDERS_URL_ = 'https://capitalfriends.in/reminders';
 
 function _aeCard(inner) {
   return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="' + AE_CARD_ + '"><tbody><tr><td style="padding:20px">' + inner + '</td></tr></tbody></table>';
@@ -41,20 +42,32 @@ function _actionNoteHTML(count, toKnow) {
   return h;
 }
 
-/** Coming up: insurance renewals, FD maturities and the family's own reminders, by date. Two columns, so it fits a phone. */
+/**
+ * The dates: the ones this email is about (it.now) in a table, the late first; the others that are open in one small line, so
+ * nobody reads the same thing twice as something new. Two columns, so it fits a phone.
+ */
 function _dueSoonHTML(items) {
   if (!items || !items.length) return '';
-  var h = _secH('Coming up', '#d97706', _aeBadge(items.length + ' date' + (items.length > 1 ? 's' : ''), '#d97706'));
+  var now = items.filter(function (it) { return it.now; }), rest = items.filter(function (it) { return !it.now; });
+  var h = _secH('Dates', '#d97706', now.length ? _aeBadge(now.length + ' date' + (now.length > 1 ? 's' : ''), '#d97706') : '');
   var td = 'padding:10px;border-top:1px solid #f1f5f9;vertical-align:top';
-  h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate"><tbody>'
-    + '<tr style="background:#f8fafc"><td style="' + AE_TH_ + '">What</td><td style="' + AE_TH_ + ';text-align:right">Due</td></tr>';
-  items.forEach(function (it) {
-    var col = it.days <= 1 ? '#dc2626' : it.days <= 7 ? '#d97706' : '#64748b';   // late, today or tomorrow: red
-    var sub = [it.member, it.sub, it.amount ? formatEmailRupees(it.amount) : ''].filter(function (x) { return x; }).map(_escHtml).join(' &middot; ');
-    h += '<tr><td style="' + td + '"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(it.title) + '</div>' + (sub ? '<div style="font-size:12px;color:#64748b;margin-top:2px;line-height:1.45">' + sub + '</div>' : '') + '</td>'
-      + '<td style="' + td + ';text-align:right;white-space:nowrap"><div style="font-size:13px;font-weight:700;color:#1e293b">' + _aeDay(it.date) + '</div><div style="font-size:12px;color:' + col + ';margin-top:2px">' + _aeIn(it.days) + '</div></td></tr>';
-  });
-  return _aeCard(h + '</tbody></table>');
+  if (now.length) {
+    h += '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate"><tbody>'
+      + '<tr style="background:#f8fafc"><td style="' + AE_TH_ + '">What</td><td style="' + AE_TH_ + ';text-align:right">Date</td></tr>';
+    now.forEach(function (it) {
+      var col = it.days <= 1 ? '#dc2626' : it.days <= 7 ? '#d97706' : '#64748b';   // late, today or tomorrow: red
+      var sub = [it.member, it.sub, it.amount ? formatEmailRupees(it.amount) : ''].filter(function (x) { return x; }).map(_escHtml).join(' &middot; ');
+      h += '<tr><td style="' + td + '"><div style="font-size:13px;font-weight:600;color:#1e293b">' + _escHtml(it.title) + '</div>' + (sub ? '<div style="font-size:12px;color:#64748b;margin-top:2px;line-height:1.45">' + sub + '</div>' : '')
+        + (it.say ? '<div style="font-size:12px;color:#b91c1c;margin-top:3px;line-height:1.45">' + _escHtml(it.say) + '</div>' : '')
+        + (it.isLast ? '<div style="font-size:12px;color:#64748b;margin-top:3px;line-height:1.45">This is the last email about it. It stays in the app until you mark it.</div>' : '') + '</td>'
+        + '<td style="' + td + ';text-align:right;white-space:nowrap"><div style="font-size:13px;font-weight:700;color:#1e293b">' + _aeDay(it.date) + '</div><div style="font-size:12px;color:' + col + ';margin-top:2px">' + _aeIn(it.days) + '</div></td></tr>';
+    });
+    h += '</tbody></table>';
+  }
+  if (rest.length) h += '<div style="font-size:12.5px;color:#64748b;line-height:1.6;margin-top:' + (now.length ? '10' : '0') + 'px"><strong style="color:#475569">Also open:</strong> '
+    + rest.map(function (it) { return _escHtml(it.title) + ' (' + _aeDay(it.date) + (it.days < 0 ? ', late' : '') + ')'; }).join(', ') + '.</div>';
+  h += '<div style="margin-top:12px"><a href="' + AE_REMINDERS_URL_ + '" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:9px 14px;border-radius:8px">Open Reminders &rsaquo;</a></div>';
+  return _aeCard(h);
 }
 
 /** A numbered step heading, as in the app's "This month" card. */
@@ -206,6 +219,17 @@ function casDueToday_(today) {
 // ── What goes in it ──────────────────────────────────────────────────────
 
 /**
+ * The dates coming up or late, by the app's own rules (react-app utils/autoReminders.js, in ReminderRules.js): premiums and
+ * renewals, EMIs, what matures, money lent or borrowed, and the family's own reminders. Each says which of its emails is due.
+ */
+function dueDates_(today) {
+  try {
+    var d = { insurancePolicies: getAllInsurancePolicies() || [], otherInvList: getAllInvestments() || [], liabilityList: getAllLiabilities() || [], reminderList: getAllReminders() || [], settings: { ReminderMail: getSetting('ReminderMail') || '' } };
+    return cfReminders_().forMail(JSON.parse(JSON.stringify(d)), today || new Date());
+  } catch (e) { log('dueDates_: ' + e); return []; }
+}
+
+/**
  * Everything that needs doing today, from the report data (buildDashboardReportData). The email is sent only when
  * this has something new or due today; the rules for that are in sendActionEmail_.
  */
@@ -213,40 +237,12 @@ function buildActionEmailData_(rep, today) {
   today = today || new Date();
   var t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   var daysTo = function (v) { var d = v instanceof Date ? v : new Date(v); if (isNaN(d.getTime())) return null; return { d: d, n: Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - t0) / AE_DAY_) }; };
-  var due = [];
-  // insurance renewals: 45 days ahead, so there is time to compare and pay
-  (rep.activeInsurance || []).forEach(function (p) {
-    var df = p.dynamicFields || {}, x = df.renewalDate ? daysTo(df.renewalDate) : null;
-    if (x && x.n >= 0 && x.n <= 45) due.push({ title: (p.policyType === 'Health' ? 'Health' : p.policyType === 'Term Life' ? 'Term' : String(p.policyType || '')) + ' insurance renewal', sub: [p.company, p.policyName].filter(Boolean).join(' · '), member: p.insuredMember, date: x.d, days: x.n, amount: Number(p.premium) || 0, key: 'ins:' + p.policyId + ':' + df.renewalDate });
-  });
-  // deposits that mature in the next 60 days: time to decide where the money goes
-  (rep.allOtherInvestments || []).forEach(function (o) {
-    var df = o.dynamicFields || {}, x = df.maturityDate ? daysTo(df.maturityDate) : null;
-    if (x && x.n >= 0 && x.n <= 60) due.push({ title: (o.investmentType || 'Deposit') + ' matures', sub: o.investmentName, member: o.familyMemberName || o.ownerName, date: x.d, days: x.n, amount: Number(o.currentValue) || 0, key: 'mat:' + o.investmentId + ':' + df.maturityDate });
-  });
-  // the family's own reminders, within their notice
-  (rep.upcomingReminders || []).forEach(function (r) {
-    var x = daysTo(r.dueDate); if (!x || x.n > (Number(r.advanceNoticeDays) || 7)) return;   // late ones stay until done
-    due.push({ title: r.title, sub: 'your reminder', member: r.familyMember || '', date: x.d, days: x.n, amount: 0, key: 'rem:' + r.reminderId + ':' + r.dueDate });
-  });
-  // money lent and loans from family or friends: due within a week, or late (worked out today, as in the app)
-  var lend = rep.lending || { lent: [], borrowed: [] };
-  (lend.lent || []).forEach(function (x) {
-    if (!x.dueOn || !(x.late > 0 || x.soon)) return;
-    var dd = daysTo(x.dueOn); if (!dd) return;
-    due.push({ title: x.name + (x.late > 0 ? ' is late paying back' : ' to pay back'), sub: [x.relation, x.plan === 'monthly' && x.monthly > 0 ? formatEmailRupees(x.monthly) + ' a month' : '', 'owes ' + formatEmailRupees(x.owed) + ' today'].filter(Boolean).join(' · '),
-      member: x.member, date: dd.d, days: x.late > 0 ? -x.late : dd.n, amount: 0, key: 'lent:' + x.id + ':' + x.dueOn });
-  });
-  (lend.borrowed || []).forEach(function (x) {
-    if (!x.dueOn || !(x.late > 0 || x.soon)) return;
-    var dd = daysTo(x.dueOn); if (!dd) return;
-    due.push({ title: x.late > 0 ? 'Paying ' + x.name + ' back is late' : 'Pay ' + x.name + ' back', sub: [x.relation, x.plan === 'monthly' && x.monthly > 0 ? formatEmailRupees(x.monthly) + ' a month' : '', formatEmailRupees(x.owed) + ' owed today'].filter(Boolean).join(' · '),
-      member: x.member, date: dd.d, days: x.late > 0 ? -x.late : dd.n, amount: 0, key: 'flend:' + x.id + ':' + x.dueOn });
-  });
+  var due = dueDates_(today);
   (rep.activeGoals || []).forEach(function (g) {
     if (g.status === 'Achieved' || g.goalType === 'Emergency Fund' || !g.targetDate) return;
     var x = daysTo(g.targetDate); if (!x || x.n < -30 || x.n > 90) return;
-    due.push({ title: (g.goalName || 'Goal') + ': its date', sub: x.n > 0 ? 'Goals in the app shows the withdraw steps' : 'Withdraw in the app, then mark it done', member: '', date: x.d, days: x.n, amount: 0, key: 'goal:' + g.goalId + ':' + g.targetDate });
+    var stage = 'n'; try { stage = cfReminders_().mailStage({ days: x.n, notice: 90 }); } catch (eStage) {}
+    due.push({ title: (g.goalName || 'Goal') + ': its date', sub: x.n > 0 ? 'Goals in the app shows the withdraw steps' : 'Withdraw in the app, then mark it done', member: '', date: x.d, days: x.n, amount: 0, key: 'goal:' + g.goalId + ':' + g.targetDate, stage: stage });
   });
   due.sort(function (a, b) { return a.days - b.days; });
 
@@ -279,25 +275,26 @@ function buildActionEmailData_(rep, today) {
 
 // ── When it is sent ──────────────────────────────────────────────────────
 // One "Action required" email instead of the separate bucket, statement, goal de-risk and reminder emails. It goes to
-// the person who looks after the money (alertRecipients_), at most once a day, and only when there is something new:
-// a date whose notice starts, the same date again on its day, a new goal step, a new bucket action, the month's
-// statement, a new checkup item. Something still open is mentioned again after a while (a late date or a goal step
-// after a week; Add money and a portfolio rebalance after a month), never every day. Funds below their high never send
-// it on their own: they come along at the end as "good to know". The checkup is sent once, then only with other things.
-// The switches in Settings > Alerts & reminders still work: a part that is off is left out.
-// Settings['ActionEmailSent'] = { day: 'yyyy-mm-dd' (the last email), keys: { key: { first, last } } }.
-var ACTION_REMIND_DAYS_ = { due: 7, step: 14, bucket: 7, add: 30, reb: 30 };
+// the person who looks after the money (alertRecipients_), at most once a day, and only when there is a reason. A date is a
+// reason 7 times at most: when its notice starts, a week before, on its day, and while nobody marks it as paid or done, 3, 10,
+// 17 and 24 days after it (an EMI or a monthly premium: once a month). Then it stays in the app only. A new goal step, bucket
+// action, statement or checkup item is a reason once; one still open comes back after a while, a few times (below), never
+// every day. Funds below their high never send it on their own: they come along at the end as "good to know".
+// The switches in Settings > Alerts & reminders still work, and each date has its own on the Reminders page.
+// Settings['ActionEmailSent'] = { day: 'yyyy-mm-dd' (the last email), keys: { key: { first, last, n (times it was in one) } } }.
+var ACTION_REMIND_ = { step: { every: 14, max: 4 }, bucket: { every: 7, max: 4 }, add: { every: 30, max: 3 }, reb: { every: 30, max: 3 } };
+var AE_STAGES_ = ['n', 'w', 'd', 'l1', 'l2', 'l3', 'l4'];   // the emails of one date (react-app utils/autoReminders.js, mailStage)
 function actionEmailOn_() { return String(getSetting('ActionEmail') || 'ON').toUpperCase() !== 'OFF'; }
 
-/** every open item's key and how often it may come back (days; 0: never on its own) */
+/** every open item's key, how often it may come back (days; 0: never) and how many times in all. was: its key before Jan 2027 */
 function actionEmailKeys_(rep, ad) {
-  var out = [];
-  (ad.dueSoon || []).forEach(function (it) { out.push({ k: it.key + (it.days <= 0 ? ':day' : ''), every: it.days < 0 ? ACTION_REMIND_DAYS_.due : 0 }); });
-  (ad.goalSteps || []).forEach(function (st) { out.push({ k: st.t === 'protect' ? 'goal:' + st.goalId + ':eq' + st.eqTarget : 'family:' + st.portfolioId, every: ACTION_REMIND_DAYS_.step }); });
-  if (rep.goalAdd && rep.goalAdd.any) out.push({ k: 'add:' + Math.round((Number(rep.goalAdd.lump) || 0) / 50000), every: ACTION_REMIND_DAYS_.add });   // a much bigger shortfall is new
-  (ad.bucketItems || []).forEach(function (it) { out.push({ k: 'bucket:' + it.key, every: ACTION_REMIND_DAYS_.bucket }); });
+  var out = [], R = ACTION_REMIND_;
+  (ad.dueSoon || []).forEach(function (it) { if (it.stage) out.push({ k: it.key + ':' + it.stage, every: 0, was: it.stage === 'n' ? it.key : it.stage === 'd' ? it.key + ':day' : '' }); });
+  (ad.goalSteps || []).forEach(function (st) { out.push({ k: st.t === 'protect' ? 'goal:' + st.goalId + ':eq' + st.eqTarget : 'family:' + st.portfolioId, every: R.step.every, max: R.step.max }); });
+  if (rep.goalAdd && rep.goalAdd.any) out.push({ k: 'add:' + Math.round((Number(rep.goalAdd.lump) || 0) / 50000), every: R.add.every, max: R.add.max });   // a much bigger shortfall is new
+  (ad.bucketItems || []).forEach(function (it) { out.push({ k: 'bucket:' + it.key, every: R.bucket.every, max: R.bucket.max }); });
   if (ad.cas) out.push({ k: 'cas:' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM'), every: 0 });
-  (ad.rebalanceItems || []).forEach(function (r) { out.push({ k: 'reb:' + r.portfolioId, every: ACTION_REMIND_DAYS_.reb }); });
+  (ad.rebalanceItems || []).forEach(function (r) { out.push({ k: 'reb:' + r.portfolioId, every: R.reb.every, max: R.reb.max }); });
   (ad.checkup || []).forEach(function (c) { out.push({ k: 'check:' + c.title, every: 0, quiet: true }); });
   return out;
 }
@@ -320,18 +317,29 @@ function sendActionEmail_(today, dry) {
   if (String(getSetting('AlertsBuckets') || 'ON').toUpperCase() === 'OFF') ad.bucketItems = [];
   if (String(getSetting('AlertsGoals') || 'ON').toUpperCase() === 'OFF') { ad.goalSteps = []; rep = Object.assign({}, rep, { goalAdd: { any: false, goals: [] } }); }
   var keys = actionEmailKeys_(rep, ad);
+  keys.forEach(function (x) { if (!seen[x.k] && x.was && seen[x.was]) seen[x.k] = seen[x.was]; });   // sent before these keys: not new
   var ago = function (day) { return day ? Math.round((today - new Date(day + 'T00:00:00')) / 864e5) : 1e9; };
   var fresh = keys.filter(function (x) { return !seen[x.k] && !x.quiet; });
   var newCheck = keys.filter(function (x) { return x.quiet && !seen[x.k]; });
-  var again = keys.filter(function (x) { return seen[x.k] && x.every > 0 && ago(seen[x.k].last) >= x.every; });
-  // forget what is done, so if it comes back it is new again
+  var again = keys.filter(function (x) { return seen[x.k] && x.every > 0 && ago(seen[x.k].last) >= x.every && (seen[x.k].n || 1) < x.max; });
+  // forget what is done, so if it comes back it is new again (a date that is still open keeps all its emails)
   var next = {}; keys.forEach(function (x) { if (seen[x.k]) next[x.k] = seen[x.k]; });
+  (ad.dueSoon || []).forEach(function (it) { AE_STAGES_.forEach(function (s) { var k = it.key + ':' + s; if (seen[k]) next[k] = seen[k]; }); });
   var send = fresh.length > 0 || again.length > 0 || newCheck.length > 0;
   if (!send) { if (!dry) updateSetting('ActionEmailSent', JSON.stringify({ day: mem.day || '', keys: next })); return { sent: 0, reason: 'nothing new' }; }
-  ad.actionCount = (ad.dueSoon || []).length + (rep.goalAdd && rep.goalAdd.any ? 1 : 0) + (ad.goalSteps || []).length + (ad.bucketItems || []).length
+  // the dates this email is about, and those whose own email would come in the next 3 days (said here, not again on their own);
+  // the others that are open go in one line
+  var isFresh = {}; fresh.forEach(function (x) { isFresh[x.k] = true; });
+  ad.dueSoon = (ad.dueSoon || []).map(function (it) {
+    var stage = isFresh[it.key + ':' + it.stage] ? it.stage : '';
+    if (it.next && !next[it.key + ':' + it.next]) { stage = it.next; keys.push({ k: it.key + ':' + it.next }); }
+    return Object.assign({}, it, { now: !!stage, isLast: !!stage && it.days < 0 && stage === it.last });
+  }).filter(function (it) { return it.now || it.days <= 0 || it.stage || next[it.key + ':n']; });
+  var dueNow = ad.dueSoon.filter(function (it) { return it.now; });
+  ad.actionCount = dueNow.length + (rep.goalAdd && rep.goalAdd.any ? 1 : 0) + (ad.goalSteps || []).length + (ad.bucketItems || []).length
     + ((ad.rebalanceItems || []).length ? 1 : 0) + (ad.cas ? 1 : 0) + (ad.checkup || []).length;
   var html = buildDashboardPDFHTML(Object.assign({}, rep, ad));
-  var first = (ad.dueSoon || [])[0], firstTitle = first ? first.title : (ad.goalSteps || []).length ? 'make your goal money safer' : rep.goalAdd && rep.goalAdd.any ? 'your goals need more money'
+  var first = dueNow[0], firstTitle = first ? first.title + (first.days < 0 ? ' (' + _aeIn(first.days) + ')' : '') : (ad.goalSteps || []).length ? 'make your goal money safer' : rep.goalAdd && rep.goalAdd.any ? 'your goals need more money'
     : (ad.bucketItems || []).length ? ad.bucketItems[0].title : ad.cas ? 'your monthly mutual fund statement' : (ad.rebalanceItems || []).length ? 'rebalance a portfolio' : (ad.checkup || [])[0] ? ad.checkup[0].title : 'something to do';
   var reminder = !fresh.length && !newCheck.length;
   var subject = 'Capital Friends' + (reminder ? ' reminder' : '') + ': ' + ad.actionCount + ' thing' + (ad.actionCount === 1 ? '' : 's') + ' to do' + ' \u00b7 ' + firstTitle;
@@ -345,7 +353,7 @@ function sendActionEmail_(today, dry) {
     catch (e) { log('sendActionEmail_ to ' + r.email + ': ' + e); }
   });
   if (n) {
-    keys.forEach(function (x) { var r0 = next[x.k]; next[x.k] = { first: r0 ? r0.first : todayKey, last: todayKey }; });
+    keys.forEach(function (x) { var r0 = next[x.k]; next[x.k] = { first: r0 ? r0.first : todayKey, last: todayKey, n: (r0 ? r0.n || 1 : 0) + 1 }; });
     updateSetting('ActionEmailSent', JSON.stringify({ day: todayKey, keys: next }));
     // the month's statement is now asked for in here: the old reminder's own note says it was sent
     if (ad.cas) updateSetting('CasReminderSent', Utilities.formatDate(today, tz, 'yyyy-MM'));

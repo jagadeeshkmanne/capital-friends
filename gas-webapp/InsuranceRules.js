@@ -73,15 +73,29 @@ var CFInsurance = (() => {
     var _a;
     return (_a = MONTHS[p == null ? void 0 : p.premiumFrequency]) != null ? _a : 12;
   };
+  function payTerm(p) {
+    const x = dynOf(p), years = num(x.payYears), from = toDay(x.startDate), m = premiumMonths(p);
+    if (!isLife(p == null ? void 0 : p.policyType) || !(years > 0) || !from || !m) return null;
+    const end = addMonths(from, years * 12);
+    return { years, last: addMonths(from, years * 12 - m), over: new Date(end.getFullYear(), end.getMonth(), end.getDate() - 12) };
+  }
+  var noticeOf = (p) => {
+    const m = isLife(p == null ? void 0 : p.policyType) ? premiumMonths(p) : 12;
+    return m === 1 ? 3 : m === 3 ? 15 : isHealth(p == null ? void 0 : p.policyType) ? 45 : 30;
+  };
   function dueOf(p, now = /* @__PURE__ */ new Date()) {
-    const x = dynOf(p), today = toDay(now), ends = toDay(x.maturityDate), months = isLife(p == null ? void 0 : p.policyType) ? premiumMonths(p) : 12;
-    const first = toDay(x.renewalDate);
-    if (!first || isLife(p == null ? void 0 : p.policyType) && !months) return null;
+    var _a;
+    const x = dynOf(p), life = isLife(p == null ? void 0 : p.policyType), today = toDay(now), ends = life ? toDay(x.maturityDate) : null, months = life ? premiumMonths(p) : 12, first = toDay(x.renewalDate);
+    if (!first || !months) return null;
+    const once = /travel/i.test((p == null ? void 0 : p.policyType) || ""), rolls = months === 1, notice = noticeOf(p);
     let date = first;
-    if (months < 12) for (let k = 1; date < today; k++) date = addMonths(first, k * months);
-    if (isLife(p == null ? void 0 : p.policyType) && ends && date >= ends) return null;
-    const once = /travel/i.test((p == null ? void 0 : p.policyType) || "");
-    return { date, days: Math.round((date - today) / DAY), months, late: date < today && !once, once };
+    for (let k = 1; !once; k++) {
+      const next = addMonths(first, k * months);
+      if (rolls ? date >= today : Math.round((next - today) / DAY) > notice) break;
+      date = next;
+    }
+    if (ends && date >= ends || date >= ((_a = payTerm(p)) == null ? void 0 : _a.over)) return null;
+    return { date, days: Math.round((date - today) / DAY), months, late: date < today && !once, once, rolls };
   }
   function endOf(p, now = /* @__PURE__ */ new Date()) {
     const d = isLife(p == null ? void 0 : p.policyType) ? toDay(dynOf(p).maturityDate) : null;
