@@ -114,6 +114,7 @@ export function factsText(F, C) {
   add('DATES IN THE NEXT 60 DAYS', soon.map((d) => `${KIND[d.kind] || 'date'}, ${d.days < 0 ? `${-d.days} days late` : d.days === 0 ? 'today' : `in ${d.days} days`}${d.amount > 0 ? `, ${a(d.amount)} ${d.flow === 'in' ? 'comes in' : 'to pay'}` : ''}`))
   const X = F.tax?.people?.filter((q) => q.long + q.short > 500) || []
   add('TAX IF EQUITY FUNDS ARE SOLD (12.5% on gains over a year above ₹1.25 lakh for each person in a financial year, 20% under a year, before cess): person | gain over a year | gain under a year | tax if all is sold today', X.map((q) => `${p(q.name) || '-'} | ${a0(q.long)} | ${a0(q.short)} | ${a0(q.all)}`))
+  add('TAX-FREE GAIN STILL LEFT THIS FINANCIAL YEAR, until 31 March: units held over a year with that much gain can be sold and the same bought back (tax harvesting). person | gain it can take | tax it avoids later | sell and buy back', (F.harvest || []).filter((q) => q.plan.rows.length).map((q) => `${p(q.name) || '-'} | ${a0(q.plan.gain)} | ${a0(q.plan.later)} | ${q.plan.rows.map((x) => `${a0(x.amount)} of ${x.p.kind === 'fund' ? pub(x.p.name) : clean(x.p.name)}`).join(', ')}`))
   if (F.need?.usable > 0) add('CAN BE TAKEN OUT IN A FEW DAYS', [`${a(F.need.usable)} (${of(F.need.usable)}). EPF, PPF, NPS, gold and property are not in it.`])
   add('NEWS FROM SEBI AND RBI ABOUT WHAT IS HELD', (F.news?.mine || []).slice(0, 4).map((x) => `${clean(x.title)} (${my(x.on)})`))
   return out.join('\n')

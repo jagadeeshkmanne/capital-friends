@@ -245,7 +245,7 @@ function casDueToday_(today) {
  */
 function dueDates_(today) {
   try {
-    var d = { insurancePolicies: getAllInsurancePolicies() || [], otherInvList: getAllInvestments() || [], liabilityList: getAllLiabilities() || [], reminderList: getAllReminders() || [], settings: { ReminderMail: getSetting('ReminderMail') || '' } };
+    var d = { insurancePolicies: getAllInsurancePolicies() || [], otherInvList: getAllInvestments() || [], liabilityList: getAllLiabilities() || [], reminderList: getAllReminders() || [], settings: { ReminderMail: getSetting('ReminderMail') || '', TaxLeft: getSetting('TaxLeft') || '' } };
     return cfReminders_().forMail(JSON.parse(JSON.stringify(d)), today || new Date());
   } catch (e) { log('dueDates_: ' + e); return []; }
 }

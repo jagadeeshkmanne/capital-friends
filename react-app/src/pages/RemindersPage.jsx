@@ -4,7 +4,7 @@
 // the bell on a row switches its emails off.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, BellOff, CalendarDays, CalendarClock, CalendarPlus, Check, ChevronRight, CreditCard, HandCoins, Landmark, Mail, Pencil, Plus, ShieldCheck, Umbrella } from 'lucide-react'
+import { Wheat, Bell, BellOff, CalendarDays, CalendarClock, CalendarPlus, Check, ChevronRight, CreditCard, HandCoins, Landmark, Mail, Pencil, Plus, ShieldCheck, Umbrella } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
 import { useToast } from '../context/ToastContext'
@@ -27,7 +27,7 @@ import './investments/mf/mf.css'
 import './reminders.css'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const KIND = { premium: [ShieldCheck, '#22d3ee'], end: [Umbrella, '#22d3ee'], emi: [CreditCard, '#fb7185'], maturity: [Landmark, '#4fd1a1'], lent: [HandCoins, '#a78bfa'], owe: [HandCoins, '#fb7185'], own: [Bell, '#fbbf24'] }
+const KIND = { premium: [ShieldCheck, '#22d3ee'], end: [Umbrella, '#22d3ee'], emi: [CreditCard, '#fb7185'], maturity: [Landmark, '#4fd1a1'], lent: [HandCoins, '#a78bfa'], owe: [HandCoins, '#fb7185'], tax: [Wheat, '#facc15'], own: [Bell, '#fbbf24'] }
 const dm = (d) => `${d.getDate()} ${MON[d.getMonth()]}`, dmy = (d) => `${dm(d)} ${d.getFullYear()}`
 const rel = (n) => (n < 0 ? `${-n} day${n === -1 ? '' : 's'} late` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 60 ? `in ${n} days` : `in ${Math.round(n / 30.44)} months`)
 const first = (s) => String(s || '').split(',').map((x) => x.trim().split(/\s+/)[0]).filter(Boolean).join(', ')

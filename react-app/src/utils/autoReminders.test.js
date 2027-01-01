@@ -160,3 +160,17 @@ describe('how many emails', () => {
   })
   it('one record that cannot be read does not stop the others', () => { const bad = { get dynamicFields() { throw new Error('x') }, status: 'Active', policyType: 'Health' }; expect(autoReminders({ insurancePolicies: [bad, policy({}, { renewalDate: '2027-01-10' })] }, NOW)).toHaveLength(1) })
 })
+
+describe('the year’s tax-free gain', () => {
+  const at = (v, now) => autoReminders({ settings: { TaxLeft: JSON.stringify(v) } }, now || NOW)
+  it('is there only when enough is left, and goes after the year’s last day', () => {
+    expect(at({ gain: 242000, to: '2027-03-31' })[0]).toMatchObject({ id: 'tax', kind: 'tax', days: 90, notice: 21, rolls: true, flow: '', key: 'tax:2027-03-31', to: '/tax-harvesting', mail: true })
+    expect(at({ gain: 19000, to: '2027-03-31' })).toEqual([]); expect(at({ gain: 242000, to: '2026-03-31' })).toEqual([]); expect(at({})).toEqual([])
+    expect(at({ gain: 242000, to: '2027-03-31' }, new Date(2027, 2, 31))[0].days).toBe(0); expect(at({ gain: 242000, to: '2027-03-31' }, new Date(2027, 3, 1))).toEqual([])
+    for (const bad of ['{{', 'null', '[]', '5']) expect(autoReminders({ settings: { TaxLeft: bad } }, NOW)).toEqual([])
+  })
+  it('is said twice by email: three weeks and one week before', () => {
+    const said = []; for (let d = new Date(2027, 1, 20); d < new Date(2027, 3, 5); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) for (const r of forMail({ settings: { TaxLeft: '{"gain":242000,"to":"2027-03-31"}' } }, d)) if (r.stage && !said.includes(r.stage)) said.push(r.stage, ymd(d))
+    expect(said).toEqual(['n', '2027-03-10', 'w', '2027-03-24'])
+  })
+})

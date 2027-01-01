@@ -13,19 +13,14 @@ const key = (code, pid) => `${pid || ''}::${code}`
 const NONE = { type: 'Other', sub: '', known: false }
 const LATE = 'The funds that follow its benchmark began after your first purchase, so there is no comparison here.'
 
-/** v: useMFView's; returns { kind(code), vs(code, pid?), group(items) }
- *   kind: { type, sub, known, why } (why: in words, when its kind has no index)
- *   vs:   { name, what, xirr, ahead, first, want, from } (fractions) or null: a fund of a kind with no index, too new for
- *         an XIRR, or prices not loaded. first: false when another index stands in for one that began later (want)
- *   group: the funds shown, taken together: { xirr, index }
- *   port:  a portfolio against its funds' own indexes, in vs's shape (for its row), or null */
-export function useFundExtras(v, mfTransactions) {
-  const { funds, ports } = v
+/** What kind each fund is: Map(code → kindOf's, with held, near and why). funds: [{ code, name }], the same list until it changes;
+ *  look: false leaves out the funds whose published file does not say it, instead of asking their price history */
+export function useFundKinds(funds, look = true) {
   const { assetAllocations } = useData()
   // AMFI's category and the portfolio come with each fund's published file (also kept in this browser)
   const pub = useMemo(() => new Map((assetAllocations || []).map((a) => [String(a.fundCode), a])), [assetAllocations])
   // a fund without a published category: AMFI's, as its price history gives it
-  const ask = funds.filter((f) => !pub.get(f.code)?.category).map((f) => f.code).join(',')
+  const ask = look ? funds.filter((f) => !pub.get(f.code)?.category).map((f) => f.code).join(',') : ''
   const [cats, setCats] = useState({})
   useEffect(() => {
     if (!ask) return undefined
@@ -35,10 +30,20 @@ export function useFundExtras(v, mfTransactions) {
     }).catch(() => { /* it stays under Other */ })
     return () => { on = false }
   }, [ask])
-  const kinds = useMemo(() => new Map(funds.map((f) => {
+  return useMemo(() => new Map(funds.map((f) => {
     const a = pub.get(f.code), held = heldOf(a), k = kindOf(a?.category || cats[f.code], held)
     return [f.code, { ...k, held, near: byHolding(k, held), why: whyNoIndex(k, f.name, held) }]
   })), [funds, pub, cats])
+}
+
+/** v: useMFView's; returns { kind(code), vs(code, pid?), group(items) }
+ *   kind: { type, sub, known, why } (why: in words, when its kind has no index)
+ *   vs:   { name, what, xirr, ahead, first, want, from } (fractions) or null: a fund of a kind with no index, too new for
+ *         an XIRR, or prices not loaded. first: false when another index stands in for one that began later (want)
+ *   group: the funds shown, taken together: { xirr, index }
+ *   port:  a portfolio against its funds' own indexes, in vs's shape (for its row), or null */
+export function useFundExtras(v, mfTransactions) {
+  const { funds, ports } = v, kinds = useFundKinds(funds)
   const chains = useMemo(() => new Map(funds.map((f) => [f.code, indexesFor(kinds.get(f.code), f.name, kinds.get(f.code).held)])), [funds, kinds])
   const bench = useIndexes(useMemo(() => [...new Set([...chains.values()].flat())].sort().join(','), [chains]))
   return useMemo(() => {

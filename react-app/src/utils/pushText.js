@@ -33,6 +33,7 @@ function toDo({ kind, life, flow, days, date, by }) {
   if (kind === 'end') return late ? 'Close the policy in the app' : [`On ${on}`, flow === 'in' && 'ask the insurer for the money'].filter(Boolean).join(' · ')
   if (kind === 'emi') return [by, `on ${on}`, 'keep it in the bank'].filter(Boolean).join(' · ')
   if (kind === 'lent') return late ? 'Got it back? Add it in the app' : `On ${on} · ask for it back`
+  if (kind === 'tax') return `Until ${on} · see what to sell and buy back`
   if (kind === 'owe') return late ? 'Paid already? Add it in the app' : `On ${on} · pay it back`
   return late ? `It was ${some(days)} ago${on ? `, on ${on}` : ''}` : on ? `${now ? 'Today' : 'On'}${now ? ',' : ''} ${on}` : 'Tap to open it'
 }
@@ -50,7 +51,7 @@ const statements = ({ month, cas, spend }, more) => ({ title: `${month} statemen
 export function pushText({ due = [], count = 0, first = '', add = null } = {}) {
   if (!due.length && add) return statements(add, count - 1)
   if (!due.length) return { title: count === 1 ? '1 thing to do' : `${count || 'A few'} things to do`, body: cap(first || 'Open Capital Friends to see them'), url: '/action-items', kind: 'bell' }
-  const now = due.filter((x) => x.ask && x.days <= 1), a = now.length === 1 ? now[0] : due[0], url = '/reminders', kind = picture(a), rest = due.filter((x) => x !== a)
+  const now = due.filter((x) => x.ask && x.days <= 1), a = now.length === 1 ? now[0] : due[0], kind = picture(a), rest = due.filter((x) => x !== a), url = a.kind === 'tax' && !rest.length ? '/tax-harvesting' : '/reminders'
   if (!rest.length || now.length === 1) return { title: ask(a) || dueLine(a), body: cap(toDo(a)) + (rest.length ? `\nAlso: ${dueLine(rest[0])}${rest.length > 1 ? `, and ${rest.length - 1} more` : ''}` : '') + (add ? `\nAlso: ${add.month} statements can be added` : ''), url, kind, act: buttons(a) }
   const late = due.filter((x) => x.days < 0).length, come = due.length - late, most = MOST - (add ? 1 : 0), shown = due.length > most ? due.slice(0, most - 1) : due, left = due.length - shown.length
   const when = (x) => (x.days < 0 ? `${some(x.days)} ${/\b(matures|ends)$/.test(nameOf(x)) ? 'ago' : 'late'}` : x.days === 0 ? 'Today' : x.days === 1 ? 'Tomorrow' : some(x.days))

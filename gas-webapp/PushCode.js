@@ -3208,6 +3208,7 @@ var CFPush = (() => {
     if (kind === "end") return late ? "Close the policy in the app" : [`On ${on}`, flow === "in" && "ask the insurer for the money"].filter(Boolean).join(" · ");
     if (kind === "emi") return [by, `on ${on}`, "keep it in the bank"].filter(Boolean).join(" · ");
     if (kind === "lent") return late ? "Got it back? Add it in the app" : `On ${on} · ask for it back`;
+    if (kind === "tax") return `Until ${on} · see what to sell and buy back`;
     if (kind === "owe") return late ? "Paid already? Add it in the app" : `On ${on} · pay it back`;
     return late ? `It was ${some(days)} ago${on ? `, on ${on}` : ""}` : on ? `${now ? "Today" : "On"}${now ? "," : ""} ${on}` : "Tap to open it";
   }
@@ -3227,7 +3228,7 @@ Also: ${more} more thing${more === 1 ? "" : "s"} to do` : ""), url: cas ? FUNDS 
   function pushText({ due = [], count = 0, first = "", add: add2 = null } = {}) {
     if (!due.length && add2) return statements(add2, count - 1);
     if (!due.length) return { title: count === 1 ? "1 thing to do" : `${count || "A few"} things to do`, body: cap(first || "Open Capital Friends to see them"), url: "/action-items", kind: "bell" };
-    const now = due.filter((x) => x.ask && x.days <= 1), a = now.length === 1 ? now[0] : due[0], url = "/reminders", kind = picture(a), rest = due.filter((x) => x !== a);
+    const now = due.filter((x) => x.ask && x.days <= 1), a = now.length === 1 ? now[0] : due[0], kind = picture(a), rest = due.filter((x) => x !== a), url = a.kind === "tax" && !rest.length ? "/tax-harvesting" : "/reminders";
     if (!rest.length || now.length === 1) return { title: ask(a) || dueLine(a), body: cap(toDo(a)) + (rest.length ? `
 Also: ${dueLine(rest[0])}${rest.length > 1 ? `, and ${rest.length - 1} more` : ""}` : "") + (add2 ? `
 Also: ${add2.month} statements can be added` : ""), url, kind, act: buttons(a) };

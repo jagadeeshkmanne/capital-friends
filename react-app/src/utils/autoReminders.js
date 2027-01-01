@@ -96,7 +96,7 @@ export const inMail = (r) => r.mail && r.days <= r.notice + 3 && r.days > -31 &&
 /**
  * @param d    { liabilityList, insurancePolicies, otherInvList, mfPortfolios, mfHoldings, mfTransactions, reminderList, settings }
  * @returns    every date still to come (and deposits or loans whose date has passed), soonest first:
- *   { id, kind: 'emi'|'premium'|'end'|'maturity'|'sip'|'lent'|'owe', title, sub, who (member id), whoName, date (Date), days (to it; below 0: late),
+ *   { id, kind: 'emi'|'premium'|'end'|'maturity'|'sip'|'lent'|'owe'|'tax', title, sub, who (member id), whoName, date (Date), days (to it; below 0: late),
  *     every (months between two; 0: once), when ('5th of every month'), amount, flow: 'out'|'in', notice (days before it is said),
  *     stages (its emails), rolls (goes on by itself, never late), ref (the loan, policy, deposit or typed reminder itself),
  *     mail (an email is sent for it), to (the page it is changed on), key (the email's) }
@@ -149,6 +149,10 @@ export function autoReminders(d, now = new Date()) {
     add({ id: `mat:${i.investmentId}`, kind: 'maturity', title: m.block ? `${name}: 5-year block ends` : `${name} matures`, sub: name.toLowerCase().includes(txt(i.investmentType).toLowerCase()) ? '' : txt(i.investmentType),
       date: m.date, flow: 'in', amount: num(i.currentValue), notice: 30, key: `mat:${i.investmentId}:${dayText(m.date)}`, ...who })
   })
+
+  // the gain that is free of tax this financial year: what is left is worked out while the app is open (hooks/useTaxLeft.js)
+  const tax = readTax(d.settings)
+  if (tax.gain >= 20000 && tax.to && toDay(tax.to) >= today) add({ id: 'tax', kind: 'tax', title: 'This year’s tax-free gain ends', sub: 'sell by then and buy the same back', date: toDay(tax.to), when: 'every year', notice: 21, stages: ['n', 'w'], rolls: true, flow: '', key: `tax:${tax.to}`, to: '/tax-harvesting' })
 
   // SIPs: one reminder a person for each day of the month they go out
   const owner = Object.fromEntries((d.mfPortfolios || []).map((p) => [p.portfolioId, p])), byKey = {}
@@ -262,6 +266,10 @@ export function missingDates(d) {
   }
   return out
 }
+
+// what each year's tax-free gain still has room for: Settings › TaxLeft, { gain, to: '2027-03-31' } (hooks/useTaxLeft.js)
+export const TAX_KEY = 'TaxLeft'
+export function readTax(settings) { try { const t = JSON.parse(settings?.[TAX_KEY] || '{}'); return t && typeof t === 'object' ? t : {} } catch { return {} } }
 
 // which ones send an email, where a person changed it: Settings › ReminderMail, { id: 0 | 1 }
 export const MAIL_KEY = 'ReminderMail'

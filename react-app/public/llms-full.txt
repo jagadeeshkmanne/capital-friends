@@ -40,6 +40,7 @@ Goals and rebalance:
 Retirement and withdrawals:
 - Three retirement buckets: 2 years of spending kept safe, the next 5 years in stable funds, the rest in growth, refilled from growth when the market is up.
 - Need money: what to take out first, in what order, and the tax it costs, based on today's market (or borrowing against funds and FDs instead).
+- Tax harvesting: how much of each person's ₹1.25 lakh of tax-free long-term gain is left this financial year, which fund or share to sell and buy back for it, the gains booked this year, and a loss that cuts their tax.
 - EPF, PPF and NPS count for retirement only, as safe money.
 
 Family:

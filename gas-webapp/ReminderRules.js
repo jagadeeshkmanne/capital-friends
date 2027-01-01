@@ -411,6 +411,8 @@ var CFReminders = (() => {
         key: `mat:${i.investmentId}:${dayText(m.date)}`
       }, who));
     });
+    const tax = readTax(d.settings);
+    if (tax.gain >= 2e4 && tax.to && toDay(tax.to) >= today) add({ id: "tax", kind: "tax", title: "This year’s tax-free gain ends", sub: "sell by then and buy the same back", date: toDay(tax.to), when: "every year", notice: 21, stages: ["n", "w"], rolls: true, flow: "", key: `tax:${tax.to}`, to: "/tax-harvesting" });
     const owner = Object.fromEntries((d.mfPortfolios || []).map((p) => [p.portfolioId, p])), byKey = {};
     for (const h of d.mfHoldings || []) if (num3(h.ongoingSIP) > 0) byKey[`${h.portfolioId}|${h.schemeCode || h.fundCode}`] = { h, t: [] };
     for (const t of d.mfTransactions || []) {
@@ -502,6 +504,15 @@ var CFReminders = (() => {
   }
   var allReminders = (d, now = /* @__PURE__ */ new Date()) => [...autoReminders(d, now), ...ownReminders(d.reminderList, now, d.settings)].sort((a, b) => a.date - b.date || b.amount - a.amount);
   var forMail = (d, now = /* @__PURE__ */ new Date()) => allReminders(d, now).filter(inMail).map((r) => __spreadProps(__spreadValues({}, r), { stage: mailStage(r), next: nextStage(r) })).filter((r) => r.days <= r.notice || r.next);
+  var TAX_KEY = "TaxLeft";
+  function readTax(settings) {
+    try {
+      const t = JSON.parse((settings == null ? void 0 : settings[TAX_KEY]) || "{}");
+      return t && typeof t === "object" ? t : {};
+    } catch (e) {
+      return {};
+    }
+  }
   var MAIL_KEY = "ReminderMail";
   function readMail(settings) {
     try {

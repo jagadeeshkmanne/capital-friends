@@ -13,7 +13,7 @@ const LOOK = {
   mf: ['PieChart', '#8b5cf6'], other: ['Gem', '#2dd4bf'], goals: ['Target', '#f472b6'], ef: ['LifeBuoy', '#38bdf8'], retire: ['TreePalm', '#4ade80'],
   reminders: ['Bell', '#fbbf24'], checkup: ['ClipboardCheck', '#34d399'],
 }
-const look = (it) => { const [icon, color] = LOOK[tileOfAction(it)] || ['Target', '#94a3b8']; return { icon, color } }
+const look = (it) => { const [icon, color] = (String(it.key).startsWith('tax:') ? ['Wheat', '#facc15'] : LOOK[tileOfAction(it)]) || ['Target', '#94a3b8']; return { icon, color } }
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const SPLIT = / is off its target split$/
 

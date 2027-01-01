@@ -16,6 +16,7 @@ import { isHeld } from '../utils/held'
 import { checkItems, checkDue } from '../utils/quarterlyCheck'
 import { useBudget } from './useBudget'
 import useReminders from './useReminders'
+import { useTaxLeft } from './useTaxLeft'
 import { EARNED } from '../utils/budget'
 import { readGoalExtras, retPayOf } from '../utils/goalExtras'
 import { goalWithIncome } from '../utils/retireNeed'
@@ -77,6 +78,7 @@ function useComputeActionItems() {
   const mt = useMaskText()
   const budget = useBudget()
   const { items: dates } = useReminders()
+  const taxLeft = useTaxLeft()             // it also keeps what is left for the reminder and the email
 
   return useMemo(() => {
     const mine = (items, key) => (selectedMember === 'all' ? items : items.filter((i) => i[key] === selectedMember))
@@ -251,11 +253,17 @@ function useComputeActionItems() {
       title: old.length === 1 ? `Update ${old[0].investmentName || old[0].investmentType}` : `Update ${old.length} investments`,
       description: `${old.length === 1 ? 'Not' : 'They have not been'} updated for 6 months or more. Your net worth, goals and Need money use these values, so keep them close to today's.`,
       action: 'Open', to: '/investments/other' })
+    // ── Tax harvesting, from January to March: the gain that can still be taken free of tax this financial year ──
+    if (taxLeft.show) add('funds', 'alert', taxLeft.soon ? 1 : 4, `tax:${taxLeft.name}`, {
+      title: `${formatINR(taxLeft.gain)} of gain can be taken free of tax`,
+      description: `Until 31 March. It avoids up to ${formatINR(taxLeft.later)} of tax later`,
+      action: 'See how', to: '/tax-harvesting' })
+
     // most important first; on a tie a to-do before an alert, then the groups' order, then as listed (the sort is stable)
     return out
       .sort((a, b) => a.r - b.r || (a.kind === b.kind ? 0 : a.kind === 'todo' ? -1 : 1) || GROUP_AT[a.group] - GROUP_AT[b.group])
       .map((it) => ({ ...it, title: mt(it.title), description: mt(it.description || '') }))
-  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, dates, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt, budget])
+  }, [selectedMember, settings, mfPortfolios, mfHoldings, stockHoldings, otherInvList, insurancePolicies, liabilityList, dates, goalList, healthCheckCompleted, healthCheckSkipped, healthCheckAnswers, goalsPlan, goalsTodo, bucketItems, mt, budget, taxLeft])
 }
 
 /** Snoozes, saved in Settings (one JSON value): a snoozed item leaves Home, the bell and the list until its date,

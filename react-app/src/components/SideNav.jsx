@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { Newspaper,
-  Home, PieChart, CandlestickChart, Layers, LayoutGrid, Target, Bell, ClipboardCheck, Users, HandCoins, Banknote, ShieldCheck,
+  Home, PieChart, CandlestickChart, Layers, LayoutGrid, Target, Bell, ClipboardCheck, Users, HandCoins, Banknote, Wheat, ShieldCheck,
   CreditCard, FileChartColumn, Settings, MessageSquareText, TrendingUp, CalendarCheck, BookUser, LineChart, FlaskConical, Compass, Inbox, ChevronDown, Wrench, ShieldPlus, ArrowLeftRight,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -29,7 +29,7 @@ const GROUPS = [
     ['/investments/stocks', 'Stocks', CandlestickChart, '#818cf8'],
     ['/sif', 'SIF', Layers, '#94a3b8', null, 'soon']] },
   { key: 'plan', title: 'Planning', icon: CalendarCheck, items: [
-    ['/goals', 'Goals', Target, '#f472b6', ['/retirement-buckets']], ['/need-money', 'Need money', Banknote, '#fcd34d'], ['/reminders', 'Reminders', Bell, '#fbbf24'], ['/news', 'News', Newspaper, '#7cb4ff'],
+    ['/goals', 'Goals', Target, '#f472b6', ['/retirement-buckets']], ['/need-money', 'Need money', Banknote, '#fcd34d'], ['/tax-harvesting', 'Tax harvesting', Wheat, '#facc15'], ['/reminders', 'Reminders', Bell, '#fbbf24'], ['/news', 'News', Newspaper, '#7cb4ff'],
     ['/health-check', 'Financial Checkup', ClipboardCheck, '#34d399']] },
   { key: 'family', title: 'Family', icon: BookUser, items: [
     // members, bank accounts and investment accounts are the three tabs of the first page; the others are pages of their own

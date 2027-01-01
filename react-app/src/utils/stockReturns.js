@@ -20,7 +20,7 @@ export const stockKey = (h) => `${h.portfolioId}::${h.symbol}`
 /** Purchases that carry no real purchase date: a holdings file or a CDSL / NSDL statement gives what is held, not when it
  *  was bought, so all its rows got one date. A row marked "Imported" counts as undated when another imported row of the
  *  portfolio has the same date, or when that date is less than a year old. */
-function undated(txns, now) {
+export function undated(txns, now) {
   const days = {}
   const marked = txns.filter((t) => !isSell(t) && /^imported/i.test(String(t.notes || '')))
   for (const t of marked) { const k = `${t.portfolioId}|${t.date}`; days[k] = (days[k] || 0) + 1 }

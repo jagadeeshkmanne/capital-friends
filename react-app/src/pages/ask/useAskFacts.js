@@ -14,6 +14,7 @@ import useSpending from '../../hooks/useSpending'
 import { useBenchHistories } from '../../utils/benchmarks'
 import { classesOf, splitsOf } from '../../utils/assetClasses'
 import { LTCG_FREE, taxInfo, taxOn } from '../../utils/familyTax'
+import { useTaxHarvest } from '../../hooks/useTaxHarvest'
 import { allGoalsToday } from '../../utils/familyRoad'
 import { resolvePortfolioOwners } from '../../utils/fundsDashboard'
 import { lockedValues } from '../../utils/goalSetAside'
@@ -76,6 +77,8 @@ export default function useAskFacts() {
     return { free: LTCG_FREE, funds, people: [...by.values()].map((o) => ({ ...o, all: taxOn({ ltGain: o.long, stGain: o.short }) })).sort((a, b) => b.long - a.long), booked: sold(mfTransactions), from }
   }, [mf, splits, mfHoldings, mfTransactions, now])
 
+  const harvest = useTaxHarvest().everyone
+
   // what could be taken out, with the same rules as Need money
   const pool = useGoalPool(), locked = useMemo(() => lockedValues({ ...pool.aside, ...pool.held }, goalList || NO), [pool.aside, pool.held, goalList])
   const need = useMemo(() => {
@@ -87,5 +90,5 @@ export default function useAskFacts() {
 
   const SP = useSpending(), spend = useMemo(() => ({ ready: SP.ready, failed: !!SP.error, list: SP.ready ? withCardBills(SP.list, SP.accounts) : NO }), [SP.ready, SP.error, SP.list, SP.accounts])
   const people = useMemo(() => (familyMembers || NO).map((x) => { const born = birthOf((members || NO).find((q) => q.memberId === x.memberId) || x); return { id: x.memberId, name: x.memberName, rel: x.relationship, kid: born ? now.getFullYear() - born.getFullYear() < 18 : null } }), [familyMembers, members, now])
-  return useMemo(() => ({ loaded, now, people, r, others, mfTxns: mfTransactions || NO, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks: banks || NO }), [loaded, now, people, r, others, mfTransactions, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks])
+  return useMemo(() => ({ loaded, now, people, r, others, mfTxns: mfTransactions || NO, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, harvest, need, spend, due, retire, banks: banks || NO }), [loaded, now, people, r, others, mfTransactions, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, harvest, need, spend, due, retire, banks])
 }

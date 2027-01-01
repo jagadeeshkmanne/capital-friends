@@ -44,6 +44,7 @@ const StockTradesImportPage = lazy(() => import('./pages/investments/StockTrades
 const ImportSpendingPage = lazy(() => import('./pages/accounts/ImportSpendingPage'))
 const EpfImportPage = lazy(() => import('./pages/investments/EpfImportPage'))
 const NewsPage = lazy(() => import('./pages/NewsPage'))
+const TaxHarvestPage = lazy(() => import('./pages/TaxHarvestPage'))
 const AskPage = lazy(() => import('./pages/ask/AskPage'))
 const NpsImportPage = lazy(() => import('./pages/investments/NpsImportPage'))
 const StatementImportPage = lazy(() => import('./pages/investments/StatementImportPage'))
@@ -99,6 +100,7 @@ export default function App() {
           {/* Reports & Tools */}
           <Route path="reports" element={<ReportsPage />} />
           <Route path="need-money" element={<Suspense fallback={<PageLoading />}><NeedMoneyPage /></Suspense>} />
+          <Route path="tax-harvesting" element={<Suspense fallback={<PageLoading />}><TaxHarvestPage /></Suspense>} />
           {/* Family NAV is now the NAV of the mutual funds: Mutual Funds → Performance */}
           <Route path="family-nav" element={<Navigate to="/investments/mutual-funds?tab=perf" replace />} />
           <Route path="reminders" element={<RemindersPage />} />
