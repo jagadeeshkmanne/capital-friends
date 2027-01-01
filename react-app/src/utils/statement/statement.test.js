@@ -1,7 +1,8 @@
 // Invented statements only. page() lays out text as pdf.js gives it: words with their places.
 import { describe, expect, it } from 'vitest'
 import { bankOf, lastFour } from './banks'
-import { accountOf, accountsFor, holderOf, onlyNew, toEntries, unknownNames } from './entries'
+import { accountOf, accountsFor, holderOf, onlyNew, printedName, toEntries, unknownNames, withNo } from './entries'
+import { shortIn, shortOf } from './banks'
 import { wordsFrom } from './parts'
 import { bankInName, guesses, hintFor } from './passwords'
 import { readStatement } from './read'
@@ -36,6 +37,21 @@ describe('names and kinds', () => {
 describe('whose account', () => {
   it('reads the bank and the last digits', () => { expect(bankOf('IFSC : SBIN0001234 opposite HDFC Bank').short).toBe('SBI'); expect(lastFour('Account Number : XXXXXXXX0123')).toBe('0123') })
   it('matches the printed name to a member, in any order and with initials', () => { const P = [RAVI, ANANYA]; expect(holderOf(P, 'HDFC BANK Ltd.\nMR RAVI KUMAR VERMA\nHYDERABAD')?.memberId).toBe('M1'); expect(holderOf(P, 'Account Name : Ms VERMA ANANYA')?.memberId).toBe('M2'); expect(holderOf(P, 'STATE BANK OF INDIA\nRavi Nagar Branch')).toBe(null) })
+  it('one person is printed in many ways', () => {
+    const P = [{ memberId: 'R', memberName: 'Ravi Kumar Verma' }, { memberId: 'A', memberName: 'Ananya Verma' }, { memberId: 'K', memberName: 'Kamala Devi' }, { memberId: 'S', memberName: 'Suresh Verma' }], who = (n) => holderOf(P, `HDFC BANK Ltd.\nName : ${n}\nAccount No : 501001234`)?.memberId || ''
+    for (const n of ['MR RAVI KUMAR VERMA', 'VERMA RAVI KUMAR', 'RAVI K VERMA', 'R K VERMA', 'Mr. R. K. Verma', 'VERMA R K', 'RAVIKUMAR VERMA', 'RAVI VERMA', 'RAVI KUMAR', 'Ravi Kumar V', 'V RAVI KUMAR', 'RAVIKUMARVERMA', 'VERMARAVIKUMAR', 'RAVI KUMAR VER', 'Ravee Kumar Verma', 'RAVI KUMAR VERMA S/O SURESH VERMA']) expect([n, who(n)]).toEqual([n, 'R'])
+    for (const n of ['MRS ANANYA VERMA', 'ANANYA V', 'ANANYA', 'VERMA ANANYA', 'ANANYA W/O RAVI KUMAR VERMA', 'ANANYA VERMA C/O RAVI KUMAR VERMA', 'ANANYA VERMA  Joint Holder : RAVI KUMAR VERMA', 'ANANYA wife of RAVI KUMAR VERMA']) expect([n, who(n)]).toEqual([n, 'A'])
+    for (const n of ['KAMALADEVI', 'KAMALA DEVI VERMA', 'K DEVI']) expect([n, who(n)]).toEqual([n, 'K'])
+    for (const n of ['VERMA', 'SUNITA RAO', 'RAVINDRA VERMA', 'RAVI SHANKAR', 'SUNITA W/O RAVI KUMAR VERMA']) expect([n, who(n)]).toEqual([n, ''])
+    expect(holderOf(P, 'SBI\nName : SUNITA RAO\nNominee Name : RAVI KUMAR VERMA')).toBe(null); expect(printedName('SBI\nName : SUNITA W/O RAVI KUMAR VERMA')).toBe('Sunita'); expect(printedName('Name : KAMALADEVI')).toBe('Kamaladevi')
+  })
+  it('an account saved in the app is known by its last digits, and no other bank is taken for it', () => {
+    const P = [RAVI, ANANYA], banks = [{ bankName: 'State Bank of India', accountNumber: 'XXXX 1234', memberId: 'M2', status: 'Active' }, { bankName: 'HDFC Bank', accountNumber: '50100012341234', memberId: 'M1', status: 'Active' }], r = (short, kind = 'account', head = '') => ({ kind, short, bank: short, last4: '1234', head }), t = (x, saved) => { const a = accountOf(x, { people: P, banks, saved }); return [a.name, a.who] }
+    expect(t(r('SBI'))).toEqual(['SBI ••1234', 'M2']); expect(t(r('HDFC'))).toEqual(['HDFC ••1234', 'M1']); expect(t(r('ICICI', 'account', 'Name : ANANYA VERMA'))).toEqual(['ICICI ••1234', 'M2']); expect(t(r('HDFC'), { 'Salary account ••1234': { who: 'M2', kind: 'account' } })).toEqual(['Salary account ••1234', 'M2'])
+    expect([withNo('HDFC savings', '1234'), withNo('HDFC savings ••1234', '1234'), withNo('', '1234'), withNo('Old passbook', '')]).toEqual(['HDFC savings ••1234', 'HDFC savings ••1234', '', 'Old passbook'])
+    expect(['State Bank of India', 'hdfc', 'Bank of Baroda', 'Union Bank', 'Kotak Mahindra Bank', 'My Co-op Bank', 'AU', ''].map(shortOf)).toEqual(['SBI', 'HDFC', 'Bank of Baroda', 'Union Bank', 'Kotak', 'My Co-op', 'AU', 'Account']); expect(['HDFC ••1', 'SBI Card ••2', 'SBI ••1', 'Salary account ••1', 'Auto loan ••3'].map(shortIn)).toEqual(['HDFC', 'SBI Card', 'SBI', '', ''])
+  })
+  it('someone who is not in the family is not taken for the only member', () => { const head = 'STATE BANK OF INDIA\nAccount Name : Ms ANANYA VERMA Branch : KONDAPUR\nAccount Number : 1234', r = { kind: 'account', bank: 'State Bank of India', short: 'SBI', last4: '1234', head }; expect(printedName(head)).toBe('Ananya Verma'); expect(accountOf(r, { people: [RAVI] })).toMatchObject({ who: '', named: 'Ananya Verma' }); expect(accountOf(r, { people: [RAVI, ANANYA] })).toMatchObject({ who: 'M2', named: '' }); expect(accountOf({ ...r, head: 'STATE BANK OF INDIA\nKONDAPUR' }, { people: [RAVI] })).toMatchObject({ who: 'M1', named: '' }); expect(printedName('HDFC BANK Ltd.\nMR RAVI KUMAR VERMA')).toBe('Ravi Kumar Verma'); expect(['Branch Name : KONDAPUR MAIN ROAD', 'HDFC BANK Ltd.', 'Nominee Name : X Y', 'Ms'].map(printedName)).toEqual(['', '', '', '']) })
   it('an account imported before keeps its name and its person', () => { const r = { kind: 'account', bank: 'HDFC Bank', short: 'HDFC', last4: '5678', head: '' }; expect(accountOf(r, { people: [RAVI, ANANYA] })).toMatchObject({ name: 'HDFC ••5678', who: '' }); expect(accountOf(r, { saved: { 'My salary ••5678': { who: 'M2', kind: 'account' } }, people: [RAVI, ANANYA] })).toMatchObject({ name: 'My salary ••5678', who: 'M2' }); expect(accountsFor({}, [{ bankName: 'State Bank of India', accountNumber: '00001234567', memberId: 'M2', status: 'Active' }])).toEqual([{ name: 'SBI ••4567', who: 'M2', kind: 'account' }]) })
   it('two files of one account count each entry once, and unknown names are listed by size', () => { const r = readStatement([page([...HEAD, '', COLS, ...ROWS])]), f = () => ({ acc: 'HDFC ••5678', entries: toEntries(r, { acc: 'HDFC ••5678', who: 'M1' }) }), [a, b] = onlyNew([f(), f()]); expect([a.fresh.length + b.fresh.length, a.there.length + b.there.length]).toEqual([3, 3]); expect(unknownNames([{ name: 'Meera', amount: -900, cat: 'other', text: 'a' }, { name: 'Meera', amount: -100, cat: 'other', text: 'b' }, { name: 'Ramesh', amount: -5000, cat: 'other', text: 'c' }, { name: 'Swiggy', amount: -50, cat: 'eating', text: 'd' }]).map((x) => [x.name, x.n, x.total])).toEqual([['Ramesh', 1, 5000], ['Meera', 2, 1000]]) })
 })

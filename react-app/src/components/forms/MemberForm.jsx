@@ -27,10 +27,11 @@ function extractDOB(dynamicFields) {
   return isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0]
 }
 
-export default function MemberForm({ initial, onSave, onDelete, onCancel }) {
+// name: a new member's name that is known already (from a statement)
+export default function MemberForm({ initial, name = '', onSave, onDelete, onCancel }) {
   const isEdit = !!initial
   const [form, setForm] = useState({
-    memberName: initial?.memberName || '',
+    memberName: initial?.memberName || name,
     relationship: initial?.relationship || '',
     dob: extractDOB(initial?.dynamicFields),
     pan: initial?.pan || '',

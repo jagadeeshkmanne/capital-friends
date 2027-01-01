@@ -3,10 +3,11 @@
  *
  * Who gets them: every device where the person tapped "Turn on" (the Reminders page, or Settings > Alerts). The device's own
  *   address is in this family's sheet: Settings['PushDevices'] = [{ id, n: its name, e: address, p, a: its keys, at: day added }].
- * What and when, each with its own switch (Settings['PushWhat'] = { due, day, low, rs }; only rs is off at first):
+ * What and when, each with its own switch (Settings['PushWhat'] = { due, day, low, add, rs }; only rs is off at first):
  *   due  dates (premium, maturity, EMI …): with the day's Action required email (ActionEmail.js), about 10 in the morning
  *   day  the funds are up or down: once for each day of NAVs (Tuesday to Saturday), at the first of the three daily runs (10 am, 1 pm,
  *        4 pm) that has almost all of them; low: a fund that passes 10%, 15% … below its high, once each (utils/fundNews.js)
+ *   add  once a month, that last month's statements can be imported (the day is in Settings > Alerts): on its own, or a line of 'due'
  *   rs   amounts too. Without it there is never an amount: it shows on a locked screen
  *   So two a day at most, one about dates and one about the funds. And a test when a device is added or asks for one.
  * How: PushCode.js locks the message for that one device and signs it with the app's own key, so Google, Apple or Mozilla
@@ -71,7 +72,7 @@ function pushOff_(params) {
 
 /** 'push:test': one to this device, or to all of them */
 function pushTest_(params) {
-  return pushSend_({ title: 'Notifications are on', body: 'They come here also when the app is closed', url: '/settings/alerts', tag: 'cf-test', kind: 'bell' }, params && params.id);
+  return pushSend_({ title: 'Reminders are set up', body: 'Your premium, EMI and FD dates will come here the day before', url: '/settings/alerts', tag: 'cf-test', kind: 'bell' }, params && params.id);
 }
 
 /**
@@ -97,13 +98,18 @@ function pushSend_(msg, id) {
   return out;
 }
 
-/** which notifications are wanted: { due, day, low, rs } as 1 or 0 */
-function pushWhat_() { return Object.assign({ due: 1, day: 1, low: 1, rs: 0 }, incomeJson_(getSetting('PushWhat'), {})); }
+/** which notifications are wanted: { due, day, low, add, rs } as 1 or 0 */
+function pushWhat_() { return Object.assign({ due: 1, day: 1, low: 1, add: 1, rs: 0 }, incomeJson_(getSetting('PushWhat'), {})); }
 
-/** The day's dates (ActionEmail.js). due: the dates this email is about; count: everything to do; first: the first other thing */
-function pushDay_(due, count, first) {
-  if (!pushDevices_().length || !pushWhat_().due) return 0;
-  var m = cfPush_().pushText({ due: (due || []).map(function (x) { return { key: x.key, title: x.title, days: x.days, date: x.date, kind: x.kind, life: x.life, flow: x.flow, by: x.by, ask: x.ask }; }), count: count, first: first });
+/**
+ * The day's dates (ActionEmail.js). due: the dates this email is about; count: everything to do; first: the first other thing; cas: the month's
+ * statements (casDueToday_), or null
+ */
+function pushDay_(due, count, first, cas) {
+  var what = pushWhat_(), add = cas && what.add ? { month: cas.month, cas: cas.funds !== false, spend: !!(cas.banks || []).length } : null;
+  if (!pushDevices_().length || !(what.due || add)) return 0;
+  if (!what.due) { due = []; count = 1; }
+  var m = cfPush_().pushText({ add: add, due: (due || []).map(function (x) { return { key: x.key, title: x.title, days: x.days, date: x.date, kind: x.kind, life: x.life, flow: x.flow, by: x.by, ask: x.ask }; }), count: count, first: first });
   m.tag = 'cf-' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
   return pushSend_(m).sent;
 }

@@ -105,7 +105,7 @@ export async function reportPdf({ tables, head, top = [], mix = [], now = new Da
     for (const c of cut(t.ring)) { const to = a + (c.value / all) * 2 * Math.PI, n = Math.max(2, Math.ceil((to - a) / 0.09)), pts = []; for (let i = 0; i <= n; i++) { const q = a + ((to - a) * i) / n; pts.push([cx + R1 * Math.cos(q), cy + R1 * Math.sin(q)]) } for (let i = n; i >= 0; i--) { const q = a + ((to - a) * i) / n; pts.push([cx + R0 * Math.cos(q), cy + R0 * Math.sin(q)]) }
       doc.setFillColor(...rgb(c.color)); doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.3); doc.lines(pts.slice(1).map((p, i) => [p[0] - pts[i][0], p[1] - pts[i][1]]), pts[0][0], pts[0][1], [1, 1], 'FD', true); a = to }
     const L = cut(t.ring), lx = cx + R1 + 4, step = Math.min(4.1, 24 / L.length); let ly = cy - ((L.length - 1) * step) / 2
-    for (const c of L) { box(lx, ly - 1, 2, 2, rgb(c.color)); font(7.6, false); text(c.name, lx + 3, ly); font(7.6, true); text(`${c.pct < 10 ? c.pct.toFixed(1) : Math.round(c.pct)}%`, x + w - 1, ly, 'right'); ly += step }
+    for (const c of L) { box(lx, ly - 1, 2, 2, rgb(c.color)); const p = `${c.pct < 10 ? c.pct.toFixed(1) : Math.round(c.pct)}%`; font(7.6, true); text(p, x + w - 1, ly, 'right'); const room2 = x + w - 2 - width(p) - lx - 3; font(7.6, false); text(fit(c.name, room2), lx + 3, ly); ly += step }
     return 2 * R1 + 2.5
   }
 

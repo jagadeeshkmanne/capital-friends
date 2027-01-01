@@ -31,6 +31,15 @@ export function importsOf(list) {
   return [...m.values()].map((a) => ({ ...a, imps: [...a.imps.values()].sort((x, y) => (x.to < y.to ? 1 : x.to > y.to ? -1 : 0)) })).sort((a, b) => (a.acc === 'Cash' ? 1 : 0) - (b.acc === 'Cash' ? 1 : 0) || b.n - a.n)
 }
 
+/** last month's statements that are not in yet: the accounts whose newest import was before this month began (and not four months ago: those were given
+ *  up). The same rule as the monthly reminder, gas-webapp/ActionEmail.js banksDue_. { month: 'December', accs: [names] } or null */
+export function notInYet(list, now = new Date()) {
+  const key = (back) => { const d = new Date(now.getFullYear(), now.getMonth() - back, 1); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}01` }, last = {}
+  for (const e of list || []) { const at = /^I(\d{8})/.exec(e.imp || '')?.[1]; if (at && !(last[e.acc] > at)) last[e.acc] = at }
+  const accs = Object.keys(last).filter((a) => last[a] < key(0) && last[a] >= key(4)).sort()
+  return accs.length ? { month: new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleString('en', { month: 'long' }), accs } : null
+}
+
 /** money moved between two accounts of the family: it goes out of one and comes into another, the same amount, within three days. Only
  *  entries nobody has sorted are taken (a transfer is never guessed over a picked category). Returns the changed entries' new category */
 export function ownMoves(list) {

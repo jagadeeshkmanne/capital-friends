@@ -3,7 +3,8 @@
 // Family or Investments means everything, and so does nothing ticked inside a row that is. A row with more inside: its box ticks it, its
 // name ticks it and opens it, its arrow only opens it. f and its changes live in ReportsPage.jsx.
 import { useState } from 'react'
-import { ArrowLeftRight, Check, ChevronDown, CreditCard, Gauge, LayoutGrid, List, Minus, PieChart, Scale, ShieldCheck, TrendingUp, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, CreditCard, Gauge, LayoutGrid, List, Minus, PieChart, ReceiptIndianRupee, Scale, ShieldCheck, TrendingUp, X } from 'lucide-react'
+import When from '../accounts/spending/When'
 import { KindIcon } from './bits'
 
 // key, name, icon, and what it can be narrowed by: [key in sub, title, 'show' for more to show (ticks that add a table)]
@@ -11,15 +12,16 @@ const GROUP = [['group', 'Group by', 'one']]
 export const PARTS = [
   ['net', 'Net worth statement', Scale, [['netEach', 'Also show', 'show']]], ['sum', 'Investment summary', LayoutGrid, GROUP], ['list', 'Every investment', List, GROUP],
   ['alloc', 'Asset allocation', PieChart, [['cls', 'Only'], ['clsEach', 'Also show', 'show']]], ['caps', 'Market cap', Gauge, [['size', 'Company size'], ['capIn', 'Held in'], ['capEach', 'Also show', 'show']]],
-  ['perf', 'Performance', TrendingUp, [['perfEach', 'Also show', 'show']]], ['loans', 'Loans', CreditCard, [['loan', 'Loan type'], ['lender', 'Lender']]], ['cover', 'Insurance', ShieldCheck, [['cover', 'Policy type'], ['insurer', 'Company']]], ['txns', 'Transactions', ArrowLeftRight, [['txn', 'Kind']]],
+  ['perf', 'Performance', TrendingUp, [['perfEach', 'Also show', 'show']]], ['loans', 'Loans', CreditCard, [['loan', 'Loan type'], ['lender', 'Lender']]], ['cover', 'Insurance', ShieldCheck, [['cover', 'Policy type'], ['insurer', 'Company']]], ['spend', 'Spending', ReceiptIndianRupee, [['spendIn', 'When', 'range'], ['spendCat', 'What it was for'], ['spendEach', 'Also show', 'show']]], ['txns', 'Transactions', ArrowLeftRight, [['txn', 'Kind']]],
 ]
 // ticked at first: all that is useful to read. The two long lists (every investment, the transactions) are one tap away
 const FIRST = ['net', 'sum', 'alloc', 'caps', 'perf', 'loans', 'cover'], KEEP = 'cf-report', BEFORE = 'net,sum,alloc'   // before: the first ones until 1 Jan 2027, kept by those who never changed them
+// spendIn: the dates of the spending, { from, to } (null: the last six months there are entries of).
 // src: the investments picked ({} is all); sub: finer picks { kind, type, plan, house (funds), cap, sector (stocks), 'k:gold' (types of gold),
 // loan, lender, cover, insurer, txn; for one part only: cls, size, capIn, and what more it shows: netEach, clsEach, capEach, perfEach }; fy: the years of the transactions ('': the latest, 'all', or a list)
-export const EMPTY = { who: [], src: {}, sub: {}, parts: FIRST, group: 'type', fy: '' }
+export const EMPTY = { who: [], src: {}, sub: {}, parts: FIRST, group: 'type', fy: '', spendIn: null }
 /** what more a part can show, and how the investments can be grouped */
-export const MORE = { netEach: [{ id: 'each', name: 'Each investment' }], clsEach: [{ id: 'each', name: 'Each fund and type' }], capEach: [{ id: 'each', name: 'Each fund and stock' }], perfEach: [{ id: 'port', name: 'Each portfolio' }, { id: 'fund', name: 'Each fund and stock' }], group: [{ id: 'type', name: 'Type' }, { id: 'who', name: 'Person' }] }
+export const MORE = { netEach: [{ id: 'each', name: 'Each investment' }], clsEach: [{ id: 'each', name: 'Each fund and type' }], capEach: [{ id: 'each', name: 'Each fund and stock' }], perfEach: [{ id: 'port', name: 'Each portfolio' }, { id: 'fund', name: 'Each fund and stock' }], spendEach: [{ id: 'names', name: 'Shops and people' }, { id: 'accs', name: 'Each account and card' }, { id: 'all', name: 'Every entry' }], group: [{ id: 'type', name: 'Type' }, { id: 'who', name: 'Person' }] }
 /** the finer picks that are filters, not more to show */
 export const finerOf = (sub) => Object.entries(sub || {}).filter(([k]) => !MORE[k])
 /** the report made last time, kept in this browser */
@@ -51,12 +53,13 @@ export function Group({ title, clear, children }) {
 const FEW = 6
 /** one list of finer picks: the first few, and the rest on a tap */
 function Finer({ x, titled }) {
-  const [all, setAll] = useState(false), n = x.items.length, few = n > FEW + 2 && !all ? x.items.filter((it, i) => i < FEW || x.on(it.id)) : x.items
+  const [all, setAll] = useState(false); if (x.node !== undefined) return x.node ? <div role="group" aria-label={x.title}>{x.node}</div> : null
+  const n = x.items.length, few = n > FEW + 2 && !all ? x.items.filter((it, i) => i < FEW || x.on(it.id)) : x.items
   return <div role="group" aria-label={x.title}>{titled && <h4>{x.title}</h4>}{few.map((it) => <Row key={it.id} one={x.one} on={x.on(it.id)} label={it.name} side={it.side} onClick={() => x.tap(it.id)} />)}{n > FEW + 2 && (all || few.length < n) && <button type="button" className="rf-all" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${n - few.length} more`}</button>}</div>
 }
 /** a row that opens to finer picks. tap: its box; lists: [{ title, items: [{ id, name, side }], on(id), tap(id), one, show }] */
 function Opens({ on, part, tap, icon, name, side, lists, open, flip }) {
-  const l = lists.filter((x) => x.items.length > (x.show ? 0 : 1)), box = () => { if (on && open) flip(); tap() }
+  const l = lists.filter((x) => x.node || (x.node === undefined && x.items.length > (x.show ? 0 : 1))), box = () => { if (on && open) flip(); tap() }
   if (!l.length) return <Row on={on} part={part} icon={icon} label={name} side={side} onClick={tap} />
   return (
     <div className={`rf-o${open ? ' open' : ''}`}>
@@ -70,7 +73,7 @@ function Opens({ on, part, tap, icon, name, side, lists, open, flip }) {
   )
 }
 
-export function Filters({ f, set, people, facets, subs, years, mv, inr }) {
+export function Filters({ f, set, people, facets, subs, years, mv, inr, spendWhen = null }) {
   // what has finer picks is open when the filter opens, so they can be seen
   const [open, setOpen] = useState(() => new Set([...Object.entries(f.src).filter(([, v]) => Array.isArray(v)).map(([k]) => k), ...facets.filter((c) => c.subs.some(([k]) => f.sub[k]?.length)).map((c) => c.key), ...PARTS.filter(([, , , finer = []]) => finer.some(([k]) => f.sub[k]?.length)).map(([k]) => k)]))
   const flip = (k) => setOpen((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n })
@@ -78,8 +81,9 @@ export function Filters({ f, set, people, facets, subs, years, mv, inr }) {
   const every = f.parts.length === PARTS.length, inOrder = (l) => PARTS.map(([k]) => k).filter((k) => l.includes(k))
   // finer picks of a part or a type; ticking one also ticks the part or the type itself
   const list = (key, title, more, how) => {
+    if (key === 'spendIn') return { title, show: true, items: [], node: spendWhen && <When {...spendWhen} onPick={(r) => set({ spendIn: r, ...more })} /> }
     const items = MORE[key] || subs[key] || [], ids = items.map((x) => x.id), v = f.sub[key], show = how === 'show'
-    if (key === 'group') return { title, show: true, one: true, items, on: (id) => f.group === id, tap: (id) => set({ group: id, ...more }) }
+    if (how === 'one') return { title, show: true, one: true, items, on: (id) => f[key] === id, tap: (id) => set({ [key]: id, ...more }) }
     // a company size or an asset is picked to see where it is: the table of each fund comes with it
     const along = { size: 'capEach', cls: 'clsEach' }[key]
     return { title, show, items: items.map((x) => ({ ...x, side: x.value != null ? inr(x.value) : x.n })), on: (id) => !!v?.includes(id), tap: (id) => { const sub = tapSub(f.sub, key, id, ids); set({ sub: along && sub[key] && !v ? { ...sub, [along]: ['each'] } : sub, ...more }) } }

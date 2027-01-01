@@ -14,7 +14,8 @@ function snoozed() {
   } catch { return false }
 }
 
-export default function DailyUpdatesBanner() {
+/** children: what is shown while this one is not (one banner at a time) */
+export default function DailyUpdatesBanner({ children = null }) {
   const [state, setState] = useState('hidden') // hidden | ask | waiting | done
   const pollRef = useRef(null)
 
@@ -65,7 +66,7 @@ export default function DailyUpdatesBanner() {
     setState('hidden')
   }
 
-  if (state === 'hidden') return null
+  if (state === 'hidden') return children
 
   if (state === 'done') {
     return (

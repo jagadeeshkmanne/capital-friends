@@ -2,8 +2,22 @@
 // sheet keeps it (Settings › PushDevices), and the day's reminders go to it with the daily email (gas-webapp/Push.js).
 import * as api from '../services/api'
 
-const FLAG = 'cf-push'   // '1' where the person turned them on, so a changed address is given again by itself
-const flag = { on: () => { try { return localStorage.getItem(FLAG) === '1' } catch { return false } }, set: (v) => { try { if (v) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG) } catch { /* private window */ } } }
+// kept on this device: FLAG '1' where the person turned them on, so a changed address is given again by itself; SAVED: the address the sheet has;
+// KEY: the app's public key { k, at }, so that "Turn on" does not wait for the server
+const FLAG = 'cf-push', SAVED = 'cf-push-saved', KEY = 'cf-push-key', WEEK = 7 * 864e5
+const box = { get: (k) => { try { return localStorage.getItem(k) || '' } catch { return '' } }, set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k) } catch { /* private window */ } } }
+const flag = { on: () => box.get(FLAG) === '1', set: (v) => { box.set(FLAG, v ? '1' : ''); if (!v) box.set(SAVED, '') } }
+/** turned on here a moment ago (or the sheet could not be told yet): on already, the sheet follows */
+export const waiting = (address) => !!address && flag.on() && box.get(SAVED) !== address
+
+let asked = null
+/** the app's public key: the one kept here at once, and asked for again behind it once a week */
+export function appKey() {
+  let kept = {}; try { kept = JSON.parse(box.get(KEY) || '{}') } catch { /* asked again */ }
+  if (!asked && !(kept.k && Date.now() - kept.at < WEEK)) asked = api.getPushKey().then((r) => { box.set(KEY, JSON.stringify({ k: r.key, at: Date.now() })); return r.key }).finally(() => { asked = null })
+  if (kept.k) { asked?.catch(() => { /* the kept one works */ }); return Promise.resolve(kept.k) }
+  return asked
+}
 
 /** the devices in the sheet: [{ id, n (name), e (address), at }] */
 export function readDevices(settings) { try { const l = JSON.parse(settings?.PushDevices || '[]'); return Array.isArray(l) ? l.filter((d) => d?.id && d.e) : [] } catch { return [] } }
@@ -17,8 +31,8 @@ export async function wasTapped(key) {
   } catch { return false }
 }
 
-/** which notifications the family wants, all but the amounts on at first (Settings › PushWhat): { due, day, low, rs } */
-export function readWhat(settings) { let w = {}; try { w = JSON.parse(settings?.PushWhat || '{}') || {} } catch { /* as at first */ } return { due: 1, day: 1, low: 1, rs: 0, ...w } }
+/** which notifications the family wants, all but the amounts on at first (Settings › PushWhat): { due, day, low, add, rs } */
+export function readWhat(settings) { let w = {}; try { w = JSON.parse(settings?.PushWhat || '{}') || {} } catch { /* as at first */ } return { due: 1, day: 1, low: 1, add: 1, rs: 0, ...w } }
 
 /**
  * what this device can do: 'on' · 'off' · 'blocked' (the browser was told no) · 'home' (an iPhone shows them only for an app on its Home
@@ -50,20 +64,26 @@ async function worker() {
 /** this device's address now, or null */
 export async function thisSub() { try { const reg = await navigator.serviceWorker.getRegistration('/'); return (await reg?.pushManager?.getSubscription()) || null } catch { return null } }
 
-async function subscribe(key, test) {
+/** the browser's part: this device's address */
+async function subscribe(key) {
   const reg = await worker(); let sub = await reg.pushManager.getSubscription()
   if (sub && !sameKey(sub, key)) { await sub.unsubscribe(); sub = null }
-  sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) })
-  const j = sub.toJSON(), r = await api.pushOn({ address: sub.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, name: deviceName(), test })
-  flag.set(true)
-  return { ...r, address: sub.endpoint }
+  return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) })
 }
-/** from a tap on "Turn on": asks the browser first (it must come straight from the tap), then tells the sheet. key: a promise of the app's public key */
+/** the sheet's part. test: send one now */
+async function save(sub, test) { const j = sub.toJSON(), r = await api.pushOn({ address: sub.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, name: deviceName(), test }); box.set(SAVED, sub.endpoint); return r }
+/**
+ * from a tap on "Turn on": asks the browser first (it must come straight from the tap). They are on from then; the sheet is told behind it
+ * (saving: a promise of its answer), and again at the next open when that did not work. key: a promise of the app's public key
+ */
 export async function turnOn(key) {
   const said = await Notification.requestPermission()
   if (said !== 'granted') return { said }
-  return { said, ...(await subscribe(await key, true)) }
+  const sub = await subscribe(await key); flag.set(true)
+  return { said, address: sub.endpoint, saving: save(sub, true) }
 }
+/** Chrome on Android reads each website's message and may hide it as "Possible spam" until the person taps Always allow, once */
+export const warnsOfSpam = (ua = navigator.userAgent) => /android/i.test(ua) && /chrome\/\d/i.test(ua) && !/samsungbrowser|edga|opr\/|ucbrowser|duckduckgo|firefox/i.test(ua)
 /** this device stops: in the browser and in the sheet */
 export async function turnOff() {
   const sub = await thisSub(); flag.set(false)
@@ -80,11 +100,18 @@ export async function forgetDevice() {
   const all = async () => { const sub = await thisSub(), address = sub?.endpoint; flag.set(false); if (!sub) return; await sub.unsubscribe(); if (api.isTokenValid()) await api.pushOff({ address }) }
   await Promise.race([all().catch(() => {}), new Promise((r) => setTimeout(r, 2500))])
 }
-/** once after the app opens: a device that had them on but is no longer in the sheet (the browser changed its address) is put back */
+/**
+ * once after the app opens, with the sheet's newest settings: a device that had them on but is not in the sheet (the browser changed its
+ * address, or the sheet could not be told) is put back. One that the sheet had, and was taken off from another device, stays off
+ */
 export async function keepOn(settings) {
   if (!canPush() || !flag.on() || Notification.permission !== 'granted') return false
-  const sub = await thisSub(); if (sub && readDevices(settings).some((d) => d.e === sub.endpoint)) return false
-  await subscribe((await api.getPushKey()).key, false); return true
+  const sub = await thisSub(), key = await appKey()
+  if (sub && sameKey(sub, key)) {
+    if (readDevices(settings).some((d) => d.e === sub.endpoint)) { box.set(SAVED, sub.endpoint); return false }
+    if (box.get(SAVED) === sub.endpoint) { flag.set(false); try { await sub.unsubscribe() } catch { /* already gone */ } return false }
+  }
+  await save(await subscribe(key), false); return true
 }
 /** a tap on a notification while the app is open: the service worker asks the app to open the page */
 export function onNotificationTap(open) {

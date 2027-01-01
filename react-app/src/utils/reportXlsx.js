@@ -31,19 +31,19 @@ function sheet(t, head) {
       if (c.k !== 'rs' || cells[i] == null) return
       const C = colName(i)
       if (t.key === 'net') rows[n][i].f = at.assets == null ? `SUM(${C}${first + 1}:${C}${n})` : `${C}${at.assets + 1}${at.loans == null ? '' : `-${C}${at.loans + 1}`}`
-      else if (['sum', 'alloc', 'caps', 'loans'].includes(t.key)) rows[n][i].f = `SUM(${C}${first + 1}:${C}${n})`
+      else if (t.sums || ['sum', 'alloc', 'caps', 'loans'].includes(t.key)) rows[n][i].f = `SUM(${C}${first + 1}:${C}${n})`
       else if (t.key === 'list' && at.groups.length < 60) rows[n][i].f = at.groups.map((g) => `${C}${g.n + 1}`).join('+')
     })
   })
   // the page rounds nothing: a sum is written only where its rows really add up to it
   const val = (r, i) => (typeof rows[r]?.[i]?.v === 'number' ? rows[r][i].v : 0), same = (a, b) => Math.abs(a - b) < 1
   for (const g of at.groups) cols.forEach((c, i) => { if (c.k !== 'rs' || typeof rows[g.n][i].v !== 'number') return; let s = 0; for (let k = g.from; k <= g.to; k++) s += val(k, i); if (same(s, rows[g.n][i].v) && g.to >= g.from) rows[g.n][i].f = `SUM(${colName(i)}${g.from + 1}:${colName(i)}${g.to + 1})` })
-  if (['sum', 'loans', 'alloc', 'caps'].includes(t.key)) { const n = rows.length - 1; cols.forEach((c, i) => { const x = rows[n]?.[i]; if (x?.f && !same(at.rows.reduce((s, k) => s + val(k, i), 0), x.v)) delete x.f }) }
+  if (t.sums || ['sum', 'loans', 'alloc', 'caps'].includes(t.key)) { const n = rows.length - 1; cols.forEach((c, i) => { const x = rows[n]?.[i]; if (x?.f && !same(at.rows.reduce((s, k) => s + val(k, i), 0), x.v)) delete x.f }) }
   if (t.key === 'list') { const n = rows.length - 1; cols.forEach((c, i) => { const x = rows[n]?.[i]; if (x?.f && !same(at.groups.reduce((s, g) => s + val(g.n, i), 0), x.v)) delete x.f }) }
   for (const p of t.pair || []) { rows.push([], p.cols.map((c, i) => ({ v: c.k === 'rs' ? `${c.t} (₹)` : c.t, s: { ...HEAD, align: i ? 'right' : 'left' } }))); p.rows.forEach((r) => rows.push(p.cols.map((c, i) => { const v = r.cells[i], neg = typeof v === 'number' && v < 0; return { v, s: { border: true, ...(neg ? { color: 'BE1E3C' } : {}), align: i ? 'right' : 'left', ...(c.k === 'text' ? {} : { fmt: c.k === 'rs' ? (neg ? NEG(v) : POS) : FMT[c.k] }) } } }))) }
   rows.push([], [{ v: 'Made with Capital Friends (capitalfriends.in), developed by Jagadeesh Manne. From the details this family added; not a statement from a bank or a fund house.', s: { color: '60708A', sz: 9 } }])
   const wide = cols.map((c, i) => Math.min(i === 0 || /fund or stock/i.test(c.t) ? 46 : 34, Math.max(WIDTH[c.k] || 12, ...rows.slice(3, -1).map((r) => (c.k === 'text' && r[i]?.v ? String(r[i].v).length + 3 : 0)))))
-  return { name: NAMES[t.key] || t.title, cols: wide, rows, freeze: { r: first, c: t.key === 'txns' ? 0 : 1 }, heights: { 0: 22, [first - 1]: 19 }, land: cols.length > 7, ...(t.key === 'txns' && t.rows.length > 3 ? { filter: `A${first}:${last}${first + t.rows.filter((r) => r.kind === 'row').length}` } : {}) }
+  return { name: NAMES[t.key] || t.title, cols: wide, rows, freeze: { r: first, c: t.key === 'txns' || t.long ? 0 : 1 }, heights: { 0: 22, [first - 1]: 19 }, land: cols.length > 7, ...((t.key === 'txns' || t.long) && t.rows.length > 3 ? { filter: `A${first}:${last}${first + t.rows.filter((r) => r.kind === 'row').length}` } : {}) }
 }
 
 /** head: { title, who, what, day } */

@@ -3202,7 +3202,7 @@ var CFPush = (() => {
   }
   function toDo({ kind, life, flow, days, date, by }) {
     const on = day(date), late = days < 0, now = days === 0;
-    if (kind === "premium") return late ? life ? `It was due ${some(days)} ago${on ? `, on ${on}` : ""}` : `It ended ${some(days)} ago. No cover until it is renewed` : days === 1 ? life ? "Pay today, so that it is there in time" : "Renew today, so that the cover goes on" : `${life ? "Pay" : "Renew"} ${now ? "today" : `by ${on}`} to keep the cover`;
+    if (kind === "premium") return late ? life ? `It was due ${some(days)} ago${on ? `, on ${on}` : ""}` : `It ended ${some(days)} ago. No cover until it is renewed` : days === 1 ? life ? `On ${on}. A payment can take a day to arrive` : `On ${on}. The cover goes on once it is renewed` : now ? `The cover goes on once it is ${life ? "paid" : "renewed"}` : `By ${on}, so that the cover goes on`;
     if (kind === "maturity") return late ? "Say in the app where the money went" : `${now ? "Renew it or take it out" : `On ${on} · renew it or take it out`}`;
     if (kind === "end") return late ? "Close the policy in the app" : [`On ${on}`, flow === "in" && "ask the insurer for the money"].filter(Boolean).join(" · ");
     if (kind === "emi") return [by, `on ${on}`, "keep it in the bank"].filter(Boolean).join(" · ");
@@ -3219,19 +3219,25 @@ var CFPush = (() => {
   };
   var ask = (x) => x.days < 0 && x.ask === "paid" ? `Did you pay the ${thing(x)}?` : x.days < 0 && x.ask === "renewed" ? `Did you renew the ${thing(x)}?` : x.days < 0 && x.ask === "done" ? `${nameOf(x)}: done?` : "";
   var MOST = 4;
-  function pushText({ due = [], count = 0, first = "" } = {}) {
+  var FUNDS = "/import";
+  var BANKS = "/accounts/import-statement";
+  var statements = ({ month, cas, spend }, more) => __spreadValues({ title: `${month} statements can be added`, body: (cas && spend ? "Mutual funds, and bank and cards" : cas ? "The CAMS statement of your mutual funds" : "Your bank and card statements") + (more > 0 ? `
+Also: ${more} more thing${more === 1 ? "" : "s"} to do` : ""), url: cas ? FUNDS : BANKS, kind: "file" }, cas && spend ? { act: [["Mutual funds", FUNDS], ["Bank and cards", BANKS]] } : {});
+  function pushText({ due = [], count = 0, first = "", add: add2 = null } = {}) {
+    if (!due.length && add2) return statements(add2, count - 1);
     if (!due.length) return { title: count === 1 ? "1 thing to do" : `${count || "A few"} things to do`, body: cap(first || "Open Capital Friends to see them"), url: "/action-items", kind: "bell" };
     const now = due.filter((x) => x.ask && x.days <= 1), a = now.length === 1 ? now[0] : due[0], url = "/reminders", kind = picture(a), rest = due.filter((x) => x !== a);
     if (!rest.length || now.length === 1) return { title: ask(a) || dueLine(a), body: cap(toDo(a)) + (rest.length ? `
-Also: ${dueLine(rest[0])}${rest.length > 1 ? `, and ${rest.length - 1} more` : ""}` : ""), url, kind, act: buttons(a) };
-    const late = due.filter((x) => x.days < 0).length, come = due.length - late, shown = due.length > MOST ? due.slice(0, MOST - 1) : due, left = due.length - shown.length;
+Also: ${dueLine(rest[0])}${rest.length > 1 ? `, and ${rest.length - 1} more` : ""}` : "") + (add2 ? `
+Also: ${add2.month} statements can be added` : ""), url, kind, act: buttons(a) };
+    const late = due.filter((x) => x.days < 0).length, come = due.length - late, most = MOST - (add2 ? 1 : 0), shown = due.length > most ? due.slice(0, most - 1) : due, left = due.length - shown.length;
     const when = (x) => x.days < 0 ? `${some(x.days)} ${/\b(matures|ends)$/.test(nameOf(x)) ? "ago" : "late"}` : x.days === 0 ? "Today" : x.days === 1 ? "Tomorrow" : some(x.days);
     return {
       title: late && come ? `${late} late, ${come} coming up` : late ? `${late} dates are late` : `${come} dates are coming up`,
       body: `${late ? "First" : "The nearest"}: ${dueLine(a)}`,
       url,
       kind,
-      list: [...shown.map((x) => [picture(x), x.days < 0 ? past(nameOf(x)) : nameOf(x), when(x)]), ...left > 0 ? [["bell", `and ${left} more`, ""]] : []]
+      list: [...shown.map((x) => [picture(x), x.days < 0 ? past(nameOf(x)) : nameOf(x), when(x)]), ...left > 0 ? [["bell", `and ${left} more`, ""]] : [], ...add2 ? [["file", `${add2.month} statements`, "To add"]] : []]
     };
   }
 

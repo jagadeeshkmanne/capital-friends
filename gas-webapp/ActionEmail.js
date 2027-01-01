@@ -137,14 +137,16 @@ function _goalStepHTML(st, i) {
 /** The monthly statement: ask CAMS for it, then import it. */
 function _casCardHTML(cas) {
   if (!cas) return '';
-  var h = _secH('Monthly statement', '#7c3aed');
-  casSteps_().forEach(function (it, i) {
+  var funds = cas.funds !== false, banks = cas.banks || [];
+  var h = _secH(banks.length ? cas.month + ' statements' : 'Monthly statement', '#7c3aed');
+  (funds ? casSteps_() : []).concat(banks.length ? [bankSteps_(cas.month, banks)] : []).forEach(function (it, i) {
     h += '<div style="padding:' + (i ? '10px' : '0') + ' 0 10px;' + (i ? 'border-top:1px solid #f1f5f9;' : '') + '"><div style="font-size:13px;font-weight:700;color:#1e293b">' + escHtml_(it.title) + '</div>'
       + '<div style="font-size:13px;color:#475569;line-height:1.5;margin-top:2px">' + escHtml_(it.description) + '</div></div>';
   });
-  if (cas.since) h += '<div style="font-size:12px;color:#94a3b8;margin:2px 0 12px">' + escHtml_(cas.since) + '</div>';
-  h += '<a href="' + CAMS_CAS_URL_ + '" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:9px 14px;border-radius:8px;margin-right:8px">Open CAMS &rsaquo;</a>'
-    + '<a href="' + APP_IMPORT_URL_ + '" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:9px 14px;border-radius:8px">Import in Capital Friends &rsaquo;</a>';
+  if (cas.since && funds) h += '<div style="font-size:12px;color:#94a3b8;margin:2px 0 12px">' + escHtml_(cas.since) + '</div>';
+  var btn = function (url, bg, text) { return '<a href="' + url + '" style="display:inline-block;background:' + bg + ';color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:9px 14px;border-radius:8px;margin:0 8px 8px 0">' + text + ' &rsaquo;</a>'; };
+  if (funds) h += btn(CAMS_CAS_URL_, '#0f172a', 'Open CAMS') + btn(APP_IMPORT_URL_, '#7c3aed', banks.length ? 'Import mutual funds' : 'Import in Capital Friends');
+  if (banks.length) h += btn(APP_BANKS_URL_, '#7c3aed', 'Import bank and cards');
   return _aeCard(h);
 }
 
@@ -195,15 +197,32 @@ function casSteps_() {
   ];
 }
 
+var APP_BANKS_URL_ = 'https://capitalfriends.in/accounts/import-statement';
+/** last month's bank and card statements (Income & expenses > Actual spending), in the words of the two steps above */
+function bankSteps_(month, accounts) {
+  return { title: 'Bank and card statements', description: 'Download ' + month + '\u2019s from your bank\u2019s app (PDF, Excel or CSV) and import them in Income & expenses \u2192 Actual spending. Not in yet: ' + accounts.slice(0, 6).join(', ') + (accounts.length > 6 ? ' and ' + (accounts.length - 6) + ' more' : '') + '.' };
+}
 /**
- * Is the monthly statement due today? On the day chosen in Settings (else 5 days after the last SIP date of the
- * month), once a month, only after the first import. Returns { day, since } or null.
+ * The accounts whose statements the family imports (Spending.js) and whose newest import was before this month began, so last month is not in
+ * or not whole. Those nobody imported for four months are left alone.
+ */
+function banksDue_(today) {
+  var sh = getSheet(SPEND_SHEET_); if (!sh) return [];
+  var tz = Session.getScriptTimeZone(), day = function (back) { return Utilities.formatDate(new Date(today.getFullYear(), today.getMonth() - back, 1, 12), tz, 'yyyyMMdd'); }, start = day(0), old = day(4), last = {};
+  spendRead_(sh).forEach(function (r) { var m = /^I(\d{8})/.exec(String(r[13] || '')); if (m && r[5] && !(last[r[5]] > m[1])) last[r[5]] = m[1]; });
+  return Object.keys(last).filter(function (a) { return last[a] < start && last[a] >= old; }).sort();
+}
+
+/**
+ * Are last month's statements due today? On the day chosen in Settings (else 5 days after the last SIP date of the month, or the 10th),
+ * once a month, for what the family imports: the CAS of the funds, and bank and cards. Returns { day, since, month: 'December',
+ * funds: true | false, banks: [accounts] } or null.
  */
 function casDueToday_(today) {
   today = today || new Date();
   if (String(getSetting('CasReminder') || 'ON').toUpperCase() !== 'ON') return null;
+  if (settingDay_(getSetting('CasReminderSent'), 'yyyy-MM') === Utilities.formatDate(today, Session.getScriptTimeZone(), 'yyyy-MM')) return null;
   var txAll = []; try { txAll = getAllMFTransactions() || []; } catch (e) { }
-  if (!txAll.length) return null;
   var sipMax = 0, yearAgo = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate()), last = null;
   txAll.forEach(function (t) {
     var d = incomeParseDay_(t.date); if (!d) return;
@@ -212,8 +231,10 @@ function casDueToday_(today) {
   });
   var day = Math.min(28, Math.max(1, parseInt(getSetting('CasReminderDay'), 10) || (sipMax ? sipMax + 5 : 10)));
   if (today.getDate() < day) return null;
-  if (settingDay_(getSetting('CasReminderSent'), 'yyyy-MM') === Utilities.formatDate(today, Session.getScriptTimeZone(), 'yyyy-MM')) return null;
-  return { day: day, since: last ? 'Your last statement in the app ends on ' + incomeFmtDate_(last) + '.' : '' };
+  var banks = []; try { banks = banksDue_(today); } catch (eBanks) { log('banksDue_: ' + eBanks); }
+  if (!txAll.length && !banks.length) return null;
+  return { day: day, since: last ? 'Your last statement in the app ends on ' + incomeFmtDate_(last) + '.' : '', funds: txAll.length > 0, banks: banks,
+    month: Utilities.formatDate(new Date(today.getFullYear(), today.getMonth() - 1, 15), Session.getScriptTimeZone(), 'MMMM') };
 }
 
 // ── What goes in it ──────────────────────────────────────────────────────
@@ -340,12 +361,12 @@ function sendActionEmail_(today, dry) {
     + ((ad.rebalanceItems || []).length ? 1 : 0) + (ad.cas ? 1 : 0) + (ad.checkup || []).length;
   var html = buildDashboardPDFHTML(Object.assign({}, rep, ad));
   var first = dueNow[0], firstTitle = first ? first.title + (first.days < 0 ? ' (' + _aeIn(first.days) + ')' : '') : (ad.goalSteps || []).length ? 'make your goal money safer' : rep.goalAdd && rep.goalAdd.any ? 'your goals need more money'
-    : (ad.bucketItems || []).length ? ad.bucketItems[0].title : ad.cas ? 'your monthly mutual fund statement' : (ad.rebalanceItems || []).length ? 'rebalance a portfolio' : (ad.checkup || [])[0] ? ad.checkup[0].title : 'something to do';
+    : (ad.bucketItems || []).length ? ad.bucketItems[0].title : ad.cas ? (ad.cas.banks || []).length ? 'add the ' + ad.cas.month + ' statements' : 'your monthly mutual fund statement' : (ad.rebalanceItems || []).length ? 'rebalance a portfolio' : (ad.checkup || [])[0] ? ad.checkup[0].title : 'something to do';
   var reminder = !fresh.length && !newCheck.length;
   var subject = 'Capital Friends' + (reminder ? ' reminder' : '') + ': ' + ad.actionCount + ' thing' + (ad.actionCount === 1 ? '' : 's') + ' to do' + ' \u00b7 ' + firstTitle;
   if (dry) return { sent: 0, reason: 'dry', subject: subject, html: html, fresh: fresh.map(function (x) { return x.k; }), again: again.map(function (x) { return x.k; }) };
   // the same news on every phone and computer where notifications are on (Push.js); it never stops the email
-  var pushed = 0; try { pushed = pushDay_(dueNow, ad.actionCount, firstTitle); } catch (e) { log('pushDay_: ' + e); }
+  var pushed = 0; try { pushed = pushDay_(dueNow, ad.actionCount, firstTitle, ad.cas); } catch (e) { log('pushDay_: ' + e); }
   var recipients = alertRecipients_();
   if (!recipients.length && !pushed) return { sent: 0, reason: 'no recipient' };
   var text = 'You have ' + ad.actionCount + ' thing(s) to do. Open Capital Friends to see them: https://capitalfriends.in/action-items';

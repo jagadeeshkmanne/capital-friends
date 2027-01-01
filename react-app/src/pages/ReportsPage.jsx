@@ -8,6 +8,7 @@ import { FileSpreadsheet, FileText, LayoutGrid, SlidersHorizontal } from 'lucide
 import './investments/mf/mf.css'
 import './investments/others/others.css'
 import './reports/reports.css'
+import './accounts/spending/when.css'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
 import { useMask } from '../context/MaskContext'
@@ -20,7 +21,6 @@ import { loanLabel } from '../utils/moneyLent'
 import { coversPerson } from '../utils/insurance'
 import { buildReport, buildTxns, facetsOf, picked } from '../utils/report'
 import { reportTables } from '../utils/reportTables'
-import { saveFile } from '../utils/saveFile'
 import { useToast } from '../context/ToastContext'
 import { useIndexes } from '../utils/benchmarks'
 import { parseD, useMFView } from './investments/mf/model'
@@ -31,8 +31,13 @@ import { buildOthers } from './investments/others/model'
 import { EMPTY, Filters, MORE, PARTS, Tags, finerOf, keepReport, savedReport } from './reports/filters'
 import LeftPanel from './reports/LeftPanel'
 import { Allocation, Insurance, Investments, Loans, MarketCap, NetWorth, Performance, Transactions } from './reports/parts'
+import { Spending } from './reports/SpendPart'
+import useSpending from '../hooks/useSpending'
+import { reportFile } from '../utils/reportFile'
+import { catOf, quickRanges, rangeName, spanOf, withCardBills } from '../utils/spending'
+import { MOST, spendHead, spendTables } from '../utils/spendTables'
 
-const VIEW = { net: NetWorth, sum: Investments, list: Investments, alloc: Allocation, caps: MarketCap, perf: Performance, loans: Loans, cover: Insurance, txns: Transactions }
+const VIEW = { net: NetWorth, sum: Investments, list: Investments, alloc: Allocation, caps: MarketCap, perf: Performance, loans: Loans, cover: Insurance, spend: Spending, txns: Transactions }
 const first = (n) => String(n || '').trim().split(/\s+/)[0] || 'Member'
 const NO = [], planOf = (p) => (/^direct/i.test(p.tag) ? 'Direct' : 'Regular')
 
@@ -93,31 +98,36 @@ export default function ReportsPage() {
     }
   }, [mf0, typeOf, broadOf, houseOf, stP, stH, want, src, stockCaps, capOf, sectorOf, facets, rows, liabilityList, insurancePolicies, pick, allTxns]), years = useMemo(() => [...new Set(allTxns.map((t) => t.fy))], [allTxns])
 
+  // the spending, only when it is ticked: the same tables as its own page makes
+  const spendOn = f.parts.includes('spend'), SP = useSpending(spendOn), { list: spendRaw, accounts: spendAcc, ready: spendReady } = SP, [now] = useState(() => new Date())
+  const spend = useMemo(() => {
+    if (!spendOn || !spendReady || !spendRaw.length) return null
+    const list = withCardBills(spendRaw, spendAcc), quick = quickRanges(list, now), r0 = f.spendIn?.from !== undefined ? f.spendIn : quick.find((q) => q.key === 'm6'), dates = { from: r0.from, to: r0.to }, who = pick || [], sf = { ...dates, who, cats: sub.spendCat || [], accs: [], min: 0 }, each = sub.spendEach || []
+    const r2 = spendTables({ list, f: sf, people, now, want: ['cats', 'months', 'in', ...(each.includes('names') ? ['names'] : []), 'who', ...(each.includes('accs') ? ['accs'] : []), ...(each.includes('all') ? ['all'] : [])] }), sums = new Map(); for (const e of list) if ((!dates.from || e.date >= dates.from) && (!dates.to || e.date <= dates.to) && (!who.length || who.includes(e.who)) && catOf(e.cat).is === 'out') sums.set(e.cat, (sums.get(e.cat) || 0) - e.amount)
+    return { top: spendHead({ v: r2.v, f: sf, people }).top, ...r2, f: sf, name: rangeName(dates), when: { ...dates, quick, last: spanOf(list).last }, cats: [...sums].map(([id, value]) => ({ id, name: catOf(id).name, value })).sort((a, b) => b.value - a.value) }
+  }, [spendOn, spendReady, spendRaw, spendAcc, f.spendIn, sub.spendCat, sub.spendEach, pick, people, now])
+
   const names = pick ? people.filter((p) => pick.includes(p.id)).map((p) => mv(p.first, 'name')).join(', ') : 'Everyone'
   useEffect(() => { setPhoneBar({ subtitle: names }); return () => setPhoneBar(null) }, [names])
   if (!mfHoldings || !stockHoldings || otherInvList === null) return <PageLoading title="Loading reports" cards={5} />
-  const shown = PARTS.filter(([k]) => f.parts.includes(k)), n = f.who.length + Object.values(src).reduce((s, v) => s + (v === 1 ? 1 : v.length), 0) + finerOf(sub).reduce((s, [, v]) => s + v.length, 0), finer = { ...subs, ...r.picks }
+  const shown = PARTS.filter(([k]) => f.parts.includes(k)), n = f.who.length + Object.values(src).reduce((s, v) => s + (v === 1 ? 1 : v.length), 0) + finerOf(sub).reduce((s, [, v]) => s + v.length, 0), finer = { ...subs, ...r.picks, spendCat: spend?.cats || NO }
   // the same report as a file: what is ticked, for the people and investments picked
   const make = async (kind) => {
     if (busy) return
     setBusy(kind)
-    const done = (how) => { if (how !== 'closed') showToast(`${kind === 'pdf' ? 'PDF' : 'Excel file'} ${how === 'shared' ? 'shared' : 'saved in your downloads'}.${masked ? ' It has the real amounts.' : ''}`) }
     try {
-      const now = new Date(), tables = reportTables({ r, parts: shown.map(([k]) => k), f, mf, stocks, txns }), T = r.statement.totals
+      const order = shown.map(([k]) => k), tables = order.flatMap((k) => (k === 'spend' ? (spend?.tables || NO).filter((t) => kind === 'xlsx' || t.key !== 'sp-all' || t.rows.length <= MOST) : reportTables({ r, parts: [k], f, mf, stocks, txns }))), T = r.statement.totals
       const of = people.filter((p) => pick?.includes(p.id)).map((p) => p.first), some = facets.flatMap((c) => (src[c.key] === 1 ? [c.name] : Array.isArray(src[c.key]) ? c.items.filter((i) => src[c.key].includes(i.id)).map((i) => i.name) : []))
-      const { dayText, reportPdf } = await import('../utils/reportPdf'), day = dayText(now)
-      const head = { title: shown.length === 1 ? tables[0]?.title || shown[0][1] : pick?.length === 1 ? `${people.find((p) => p.id === pick[0])?.name || ''}: financial report` : 'Family financial report', who: of.length ? of.join(', ') : 'Everyone', what: [some.length ? some.join(', ') : 'All investments', ...['kind', 'type', 'plan', 'house', 'cap', 'sector'].flatMap((k) => subs[k].filter((i) => sub[k]?.includes(i.id)).map((i) => i.name))].join(', '), day }
-      const file = `Capital Friends ${shown.length === 1 ? shown[0][1] : 'report'}${of.length ? ` ${of.join(' ')}` : ''} ${day}`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 90)
-      if (kind === 'pdf') {
-        const doc = await reportPdf({ tables, head, now, top: r.some ? [['Value', T.assets.total]] : [['Net worth', T.net.total], ...(T.loans.total ? [['Assets', T.assets.total], ['Loans', T.loans.total, 'red']] : [])], mix: [...r.statement.assets].sort((a, b) => b.total - a.total).map((l) => ({ name: l.name, color: l.color, value: l.total })) })
-        done(await saveFile(doc.output('blob'), `${file}.pdf`))
-      } else {
-        const { reportXlsx } = await import('../utils/reportXlsx')
-        done(await saveFile(new Blob([await reportXlsx({ tables, head, now })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${file}.xlsx`))
+      const only = order.length === 1 && order[0] === 'spend' && spend, day = `${now.getDate()} ${now.toLocaleString('en', { month: 'short' })} ${now.getFullYear()}`
+      const about = only ? spendHead({ v: spend.v, f: spend.f, people }) : {
+        head: { title: order.length === 1 ? tables[0]?.title || shown[0][1] : pick?.length === 1 ? `${people.find((p) => p.id === pick[0])?.name || ''}: financial report` : 'Family financial report', who: of.length ? of.join(', ') : 'Everyone', what: [some.length ? some.join(', ') : 'All investments', ...['kind', 'type', 'plan', 'house', 'cap', 'sector'].flatMap((k) => subs[k].filter((i) => sub[k]?.includes(i.id)).map((i) => i.name))].join(', ') },
+        top: r.some ? [['Value', T.assets.total]] : [['Net worth', T.net.total], ...(T.loans.total ? [['Assets', T.assets.total], ['Loans', T.loans.total, 'red']] : [])], mix: [...r.statement.assets].sort((a, b) => b.total - a.total).map((l) => ({ name: l.name, color: l.color, value: l.total })),
+        file: `Capital Friends ${order.length === 1 ? shown[0][1] : 'report'}${of.length ? ` ${of.join(' ')}` : ''} ${day}`,
       }
+      const say = await reportFile(kind, { ...about, tables, real: masked, now }); if (say) showToast(say)
     } catch (e) { if (e?.name !== 'AbortError') showToast(`The ${kind === 'pdf' ? 'PDF' : 'Excel file'} could not be made. Please try again.`, 'error') } finally { setBusy('') }
   }
-  const close = () => { setSheet(false); btn.current?.focus() }, panel = <Filters f={{ ...f, src }} set={set} people={people} facets={facets} subs={finer} years={years} mv={mv} inr={inr} />
+  const close = () => { setSheet(false); btn.current?.focus() }, panel = <Filters f={{ ...f, src }} set={set} people={people} facets={facets} subs={finer} years={years} mv={mv} inr={inr} spendWhen={spend?.when} />
   return (
     <div className="mf-page rp">
       <div>
@@ -130,7 +140,7 @@ export default function ReportsPage() {
           </div>
           </div>
           {!shown.length ? <div className="mf-card oi-none"><LayoutGrid size={30} /><b>Tick what the report should show</b><span>Under Include: the net worth statement, investments, loans and more.</span></div>
-            : shown.map(([k, l, I]) => { const Part = VIEW[k]; return <section key={k} className="rp-sec" aria-label={l}><Part r={r} f={f} set={set} mf={mf} stocks={stocks} txns={txns} full={k === 'list'} title={l} I={I} phone={phone} mv={mv} /></section> })}
+            : shown.map(([k, l, I]) => { const Part = VIEW[k]; return <section key={k} className="rp-sec" aria-label={l}><Part r={r} f={f} set={set} mf={mf} stocks={stocks} txns={txns} S={SP} spend={spend} full={k === 'list'} title={l} I={I} phone={phone} mv={mv} /></section> })}
         </div>
       </div>
       {!phone && sheet && <LeftPanel onClose={close}>{panel}</LeftPanel>}

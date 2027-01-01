@@ -21,6 +21,7 @@ import useActionItems, { useUnseenActions } from '../hooks/useActionItems'
 import { useInstall } from '../components/InstallApp'
 import './phone-shell.css'
 import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
+import { PushBanner } from '../components/PushCard'
 import GoalsReachBanner from '../components/GoalsReachBanner'
 import KeepUpToDate from '../components/KeepUpToDate'
 import FolderShare from '../pages/accounts/safety/useFolderShare'
@@ -180,7 +181,7 @@ export default function PhoneLayout() {
               </div>
             )}
             {hasInvestTabs(pathname) && !bar?.onBack && <InvestTabs />}
-            <DailyUpdatesBanner />
+            <DailyUpdatesBanner><PushBanner /></DailyUpdatesBanner>
             <GoalsReachBanner />
             <KeepUpToDate />
             <FolderShare />

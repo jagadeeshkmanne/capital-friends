@@ -18,7 +18,7 @@ import GetHelpHost from './GetHelp'
 import FoundUsDialog from './FoundUsDialog'
 import FeedbackHost from './FeedbackForm'
 import FeedbackAsk from './FeedbackAsk'
-import { PushKeeper } from './PushCard'
+import { PushBanner, PushKeeper } from './PushCard'
 import FeedbackTip from './FeedbackTip'
 import SideNav from './SideNav'
 import AdminTabs from './AdminTabs'
@@ -84,7 +84,7 @@ export default function Layout() {
             </div>
           )}
           {hasInvestTabs(pathname) && <InvestTabs />}
-          <DailyUpdatesBanner />
+          <DailyUpdatesBanner><PushBanner /></DailyUpdatesBanner>
           <GoalsReachBanner />
           <KeepUpToDate />
           <FolderShare />

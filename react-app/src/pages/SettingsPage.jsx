@@ -513,13 +513,13 @@ function AlertsCard() {
           <p className="text-[11px] text-[var(--text-dim)]">When a goal within 5 years holds more than 20 points more equity than its glide path, or all goals together are 10 points off. Comes back every 14 days, 4 times at most, until it's back in line.</p>
         </div>
         <div className="space-y-1">
-          <Row label="Monthly CAS import reminder"><Toggle on={cas} set={setCas} /></Row>
+          <Row label="Monthly statements reminder"><Toggle on={cas} set={setCas} /></Row>
           {cas === 'ON' && (
             <Row label="Day of the month">
               <Select value={casDay} onChange={setCasDay} options={Array.from({ length: 28 }, (_, i) => String(i + 1))} />
             </Row>
           )}
-          <p className="text-[11px] text-[var(--text-dim)]">{sug.sipDays.length
+          <p className="text-[11px] text-[var(--text-dim)]">The CAS of your mutual funds, and your bank and card statements if you import them. {sug.sipDays.length
             ? `Your SIPs run on the ${sug.sipDays.join(', ')}. Day ${sug.day} gives the statement time to include them.`
             : 'Pick a few days after your SIP dates, so the statement includes them.'}</p>
         </div>

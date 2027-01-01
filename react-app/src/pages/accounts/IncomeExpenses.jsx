@@ -7,6 +7,7 @@ import { ClipboardList, FileUp, History, Plus, ReceiptIndianRupee } from 'lucide
 import '../investments/mf/mf.css'
 import '../reports/reports.css'
 import './spending/spending.css'
+import './spending/when.css'
 import Modal, { FormActions } from '../../components/Modal'
 import { useIsPhone } from '../../components/native'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -40,7 +41,7 @@ export default function IncomeExpenses() {
       <Tabs items={[['plan', 'Monthly plan', null, ClipboardList], ['spending', 'Actual spending', null, ReceiptIndianRupee]]} cur={tab} onPick={(k) => { const n = new URLSearchParams(sp); if (k === 'plan') n.delete('tab'); else n.set('tab', k); setSp(n, { replace: true }) }} actions={acts} onInline={setInline} />
       {!phone && !inline && acts.length > 0 && <Strip items={acts} />}
     </div>
-    {tab === 'plan' ? <BudgetTab /> : <div className="mf-page"><SpendingTab S={S} member={selectedMember} people={people} phone={phone} mv={mv} added={added} onUndo={undo} onSeen={() => setAdded(null)} onImport={toImport} onAdd={() => setBox('add')} onEdit={setBox} onSort={() => { setPicks({}); setBox('sort') }} onPlan={(x) => navigate('/accounts/budget', { state: { plan: { kinds: x.kinds, amount: x.real } } })} planTotal={t?.out || 0} plan={(b?.expenses || []).filter(live).map((r) => ({ kind: r.kind, month: perMonth(r) }))} /></div>}
+    {tab === 'plan' ? <BudgetTab /> : <div className="mf-page"><SpendingTab S={S} member={selectedMember} people={people} phone={phone} mv={mv} added={added} onUndo={undo} onSeen={() => setAdded(null)} onImport={toImport} onAdd={() => setBox('add')} onEdit={setBox} onSort={() => { setPicks({}); setBox('sort') }} onPlan={(x) => navigate('/accounts/budget', { state: { plan: x.income ? { income: true, kinds: [x.kind], who: x.who, name: x.name, amount: x.real } : { kinds: x.kinds, amount: x.real } } })} planTotal={t?.out || 0} plan={(b?.expenses || []).filter(live).map((r) => ({ kind: r.kind, month: perMonth(r) }))} income={(b?.income || []).filter(live).map((r) => ({ kind: r.kind, member: r.member, month: perMonth(r) }))} /></div>}
     <Modal open={!!box && box !== 'sort' && box !== 'imported'} onClose={() => setBox(null)} title={box === 'add' ? 'Add a cash spend' : box ? mv(box.name, 'name') : ''}>
       {box && box !== 'sort' && box !== 'imported' && <EntryForm key={box.id || 'add'} e={box === 'add' ? null : box} list={S.list} people={people} who={selectedMember === 'all' ? '' : selectedMember} accounts={Object.keys(S.accounts)} busy={busy} rs={rs} mv={mv} onSave={(changes, rules) => run(() => S.edit(changes, rules), changes.length > 1 ? `Saved for all ${changes.reduce((n, c) => n + c.ids.length, 0)}` : 'Saved')} onAdd={(e) => run(() => S.add({ entries: [e] }), 'Added')} onDelete={drop} onCancel={() => setBox(null)} />}
     </Modal>

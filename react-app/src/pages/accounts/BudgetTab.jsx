@@ -54,7 +54,7 @@ export default function BudgetTab() {
   const loc = useLocation()
   // "Update plan" in Actual spending: the line opens with what is really spent filled in, and nothing changes until Save
   const plan = loc.state?.plan, [planned, setPlanned] = useState(false)
-  if (plan && settings && !planned) { setPlanned(true); const row = b.expenses.filter((r) => live(r) && plan.kinds.includes(r.kind)).sort((x, y) => perMonth(y) - perMonth(x))[0]; setForm({ type: 'expense', row: row ? { ...row, amount: plan.amount, per: 'month' } : { kind: plan.kinds[0], name: kindName(EXPENSE_KINDS, plan.kinds[0]), member: '', amount: plan.amount, per: 'month', till: 'always' } }) }
+  if (plan && settings && !planned) { setPlanned(true); const inc = !!plan.income, list = inc ? b.income : b.expenses, kinds = inc ? INCOME_KINDS : EXPENSE_KINDS, k = plan.kinds[0], row = list.filter((r) => live(r) && plan.kinds.includes(r.kind) && (!inc || !r.member || r.member === plan.who)).sort((x, y) => perMonth(y) - perMonth(x))[0]; setForm({ type: inc ? 'income' : 'expense', row: row ? { ...row, amount: plan.amount, per: 'month' } : { kind: k, name: inc && k === 'other' ? plan.name : kindName(kinds, k), member: inc ? plan.who : '', amount: plan.amount, per: 'month', till: inc ? kinds.find((x) => x[0] === k)?.[2] || 'always' : 'always' } }) }
   const asked = params.get('check') === '1'   // Home's Action Items and the up-to-date list open it ("?check=1")
   const [reviewing, setReviewing] = useState(asked)
   // asked again while this page is already open (a new visit to ?check=1): open it again

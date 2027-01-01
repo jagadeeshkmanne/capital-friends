@@ -32,41 +32,56 @@ export const spentIn = (rows) => rows.reduce((s, e) => s + spentOf(e), 0) - cash
 /** the first and the last day there is an entry of, and is a month there from its start? (a first statement often begins in the middle of one) */
 export const spanOf = (list) => (list || []).reduce((o, e) => ({ first: !o.first || e.date < o.first ? e.date : o.first, last: e.date > o.last ? e.date : o.last }), { first: '', last: '' })
 const whole = (span, m) => !!span.first && m >= monthOf(span.first) && m <= monthOf(span.last) && !(m === monthOf(span.first) && Number(span.first.slice(8)) > 5)
-export const inRow = (months) => months.every((m, i) => !i || m === addMonth(months[i - 1], 1))
 export const thisMonth = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 /** n months up to one */
 export const lastMonths = (m, n) => Array.from({ length: n }, (_, i) => addMonth(m, i - n + 1))
-/** the months of a financial year (2026: Apr 2026 to Mar 2027) or of a year, as far as they have come */
-export const fyMonths = (y, now = new Date()) => Array.from({ length: 12 }, (_, i) => addMonth(`${y}-04`, i)).filter((m) => m <= thisMonth(now))
-export const yearMonths = (y, now = new Date()) => Array.from({ length: 12 }, (_, i) => addMonth(`${y}-01`, i)).filter((m) => m <= thisMonth(now))
-/** the period before or after: as many months again; a year steps to a whole year */
-export function stepPeriod(months, dir, now = new Date()) { const l = [...months].sort(), n = l.length; return (n > 6 ? Array.from({ length: 12 }, (_, i) => addMonth(l[0], 12 * dir + i)) : l.map((m) => addMonth(m, n * dir))).filter((m) => m <= thisMonth(now)) }
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-/** "December 2026", "Oct to Dec 2026", "Nov 2025 to Jan 2026", "April 2025 to March 2026" as "FY 2025-26", "3 months" */
-export function periodName(months, short) {
-  const l = [...(months || [])].sort(), p = (m) => m.split('-').map(Number); if (!l.length) return 'All months'; const [y, k] = p(l[0]), [y2, k2] = p(l[l.length - 1])
-  if (l.length === 1) return `${(short ? MON : FULL)[k - 1]} ${y}`; if (!inRow(l)) return `${l.length} months`; if (l.length === 12 && k === 4) return `FY ${y}-${String(y2).slice(2)}`; if (l.length === 12 && k === 1) return `Year ${y}`
-  return y === y2 ? `${MON[k - 1]} to ${MON[k2 - 1]} ${y}` : `${MON[k - 1]} ${y} to ${MON[k2 - 1]} ${y2}`
+export const monthStart = (m) => `${m}-01`
+export const monthEnd = (m) => { const [y, k] = m.split('-').map(Number); return `${m}-${new Date(y, k, 0).getDate()}` }
+const at = (d) => Date.parse(`${d}T00:00:00Z`) / 864e5
+export const addDays = (d, n) => new Date((at(d) + n) * 864e5).toISOString().slice(0, 10)
+/** the months from one day to another: ['2026-10', '2026-11'] */
+export function monthsOf(from, to) { const l = []; for (let m = monthOf(from); m && m <= monthOf(to) && l.length < 600; m = addMonth(m, 1)) l.push(m); return l }
+/** when a range is made of whole months, those months; else null */
+export const wholeMonths = (from, to) => (from && to && from === monthStart(monthOf(from)) && to === monthEnd(monthOf(to)) && from <= to ? monthsOf(from, to) : null)
+/** the range before or after this one: as many months again (a year steps to a whole year), or as many days */
+export function stepRange({ from, to }, dir) {
+  const ms = wholeMonths(from, to); if (!ms) { const n = at(to) - at(from) + 1; return { from: addDays(from, dir * n), to: addDays(to, dir * n) } }
+  const n = ms.length > 6 ? 12 : ms.length, a = addMonth(ms[0], dir * n); return { from: monthStart(a), to: monthEnd(addMonth(a, n - 1)) }
+}
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], say = (d, y = true) => `${Number(d.slice(8))} ${MON[Number(d.slice(5, 7)) - 1]}${y ? ` ${d.slice(0, 4)}` : ''}`
+export const monthName = (m, short) => `${(short ? MON : FULL)[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
+/** "December 2026", "Oct to Dec 2026", "FY 2025-26", "Year 2026", "5 Oct to 12 Nov 2026", "All dates" */
+export function rangeName({ from, to } = {}, short) {
+  if (!from || !to) return 'All dates'; const l = wholeMonths(from, to), same = from.slice(0, 4) === to.slice(0, 4)
+  if (!l) return from === to ? say(from) : monthOf(from) === monthOf(to) ? `${Number(from.slice(8))} to ${say(to)}` : `${say(from, !same)} to ${say(to)}`; const a = l[0], b = l[l.length - 1], k = a.slice(5)
+  if (l.length === 1) return monthName(a, short); if (l.length === 12 && k === '04') return `FY ${a.slice(0, 4)}-${b.slice(2, 4)}`; if (l.length === 12 && k === '01') return `Year ${a.slice(0, 4)}`
+  return `${MON[Number(k) - 1]}${same ? '' : ` ${a.slice(0, 4)}`} to ${monthName(b, true)}`
+}
+/** the usual ranges, one tap each: [{ key, name, from, to }]. They go by the newest month there is an entry of, so "3 months" is never half empty */
+export function quickRanges(list, now = new Date()) {
+  const last = monthOf(spanOf(list).last) || thisMonth(now), cur = thisMonth(now), y = Number(cur.slice(0, 4)), fy = Number(cur.slice(5)) < 4 ? y - 1 : y, r = (key, name, a, b) => ({ key, name, from: monthStart(a), to: monthEnd(b) }), word = (m) => (m === cur ? 'This month' : m === addMonth(cur, -1) ? 'Last month' : monthName(m, true))
+  return [r('m0', word(last), last, last), r('m1', word(addMonth(last, -1)), addMonth(last, -1), addMonth(last, -1)), r('m3', '3 months', addMonth(last, -2), last), r('m6', '6 months', addMonth(last, -5), last), r('m12', '12 months', addMonth(last, -11), last), r('y', `Year ${last.slice(0, 4)}`, `${last.slice(0, 4)}-01`, `${last.slice(0, 4)}-12`), r('fy', `FY ${fy}-${String(fy + 1).slice(2)}`, `${fy}-04`, `${fy + 1}-03`), r('fy1', `FY ${fy - 1}-${String(fy).slice(2)}`, `${fy - 1}-04`, `${fy}-03`), { key: 'all', name: 'All dates', from: '', to: '' }]
 }
 
-/** what a filter keeps, the months aside: { who: [], accs: [], cats: [], min } */
+/** what a filter keeps, the dates aside: { who: [], accs: [], cats: [], min } */
 export const keeps = (f = {}) => (e) => (!f.who?.length || f.who.includes(e.who)) && (!f.accs?.length || f.accs.includes(e.acc)) && (!f.cats?.length || f.cats.includes(e.cat)) && (!f.min || Math.abs(num(e.amount)) >= f.min)
 
-/** some months (none picked: all of them): { rows, moneyIn, spent (regular + oneOff), invested, left, cats: [{ …, total, n, last }], names: [{ name, cat, total, n }], unsorted,
- *  last, upTo } — last: spent in as many months before, when those are all here; upTo: a month that is not over yet is compared with the same days
- *  of the one before it (1 to 10 with 1 to 10), else it always looks cheap */
+/** the entries from f.from to f.to (none: all of them): { rows, moneyIn, spent (regular + oneOff), invested, left, cats: [{ …, total, n, last }], names: [{ name, cat, total, n }],
+ *  unsorted, last, upTo } — last: spent in the range before this one, as long, when all of it is here; upTo: a month that is not over yet is compared
+ *  with the same days of the one before it (1 to 10 with 1 to 10), else it always looks cheap */
 export function periodView(list, f = {}, now = new Date()) {
-  const mine = (list || []).filter(keeps(f)), span = spanOf(list), months = f.months?.length ? [...f.months].sort() : null, end = months?.[months.length - 1], rows = mine.filter((e) => !months || months.includes(monthOf(e.date))).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
-  const upTo = end === thisMonth(now) && monthOf(span.last) === end ? Number(span.last.slice(8)) : 0, old = months && inRow(months) ? months.map((m) => addMonth(m, -months.length)) : null, has = !!old && old.every((m) => whole(span, m)), before = has ? mine.filter((e) => old.includes(monthOf(e.date)) && (!upTo || monthOf(e.date) !== old[old.length - 1] || Number(e.date.slice(8)) <= upTo)) : []
+  const mine = (list || []).filter(keeps(f)), span = spanOf(list), { from = '', to = '' } = f, ranged = !!from && !!to, rows = mine.filter((e) => (!from || e.date >= from) && (!to || e.date <= to)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+  const ms = ranged ? wholeMonths(from, to) : null, end = ms?.[ms.length - 1], upTo = end === thisMonth(now) && monthOf(span.last) === end ? Number(span.last.slice(8)) : 0, old = ranged ? (ms ? { from: monthStart(addMonth(ms[0], -ms.length)), to: monthEnd(addMonth(end, -ms.length)) } : stepRange({ from, to }, -1)) : null
+  const has = !!old && !!span.first && old.from >= (ms ? monthStart(monthOf(span.first)) : span.first) && (!ms || whole(span, monthOf(old.from))), cut = has && upTo ? `${monthOf(old.to)}-${String(upTo).padStart(2, '0')}` : old?.to, before = has ? mine.filter((e) => e.date >= old.from && e.date <= cut) : []
   const sum = (l, g) => l.reduce((s, e) => s + g(e), 0), by = (l) => { const o = {}; for (const e of l) { const v = spentOf(e), k = e.cat; if (v) (o[k] ||= { total: 0, n: 0 }, o[k].total += v, o[k].n++) } if (o.cash) { o.cash.total -= cashTwice(l); if (o.cash.total < 1) delete o.cash } return o }
   const sums = by(rows), was = by(before), spent = spentIn(rows), oneOff = sum(rows.filter((e) => e.one), spentOf), moneyIn = sum(rows, inOf), invested = sum(rows, invOf), names = new Map(); for (const e of rows) { const v = spentOf(e); if (!v || e.cat === 'cash') continue; const n = e.cat === 'refund' ? e.name.replace(/ refund$/i, '') : e.name, o = names.get(n) || { name: n, cat: e.cat, total: 0, n: 0 }; o.total += v; o.n += v > 0 ? 1 : 0; if (e.cat !== 'refund') o.cat = e.cat; names.set(n, o) }
-  return { rows, spent, oneOff, regular: spent - oneOff, moneyIn, invested, left: moneyIn - spent - invested, last: has ? spentIn(before) : null, unsorted: rows.filter((e) => e.cat === 'other').length, upTo,
+  return { rows, spent, oneOff, regular: spent - oneOff, moneyIn, invested, left: moneyIn - spent - invested, last: has ? spentIn(before) : null, old: has ? { from: old.from, to: cut } : null, unsorted: rows.filter((e) => e.cat === 'other').length, upTo,
     cats: Object.entries(sums).filter(([k]) => k !== 'refund').map(([k, v]) => ({ ...catOf(k), ...v, last: has ? was[k]?.total ?? 0 : null })).sort((a, b) => b.total - a.total), names: [...names.values()].filter((n) => n.total > 0).sort((a, b) => b.total - a.total) }
 }
 /** one month of the family or of one person */
-export const monthView = (list, month, member = 'all', now = new Date()) => periodView(list, { months: [month], who: member === 'all' ? [] : [member] }, now)
-/** each of these months: [{ month, regular, oneOff, spent, any }] */
-export function byMonth(list, months, f = {}) { const at = new Map(months.map((m) => [m, []])); for (const e of (list || []).filter(keeps(f))) at.get(monthOf(e.date))?.push(e); return months.map((m) => { const rows = at.get(m), spent = spentIn(rows), oneOff = rows.filter((e) => e.one).reduce((s, e) => s + spentOf(e), 0); return { month: m, spent, oneOff, regular: spent - oneOff, any: rows.length > 0 } }) }
+export const monthView = (list, month, member = 'all', now = new Date()) => periodView(list, { from: monthStart(month), to: monthEnd(month), who: member === 'all' ? [] : [member] }, now)
+/** each of these months (only the days of f.from to f.to, when given): [{ month, regular, oneOff, spent, any }] */
+export function byMonth(list, months, f = {}) { const of = new Map(months.map((m) => [m, []])); for (const e of (list || []).filter(keeps(f))) if ((!f.from || e.date >= f.from) && (!f.to || e.date <= f.to)) of.get(monthOf(e.date))?.push(e); return months.map((m) => { const rows = of.get(m), spent = spentIn(rows), oneOff = rows.filter((e) => e.one).reduce((s, e) => s + spentOf(e), 0); return { month: m, spent, oneOff, regular: spent - oneOff, any: rows.length > 0 } }) }
 export const monthsBack = (list, month, n = 6, member = 'all') => byMonth(list, lastMonths(month, n), { who: member === 'all' ? [] : [member] })
 
 /**
@@ -93,4 +108,23 @@ export function planVsReal(list, plan, now = new Date(), member = 'all') {
   const groups = new Map(); for (const [cat, kinds] of Object.entries(PLAN)) { const k = kinds.join(), g = groups.get(k) || { cats: [], kinds }; g.cats.push(cat); groups.set(k, g) }
   return [...groups.values()].map(({ cats, kinds }) => { const real = months.reduce((s, m) => s + monthView(list, m, member).rows.filter((e) => cats.includes(e.cat) && !e.one).reduce((t, e) => t + spentOf(e), 0), 0) / months.length, p = plan.filter((x) => kinds.includes(x.kind)).reduce((s, x) => s + num(x.month), 0); return { key: cats[0], name: cats.map((c) => catOf(c).name).join(' and '), color: catOf(cats[0]).color, plan: p, real: Math.max(0, Math.round(real / 100) * 100), kinds } })
     .filter((x) => x.plan > 0 || x.real >= 500).map((x) => ({ ...x, diff: x.real - x.plan })).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+}
+
+/**
+ * Income that comes every month: salary, pension, rent, or the same name, in at least two of the last three full months. A salary that comes on the
+ * 31st one month and the 1st of the next still counts once a month. Returns [{ kind (as in the plan, utils/budget.js), who, name, month (rupees) }].
+ */
+export function regularIncome(list, now = new Date(), member = 'all') {
+  const span = spanOf(list), months = [1, 2, 3].map((k) => addMonth(thisMonth(now), -k)).filter((m) => whole(span, m)), g = new Map(); if (months.length < 2) return []
+  for (const e of list || []) {
+    if (!['salary', 'income'].includes(e.cat) || !(e.amount > 0) || !months.includes(monthOf(e.date)) || (member !== 'all' && e.who !== member)) continue
+    const said = `${e.name} ${e.text}`, kind = e.cat === 'salary' ? (/pension/i.test(said) ? 'pension' : 'salary') : /\brent\b/i.test(said) ? 'rent' : 'other', k = `${e.who}|${kind === 'other' ? e.name.toLowerCase().replace(/[^a-z0-9]/g, '') : kind}`, o = g.get(k) || { kind, who: e.who, name: { salary: 'Salary', pension: 'Pension', rent: 'Rent received' }[kind] || e.name, l: [], in: new Set() }
+    o.l.push(num(e.amount)); o.in.add(monthOf(e.date)); g.set(k, o)
+  }
+  return [...g.values()].map(({ l, in: seen, ...o }) => { const s = [...l].sort((a, b) => a - b), n = s.length, mid = n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; return { ...o, months: seen.size, month: Math.round(mid * Math.max(1, Math.round(n / months.length))), even: s[n - 1] <= s[0] * 1.5 } })
+    .filter((o) => o.months >= 2 && o.month >= 500 && (o.kind !== 'other' || o.even)).sort((a, b) => b.month - a.month).map(({ kind, who, name, month }) => ({ kind, who, name, month }))
+}
+/** the plan's income beside what really comes in. income: [{ kind, member, month }]. Returns [{ kind, who, name, plan, real, diff, near }] */
+export function incomeVsReal(list, income = [], now = new Date(), member = 'all') {
+  return regularIncome(list, now, member).map((r) => { const plan = income.filter((x) => x.kind === r.kind && (!x.member || x.member === r.who)).reduce((s, x) => s + num(x.month), 0), diff = r.month - plan; return { kind: r.kind, who: r.who, name: r.name, plan, real: r.month, diff, near: plan > 0 && Math.abs(diff) <= Math.max(500, plan * 0.03) } })
 }

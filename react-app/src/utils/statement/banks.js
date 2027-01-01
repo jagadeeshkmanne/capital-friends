@@ -15,6 +15,10 @@ const BANKS = [
   ['Equitas Small Finance Bank', 'Equitas', /equitas/i, 'ESFB'], ['Ujjivan Small Finance Bank', 'Ujjivan', /ujjivan/i, 'UJVN'], ['Suryoday Small Finance Bank', 'Suryoday', /suryoday/i, 'SURY'], ['HSBC', 'HSBC', /\bhsbc\b/i, 'HSBC'], ['Standard Chartered Bank', 'StanChart', /standard chartered/i, 'SCBL'], ['DBS Bank', 'DBS', /\bdbs bank\b|digibank|digisavings/i, 'DBSS'], ['Citibank', 'Citi', /\bciti ?bank\b/i, 'CITI'],
   ['India Post Payments Bank', 'IPPB', /india post payments/i, 'IPOS'], ['Airtel Payments Bank', 'Airtel Bank', /airtel payments/i, 'AIRP'], ['Kerala Gramin Bank', 'Kerala Gramin', /kerala gramin/i, 'KLGB'], ['Telangana Grameena Bank', 'Telangana Grameena', /telangana gramee?na/i], ['Saraswat Bank', 'Saraswat', /saraswat/i, 'SRCB'], ['Paytm Payments Bank', 'Paytm Bank', /paytm payments/i, 'PYTM'],
 ].map(([name, short, re, ifsc]) => ({ name, short, re, ifsc }))
+/** the short name an account's own name begins with: "HDFC ••1234" → HDFC, "SBI Card ••9876" → SBI Card. '' when it is called something else */
+export const shortIn = (name) => { const n = String(name || '').toLowerCase(); return BANKS.map((b) => b.short).filter((s) => n.startsWith(s.toLowerCase()) && !/[a-z]/.test(n[s.length] || '')).sort((a, b) => b.length - a.length)[0] || '' }
+/** a bank's short name from the name a person typed: "State Bank of India" → SBI, "hdfc" → HDFC, "My Co-op Bank" → My Co-op */
+export const shortOf = (name) => { const n = String(name || '').trim(), b = BANKS.find((x) => x.short.toLowerCase() === n.toLowerCase()) || BANKS.find((x) => x.re.test(n) || x.re.test(`${n} bank`)); return b ? b.short : n.replace(/(?<!^)\s*\b(bank|ltd\.?|limited)\b/gi, '').trim() || 'Account' }
 export const BANK_NAMES = [...new Set(BANKS.map((b) => b.name))]
 /** top: what is printed above the table (and the page's foot); its own IFSC counts most, then the name that comes first */
 export function bankOf(top) {
