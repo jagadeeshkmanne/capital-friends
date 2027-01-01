@@ -593,6 +593,19 @@ function routeAction(action, params, userRecord) {
       checkAndSendReminders();
       return { success: true, message: 'Reminder check completed' };
 
+    // ── Actual spending: entries of bank and card statements, and cash added by hand (Spending.js) ──
+    case 'spending:list':
+      return spendList_(params);
+
+    case 'spending:add':
+      return spendAdd_(params);
+
+    case 'spending:edit':
+      return spendEdit_(params);
+
+    case 'spending:delete':
+      return spendDelete_(params);
+
     // ── Notifications on the phone, also when the app is closed (Push.js) ──
     case 'push:key':
       return { key: pushKeys_().pub };

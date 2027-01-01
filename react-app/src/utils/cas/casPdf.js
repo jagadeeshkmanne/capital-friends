@@ -3,7 +3,7 @@
 import { linesFromTextItems, parseCamsCas } from './casParser'
 
 let pdfjsPromise = null
-async function loadPdfJs() {
+export async function loadPdfJs() {
   if (!pdfjsPromise) {
     pdfjsPromise = Promise.all([
       import('pdfjs-dist/legacy/build/pdf.mjs'),

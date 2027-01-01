@@ -42,10 +42,10 @@ export function tapSub(sub, key, id, ids) {
 }
 
 const Tick = ({ on, part }) => <i className={`rf-t${on || part ? ' on' : ''}`}>{part ? <Minus size={12} strokeWidth={3.4} /> : on ? <Check size={12} strokeWidth={3.4} /> : null}</i>
-const Row = ({ on, part, onClick, icon, label, side, one }) => (
+export const Row = ({ on, part, onClick, icon, label, side, one }) => (
   <button type="button" role={one ? 'radio' : 'checkbox'} aria-checked={part ? 'mixed' : !!on} className={`rf-r${one ? ' one' : ''}`} onClick={onClick}><Tick on={on} part={part} />{icon}<span>{label}</span>{side != null && <em className="n">{side}</em>}</button>
 )
-function Group({ title, clear, children }) {
+export function Group({ title, clear, children }) {
   return <section className="rf-g"><header><h3>{title}</h3>{clear && <button type="button" onClick={clear}>Clear</button>}</header>{children}</section>
 }
 const FEW = 6

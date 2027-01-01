@@ -10,6 +10,7 @@ export function trailOf(pathname, search = '') {
     return k ? [ALL, [k.name, kindPath(k.key)]] : [ALL]
   }
   if (at(pathname, '/investments/stocks/import-trades')) return [['Stocks', '/investments/stocks']]
+  if (at(pathname, '/accounts/import-statement')) return [['Income & expenses', '/accounts/budget?tab=spending']]
   if (pathname === '/import') return [['Mutual Funds', '/investments/mutual-funds']]
   return KINDS.some((k) => at(pathname, kindPath(k.key))) ? [ALL] : []
 }

@@ -5,6 +5,7 @@
 //   gas-webapp/InsuranceRules.js  a policy's next premium or renewal, its end and its kind (cfInsurance_().dueOf(policy, now))
 //   gas-webapp/ReminderRules.js   the dates to remind of, and how many times (cfReminders_().forMail(lists, now))
 //   gas-webapp/PushCode.js        locks and signs a phone notification, and its words (cfPush_().request(device, message, …), Push.js)
+//   gas-webapp/SpendRules.js      how a bank entry is kept, and which ones are there already (cfSpend_().newOnes(rows, existing), Spending.js)
 // Run: npm run build:gas (deploy-all.sh webapp runs it before clasp push). esbuild comes with Vite.
 import { build } from 'esbuild'
 import { writeFileSync } from 'node:fs'
@@ -39,3 +40,4 @@ await make('deposits.js', 'Deposits.js', 'CFDeposits', 'cfDeposits_', "The app's
 await make('insurance.js', 'InsuranceRules.js', 'CFInsurance', 'cfInsurance_', "The app's own rules for insurance dates and top-ups: EmailTemplate.js uses them.")
 await make('reminders.js', 'ReminderRules.js', 'CFReminders', 'cfReminders_', "The app's own dates to remind of, and how many emails each gets: ActionEmail.js uses them.")
 await make('push.js', 'PushCode.js', 'CFPush', 'cfPush_', 'Phone notifications: locks the message for one device and signs it. Push.js sends them.')
+await make('spend.js', 'SpendRules.js', 'CFSpend', 'cfSpend_', 'Actual spending: the rows of its tab, and which entries are there already. Spending.js uses it.')

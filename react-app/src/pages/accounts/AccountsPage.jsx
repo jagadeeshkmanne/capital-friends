@@ -12,11 +12,11 @@ import BankAccountsPage from './BankAccountsPage'
 import InvestmentAccountsPage from './InvestmentAccountsPage'
 import InsurancePage from './InsurancePage'
 import LiabilitiesTab from './LiabilitiesTab'
-import BudgetTab from './BudgetTab'
+import IncomeExpenses from './IncomeExpenses'
 import SafetyPlan from './SafetyPlan'
 import './accounts.css'
 
-const PANELS = { family: Family, bank: BankAccountsPage, investment: InvestmentAccountsPage, insurance: InsurancePage, loans: LiabilitiesTab, budget: BudgetTab, safety: SafetyPlan }
+const PANELS = { family: Family, bank: BankAccountsPage, investment: InvestmentAccountsPage, insurance: InsurancePage, loans: LiabilitiesTab, budget: IncomeExpenses, safety: SafetyPlan }
 
 // the fade on the right of a phone's tab row shows there are more tabs; gone once scrolled to the end
 const markEnd = (row) => { if (row.scrollLeft + row.clientWidth >= row.scrollWidth - 2) row.dataset.end = ''; else delete row.dataset.end }

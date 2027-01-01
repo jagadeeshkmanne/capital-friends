@@ -34,7 +34,7 @@ const GROUPS = [
   { key: 'family', title: 'Family', icon: BookUser, items: [
     // members, bank accounts and investment accounts are the three tabs of the first page; the others are pages of their own
     ['/accounts/family', 'Members & accounts', Users, '#a78bfa', ['/accounts/bank', '/accounts/investment']],
-    ['/accounts/insurance', 'Insurance', ShieldCheck, '#22d3ee'], ['/accounts/loans', 'Loans', CreditCard, '#fb7185'], ['/accounts/budget', 'Income & expenses', HandCoins, '#fbbf24'],
+    ['/accounts/insurance', 'Insurance', ShieldCheck, '#22d3ee'], ['/accounts/loans', 'Loans', CreditCard, '#fb7185'], ['/accounts/budget', 'Income & expenses', HandCoins, '#fbbf24', ['/accounts/import-statement']],
     ['/accounts/safety', 'Safety plan', ShieldPlus, '#34d399']] },
 ]
 export const REPORTS = ['/reports', 'Reports', FileChartColumn, '#5fe0bd']   // under Home: it covers the family, the investments and the loans

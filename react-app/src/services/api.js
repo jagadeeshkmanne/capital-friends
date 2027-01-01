@@ -416,6 +416,11 @@ export const getPushKey = () => callAPI('push:key')
 export const pushOn = (device) => callAPI('push:on', device)
 export const pushOff = (which) => callAPI('push:off', which)
 export const pushTest = () => callAPI('push:test', {})
+// Actual spending (Income & expenses): entries of bank and card statements, and cash added by hand
+export const getSpending = (from) => callAPI('spending:list', from ? { from } : {})
+export const addSpending = (data) => callAPI('spending:add', data)
+export const editSpending = (data) => callAPI('spending:edit', data)
+export const deleteSpending = (data) => callAPI('spending:delete', data)
 export const pushStart = () => callAPI('push:start')   // keeps today's NAVs, so tomorrow's news has something to compare with
 
 // Email Reports

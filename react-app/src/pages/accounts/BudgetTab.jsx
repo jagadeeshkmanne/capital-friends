@@ -52,6 +52,9 @@ export default function BudgetTab() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const loc = useLocation()
+  // "Update plan" in Actual spending: the line opens with what is really spent filled in, and nothing changes until Save
+  const plan = loc.state?.plan, [planned, setPlanned] = useState(false)
+  if (plan && settings && !planned) { setPlanned(true); const row = b.expenses.filter((r) => live(r) && plan.kinds.includes(r.kind)).sort((x, y) => perMonth(y) - perMonth(x))[0]; setForm({ type: 'expense', row: row ? { ...row, amount: plan.amount, per: 'month' } : { kind: plan.kinds[0], name: kindName(EXPENSE_KINDS, plan.kinds[0]), member: '', amount: plan.amount, per: 'month', till: 'always' } }) }
   const asked = params.get('check') === '1'   // Home's Action Items and the up-to-date list open it ("?check=1")
   const [reviewing, setReviewing] = useState(asked)
   // asked again while this page is already open (a new visit to ?check=1): open it again
@@ -239,10 +242,10 @@ export default function BudgetTab() {
       {reviewing && check.rows.length > 0 && <CheckLines rows={check.rows} members={members || []} mv={mv} retireYear={retireYear} onSave={saveCheck} onCancel={() => setReviewing(false)} />}
     </Modal>
 
-    <Modal open={!!form} onClose={() => setForm(null)} title={form ? `${form.row ? 'Edit' : 'Add'} ${form.type === 'income' ? 'income' : 'expense'}` : ''}>
+    <Modal open={!!form} onClose={() => setForm(null)} title={form ? `${form.row && (form.row.id || !plan) ? 'Edit' : 'Add'} ${form.type === 'income' ? 'income' : 'expense'}` : ''}>
       {form && <RowForm key={form.row?.id || `${form.type}:${form.kind || ''}`} type={form.type} initial={form.row} kind={form.kind} members={members || []} mv={mv} retireYear={retireYear}
         eduGoal={(goalList || []).some((g) => g.goalType === 'Child Education' && g.isActive !== false)}
-        onSave={(row) => save(form.type, row)} onDelete={form.row ? () => remove(form.type, form.row) : undefined} onCancel={() => setForm(null)} />}
+        onSave={(row) => save(form.type, row)} onDelete={form.row && (form.row.id || !plan) ? () => remove(form.type, form.row) : undefined} onCancel={() => setForm(null)} />}
     </Modal>
   </>)
 }

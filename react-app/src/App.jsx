@@ -41,6 +41,7 @@ const MomentumTradePage = lazy(() => import('./pages/MomentumTradePage'))
 const NeedMoneyPage = lazy(() => import('./pages/NeedMoneyPage'))
 // Import stocks (beta): every stock file in one page, open to every signed-in user
 const StockTradesImportPage = lazy(() => import('./pages/investments/StockTradesImportPage'))
+const ImportSpendingPage = lazy(() => import('./pages/accounts/ImportSpendingPage'))
 const EpfImportPage = lazy(() => import('./pages/investments/EpfImportPage'))
 const StatementImportPage = lazy(() => import('./pages/investments/StatementImportPage'))
 
@@ -63,6 +64,7 @@ export default function App() {
           <Route path="action-items" element={<ActionItemsPage />} />
 
           {/* Family & accounts: one page, a tab for each part (family, bank, investment, insurance, loans), each its own address */}
+          <Route path="accounts/import-statement" element={<Suspense fallback={<PageLoading />}><ImportSpendingPage /></Suspense>} />
           <Route path="accounts/:tab" element={<AccountsPage />} />
           <Route path="accounts" element={<Navigate to="/accounts/bank" replace />} />
           <Route path="family" element={<Navigate to="/accounts/family" replace />} />
