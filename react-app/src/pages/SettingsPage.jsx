@@ -13,6 +13,7 @@ import { useToast } from '../context/ToastContext'
 import * as api from '../services/api'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
 import { suggestCasDay } from '../utils/incomePlan'
+import PushCard from '../components/PushCard'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -455,6 +456,7 @@ function SettingsDesktop({ tab }) {
       </div>}
       {tab === 'alerts' && <div className="space-y-4">
       {/* Alerts & reminders: separate from the family report email */}
+      <PushCard />
       <AlertsCard />
 
       </div>}
@@ -501,7 +503,7 @@ function AlertsCard() {
     <Card>
       <CardHeader icon={<BellRing size={14} />} title="Alerts & Reminders" />
       <div className="px-4 py-4 space-y-4">
-        <p className="text-xs text-[var(--text-dim)]">One Action required email, only when something needs doing and at most once a day: dates coming up or late, goal steps, these alerts and the checkup. One date gets 7 emails at most; the bell on the Reminders page switches off its emails. Turn a part off below. It needs Daily updates ON.</p>
+        <p className="text-xs text-[var(--text-dim)]">One Action required email, only when something needs doing and at most once a day: dates coming up or late, goal steps, these alerts and the checkup. One date gets 8 emails at most; the bell on the Reminders page switches off its emails. Turn a part off below. It needs Daily updates ON.</p>
         <div className="space-y-1">
           <Row label="Retirement & income alerts"><Toggle on={buckets} set={setBuckets} /></Row>
           <p className="text-[11px] text-[var(--text-dim)]">Bucket refill due, Income running low or short, FD matured, EPF, check your savings balance. Comes back every week, 4 times at most, until it's done.</p>

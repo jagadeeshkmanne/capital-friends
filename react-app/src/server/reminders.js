@@ -10,9 +10,11 @@ const LATE = {
   lent: () => 'Money received? Add it in the app.', owe: () => 'Paid already? Add the payment in the app.', own: () => 'Done already? Tap Done in Reminders.',
 }
 /** every date in its notice or up to 30 days late: { title, sub, member, date, days, amount, key, stage (the email it is due for today, or ''), next (the one
- *  in the next 3 days: said today if an email goes anyway), say, last (the stage of its last email) } */
+ *  in the next 3 days: said today if an email goes anyway), say, last (the stage of its last email),
+ *  kind, life, flow, by (the company or bank), ask (what marks it: 'paid', 'renewed', 'done', or ''): for a phone notification } */
 export const forMail = (d, now) => list(d, now).map((r) => ({
   title: r.title, sub: r.kind === 'own' ? 'your reminder' : [r.sub, r.kind === 'emi' ? 'keep it in the bank account' : ''].filter(Boolean).join(' · '), member: r.whoName, date: r.date, days: r.days, amount: r.amount, key: r.key, stage: r.stage, next: r.next,
   say: r.days < 0 ? LATE[r.kind]?.(r) || '' : '', last: r.rolls ? '' : [...r.stages].pop() || '',
+  kind: r.kind, life: !!r.life, flow: r.flow || '', ask: r.rolls ? '' : r.kind === 'premium' ? (r.life ? 'paid' : 'renewed') : r.kind === 'own' ? 'done' : '', by: String((r.kind === 'premium' ? r.ref?.company : r.kind === 'emi' ? r.ref?.lenderName : '') || '').trim(),
 }))
 export { mailStage }

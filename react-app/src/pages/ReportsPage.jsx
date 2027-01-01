@@ -1,6 +1,7 @@
 // Reports: pick what to show, whose money and which investments, and it is one report on the page: the net worth statement,
 // investments, allocation, market cap, performance, loans, insurance, transactions. PDF and Excel give the same report as
-// a file. The figures come from utils/report.js; the filters and the parts are in reports/.
+// a file. The filter is a panel that floats over the left side (from the bottom on a phone) and stays until it is closed, so the
+// report has the whole width; the bar with its button stays in view while the page scrolls. The figures come from utils/report.js; the filters and the parts are in reports/.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { FileSpreadsheet, FileText, LayoutGrid, SlidersHorizontal } from 'lucide-react'
@@ -27,7 +28,8 @@ import { useFmt } from './investments/mf/ui'
 import { useFundExtras } from './investments/mf/useFundExtras'
 import { BENCH_IDS, buildStocks } from './investments/stocks/model'
 import { buildOthers } from './investments/others/model'
-import { EMPTY, Filters, PARTS, Tags, keepReport, savedReport } from './reports/filters'
+import { EMPTY, Filters, MORE, PARTS, Tags, finerOf, keepReport, savedReport } from './reports/filters'
+import LeftPanel from './reports/LeftPanel'
 import { Allocation, Insurance, Investments, Loans, MarketCap, NetWorth, Performance, Transactions } from './reports/parts'
 
 const VIEW = { net: NetWorth, sum: Investments, list: Investments, alloc: Allocation, caps: MarketCap, perf: Performance, loans: Loans, cover: Insurance, txns: Transactions }
@@ -39,7 +41,7 @@ export default function ReportsPage() {
   const { mfPortfolios, mfHoldings, mfTransactions, stockPortfolios, stockHoldings, stockTransactions, otherInvList, liabilityList, insurancePolicies, investmentAccounts, assetAllocations } = d
   const [sp] = useSearchParams(), show = sp.get('show')   // ?show=net: opened for one part (the statement, from Home)
   const [f, setF] = useState(() => { const s = savedReport(); return { ...s, ...(PARTS.some(([k]) => k === show) ? { ...EMPTY, parts: [show] } : {}), ...(selectedMember !== 'all' ? { who: [selectedMember] } : {}) } })
-  const [sheet, setSheet] = useState(false), [busy, setBusy] = useState('')
+  const [sheet, setSheet] = useState(false), [busy, setBusy] = useState(''), btn = useRef(null), wrap = useRef(null)
   const set = (patch) => setF((o) => { const n = { ...o, ...patch }; keepReport(n); return n })
   // the person picked in the top bar is who the report is about
   const seen = useRef(selectedMember)
@@ -61,9 +63,9 @@ export default function ReportsPage() {
   const houseOf = useMemo(() => { const m = new Map(mf0.funds.map((q) => [q.code, String(q.house || 'Other').replace(/\s+(mutual fund|mf)$/i, '')])); return (code) => m.get(code) || 'Other' }, [mf0]), someFunds = !!(sub.kind || sub.type || sub.plan || sub.house)
   const mf = useMemo(() => {
     const own = (p) => ({ ...p, vs: x.vs(p.code, p.pid) })
-    if (!someFunds) return { ...mf0, ports: mf0.ports.map((q) => ({ ...q, pos: q.pos.map(own) })), group: x.group(mf0.funds.map((q) => ({ code: q.code, value: q.value, xirr: q.xirr, why: q.why }))) }
+    if (!someFunds) return { ...mf0, ports: mf0.ports.map((q) => ({ ...q, pos: q.pos.map(own), vs: x.port(q) })), group: x.group(mf0.funds.map((q) => ({ code: q.code, value: q.value, xirr: q.xirr, why: q.why }))) }
     // only some types of funds: each portfolio with just those, and their return worked out together
-    const ports = mf0.ports.map((q) => { const pos = q.pos.filter((p) => (!sub.kind || sub.kind.includes(broadOf(p.code))) && (!sub.type || sub.type.includes(typeOf(p.code))) && (!sub.plan || sub.plan.includes(planOf(p))) && (!sub.house || sub.house.includes(houseOf(p.code)))).map(own), s = (k) => pos.reduce((t, p) => t + p[k], 0); return { ...q, pos, value: s('value'), cost: s('cost'), moneyIn: s('moneyIn'), realised: s('realised') } }).filter((q) => q.pos.length)
+    const ports = mf0.ports.map((q) => { const pos = q.pos.filter((p) => (!sub.kind || sub.kind.includes(broadOf(p.code))) && (!sub.type || sub.type.includes(typeOf(p.code))) && (!sub.plan || sub.plan.includes(planOf(p))) && (!sub.house || sub.house.includes(houseOf(p.code)))).map(own), s = (k) => pos.reduce((t, p) => t + p[k], 0); return { ...q, pos, value: s('value'), cost: s('cost'), moneyIn: s('moneyIn'), realised: s('realised'), xirr: x.group(pos.map((p) => ({ code: p.code, pid: p.pid, value: p.value, xirr: p.xirr, why: p.why }))).xirr } }).filter((q) => q.pos.length)
     const group = x.group(ports.flatMap((q) => q.pos.map((p) => ({ code: p.code, pid: p.pid, value: p.value, xirr: p.xirr, why: p.why })))); return { ...mf0, ports, group, tot: { xirr: group.xirr, cagr: null } }
   }, [mf0, x, someFunds, sub.kind, sub.type, sub.plan, sub.house, typeOf, broadOf, houseOf])
   const bench = useIndexes(BENCH_IDS)
@@ -94,7 +96,7 @@ export default function ReportsPage() {
   const names = pick ? people.filter((p) => pick.includes(p.id)).map((p) => mv(p.first, 'name')).join(', ') : 'Everyone'
   useEffect(() => { setPhoneBar({ subtitle: names }); return () => setPhoneBar(null) }, [names])
   if (!mfHoldings || !stockHoldings || otherInvList === null) return <PageLoading title="Loading reports" cards={5} />
-  const shown = PARTS.filter(([k]) => f.parts.includes(k)), n = f.who.length + Object.values(src).reduce((s, v) => s + (v === 1 ? 1 : v.length), 0) + Object.values(sub).reduce((s, v) => s + v.length, 0)
+  const shown = PARTS.filter(([k]) => f.parts.includes(k)), n = f.who.length + Object.values(src).reduce((s, v) => s + (v === 1 ? 1 : v.length), 0) + finerOf(sub).reduce((s, [, v]) => s + v.length, 0), finer = { ...subs, ...r.picks }
   // the same report as a file: what is ticked, for the people and investments picked
   const make = async (kind) => {
     if (busy) return
@@ -115,21 +117,23 @@ export default function ReportsPage() {
       }
     } catch (e) { if (e?.name !== 'AbortError') showToast(`The ${kind === 'pdf' ? 'PDF' : 'Excel file'} could not be made. Please try again.`, 'error') } finally { setBusy('') }
   }
-  const panel = <Filters f={{ ...f, src }} set={set} people={people} facets={facets} subs={subs} years={years} mv={mv} inr={inr} />
+  const close = () => { setSheet(false); btn.current?.focus() }, panel = <Filters f={{ ...f, src }} set={set} people={people} facets={facets} subs={finer} years={years} mv={mv} inr={inr} />
   return (
     <div className="mf-page rp">
-      <div className="rp-wrap">
-        {!phone && <aside className="mf-card rp-side" aria-label="What the report is about">{panel}</aside>}
+      <div ref={wrap} className="rp-wrap">
         <div className="rp-main">
+          <div className="rp-stick">
           <div className="mf-card rp-bar">
-            <button type="button" className="mf-btn rp-fb" onClick={() => setSheet(true)}><SlidersHorizontal size={16} />Filter{n > 0 && <em>{n}</em>}</button>
-            <Tags f={{ ...f, src }} set={set} people={people} facets={facets} subs={subs} mv={mv} />
+            <button ref={btn} type="button" className="mf-btn rp-fb" aria-expanded={sheet} aria-haspopup="dialog" onClick={() => setSheet(!sheet)}><SlidersHorizontal size={16} />Filter{n > 0 && <em>{n}</em>}</button>
+            <Tags f={{ ...f, src }} set={set} people={people} facets={facets} subs={finer} mv={mv} />
             <div className="rp-dl"><button type="button" className="mf-btn pri" disabled={!shown.length || !!busy} onClick={() => make('pdf')}><FileText size={16} />{busy === 'pdf' ? 'Making…' : 'PDF'}</button><button type="button" className="mf-btn" disabled={!shown.length || !!busy} onClick={() => make('xlsx')}><FileSpreadsheet size={16} />{busy === 'xlsx' ? 'Making…' : 'Excel'}</button></div>
+          </div>
           </div>
           {!shown.length ? <div className="mf-card oi-none"><LayoutGrid size={30} /><b>Tick what the report should show</b><span>Under Include: the net worth statement, investments, loans and more.</span></div>
             : shown.map(([k, l, I]) => { const Part = VIEW[k]; return <section key={k} className="rp-sec" aria-label={l}><Part r={r} f={f} set={set} mf={mf} stocks={stocks} txns={txns} full={k === 'list'} title={l} I={I} phone={phone} mv={mv} /></section> })}
         </div>
       </div>
+      {!phone && sheet && <LeftPanel page={wrap} onClose={close}>{panel}</LeftPanel>}
       {phone && <Sheet open={sheet} onClose={() => setSheet(false)} title="What the report shows" footer={<div className="mf-page mf-sheet rp" style={{ paddingBottom: 0 }}><button type="button" className="mf-btn pri w-full justify-center" style={{ height: 46 }} onClick={() => setSheet(false)}>Show the report</button></div>}><div className="mf-page mf-sheet rp">{panel}</div></Sheet>}
     </div>
   )

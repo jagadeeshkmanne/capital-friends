@@ -24,7 +24,7 @@ export default function PrivacyPolicy() {
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
         <h1 className="text-3xl sm:text-4xl font-extrabold text-white mb-2">Privacy Policy</h1>
-        <p className="text-sm text-slate-500 mb-10">Last updated: October 6, 2026</p>
+        <p className="text-sm text-slate-500 mb-10">Last updated: January 1, 2027</p>
 
         {/* Overview */}
         <Section icon={<Shield size={20} />} color="emerald" title="Overview">
@@ -110,6 +110,7 @@ export default function PrivacyPolicy() {
             <Li><strong className="text-white">Google Drive access:</strong> Used to create your Capital Friends spreadsheet and to read and write your data in it, plus a family member&apos;s shared Capital Friends sheet if you pick it in the Google Picker. No other files in your Drive are listed, accessed, read, or modified.</Li>
             <Li><strong className="text-white">Gmail (send only):</strong> Used exclusively to send scheduled portfolio summary emails and reminder notifications (SIP reminders, insurance renewal alerts, goal progress) from your own Gmail account to recipients you configure. Capital Friends does not keep a separate copy of the generated email; normal retention in your Sent folder and recipients&apos; mailboxes still applies. We do not read, search, or delete your emails.</Li>
             <Li><strong className="text-white">Apps Script triggers:</strong> Used to schedule background tasks that refresh mutual fund NAV prices daily and send automated email reports. These triggers run entirely within Google&apos;s infrastructure under your authenticated session.</Li>
+            <Li><strong className="text-white">Notifications:</strong> Only on a phone or computer where you turn them on. Your browser gives that device an address, which is kept in your own sheet. A notification is a title and a line or two about your dates or your funds, with no amounts unless you switch them on, and is locked for your device before it leaves, so Google, Apple, Microsoft or Mozilla carry it without being able to read it. Turning them off, or signing out on that device, removes the address.</Li>
             <Li><strong className="text-white">Profile information:</strong> Your name, email, and profile picture (from Google Sign-In) are displayed within the app&apos;s UI for identification purposes only. This information is not stored on any server or shared with any third party.</Li>
           </ul>
           <p className="mt-3"><strong className="text-white">Data is never used for:</strong> advertising, profiling, selling to third parties, training AI/ML models, or any purpose other than providing the portfolio tracking features described above.</p>

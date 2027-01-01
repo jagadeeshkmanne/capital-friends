@@ -2,7 +2,7 @@
 // premium or renewal, a loan's EMI, what matures, money lent or borrowed; the family's own are added here. Three tabs: what is
 // coming, the calendar (ReminderCalendar.jsx), and the dates still missing (each answered right here). Paid, Renewed or Done ends one at once;
 // the bell on a row switches its emails off.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell, BellOff, CalendarDays, CalendarClock, CalendarPlus, Check, ChevronRight, CreditCard, HandCoins, Landmark, Mail, Pencil, Plus, ShieldCheck, Umbrella } from 'lucide-react'
 import { useData } from '../context/DataContext'
@@ -21,6 +21,8 @@ import { ownDone, readMail, dynOf, MAIL_KEY } from '../utils/autoReminders'
 import { renewed, dueOf } from '../utils/insurance'
 import { policyRecord } from '../utils/policyRecord'
 import ReminderCalendar from './ReminderCalendar'
+import PushCard from '../components/PushCard'
+import { wasTapped } from '../utils/push'
 import './investments/mf/mf.css'
 import './reminders.css'
 
@@ -31,8 +33,35 @@ const rel = (n) => (n < 0 ? `${-n} day${n === -1 ? '' : 's'} late` : n === 0 ? '
 const first = (s) => String(s || '').split(',').map((x) => x.trim().split(/\s+/)[0]).filter(Boolean).join(', ')
 const GROUPS = [['Late', (r) => r.days < 0], ['Next 7 days', (r) => r.days >= 0 && r.days <= 7], ['Next 30 days', (r) => r.days > 7 && r.days <= 30], ['Later', (r) => r.days > 30]]
 
+/** From a notification (?done=<the key of that date>). Its button "Yes, paid" was tapped on this device: marked at once, with an Undo.
+ *  The same link from anywhere else asks first. A renewal goes straight to its form (the new dates). One marked since then says so. */
+function AskDone({ done, items, act, clear, mt }) {
+  const navigate = useNavigate(), r = done && items.find((x) => x.key === done), a = r && act(r), renew = a?.[0] === 'Renewed' ? r.ref.policyId : ''
+  const [ask, setAsk] = useState(''), [did, setDid] = useState(null)   // ask: the one to ask about; did: what was just marked { title, next, undo }
+  async function mark(x, b) {
+    const next = x.kind === 'premium' ? dueOf({ ...x.ref, dynamicFields: renewed(x.ref) })?.date : ownDone(x.ref).dueDate && new Date(`${ownDone(x.ref).dueDate}T00:00:00`); clear()
+    if (await b[1](true)) setDid({ title: x.title, word: x.kind === 'premium' ? 'paid' : 'done', next, undo: b[2] })
+  }
+  useEffect(() => {
+    if (renew) { navigate(`/accounts/insurance?renew=${renew}`, { replace: true }); return }
+    if (!done) return
+    let on = true; wasTapped(done).then((yes) => { if (!on) return; if (yes && a) mark(r, a); else setAsk(done) })
+    return () => { on = false }
+  }, [done, renew]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (renew) return null
+  if (did) return <div className="rm-ask" role="status"><i style={{ '--c': '#4fd1a1' }}><Check size={18} /></i><span><b>{did.title}: marked as {did.word}</b><small>{did.next ? `The next one is on ${dmy(did.next)}.` : 'Nothing more to do for it.'}</small></span><div><button type="button" onClick={() => { did.undo(); setDid(null) }}>Undo</button><button type="button" onClick={() => setDid(null)}>OK</button></div></div>
+  if (!done || ask !== done) return null
+  if (!a) return <div className="rm-ask" role="status"><i style={{ '--c': '#4fd1a1' }}><Check size={18} /></i><span><b>This one is marked already</b><small>Nothing more to do for it.</small></span><div><button type="button" onClick={clear}>OK</button></div></div>
+  const [Icon, colour] = KIND[r.kind] || KIND.own, paid = r.kind === 'premium', next = paid && dueOf({ ...r.ref, dynamicFields: renewed(r.ref) })
+  return (
+    <div className="rm-ask" role="group" aria-label={paid ? 'Is it paid?' : 'Is it done?'}><i style={{ '--c': colour }}><Icon size={18} /></i>
+      <span><b>{r.title}{paid ? ' paid?' : ': done?'}</b><small>{[r.sub && mt(r.sub), `due ${dmy(r.date)}`, next && `next one ${dmy(next.date)}`].filter(Boolean).join(' · ')}</small></span>
+      <div><button type="button" onClick={clear}>Not yet</button><button type="button" className="p" onClick={() => mark(r, a)}><Check size={15} />{paid ? 'Yes, paid' : 'Yes, done'}</button></div></div>
+  )
+}
+
 export default function RemindersPage() {
-  const { member } = useFamily(), data = useData(), { ready, items, missing } = useReminders()
+  const { member } = useFamily(), data = useData(), { ready, items, everyone, missing } = useReminders()
   const { addReminder, updateReminder, deleteReminder, updateInsurance, updateLiability, updateOtherInvestment, settings, updateSettings } = data
   const { showToast, showBlockUI, hideBlockUI } = useToast(), confirm = useConfirm(), navigate = useNavigate(), { mv } = useMask(), mt = useMaskText()
   const [sp, setSp] = useUrlTab(), tab = ['calendar', 'dates'].includes(sp.get('tab')) ? sp.get('tab') : 'main'
@@ -41,17 +70,18 @@ export default function RemindersPage() {
 
   async function run(fn, say) {
     showBlockUI('Saving...')
-    try { await fn(); if (say) showToast(typeof say === 'function' ? say() : say) } catch (err) { showToast(err.message || 'Could not save', 'error') } finally { hideBlockUI() }
+    try { await fn(); if (say) showToast(typeof say === 'function' ? say() : say); return true } catch (err) { showToast(err.message || 'Could not save', 'error'); return false } finally { hideBlockUI() }
   }
   const money = (n) => mv(exactINR(n), 'amount')
-  // what its button does: [word, action]; an EMI has none (the bank takes it)
+  // what its button does: [word, action (quiet: the caller says it), its undo]; an EMI has none (the bank takes it)
   function act(r) {
     if (r.kind === 'premium' && r.life) {
       const next = renewed(r.ref), d = dueOf({ ...r.ref, dynamicFields: next })
-      return ['Paid', () => run(() => updateInsurance(r.ref.policyId, policyRecord(r.ref, { dynamicFields: next })), d ? `Next premium: ${dmy(d.date)}` : 'Saved. That was the last premium')]
+      const put = (dynamicFields, say) => run(() => updateInsurance(r.ref.policyId, policyRecord(r.ref, { dynamicFields })), say)
+      return ['Paid', (quiet) => put(next, quiet ? '' : d ? `Next premium: ${dmy(d.date)}` : 'Saved. That was the last premium'), () => put(dynOf(r.ref), 'Put back. It is not marked as paid')]
     }
     if (r.kind === 'premium' && !r.rolls) return ['Renewed', () => navigate(`/accounts/insurance?renew=${r.ref.policyId}`)]
-    if (r.kind === 'own') { const next = ownDone(r.ref); return ['Done', () => run(() => updateReminder(r.ref.reminderId, { ...r.ref, ...next }), next.dueDate ? `Next: ${dmy(new Date(`${next.dueDate}T00:00:00`))}` : 'Done')] }
+    if (r.kind === 'own') { const next = ownDone(r.ref), put = (x, say) => run(() => updateReminder(r.ref.reminderId, { ...r.ref, ...x }), say); return ['Done', (quiet) => put(next, quiet ? '' : next.dueDate ? `Next: ${dmy(new Date(`${next.dueDate}T00:00:00`))}` : 'Done'), () => put({}, 'Put back. It is not marked as done')] }
     return null
   }
   const mail = (r) => run(() => updateSettings({ [MAIL_KEY]: JSON.stringify({ ...readMail(settings), [r.id]: r.mail ? 0 : 1 }) }), r.mail ? 'No emails about this one' : 'Emails are on for this one')
@@ -66,8 +96,10 @@ export default function RemindersPage() {
 
   return (
     <div className="mf-page rm">
+      <AskDone done={sp.get('done')} items={everyone} act={act} clear={() => setSp({ done: null })} mt={mt} />
       {items.length > 0 && <div className="mf-card rm-sum n">{facts.map((f) => <p key={f.k}>{f.k}<b className={f.tone || ''}>{f.v}</b></p>)}</div>}
       {missing.length > 0 && cur !== 'dates' && <button type="button" className="rm-miss" onClick={() => setSp({ tab: 'dates' })}><CalendarPlus /><span><b>{missing.length} date{missing.length === 1 ? ' is' : 's are'} missing.</b> Add {missing.length === 1 ? 'it' : 'them'} once, and the reminder comes by itself.</span><ChevronRight /></button>}
+      {items.length > 0 && <PushCard slim />}
       <Tabs items={tabs} cur={cur} onPick={(k) => setSp({ tab: k === 'main' ? null : k })} actions={[{ icon: Plus, label: 'Add reminder', onClick: () => setModal({ add: '' }) }]} />
       <div className="mf-tabbody">
         {cur === 'main' && (items.length === 0 ? (
@@ -81,7 +113,7 @@ export default function RemindersPage() {
             </section>
           )
         }))}
-        {cur === 'main' && items.length > 0 && <p className="rm-how"><Mail /><span><b>Emails:</b> when its notice starts (30 days before a yearly date), 7 days before and on the day. Not marked as paid or done: 4 more, up to 24 days late. Then it stays here only. An EMI or a monthly premium: one email, 3 days before.</span></p>}
+        {cur === 'main' && items.length > 0 && <p className="rm-how"><Mail /><span><b>Emails and notifications:</b> when its notice starts (30 days before a yearly date), 7 days before, the day before and on the day. Not marked as paid or done: it asks 4 more times, up to 24 days late. Then it stays here only. An EMI or a monthly premium: once, 3 days before.</span></p>}
         {cur === 'calendar' && <ReminderCalendar items={items} colorOf={(r) => (KIND[r.kind] || KIND.own)[1]} mt={mt} money={money} open={open} onAdd={(d) => setModal({ add: d })} />}
         {cur === 'dates' && <div className="mf-card rm-l">{missing.map((m) => <Ask key={m.id} m={m} mv={mv} mt={mt} save={(v) => run(() => putDate(m, v, { updateInsurance, updateLiability, updateOtherInvestment }), 'Saved. The reminder is on')} />)}</div>}
       </div>

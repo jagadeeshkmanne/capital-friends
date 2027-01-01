@@ -18,6 +18,7 @@ import GetHelpHost from './GetHelp'
 import FoundUsDialog from './FoundUsDialog'
 import FeedbackHost from './FeedbackForm'
 import FeedbackAsk from './FeedbackAsk'
+import { PushKeeper } from './PushCard'
 import FeedbackTip from './FeedbackTip'
 import SideNav from './SideNav'
 import AdminTabs from './AdminTabs'
@@ -64,7 +65,7 @@ export default function Layout() {
   }
 
   // phones: Ionic app shell (native app bar, tab bar, sheets)
-  if (phone) return <ActionItemsProvider><Suspense fallback={<BrandedLoading />}><PhoneLayout /></Suspense><FoundUsDialog /><FeedbackAsk /><FeedbackHost /><FeedbackTip /><GetHelpHost /></ActionItemsProvider>
+  if (phone) return <ActionItemsProvider><Suspense fallback={<BrandedLoading />}><PhoneLayout /></Suspense><FoundUsDialog /><FeedbackAsk /><PushKeeper /><FeedbackHost /><FeedbackTip /><GetHelpHost /></ActionItemsProvider>
 
   return (
     <ActionItemsProvider>
@@ -101,6 +102,7 @@ export default function Layout() {
       <GetHelpHost />
       <FoundUsDialog />
       <FeedbackAsk />
+      <PushKeeper />
       <FeedbackHost />
       <FeedbackTip />
     </div>

@@ -22,8 +22,10 @@ function useAmt(phone) { const { inr, rs } = useFmt(); return phone ? inr : rs }
 const nameOf = (r, mv) => { const m = new Map(r.people.map((p) => [p.id, p.id ? mv(p.first, 'name') : p.first])); return (id) => m.get(id) || '' }
 
 // ── the net worth statement: a column for each person, and the family ──
-export function NetWorth({ r, title, I, phone, mv }) {
-  const amt = useAmt(phone), [open, setOpen] = useState(() => new Set()), s = r.statement, one = r.people.length < 2, cols = one ? [] : r.people
+export function NetWorth({ r, f, title, I, phone, mv }) {
+  const s = r.statement, every = !!f.sub.netEach, all = () => new Set(every ? [...s.assets, ...s.loans].map((l) => l.key) : []), amt = useAmt(phone), [open, setOpen] = useState(all), [was, setWas] = useState(every)
+  if (was !== every) { setWas(every); setOpen(all()) }   // ticked or unticked in the filter
+  const one = r.people.length < 2, cols = one ? [] : r.people
   const flip = (k) => setOpen((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n })
   const cell = (v, k, cls = '') => <td key={k} className={`${cls}${!v ? ' nil' : ''}`}>{v ? amt(v) : '–'}</td>
   const fam = (v, cls = '') => <td className={`fam ${cls}`}>{v ? amt(v) : '–'}</td>
@@ -106,41 +108,68 @@ function Split({ rows, total, label, bars, amt }) {
   return (
     <div className="mf-card rp-al n">
       <div className="l"><div className="rp-ring" style={{ background: `conic-gradient(${ring})` }}><span><small>{label}</small><b>{inr(total)}</b></span></div>
-        <ul>{rows.map((c) => <li key={c.name}><i style={{ background: c.color }} /><span>{c.label}</span><b>{pc(c.pct, c.pct < 10 ? 1 : 0)}</b><em>{inr(c.value)}</em></li>)}</ul></div>
+        <ul>{rows.map((c) => <li key={c.name}><i style={{ background: c.color }} /><span>{c.label}</span><b>{c.pct > 0 && c.pct < 0.05 ? '<0.1%' : pc(c.pct, c.pct < 10 ? 1 : 0)}</b><em>{inr(c.value)}</em></li>)}</ul></div>
       <div className="r">{bars.filter((b) => b.sum > 0).map((b) => (
         <div key={b.name} className="pb"><span>{b.name}</span><em>{amt(b.sum)}</em><div className="oi-split">{b.bits.filter(([, , v]) => v > 0).map(([n, c, v]) => <i key={n} style={{ flexGrow: v, background: c }} title={`${n} ${pc((v / b.sum) * 100, 0)}`} />)}</div>
-          <small>{b.bits.filter(([, , v]) => v / b.sum >= 0.05).sort((x, y) => y[2] - x[2]).slice(0, 3).map(([n, , v]) => `${n} ${pc((v / b.sum) * 100, 0)}`).join(' · ')}</small></div>))}</div>
+          <small>{b.bits.filter(([, c, v]) => c !== REST && v / b.sum >= 0.05).sort((x, y) => y[2] - x[2]).slice(0, 3).map(([n, , v]) => `${n} ${pc((v / b.sum) * 100, 0)}`).join(' · ') || (b.bits.some(([, c]) => c === REST) ? 'None' : '')}</small></div>))}</div>
     </div>
   )
 }
 const barsOf = (rows, keys) => keys.map(([id, name]) => ({ name, sum: rows.reduce((s, c) => s + (c.by[id] || 0), 0), bits: rows.map((c) => [c.label, c.color, c.by[id] || 0]) }))
+/** one person: a bar for each portfolio and type instead (each fund, when there is only one portfolio), the biggest six */
+const barsIn = (list, each, seen, mv) => (list.length > 1 ? list : each).slice(0, 6).map((x) => { const known = seen.filter((c) => c.name !== 'rest').reduce((s, c) => s + (x.by[c.name] || 0), 0); return { name: mv(x.name, 'name'), sum: x.total, bits: seen.map((c) => [c.label, c.color, c.name === 'rest' ? Math.max(0, x.total - known) : x.by[c.name] || 0]) } })
 const people = (r, mv) => (r.people.length > 1 ? r.people.map((p) => [p.id, p.id ? mv(p.first, 'name') : p.first]) : [])
-export function Allocation({ r, title, I, phone, mv }) {
-  const amt = useAmt(phone), rows = r.classes.map((c) => ({ ...c, label: c.name === 'Real Estate' ? 'Real estate' : c.name, color: CLASS_COLOR[c.name] }))
+const REST = '#475569'
+/** only some of them: the others go together in one grey line, so the whole stays the whole */
+function fold(rows, only, rest) {
+  if (!only?.length || rows.every((c) => only.includes(c.name))) return rows
+  const gone = rows.filter((c) => !only.includes(c.name)), by = {}; for (const c of gone) for (const [k, v] of Object.entries(c.by)) by[k] = (by[k] || 0) + v
+  return [...rows.filter((c) => only.includes(c.name)), { name: 'rest', label: rest, color: REST, value: gone.reduce((s, c) => s + c.value, 0), pct: gone.reduce((s, c) => s + c.pct, 0), by }]
+}
+/** what each fund, share or type is made of: a bar on its line, and its share in every size or asset. Only some: how much of those it has, the most first */
+function Each({ r, rows, cols, only, what, phone }) {
+  const amt = useAmt(phone), [all, setAll] = useState(false), pick = only?.length ? cols.filter((c) => only.includes(c.name)) : cols, colour = Object.fromEntries(r.cats.map((c) => [c.key, c.color]))
+  const list = rows.map((x) => ({ ...x, sum: pick.reduce((s, c) => s + (x.by[c.name] || 0), 0) })).filter((x) => x.sum > 0.5).sort((x, y) => y.sum - x.sum), cut = all || list.length <= 14 ? list : list.slice(0, 12)
+  const part = (x, c) => ((x.by[c.name] || 0) / x.total) * 100, bits = (x) => pick.map((c) => [c, part(x, c)]).filter(([, v]) => v > 0)
+  return (
+    <div className="mf-card rp-g ea n" style={{ '--n': pick.length }}>
+      <div className="rp-r h"><span>{what}</span>{pick.map((c) => <span key={c.name} className="c pt">{pick.length === 1 ? 'Share of it' : c.label}</span>)}<span className="c">{pick.length === cols.length ? 'Value' : pick.length === 1 ? pick[0].label : 'Together'}</span></div>
+      {cut.map((x) => (
+        <div key={x.key} className="rp-r"><span className="nm"><i className="dt" style={{ background: colour[x.cat] }} /><span><b>{x.name}</b><i className="bar">{bits(x).map(([c, v]) => <u key={c.name} style={{ width: `${v}%`, background: c.color }} />)}</i>{phone && <small>{bits(x).map(([c, v]) => `${c.label} ${share1(v)}`).join(' · ')}</small>}</span></span>
+          {pick.map((c) => <span key={c.name} className={`c pt${x.by[c.name] > 0 ? '' : ' nil'}`}>{x.by[c.name] > 0 ? share1(part(x, c)) : '–'}</span>)}<span className="c"><b>{amt(x.sum)}</b></span></div>
+      ))}
+      {cut.length < list.length && <button type="button" className="rp-more" onClick={() => setAll(true)}>Show more · {list.length - cut.length} left</button>}
+    </div>
+  )
+}
+export function Allocation({ r, f, title, I, phone, mv }) {
+  const amt = useAmt(phone), { cls: only, clsEach } = f.sub, rows = r.classes.map((c) => ({ ...c, label: c.name === 'Real Estate' ? 'Real estate' : c.name, color: CLASS_COLOR[c.name] })), seen = fold(rows, only, 'The rest')
   if (!rows.length) return <Empty I={I} title={title} text="No investments for what is picked." />
-  const types = () => r.cats.filter((c) => c.value > 0).slice(0, 6).map((c) => ({ name: c.name, sum: c.value, bits: [[pc((c.value / r.total.assets) * 100, 0), c.color, c.value]] }))
-  return <><Head I={I} title={title} note="Each fund is split by what it holds" /><Split rows={rows} total={r.total.assets} label="Assets" bars={r.people.length > 1 ? barsOf(rows, people(r, mv)) : types()} amt={amt} /></>
+  return <><Head I={I} title={title} note="Each fund is split by what it holds" /><Split rows={seen} total={r.total.assets} label="Assets" bars={r.people.length > 1 ? barsOf(seen, people(r, mv)) : barsIn(r.classPorts, r.classEach, seen, mv)} amt={amt} />{clsEach && <Each r={r} rows={r.classEach} cols={rows} only={only} what="Fund or type" phone={phone} />}</>
 }
 const CAP = { Large: ['Large cap', '#60a5fa'], Mid: ['Mid cap', '#a78bfa'], Small: ['Small cap', '#fbbf24'], Others: ['Not classified', '#64748b'] }
-export function MarketCap({ r, title, I, phone, mv }) {
-  const amt = useAmt(phone), rows = r.caps.map((c) => ({ ...c, label: CAP[c.name][0], color: CAP[c.name][1] }))
+export function MarketCap({ r, f, title, I, phone, mv }) {
+  const amt = useAmt(phone), { size: only, capEach, capIn } = f.sub, rows = r.caps.map((c) => ({ ...c, label: CAP[c.name][0], color: CAP[c.name][1] })), seen = fold(rows, only, 'Other sizes')
   if (!rows.length) return <Empty I={I} title={title} text="No equity funds or stocks in what is picked." />
-  return <><Head I={I} title={title} note="Stocks held directly and inside your funds" /><Split rows={rows} total={rows.reduce((s, c) => s + c.value, 0)} label="In equity" bars={barsOf(rows, [[':mf', 'In mutual funds'], [':stocks', 'Stocks'], ...people(r, mv)])} amt={amt} /></>
+  const from = capIn?.length === 1 ? (capIn[0] === 'mf' ? 'Stocks inside your mutual funds' : 'Stocks held directly') : 'Stocks held directly and inside your funds'
+  return <><Head I={I} title={title} note={from} /><Split rows={seen} total={rows.reduce((s, c) => s + c.value, 0)} label="In equity" bars={r.people.length > 1 ? barsOf(seen, [[':mf', 'In mutual funds'], [':stocks', 'Stocks'], ...people(r, mv)]) : barsIn(r.capPorts, r.capEach, seen, mv)} amt={amt} />{capEach && <Each r={r} rows={r.capEach} cols={rows} only={only} what={capIn?.length === 1 ? (capIn[0] === 'mf' ? 'Fund' : 'Stock') : 'Fund or stock'} phone={phone} />}</>
 }
 
 // ── how it has done ──
-export function Performance({ r, mf, stocks, title, I, phone, mv }) {
+export function Performance({ r, f, mf, stocks, title, I, phone, mv }) {
   const { inr } = useFmt(), amt = useAmt(phone), who = nameOf(r, mv), bw = useMemo(() => bestWorst(r.holdings), [r]), cats = r.cats.filter((c) => c.value > 0 && !c.noCost)
   if (!cats.length) return <Empty I={I} title={title} text="No investments for what is picked." />
   const vs = mf?.group?.index != null && mf.tot?.xirr != null && Math.abs((mf.group.xirr ?? 0) - mf.tot.xirr) < 0.003 ? mf.group.index : null
+  const more = f.sub.perfEach || [], colour = Object.fromEntries(r.cats.map((c) => [c.key, c.color])), funds = r.holdings.filter((x) => x.cat === 'mf' || x.cat === 'stocks')
+  const line = (c) => <div key={c.id} className="rp-r"><span className="nm">{c.icon || <i className="dt" style={{ background: c.dot }} />}<span><b>{c.name}</b><small>{c.sub}</small></span></span><span className="c"><b>{amt(c.value)}</b></span><span className="c">{c.profit ? <><b className={tone(c.profit)}>{inr(c.profit, 1)}</b><small className={tone(c.profit)}>{pc(c.pct, 1, 1)}</small></> : '—'}</span><span className="c in2">{c.unr ? inr(c.unr, 1) : '—'}</span><span className="c in2">{Math.abs(c.real) >= 1 ? inr(c.real, 1) : '—'}</span><span className="c xi">{yr(c.xirr)}</span><span className="c sh">{yr(c.vs)}</span></div>
+  const table = ({ what, rows, tip }) => <div key={what} className="mf-card rp-g pf n"><div className="rp-r h"><span>{what}</span><span className="c">Value</span><span className="c">Total profit</span><span className="c">Unrealised</span><span className="c">Booked</span><span className="c">XIRR</span><span className="c hi">Benchmark{tip && <InfoTip text="What the same money, on the same dates, would have made: funds in their own benchmarks, stocks in a Nifty 500 index fund." />}</span></div>{rows.map(line)}</div>
   const side = (label, rows) => <div className="mf-card rp-bw n"><h3>{label}</h3>{rows.map((x) => <div key={x.id}><i className="dt" style={{ background: x.cat === 'mf' ? '#9b8cf8' : '#f472b6' }} /><span><b>{x.name}</b><small>{both(who(x.who), x.sub && mv(x.sub, 'name'))}</small></span><em className={tone(x.gain)}>{pc(x.gain, 1, 1)}<small>{inr(x.unr, 1)}</small></em></div>)}</div>
   return (
     <>
       <Head I={I} title={title} />
-      <div className="mf-card rp-g pf n">
-        <div className="rp-r h"><span>Type</span><span className="c">Value</span><span className="c">Total profit</span><span className="c">Unrealised</span><span className="c">Booked</span><span className="c">XIRR</span><span className="c hi">Benchmark<InfoTip text="What the same money, on the same dates, would have made: funds in their own benchmarks, stocks in a Nifty 500 index fund." /></span></div>
-        {cats.map((c) => <div key={c.key} className="rp-r"><span className="nm"><Ic k={c.key} c={c.color} /><span><b>{c.name}</b><small>{c.n} {c.n === 1 ? 'investment' : 'investments'}</small></span></span><span className="c"><b>{amt(c.value)}</b></span><span className="c">{c.profit ? <><b className={tone(c.profit)}>{inr(c.profit, 1)}</b><small className={tone(c.profit)}>{pc(c.pct, 1, 1)}</small></> : '—'}</span><span className="c in2">{c.unr ? inr(c.unr, 1) : '—'}</span><span className="c in2">{Math.abs(c.real) >= 1 ? inr(c.real, 1) : '—'}</span><span className="c xi">{yr(c.xirr)}</span><span className="c sh">{yr(c.key === 'mf' ? vs : c.key === 'stocks' ? stocks?.tot?.vs?.xirr : null)}</span></div>)}
-      </div>
+      {table({ what: 'Type', tip: true, rows: cats.map((c) => ({ ...c, id: c.key, sub: `${c.n} ${c.n === 1 ? 'investment' : 'investments'}`, icon: <Ic k={c.key} c={c.color} />, vs: c.key === 'mf' ? vs : c.key === 'stocks' ? stocks?.tot?.vs?.xirr : null })) })}
+      {more.includes('port') && r.ports.length > 0 && table({ what: 'Portfolio', rows: r.ports.map((q) => ({ ...q, name: mv(q.name, 'name'), sub: both(who(q.who), q.cat === 'mf' ? 'Mutual funds' : 'Stocks'), dot: colour[q.cat] })) })}
+      {more.includes('fund') && funds.length > 0 && table({ what: 'Fund or stock', rows: funds.map((x) => ({ ...x, pct: x.invested > 0 ? (x.profit / x.invested) * 100 : 0, vs: x.vs?.xirr, sub: both(who(x.who), x.sub && mv(x.sub, 'name')), dot: colour[x.cat] })) })}
       {bw.best.length > 0 && <div className="rp-two">{side('Best so far', bw.best)}{bw.worst.length > 0 && side('Weakest so far', bw.worst)}</div>}
     </>
   )

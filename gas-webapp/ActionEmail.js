@@ -276,14 +276,14 @@ function buildActionEmailData_(rep, today) {
 // ── When it is sent ──────────────────────────────────────────────────────
 // One "Action required" email instead of the separate bucket, statement, goal de-risk and reminder emails. It goes to
 // the person who looks after the money (alertRecipients_), at most once a day, and only when there is a reason. A date is a
-// reason 7 times at most: when its notice starts, a week before, on its day, and while nobody marks it as paid or done, 3, 10,
-// 17 and 24 days after it (an EMI or a monthly premium: once a month). Then it stays in the app only. A new goal step, bucket
+// reason 8 times at most: when its notice starts, a week before, the day before, on its day, and while nobody marks it as paid or
+// done, 3, 10, 17 and 24 days after it (an EMI or a monthly premium: once a month). Then it stays in the app only. A new goal step, bucket
 // action, statement or checkup item is a reason once; one still open comes back after a while, a few times (below), never
 // every day. Funds below their high never send it on their own: they come along at the end as "good to know".
 // The switches in Settings > Alerts & reminders still work, and each date has its own on the Reminders page.
 // Settings['ActionEmailSent'] = { day: 'yyyy-mm-dd' (the last email), keys: { key: { first, last, n (times it was in one) } } }.
 var ACTION_REMIND_ = { step: { every: 14, max: 4 }, bucket: { every: 7, max: 4 }, add: { every: 30, max: 3 }, reb: { every: 30, max: 3 } };
-var AE_STAGES_ = ['n', 'w', 'd', 'l1', 'l2', 'l3', 'l4'];   // the emails of one date (react-app utils/autoReminders.js, mailStage)
+var AE_STAGES_ = ['n', 'w', 'e', 'd', 'l1', 'l2', 'l3', 'l4'];   // the emails of one date (react-app utils/autoReminders.js, mailStage)
 function actionEmailOn_() { return String(getSetting('ActionEmail') || 'ON').toUpperCase() !== 'OFF'; }
 
 /** every open item's key, how often it may come back (days; 0: never) and how many times in all. was: its key before Jan 2027 */
@@ -344,19 +344,21 @@ function sendActionEmail_(today, dry) {
   var reminder = !fresh.length && !newCheck.length;
   var subject = 'Capital Friends' + (reminder ? ' reminder' : '') + ': ' + ad.actionCount + ' thing' + (ad.actionCount === 1 ? '' : 's') + ' to do' + ' \u00b7 ' + firstTitle;
   if (dry) return { sent: 0, reason: 'dry', subject: subject, html: html, fresh: fresh.map(function (x) { return x.k; }), again: again.map(function (x) { return x.k; }) };
+  // the same news on every phone and computer where notifications are on (Push.js); it never stops the email
+  var pushed = 0; try { pushed = pushDay_(dueNow, ad.actionCount, firstTitle); } catch (e) { log('pushDay_: ' + e); }
   var recipients = alertRecipients_();
-  if (!recipients.length) return { sent: 0, reason: 'no recipient' };
+  if (!recipients.length && !pushed) return { sent: 0, reason: 'no recipient' };
   var text = 'You have ' + ad.actionCount + ' thing(s) to do. Open Capital Friends to see them: https://capitalfriends.in/action-items';
   var n = 0;
   recipients.forEach(function (r) {
     try { GmailApp.sendEmail(r.email, subject, text, { htmlBody: html, name: 'Capital Friends' }); n++; }
     catch (e) { log('sendActionEmail_ to ' + r.email + ': ' + e); }
   });
-  if (n) {
+  if (n || pushed) {
     keys.forEach(function (x) { var r0 = next[x.k]; next[x.k] = { first: r0 ? r0.first : todayKey, last: todayKey, n: (r0 ? r0.n || 1 : 0) + 1 }; });
     updateSetting('ActionEmailSent', JSON.stringify({ day: todayKey, keys: next }));
     // the month's statement is now asked for in here: the old reminder's own note says it was sent
     if (ad.cas) updateSetting('CasReminderSent', Utilities.formatDate(today, tz, 'yyyy-MM'));
   }
-  return { sent: n, reason: reminder ? 'reminder' : 'new', keys: keys.length };
+  return { sent: n, pushed: pushed, reason: reminder ? 'reminder' : 'new', keys: keys.length };
 }

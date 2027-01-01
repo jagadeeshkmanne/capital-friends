@@ -17,6 +17,7 @@ import * as api from '../services/api'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
 import { suggestCasDay } from '../utils/incomePlan'
 import { openGetHelp } from '../components/getHelpLinks'
+import PushCard from '../components/PushCard'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const Ico = ({ I, c = '#a78bfa' }) => <span slot="start" className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: `${c}22`, color: c }}><I size={18} /></span>
@@ -194,6 +195,8 @@ export default function SettingsPhone({ tab = 'account' }) {
 
       </>}
       {tab === 'alerts' && <>
+      <Head>On this phone</Head>
+      <div className="pn-set"><PushCard /></div>
       <Head>Alerts & Reminders</Head>
       <IonList inset lines="inset" className="cf-inset">
         <IonItem><Ico I={BellRing} c="#34d399" /><IonToggle checked={on('AlertsBuckets')} onIonChange={(e) => save({ AlertsBuckets: e.detail.checked ? 'ON' : 'OFF' })}><span>Retirement & income alerts</span><span className="block whitespace-normal text-[12px] text-[var(--ion-color-medium)]">Bucket refill due, Income running low or short, FD matured, EPF, check your savings balance. Comes back every week, 4 times at most, until it's done.</span></IonToggle></IonItem>
@@ -202,7 +205,7 @@ export default function SettingsPhone({ tab = 'account' }) {
         {on('CasReminder') && sel('Reminder day', String(s.CasReminderDay || sug.day), Array.from({ length: 28 }, (_, i) => [String(i + 1), `Day ${i + 1} of the month`]), (v) => save({ CasReminderDay: String(v) }), <Ico I={CalendarDays} c="#a78bfa" />)}
         {sel('Send alerts to', s.AlertsTo === 'all' ? 'all' : 'self', [['self', 'Only me'], ['all', 'Everyone on the report']], (v) => save({ AlertsTo: v }), <Ico I={Users} c="#60a5fa" />)}
       </IonList>
-      <p className="px-5 pt-2 text-[12px] text-[var(--ion-color-medium)]">One Action required email, only when something needs doing and at most once a day: dates coming up or late, goal steps, these alerts and the checkup. One date gets 7 emails at most; the bell on the Reminders page switches off its emails. Turn a part off below. It needs Daily updates ON.</p>
+      <p className="px-5 pt-2 text-[12px] text-[var(--ion-color-medium)]">One Action required email, only when something needs doing and at most once a day: dates coming up or late, goal steps, these alerts and the checkup. One date gets 8 emails at most; the bell on the Reminders page switches off its emails. Turn a part off below. It needs Daily updates ON.</p>
 
       </>}
       </div>

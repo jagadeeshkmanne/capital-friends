@@ -291,17 +291,19 @@ var CFReminders = (() => {
   var cleanFund = (s) => txt(s).replace(/\s*[-–(].*$/, "").replace(/\s+(direct|regular)\b.*$/i, "");
   var SAME = { "Loan EMI": "emi", "Insurance Renewal": "premium", "FD Maturity": "maturity", "SIP Due Date": "sip" };
   var LATE_DAYS = [3, 10, 17, 24];
-  var ALL = ["n", "w", "d", "l1", "l2", "l3", "l4"];
+  var ALL = ["n", "w", "e", "d", "l1", "l2", "l3", "l4"];
+  var QUARTER = ALL.slice(0, 6);
+  var MONTH = ["n", "e", "l1"];
   function mailStage({ days, notice = 7, stages = ALL }) {
     const late = LATE_DAYS.filter((n) => -days >= n).length;
-    const now = days > notice ? "" : days > 7 ? "n" : days > 0 ? notice > 7 ? "w" : "n" : !late ? "d" : -days < LATE_DAYS[LATE_DAYS.length - 1] + 7 ? `l${late}` : "";
+    const now = days > notice ? "" : days === 1 && stages.includes("e") ? "e" : days > 7 ? "n" : days > 0 ? notice > 7 ? "w" : "n" : !late ? "d" : -days < LATE_DAYS[LATE_DAYS.length - 1] + 7 ? `l${late}` : "";
     return stages.includes(now) ? now : "";
   }
   function nextStage(r) {
     const now = mailStage(r);
     for (let k = 1; k <= 3; k++) {
       const s = mailStage(__spreadProps(__spreadValues({}, r), { days: r.days - k }));
-      if (s && s !== now) return s === "d" || s === "l1" ? "" : s;
+      if (s && s !== now) return ["e", "d", "l1"].includes(s) ? "" : s;
     }
     return "";
   }
@@ -318,7 +320,7 @@ var CFReminders = (() => {
       every: 0,
       flow: "out",
       when: EVERY[r.every || 0],
-      stages: r.rolls ? ["n"] : ALL
+      stages: r.rolls ? ["n"] : r.every === 1 ? MONTH : ALL
     }, r), {
       days: Math.round((r.date - today) / DAY3),
       mail: mailOf[r.id] != null ? !!mailOf[r.id] : r.kind !== "sip"
@@ -372,7 +374,7 @@ var CFReminders = (() => {
         rolls: due.rolls,
         until: ((_a2 = payTerm(p)) == null ? void 0 : _a2.over) || (end == null ? void 0 : end.date),
         key: `ins:${p.policyId}:${dayText(due.date)}`
-      }, due.once ? { stages: ["w", "d"] } : due.months === 3 ? { stages: ["n", "w", "d", "l1", "l2"] } : {}), who));
+      }, due.once ? { stages: ["w", "e"] } : due.months === 3 ? { stages: QUARTER } : {}), who));
       if (end) add(__spreadValues({ id: `end:${p.policyId}`, kind: "end", title: isTerm(p) ? "Term cover ends" : "Life policy matures", date: end.date, flow: isTerm(p) ? "" : "in", amount: isTerm(p) ? 0 : num3(p.sumAssured), notice: 30 }, who));
     });
     each(d.otherInvList, (i) => {
@@ -465,7 +467,7 @@ var CFReminders = (() => {
     }
     return date;
   }
-  var OWN_STAGES = { Daily: [], Weekly: ["d"], Monthly: ["n", "d", "l1"], Quarterly: ["n", "w", "d", "l1", "l2"] };
+  var OWN_STAGES = { Daily: [], Weekly: ["d"], Monthly: MONTH, Quarterly: QUARTER };
   function ownReminders(list, now = /* @__PURE__ */ new Date(), settings) {
     const today = toDay(now), mailOf = readMail(settings), out = [];
     for (const r of list || []) {
@@ -487,7 +489,7 @@ var CFReminders = (() => {
           amount: 0,
           flow: "",
           notice: ownNotice(r),
-          stages: OWN_STAGES[r.frequency] || ALL,
+          stages: r.frequency === "Monthly" && !ownNotice(r) ? ["d", "l1"] : OWN_STAGES[r.frequency] || ALL,
           mail: mailOf[id] != null ? !!mailOf[id] : true,
           to: "/reminders",
           key: `rem:${r.reminderId}:${dayText(date)}`,
@@ -520,7 +522,7 @@ var CFReminders = (() => {
     own: () => "Done already? Tap Done in Reminders."
   };
   var forMail2 = (d, now) => forMail(d, now).map((r) => {
-    var _a;
+    var _a, _b, _c;
     return {
       title: r.title,
       sub: r.kind === "own" ? "your reminder" : [r.sub, r.kind === "emi" ? "keep it in the bank account" : ""].filter(Boolean).join(" · "),
@@ -532,7 +534,12 @@ var CFReminders = (() => {
       stage: r.stage,
       next: r.next,
       say: r.days < 0 ? ((_a = LATE[r.kind]) == null ? void 0 : _a.call(LATE, r)) || "" : "",
-      last: r.rolls ? "" : [...r.stages].pop() || ""
+      last: r.rolls ? "" : [...r.stages].pop() || "",
+      kind: r.kind,
+      life: !!r.life,
+      flow: r.flow || "",
+      ask: r.rolls ? "" : r.kind === "premium" ? r.life ? "paid" : "renewed" : r.kind === "own" ? "done" : "",
+      by: String((r.kind === "premium" ? (_b = r.ref) == null ? void 0 : _b.company : r.kind === "emi" ? (_c = r.ref) == null ? void 0 : _c.lenderName : "") || "").trim()
     };
   });
   return __toCommonJS(reminders_exports);

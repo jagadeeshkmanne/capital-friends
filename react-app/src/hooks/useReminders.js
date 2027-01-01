@@ -11,6 +11,7 @@ export default function useReminders() {
   return useMemo(() => {
     const d = { liabilityList, insurancePolicies, otherInvList, reminderList, settings }
     const mine = (r) => selectedMember === 'all' || (['premium', 'end'].includes(r.kind) && r.ref ? coversPerson(r.ref, selectedMember) : r.who === selectedMember)
-    return { ready: !!(liabilityList && insurancePolicies && otherInvList && reminderList), items: allReminders(d).filter(mine), missing: missingDates(d).filter(mine) }
+    const everyone = allReminders(d)   // whoever is picked on top: a notification is about the whole family
+    return { ready: !!(liabilityList && insurancePolicies && otherInvList && reminderList), items: everyone.filter(mine), everyone, missing: missingDates(d).filter(mine) }
   }, [liabilityList, insurancePolicies, otherInvList, reminderList, settings, selectedMember])
 }

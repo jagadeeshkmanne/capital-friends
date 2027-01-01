@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bestWorst, buildReport, buildTxns, facetsOf, fyOf, picked, yearsOf } from './report'
+import { CATS, bestWorst, buildReport, buildTxns, facetsOf, fyOf, picked, yearsOf } from './report'
 import { classesOf } from './assetClasses'
 import { reportTables } from './reportTables'
 import { tapItem, tapSub } from '../pages/reports/filters'
@@ -41,7 +41,33 @@ describe('picking', () => {
   it('what the filter offers, and ticking', () => {
     const f = facetsOf({ mfPortfolios: MFP, mfHoldings: H, stockPortfolios: STP, stockHoldings: STH, rows }); expect(f.map((c) => [c.key, c.value, c.items.length])).toEqual([['mf', 2620, 2], ['stocks', 2700, 1], ['deposits', 3200, 2], ['gold', 900, 1]])
     expect([picked({}, 'mf', 'x'), picked({ mf: 1 }, 'mf', 'x'), picked({ mf: 1 }, 'epf', 'x'), picked({ mf: ['P1'] }, 'mf', 'P2')]).toEqual([true, true, false, false])
-    expect(tapItem({ mf: 1 }, 'mf', 'P1', ['P1', 'P2'])).toEqual({ mf: ['P2'] }); expect(tapItem({ mf: ['P2'] }, 'mf', 'P1', ['P1', 'P2'])).toEqual({ mf: 1 }); expect(tapItem({ mf: ['P2'] }, 'mf', 'P2', ['P1', 'P2'])).toEqual({}); expect(tapSub({}, 'type', 'Mid', ['Mid', 'Small'])).toEqual({ type: ['Mid'] }); expect(tapSub({ type: ['Mid'] }, 'type', 'Small', ['Mid', 'Small'])).toEqual({})
+    // nothing ticked inside a type is all of it: one tick is only that one, and taking the last one away is all of it again
+    expect(tapItem({ mf: 1 }, 'mf', 'P1', ['P1', 'P2'])).toEqual({ mf: ['P1'] }); expect(tapItem({ mf: ['P2'] }, 'mf', 'P1', ['P1', 'P2'])).toEqual({ mf: ['P2', 'P1'] }); expect(tapItem({ mf: ['P2'] }, 'mf', 'P2', ['P1', 'P2'])).toEqual({ mf: 1 }); expect(tapItem({}, 'mf', 'P2', ['P1', 'P2'])).toEqual({ mf: ['P2'] }); expect(tapSub({}, 'type', 'Mid', ['Mid', 'Small'])).toEqual({ type: ['Mid'] }); expect(tapSub({ type: ['Mid'] }, 'type', 'Small', ['Mid', 'Small'])).toEqual({ type: ['Mid', 'Small'] }); expect(tapSub({ type: ['Mid'] }, 'type', 'Mid', ['Mid', 'Small'])).toEqual({})
+  })
+})
+
+describe('the details of each fund, stock, type and portfolio', () => {
+  const CAPS = { 1: { Large: 60, Mid: 30, Small: 10 } }, r = all({ capSplits: CAPS, capOf: () => 'Large' }), sumBy = (l, k) => l.reduce((s, x) => s + (x.by[k] || 0), 0)
+  it('add up to the whole, for every size and every asset', () => {
+    for (const c of r.caps) { expect(sumBy(r.capEach, c.name)).toBeCloseTo(c.value); expect(sumBy(r.capPorts, c.name)).toBeCloseTo(c.value) }
+    for (const c of r.classes) { expect(sumBy(r.classEach, c.name)).toBeCloseTo(c.value); expect(sumBy(r.classPorts, c.name)).toBeCloseTo(c.value) }
+    expect(r.classEach.reduce((s, x) => s + x.total, 0)).toBeCloseTo(r.total.assets)
+  })
+  it('one line for a fund held in two portfolios, and one for each type', () => {
+    const f = r.capEach.find((x) => x.name === 'Flexi'); expect(f.n).toBe(2); const eq = 2100 * (90 / 99.9); expect(f.total).toBeCloseTo(eq); expect(f.by.Mid).toBeCloseTo(eq * 0.3)
+    expect(r.classEach.map((x) => x.name)).toEqual(['Deposits', 'Stocks', 'Flexi', CATS.find((c) => c.key === 'gold').name, 'Liquid Fund']); expect(r.classPorts.map((x) => x.name)).toEqual(expect.arrayContaining(['Long term', 'Kids', 'Zerodha']))
+  })
+  it('market cap of funds only, or of stocks only', () => {
+    const m = all({ capSplits: CAPS, capOf: () => 'Large', sub: { capIn: ['mf'] } }), s = all({ capSplits: CAPS, capOf: () => 'Large', sub: { capIn: ['stocks'] } }), t = (x) => x.caps.reduce((a, c) => a + c.value, 0)
+    expect(s.caps.map((c) => [c.name, c.value])).toEqual([['Large', 2700]]); expect(t(m) + t(s)).toBeCloseTo(t(r)); expect(m.picks.capIn.map((x) => x.id)).toEqual(['mf', 'stocks']); expect(m.capEach.every((x) => x.cat === 'mf')).toBe(true); expect(m.total.assets).toBe(r.total.assets)
+  })
+  it('each portfolio has the profit of what is in it', () => { expect(r.ports.map((q) => [q.name, q.value, q.profit])).toEqual([['Zerodha', 2700, -300], ['Long term', 2020, 620], ['Kids', 600, 200]]); expect(r.ports.reduce((s, q) => s + q.profit, 0)).toBeCloseTo(r.cats.filter((c) => ['mf', 'stocks'].includes(c.key)).reduce((s, c) => s + c.profit, 0)) })
+  it('the same tables in the PDF and the Excel file', () => {
+    const t = (sub) => reportTables({ r: all({ capSplits: CAPS, capOf: () => 'Large', sub }), parts: ['net', 'alloc', 'caps', 'perf'], f: { sub } }), by = (l, k) => l.find((x) => x.key === k)
+    const a = t({ netEach: ['each'], clsEach: ['each'], capEach: ['each'], size: ['Mid'], perfEach: ['port', 'fund'] }); expect(a.map((x) => x.key)).toEqual(['net', 'alloc', 'allocEach', 'caps', 'capsEach', 'perf', 'perfPort', 'perfFund'])
+    expect(by(a, 'net').rows.filter((x) => x.kind === 'item').length).toBe(r.statement.assets.concat(r.statement.loans).reduce((s, l) => s + l.items.length, 0)); expect(by(a, 'capsEach').title).toBe('Mid cap: where it is'); expect(by(a, 'capsEach').rows.map((x) => x.cells[0])).toEqual(['Flexi', 'Total'])
+    for (const x of a) for (const row of x.rows) if (row.kind !== 'head') expect(row.cells.length).toBe(x.cols.length)
+    expect(by(a, 'allocEach').rows.at(-1).cells.at(-2)).toBeCloseTo(r.total.assets); expect(t({}).map((x) => x.key)).toEqual(['net', 'alloc', 'caps', 'perf'])
   })
 })
 

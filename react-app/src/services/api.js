@@ -411,6 +411,13 @@ export const syncMasterIfStale = () => callAPI('data:sync-if-stale')
 // Are this user's daily update + email jobs switched on? { sync, email, emailConfigured, reminders } or { unknown }
 export const getDailyJobsStatus = () => callAPI('triggers:status')
 
+// Notifications on the phone, also when the app is closed (gas-webapp Push.js): see utils/push.js
+export const getPushKey = () => callAPI('push:key')
+export const pushOn = (device) => callAPI('push:on', device)
+export const pushOff = (which) => callAPI('push:off', which)
+export const pushTest = () => callAPI('push:test', {})
+export const pushStart = () => callAPI('push:start')   // keeps today's NAVs, so tomorrow's news has something to compare with
+
 // Email Reports
 export const sendDashboardEmail = () => callAPI('email:send-report-now')
 export const sendDashboardPDF = (pdfBase64, fileName) => callAPI('email:send-dashboard-pdf', { pdfBase64, fileName })

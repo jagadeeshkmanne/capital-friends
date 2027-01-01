@@ -593,6 +593,22 @@ function routeAction(action, params, userRecord) {
       checkAndSendReminders();
       return { success: true, message: 'Reminder check completed' };
 
+    // ── Notifications on the phone, also when the app is closed (Push.js) ──
+    case 'push:key':
+      return { key: pushKeys_().pub };
+
+    case 'push:on':
+      return pushOn_(params);
+
+    case 'push:off':
+      return pushOff_(params);
+
+    case 'push:test':
+      return pushTest_(params);
+
+    case 'push:start':   // the NAVs of today, to compare the next ones with
+      return pushNews_(true);
+
     // ── Email Report (on-demand) ──
     case 'email:send-report-now':
       return sendDashboardEmailReport('manual', true);

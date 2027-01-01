@@ -3,6 +3,7 @@ import * as api from '../services/api'
 import * as idb from '../services/idb'
 import { track, markInternalTraffic } from '../services/track'
 import BrandedLoading from '../components/BrandedLoading'
+import { forgetDevice } from '../utils/push'
 import { SCOPES } from '../auth/scopes'   // the Google permissions (shared with the sign-in button on the guide pages)
 
 const AuthContext = createContext(null)
@@ -449,7 +450,10 @@ export function AuthProvider({ children }) {
 
   // Sign out — clear local token state, do NOT revoke OAuth grant (avoids consent screen on re-login).
   // Mark IDB for clearing so next init wipes financial data from the browser.
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
+    // this device stops getting the family's notifications (it needs the sign-in to say so, so first; 2.5 seconds at most)
+    setSigningOut(true)
+    try { await forgetDevice() } catch { /* the sign-out goes on */ }
     api.clearToken()
     clearCachedUser()
     try { localStorage.setItem('cf_idb_stale', '1') } catch {}
@@ -459,7 +463,6 @@ export function AuthProvider({ children }) {
     // Then open the home page afresh. Switching to it inside the open app went wrong on phones: the sheet or dialog that
     // held the Sign out button takes its Back entry off as it closes (utils/backClose.js), which landed back on the app
     // page after the sign-out and left a blank screen. A fresh page also keeps none of this family's data in memory.
-    setSigningOut(true)
     setTimeout(() => { try { window.location.replace(import.meta.env.BASE_URL || '/') } catch { window.location.href = '/' } }, 250)
   }, [])
 

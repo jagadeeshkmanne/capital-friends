@@ -2,7 +2,7 @@
 // the day a deposit, a bond, a PPF or a policy matures, the SIPs, and money lent or borrowed. They are worked out fresh
 // from the loan, the policy or the deposit itself: change the date there and its reminder changes; close it and its
 // reminder is gone. The family's own (typed) reminders are listed with them, in the same shape.
-// How often: mailStage below. Nobody gets more than 7 emails about one date, and nothing is dropped unseen: what is not
+// How often: mailStage below. Nobody gets more than 8 emails about one date, and nothing is dropped unseen: what is not
 // marked as paid or done stays in the app as late.
 // Plain JS (no React): the server's "Action required" email runs the same code (server/reminders.js).
 import { isLent, lentNow, isFamilyLoan, loanNow, loanLabel, toDay, dayText, addMonths } from './moneyLent.js'
@@ -71,20 +71,23 @@ const SAME = { 'Loan EMI': 'emi', 'Insurance Renewal': 'premium', 'FD Maturity':
 // ── how often it is said ──
 /** the days after its date a late one is mailed again; after the last, it stays in the app only */
 export const LATE_DAYS = [3, 10, 17, 24]
-const ALL = ['n', 'w', 'd', 'l1', 'l2', 'l3', 'l4']
-/** Which email a reminder is due for today, or '': n when its notice starts, w a week before, d on its day, l1 to l4 when it is
- *  3, 10, 17 and 24 days late. Each is sent once for a date, so 7 at most; Paid, Renewed or Done ends it at once. One that goes
- *  on by itself every month (an EMI, a monthly premium) has only the first. stages: the ones this kind has. */
+const ALL = ['n', 'w', 'e', 'd', 'l1', 'l2', 'l3', 'l4'], QUARTER = ALL.slice(0, 6)
+/** once a month is often enough to be said less: its notice, the day before, and once when it is late */
+const MONTH = ['n', 'e', 'l1']
+/** Which email a reminder is due for today, or '': n when its notice starts, w a week before, e the day before (the last day to pay
+ *  in time, so every kind that waits for somebody has it), d on its day, l1 to l4 when it is 3, 10, 17 and 24 days late. Each is sent
+ *  once for a date, so 8 at most; Paid, Renewed or Done ends it at once. One that goes on by itself every month (an EMI, a monthly
+ *  premium) has only the first. stages: the ones this kind has. */
 export function mailStage({ days, notice = 7, stages = ALL }) {
   const late = LATE_DAYS.filter((n) => -days >= n).length
-  const now = days > notice ? '' : days > 7 ? 'n' : days > 0 ? (notice > 7 ? 'w' : 'n') : !late ? 'd' : -days < LATE_DAYS[LATE_DAYS.length - 1] + 7 ? `l${late}` : ''
+  const now = days > notice ? '' : days === 1 && stages.includes('e') ? 'e' : days > 7 ? 'n' : days > 0 ? (notice > 7 ? 'w' : 'n') : !late ? 'd' : -days < LATE_DAYS[LATE_DAYS.length - 1] + 7 ? `l${late}` : ''
   return stages.includes(now) ? now : ''
 }
 /** The email it would get in the next 3 days: when one goes out today for something else, this is said in it too, and not again
- *  on its own (two dates in one week: one email). Not its day itself, and not the first one after it. */
+ *  on its own (two dates in one week: one email). Not the day before, its day itself, or the first one after it: those keep their day. */
 export function nextStage(r) {
   const now = mailStage(r)
-  for (let k = 1; k <= 3; k++) { const s = mailStage({ ...r, days: r.days - k }); if (s && s !== now) return s === 'd' || s === 'l1' ? '' : s }
+  for (let k = 1; k <= 3; k++) { const s = mailStage({ ...r, days: r.days - k }); if (s && s !== now) return ['e', 'd', 'l1'].includes(s) ? '' : s }
   return ''
 }
 /** is it said in an email that goes out today, even when it is not the reason for it */
@@ -101,7 +104,7 @@ export const inMail = (r) => r.mail && r.days <= r.notice + 3 && r.days > -31 &&
 export function autoReminders(d, now = new Date()) {
   const today = toDay(now), out = []
   const mailOf = readMail(d.settings)
-  const add = (r) => out.push({ sub: '', who: '', whoName: '', amount: 0, every: 0, flow: 'out', when: EVERY[r.every || 0], stages: r.rolls ? ['n'] : ALL, ...r,
+  const add = (r) => out.push({ sub: '', who: '', whoName: '', amount: 0, every: 0, flow: 'out', when: EVERY[r.every || 0], stages: r.rolls ? ['n'] : r.every === 1 ? MONTH : ALL, ...r,
     days: Math.round((r.date - today) / DAY), mail: mailOf[r.id] != null ? !!mailOf[r.id] : r.kind !== 'sip' })
 
   // one record that cannot be read never stops the others
@@ -127,7 +130,7 @@ export function autoReminders(d, now = new Date()) {
     const due = dueOf(p, now), end = endOf(p, now), life = isLife(p)
     const who = { ref: p, who: txt(p.memberId), whoName: txt(p.insuredMember), sub: [txt(p.company), txt(p.policyName), due && premiumsLeft(p, now) === 1 && 'the last premium'].filter(Boolean).join(' · '), to: `/accounts/insurance?edit=${p.policyId}` }
     if (due && !(due.once && due.days < 0)) add({ id: `prem:${p.policyId}`, kind: 'premium', life, title: POLICY[p.policyType] || 'Insurance renewal', date: due.date, amount: num(p.premium), every: due.once ? 0 : due.months,
-      notice: noticeOf(p), rolls: due.rolls, until: payTerm(p)?.over || end?.date, key: `ins:${p.policyId}:${dayText(due.date)}`, ...(due.once ? { stages: ['w', 'd'] } : due.months === 3 ? { stages: ['n', 'w', 'd', 'l1', 'l2'] } : {}), ...who })
+      notice: noticeOf(p), rolls: due.rolls, until: payTerm(p)?.over || end?.date, key: `ins:${p.policyId}:${dayText(due.date)}`, ...(due.once ? { stages: ['w', 'e'] } : due.months === 3 ? { stages: QUARTER } : {}), ...who })
     if (end) add({ id: `end:${p.policyId}`, kind: 'end', title: isTerm(p) ? 'Term cover ends' : 'Life policy matures', date: end.date, flow: isTerm(p) ? '' : 'in', amount: isTerm(p) ? 0 : num(p.sumAssured), notice: 30, ...who })
   })
 
@@ -198,7 +201,7 @@ export function ownDone(r, now = new Date()) {
   const next = ownAt(r, k)
   return end && next > end ? { status: 'Completed' } : { dueDate: dayText(next), status: 'Pending' }
 }
-const OWN_STAGES = { Daily: [], Weekly: ['d'], Monthly: ['n', 'd', 'l1'], Quarterly: ['n', 'w', 'd', 'l1', 'l2'] }
+const OWN_STAGES = { Daily: [], Weekly: ['d'], Monthly: MONTH, Quarterly: QUARTER }
 /** the family's own reminders in the same shape (kind 'own'; ref: the reminder itself) */
 export function ownReminders(list, now = new Date(), settings) {
   const today = toDay(now), mailOf = readMail(settings), out = []
@@ -207,7 +210,7 @@ export function ownReminders(list, now = new Date(), settings) {
       const date = r.isActive !== false && !['Completed', 'Cancelled'].includes(r.status) ? ownDay(r, now) : null; if (!date) continue
       const every = FREQ[r.frequency] || 0, id = `own:${r.reminderId}`
       out.push({ id, kind: 'own', title: txt(r.title), sub: txt(r.description) || (r.reminderType === 'Custom' ? '' : txt(r.reminderType)), who: txt(r.familyMemberId), whoName: txt(r.familyMemberName || r.familyMember), date, days: Math.round((date - today) / DAY),
-        every, when: STEP[r.frequency] ? `every ${STEP[r.frequency] === 1 ? 'day' : 'week'}` : EVERY[every], amount: 0, flow: '', notice: ownNotice(r), stages: OWN_STAGES[r.frequency] || ALL, mail: mailOf[id] != null ? !!mailOf[id] : true, to: '/reminders', key: `rem:${r.reminderId}:${dayText(date)}`, ref: r })
+        every, when: STEP[r.frequency] ? `every ${STEP[r.frequency] === 1 ? 'day' : 'week'}` : EVERY[every], amount: 0, flow: '', notice: ownNotice(r), stages: r.frequency === 'Monthly' && !ownNotice(r) ? ['d', 'l1'] : OWN_STAGES[r.frequency] || ALL, mail: mailOf[id] != null ? !!mailOf[id] : true, to: '/reminders', key: `rem:${r.reminderId}:${dayText(date)}`, ref: r })
     } catch { /* one that cannot be read never stops the others */ }
   }
   return out

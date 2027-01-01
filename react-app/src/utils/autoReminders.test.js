@@ -127,25 +127,25 @@ describe('how many emails', () => {
     return out
   }
   const term = (x = {}) => policy({ policyType: 'Term Life', ...x }, { renewalDate: '2027-03-10' })
-  it('a yearly premium nobody marks as paid: 7 emails, then none until the next year’s', () => {
-    expect(run({ insurancePolicies: [term()] }, [2027, 0, 1], [2028, 1, 9])).toEqual(['27-02-08 n', '27-03-03 w', '27-03-10 d', '27-03-13 l1', '27-03-20 l2', '27-03-27 l3', '27-04-03 l4', '28-02-09 n'])
+  it('a yearly premium nobody marks as paid: 8 emails, the day before always one of them, then none until the next year’s', () => {
+    expect(run({ insurancePolicies: [term()] }, [2027, 0, 1], [2028, 1, 9])).toEqual(['27-02-08 n', '27-03-03 w', '27-03-09 e', '27-03-10 d', '27-03-13 l1', '27-03-20 l2', '27-03-27 l3', '27-04-03 l4', '28-02-09 n'])
   })
-  it('paid on the day before: only the first two; paid 5 days late: four', () => {
+  it('paid on the day before: only the first two; paid 5 days late: five', () => {
     const pay = (on) => (d, t) => { if (ymd(t) === on) d.insurancePolicies[0] = { ...d.insurancePolicies[0], dynamicFields: renewed(d.insurancePolicies[0], t) } }
-    expect(run({ insurancePolicies: [term()] }, [2027, 0, 1], [2027, 11, 31], pay('2027-03-09'))).toEqual(['27-02-08 n', '27-03-03 w']); expect(run({ insurancePolicies: [term()] }, [2027, 0, 1], [2027, 11, 31], pay('2027-03-15'))).toEqual(['27-02-08 n', '27-03-03 w', '27-03-10 d', '27-03-13 l1'])
+    expect(run({ insurancePolicies: [term()] }, [2027, 0, 1], [2027, 11, 31], pay('2027-03-09'))).toEqual(['27-02-08 n', '27-03-03 w']); expect(run({ insurancePolicies: [term()] }, [2027, 0, 1], [2027, 11, 31], pay('2027-03-15'))).toEqual(['27-02-08 n', '27-03-03 w', '27-03-09 e', '27-03-10 d', '27-03-13 l1'])
   })
   it('an EMI and a monthly premium: one email a month, 3 days before', () => {
     expect(run({ liabilityList: [loan()] }, [2027, 0, 1], [2027, 5, 30])).toEqual(['27-01-02 n', '27-02-02 n', '27-03-02 n', '27-04-02 n', '27-05-02 n', '27-06-02 n']); expect(run({ insurancePolicies: [term({ premiumFrequency: 'Monthly' })] }, [2027, 2, 1], [2027, 4, 31])).toEqual(['27-03-07 n', '27-04-07 n', '27-05-07 n'])
   })
-  it('a deposit that matured, left as it is: 7; a day the job did not run is made up the next day', () => {
-    const d = { otherInvList: [other({}, { maturityDate: '2027-02-10' })] }; expect(run(d, [2027, 0, 1], [2027, 11, 31])).toHaveLength(7); expect(run(d, [2027, 1, 11], [2027, 1, 12])).toEqual(['27-02-11 d'])
+  it('a deposit that matured, left as it is: 8; a day the job did not run is made up the next day', () => {
+    const d = { otherInvList: [other({}, { maturityDate: '2027-02-10' })] }; expect(run(d, [2027, 0, 1], [2027, 11, 31])).toHaveLength(8); expect(run(d, [2027, 1, 11], [2027, 1, 12])).toEqual(['27-02-11 d'])
   })
   it('switched off: none', () => { expect(run({ otherInvList: [other({}, { maturityDate: '2027-02-10' })], settings: { ReminderMail: '{"mat:O1":0}' } }, [2027, 0, 1], [2027, 5, 1])).toEqual([]) })
   const own = (x) => ({ reminderId: 'R1', reminderType: 'Custom', title: 'Fees', dueDate: '2027-03-31', frequency: 'One-time', advanceNoticeDays: 7, isActive: true, status: 'Pending', ...x })
   it('the family’s own: once, monthly and quarterly', () => {
-    expect(run({ reminderList: [own()] }, [2027, 0, 1], [2027, 11, 31])).toEqual(['27-03-24 n', '27-03-31 d', '27-04-03 l1', '27-04-10 l2', '27-04-17 l3', '27-04-24 l4'])
-    expect(run({ reminderList: [own({ frequency: 'Monthly' })] }, [2027, 2, 1], [2027, 4, 5])).toEqual(['27-03-24 n', '27-03-31 d', '27-04-03 l1', '27-04-23 n', '27-04-30 d', '27-05-03 l1'])
-    expect(run({ reminderList: [own({ frequency: 'Quarterly', advanceNoticeDays: 10 })] }, [2027, 2, 1], [2027, 6, 1])).toEqual(['27-03-21 n', '27-03-24 w', '27-03-31 d', '27-04-03 l1', '27-04-10 l2', '27-06-20 n', '27-06-23 w', '27-06-30 d'])
+    expect(run({ reminderList: [own()] }, [2027, 0, 1], [2027, 11, 31])).toEqual(['27-03-24 n', '27-03-30 e', '27-03-31 d', '27-04-03 l1', '27-04-10 l2', '27-04-17 l3', '27-04-24 l4'])
+    expect(run({ reminderList: [own({ frequency: 'Monthly' })] }, [2027, 2, 1], [2027, 4, 5])).toEqual(['27-03-24 n', '27-03-30 e', '27-04-03 l1', '27-04-23 n', '27-04-29 e', '27-05-03 l1']); expect(run({ reminderList: [own({ frequency: 'Monthly', advanceNoticeDays: 0 })] }, [2027, 2, 1], [2027, 3, 5])).toEqual(['27-03-31 d', '27-04-03 l1'])
+    expect(run({ reminderList: [own({ frequency: 'Quarterly', advanceNoticeDays: 10 })] }, [2027, 2, 1], [2027, 6, 1])).toEqual(['27-03-21 n', '27-03-24 w', '27-03-30 e', '27-03-31 d', '27-04-03 l1', '27-04-10 l2', '27-06-20 n', '27-06-23 w', '27-06-29 e', '27-06-30 d'])
   })
   it('a typed one on the 31st stays the 31st; Done moves it on, or ends it', () => {
     const r = own({ dueDate: '2027-01-31', frequency: 'Monthly' }); expect(['2027-02-10', '2027-02-25', '2027-03-28'].map((t) => ymd(ownDay(r, new Date(`${t}T09:00:00`))))).toEqual(['2027-01-31', '2027-02-28', '2027-03-31'])
@@ -153,9 +153,9 @@ describe('how many emails', () => {
     expect(ownDay(own({ frequency: 'Weekly', dueDate: '2020-01-06' }), NOW)).toEqual(new Date(2027, 0, 4)); expect(ownDay(own({ frequency: 'Weekly', dueDate: '2020-01-06', recurrenceEndDate: '2020-02-01' }), NOW)).toBe(null)
   })
   it('the stages, and nothing after 30 days late', () => {
-    const at = (days, notice = 30) => mailStage({ days, notice }); expect([31, 30, 8, 7, 1, 0, -2, -3, -10, -24, -30, -31].map((d) => at(d))).toEqual(['', 'n', 'n', 'w', 'w', 'd', 'd', 'l1', 'l2', 'l4', 'l4', '']); expect([8, 7, 1, 0].map((d) => at(d, 7))).toEqual(['', 'n', 'n', 'd'])
+    const at = (days, notice = 30) => mailStage({ days, notice }); expect([31, 30, 8, 7, 1, 0, -2, -3, -10, -24, -30, -31].map((d) => at(d))).toEqual(['', 'n', 'n', 'w', 'e', 'd', 'd', 'l1', 'l2', 'l4', 'l4', '']); expect([8, 7, 2, 1, 0].map((d) => at(d, 7))).toEqual(['', 'n', 'n', 'e', 'd']); expect(mailStage({ days: 1, notice: 3, stages: ['n'] })).toBe('n')
   })
-  it('one that is due in the next 3 days is said with today’s, but never its day or the first late one', () => {
+  it('one that is due in the next 3 days is said with today’s, but never the day before, its day or the first late one', () => {
     const at = (days, notice = 30) => nextStage({ days, notice }); expect([33, 31, 30, 10, 8, 7, 3, 0, -1, -3, -7, -9, -10].map((d) => at(d))).toEqual(['n', 'n', '', 'w', 'w', '', '', '', '', '', 'l2', 'l2', ''])
   })
   it('one record that cannot be read does not stop the others', () => { const bad = { get dynamicFields() { throw new Error('x') }, status: 'Active', policyType: 'Health' }; expect(autoReminders({ insurancePolicies: [bad, policy({}, { renewalDate: '2027-01-10' })] }, NOW)).toHaveLength(1) })

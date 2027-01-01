@@ -517,6 +517,8 @@ function dailyUserSync() {
     // One "Action required" email when something needs doing (ActionEmail.js): dates coming up, the goals' steps, the
     // retirement buckets, the month's statement, the checkup. It replaces the separate bucket, statement and goal emails.
     try { var ae = sendActionEmail_(); if (ae.sent) log('Action email sent: ' + JSON.stringify(ae)); } catch (e) { log('sendActionEmail_ error: ' + e); }
+    // The news of the funds on the phones where notifications are on (Push.js): up or down, or well below a high
+    try { var pn = pushNews_(); if (pn.sent) log('Fund news sent: ' + JSON.stringify(pn)); } catch (e) { log('pushNews_ error: ' + e); }
 
   } catch (e) {
     log('dailyUserSync error: ' + e.toString());

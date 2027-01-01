@@ -2,7 +2,7 @@
 // the family's own split); without one, by its type. The same sums for Home and for the reports.
 import { kindOf } from './otherKinds'
 
-export const CLASS_COLOR = { Equity: '#8b5cf6', Debt: '#60a5fa', Gold: '#fbbf24', Commodities: '#eab308', 'Real Estate': '#f97316', Hybrid: '#818cf8', Cash: '#94a3b8', Other: '#94a3b8' }
+export const CLASS_COLOR = { Equity: '#8b5cf6', Debt: '#60a5fa', Gold: '#fbbf24', Commodities: '#eab308', 'Real Estate': '#f97316', Hybrid: '#818cf8', Cash: '#94a3b8', Other: '#f472b6' }
 export const CLASSES = ['Equity', 'Debt', 'Gold', 'Hybrid', 'Commodities', 'Real Estate', 'Cash', 'Other']
 const num = (v) => Number(v) || 0
 
