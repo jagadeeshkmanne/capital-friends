@@ -10,7 +10,7 @@ import { GetHelpRow } from '../components/GetHelp'
 import { INSTAGRAM_URL } from '../components/getHelpLinks'
 import { openFeedback } from '../components/FeedbackForm'
 import { YOUTUBE_URL, LINKEDIN_URL } from '../components/FollowCard'
-import { NAV_GROUPS, ADMIN_PAGES, RESEARCH_PAGES, TRADE_PAGE, AREA_OF } from '../components/SideNav'
+import { NAV_GROUPS, REPORTS, ADMIN_PAGES, RESEARCH_PAGES, TRADE_PAGE, AREA_OF } from '../components/SideNav'
 import { useCanTakeOut } from '../hooks/useBudget'
 import { usePlanChecks } from '../hooks/usePlanChecks'
 
@@ -57,7 +57,7 @@ export default function PhoneMore() {
         <div className="cf-menu-grid">{tiles(admin)}</div>
       </>)}
       <Head>Family</Head>
-      <div className="cf-menu-grid">{tiles(group('family'))}</div>
+      <div className="cf-menu-grid">{tiles([REPORTS, ...group('family')])}</div>
       <Head>Investments</Head>
       <div className="cf-menu-grid">
         {tiles(group('invest'))}

@@ -157,7 +157,7 @@ function NetWorthCard({ data, mfXirr, navigate, onLess }) {
                 <i className="hm-thumb">{THUMB[pic]}</i><span>{name}<small>{what}</small></span><u>{verb} ›</u>
               </button>
             ))}
-            {!byClass && !empty && !adding && <button type="button" className="hm-addmore" onClick={() => setAdding(true)}>+ Add an investment</button>}
+            {!empty && !adding && <div className="hm-links">{!byClass && <button type="button" className="hm-addmore" onClick={() => setAdding(true)}>+ Add an investment</button>}<button type="button" className="hm-addmore" onClick={() => navigate('/reports?show=net')}>Statement of each person ›</button></div>}
           </div>
         </div>
       </Card>

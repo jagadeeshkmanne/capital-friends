@@ -1,217 +1,136 @@
-import PhoneSummary from '../components/PhoneSummary'
-import { useState, useMemo } from 'react'
-import { FileText, Filter } from 'lucide-react'
-import { SummaryLine } from '../components/PageSummary'
-import { formatINR, splitFundName } from '../data/familyData'
-import { useFamily } from '../context/FamilyContext'
+// Reports: pick what to show, whose money and which investments, and it is one report on the page: the net worth statement,
+// investments, allocation, market cap, performance, loans, insurance, transactions. PDF and Excel give the same report as
+// a file. The figures come from utils/report.js; the filters and the parts are in reports/.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { FileSpreadsheet, FileText, LayoutGrid, SlidersHorizontal } from 'lucide-react'
+import './investments/mf/mf.css'
+import './investments/others/others.css'
+import './reports/reports.css'
 import { useData } from '../context/DataContext'
+import { useFamily } from '../context/FamilyContext'
+import { useMask } from '../context/MaskContext'
+import { setPhoneBar, Sheet, useIsPhone } from '../components/native'
+import PageLoading from '../components/PageLoading'
+import { isClosedPortfolio } from '../utils/mfClosed'
+import { splitsOf } from '../utils/assetClasses'
+import { cleanStock, loadStockCaps } from '../utils/fundStocks'
+import { loanLabel } from '../utils/moneyLent'
+import { coversPerson } from '../utils/insurance'
+import { buildReport, buildTxns, facetsOf, picked } from '../utils/report'
+import { reportTables } from '../utils/reportTables'
+import { saveFile } from '../utils/saveFile'
+import { useToast } from '../context/ToastContext'
+import { useIndexes } from '../utils/benchmarks'
+import { parseD, useMFView } from './investments/mf/model'
+import { useFmt } from './investments/mf/ui'
+import { useFundExtras } from './investments/mf/useFundExtras'
+import { BENCH_IDS, buildStocks } from './investments/stocks/model'
+import { buildOthers } from './investments/others/model'
+import { EMPTY, Filters, PARTS, Tags, keepReport, savedReport } from './reports/filters'
+import { Allocation, Insurance, Investments, Loans, MarketCap, NetWorth, Performance, Transactions } from './reports/parts'
 
-const typeBadge = {
-  BUY: 'bg-emerald-500/15 text-emerald-400',
-  SELL: 'bg-rose-500/15 text-[var(--accent-rose)]',
-}
-const subBadge = {
-  INITIAL: 'bg-violet-500/15 text-[var(--accent-violet)]',
-  SIP: 'bg-blue-500/15 text-[var(--accent-blue)]',
-  LUMPSUM: 'bg-emerald-500/15 text-emerald-400',
-  WITHDRAWAL: 'bg-amber-500/15 text-[var(--accent-amber)]',
-  SWITCH: 'bg-orange-500/15 text-[var(--accent-orange)]',
-}
+const VIEW = { net: NetWorth, sum: Investments, list: Investments, alloc: Allocation, caps: MarketCap, perf: Performance, loans: Loans, cover: Insurance, txns: Transactions }
+const first = (n) => String(n || '').trim().split(/\s+/)[0] || 'Member'
+const NO = [], planOf = (p) => (/^direct/i.test(p.tag) ? 'Direct' : 'Regular')
 
 export default function ReportsPage() {
-  const { selectedMember } = useFamily()
-  const { mfTransactions, mfPortfolios, stockTransactions, stockPortfolios } = useData()
-  const [tab, setTab] = useState('mf')
-  const [filter, setFilter] = useState('all')
+  const d = useData(), { selectedMember, familyMembers } = useFamily(), { mv, masked } = useMask(), { inr } = useFmt(), phone = useIsPhone(), { showToast } = useToast()
+  const { mfPortfolios, mfHoldings, mfTransactions, stockPortfolios, stockHoldings, stockTransactions, otherInvList, liabilityList, insurancePolicies, investmentAccounts, assetAllocations } = d
+  const [sp] = useSearchParams(), show = sp.get('show')   // ?show=net: opened for one part (the statement, from Home)
+  const [f, setF] = useState(() => { const s = savedReport(); return { ...s, ...(PARTS.some(([k]) => k === show) ? { ...EMPTY, parts: [show] } : {}), ...(selectedMember !== 'all' ? { who: [selectedMember] } : {}) } })
+  const [sheet, setSheet] = useState(false), [busy, setBusy] = useState('')
+  const set = (patch) => setF((o) => { const n = { ...o, ...patch }; keepReport(n); return n })
+  // the person picked in the top bar is who the report is about
+  const seen = useRef(selectedMember)
+  useEffect(() => { if (seen.current !== selectedMember) { seen.current = selectedMember; setF((o) => ({ ...o, who: selectedMember === 'all' ? [] : [selectedMember] })) } }, [selectedMember])
 
-  // MF transactions filtered by member
-  const mfTxns = useMemo(() => {
-    let txns = [...mfTransactions].sort((a, b) => new Date(b.date) - new Date(a.date))
-    if (selectedMember !== 'all') {
-      const memberPortfolioIds = new Set(
-        mfPortfolios.filter((p) => p.ownerId === selectedMember).map((p) => p.portfolioId)
-      )
-      txns = txns.filter((t) => memberPortfolioIds.has(t.portfolioId))
+  const ids = familyMembers.map((m) => m.memberId), whoKey = f.who.filter((x) => ids.includes(x)).sort().join(',')
+  const pick = useMemo(() => (whoKey ? whoKey.split(',') : null), [whoKey]), want = useMemo(() => (id) => !pick || pick.includes(id), [pick])
+  const rows = useMemo(() => buildOthers({ list: otherInvList, liabilities: liabilityList }).rows, [otherInvList, liabilityList])
+  const mfP = mfPortfolios || NO, mfH = mfHoldings || NO, stP = stockPortfolios || NO, stH = stockHoldings || NO
+  const facets = useMemo(() => facetsOf({ mfPortfolios: mfP, mfHoldings: mfH, stockPortfolios: stP, stockHoldings: stH, rows, want }), [mfP, mfH, stP, stH, rows, want])
+  const src = useMemo(() => Object.fromEntries(Object.entries(f.src).map(([k, v]) => { const c = facets.find((x) => x.key === k); return [k, !c ? null : v === 1 ? 1 : v.filter((id) => c.items.some((x) => x.id === id))] }).filter(([, v]) => v === 1 || v?.length)), [f.src, facets])
+  const people = useMemo(() => { const has = facetsOf({ mfPortfolios: mfP, mfHoldings: mfH, stockPortfolios: stP, stockHoldings: stH, rows }).flatMap((c) => c.items); return familyMembers.map((m) => ({ id: m.memberId, name: m.memberName, first: first(m.memberName), value: has.filter((x) => x.who === m.memberId).reduce((s, x) => s + x.value, 0) })) }, [familyMembers, mfP, mfH, stP, stH, rows])
+
+  // these people's portfolios, worked out as their own pages do it
+  const acc = useMemo(() => new Map((investmentAccounts || []).map((a) => [a.accountId, a.platformBroker || ''])), [investmentAccounts])
+  const mfData = useMemo(() => mfP.filter((p) => p.status !== 'Inactive' && want(p.ownerId) && picked(src, 'mf', p.portfolioId)).map((p) => ({ ...p, platform: acc.get(p.investmentAccountId) || '', holdings: mfH.filter((h) => h.portfolioId === p.portfolioId), closed: isClosedPortfolio(p, mfH, mfTransactions || []) })), [mfP, mfH, mfTransactions, acc, want, src])
+  const mf0 = useMFView({ portfolioData: mfData }), x = useFundExtras(mf0, mfTransactions)
+  const sub = f.sub, typeOf = useMemo(() => (code) => { const k = x.kind(code); return k?.sub || k?.type || 'Other' }, [x]), broadOf = useMemo(() => (code) => x.kind(code)?.type || 'Other', [x])
+  const houseOf = useMemo(() => { const m = new Map(mf0.funds.map((q) => [q.code, String(q.house || 'Other').replace(/\s+(mutual fund|mf)$/i, '')])); return (code) => m.get(code) || 'Other' }, [mf0]), someFunds = !!(sub.kind || sub.type || sub.plan || sub.house)
+  const mf = useMemo(() => {
+    const own = (p) => ({ ...p, vs: x.vs(p.code, p.pid) })
+    if (!someFunds) return { ...mf0, ports: mf0.ports.map((q) => ({ ...q, pos: q.pos.map(own) })), group: x.group(mf0.funds.map((q) => ({ code: q.code, value: q.value, xirr: q.xirr, why: q.why }))) }
+    // only some types of funds: each portfolio with just those, and their return worked out together
+    const ports = mf0.ports.map((q) => { const pos = q.pos.filter((p) => (!sub.kind || sub.kind.includes(broadOf(p.code))) && (!sub.type || sub.type.includes(typeOf(p.code))) && (!sub.plan || sub.plan.includes(planOf(p))) && (!sub.house || sub.house.includes(houseOf(p.code)))).map(own), s = (k) => pos.reduce((t, p) => t + p[k], 0); return { ...q, pos, value: s('value'), cost: s('cost'), moneyIn: s('moneyIn'), realised: s('realised') } }).filter((q) => q.pos.length)
+    const group = x.group(ports.flatMap((q) => q.pos.map((p) => ({ code: p.code, pid: p.pid, value: p.value, xirr: p.xirr, why: p.why })))); return { ...mf0, ports, group, tot: { xirr: group.xirr, cagr: null } }
+  }, [mf0, x, someFunds, sub.kind, sub.type, sub.plan, sub.house, typeOf, broadOf, houseOf])
+  const bench = useIndexes(BENCH_IDS)
+  const [stockCaps, setStockCaps] = useState(null), hasStocks = stH.length > 0
+  useEffect(() => { let on = true; if (hasStocks) loadStockCaps().then((m) => { if (on) setStockCaps(m) }).catch(() => { /* they stay "not classified" */ }); return () => { on = false } }, [hasStocks])
+  const capOf = useMemo(() => (name) => stockCaps?.get(cleanStock(name).toLowerCase()) || 'Others', [stockCaps]), sectorOf = useMemo(() => { const m = new Map(stH.map((h) => [h.symbol, h.sector || 'Other'])); return (t) => m.get(t.symbol) || 'Other' }, [stH])
+  const size = useMemo(() => (t) => (!sub.cap || sub.cap.includes(capOf(t.companyName || t.symbol))) && (!sub.sector || sub.sector.includes(sectorOf(t))), [sub.cap, sub.sector, capOf, sectorOf])
+  const stocks = useMemo(() => buildStocks({ bench, portfolioData: stP.filter((p) => p.status !== 'Inactive' && want(p.ownerId) && picked(src, 'stocks', p.portfolioId)).map((p) => ({ ...p, platform: acc.get(p.investmentAccountId) || '', holdings: stH.filter((h) => h.portfolioId === p.portfolioId && size(h)), txns: (stockTransactions || []).filter((t) => t.portfolioId === p.portfolioId && size(t)) })) }), [stP, stH, stockTransactions, acc, want, bench, src, size])
+  const r = useMemo(() => buildReport({ members: familyMembers, pick, src, sub, mf, closed: someFunds ? NO : mfData.filter((p) => p.closed), stocks, others: rows, loans: liabilityList || [], policies: insurancePolicies || [], splits: splitsOf(assetAllocations), capSplits: Object.fromEntries((assetAllocations || []).filter((a) => a.equityAllocation).map((a) => [a.fundCode, a.equityAllocation])), capOf }), [familyMembers, pick, src, sub, someFunds, mf, mfData, stocks, rows, liabilityList, insurancePolicies, assetAllocations, capOf])
+  const allTxns = useMemo(() => {
+    const known = new Set(familyMembers.map((m) => m.memberId)), codes = someFunds ? new Set(mf.ports.flatMap((q) => q.pos.map((p) => p.code))) : null
+    return buildTxns({ mfTransactions: (mfTransactions || []).filter((t) => !codes || codes.has(String(t.fundCode))), stockTransactions: (stockTransactions || []).filter(size), ports: mfData.map((p) => ({ id: p.portfolioId, name: p.portfolioName, p })), sports: stocks.ports, parse: parseD, known: (id) => (known.has(id) ? id : '') })
+  }, [mfTransactions, stockTransactions, mfData, mf, stocks, familyMembers, someFunds, size])
+  const txns = useMemo(() => (sub.txn ? allTxns.filter((t) => sub.txn.includes(t.what)) : allTxns), [allTxns, sub.txn])
+  // what the finer picks offer: only what these people have
+  const subs = useMemo(() => {
+    const group = (l, key, val) => { const m = new Map(); for (const i of l) { const k = key(i), o = m.get(k) || { id: k, name: k, value: 0, n: 0 }; o.value += val(i); o.n++; m.set(k, o) } return [...m.values()].sort((a, b) => b.value - a.value || b.n - a.n) }, count = (l) => l.map(({ id, name, n: many }) => ({ id, name, n: many }))
+    const inStocks = new Set(stP.filter((p) => p.status !== 'Inactive' && want(p.ownerId) && picked(src, 'stocks', p.portfolioId)).map((p) => p.portfolioId)), SIZE = { Large: 'Large cap', Mid: 'Mid cap', Small: 'Small cap', Others: 'Not classified' }
+    const funds = mf0.ports.flatMap((q) => q.pos), held = stH.filter((h) => inStocks.has(h.portfolioId) && Number(h.quantity) > 0), owed = (liabilityList || []).filter((l) => l.status === 'Active' && want(l.familyMemberId)), cover = (insurancePolicies || []).filter((p) => (p.status || 'Active') === 'Active' && (!pick || pick.some((id) => coversPerson(p, id))))
+    return {
+      kind: group(funds, (p) => broadOf(p.code), (p) => p.value), type: group(funds, (p) => typeOf(p.code), (p) => p.value), plan: group(funds, planOf, (p) => p.value), house: group(funds, (p) => houseOf(p.code), (p) => p.value),
+      sector: group(held, sectorOf, (h) => Number(h.currentValue) || 0), cap: stockCaps ? group(held, (h) => capOf(h.companyName || h.symbol), (h) => Number(h.currentValue) || 0).map((c) => ({ ...c, name: SIZE[c.id] })) : NO,
+      ...Object.fromEntries(facets.filter((c) => c.key !== 'mf' && c.key !== 'stocks').map((c) => [`k:${c.key}`, group(rows.filter((i) => i.kind === c.key && want(i.who)), (i) => i.type, (i) => i.value)])),
+      loan: group(owed, loanLabel, (l) => Number(l.outstandingBalance) || 0), lender: group(owed, (l) => l.lenderName || 'Other', (l) => Number(l.outstandingBalance) || 0), cover: count(group(cover, (p) => p.policyType || 'Policy', () => 0)), insurer: count(group(cover, (p) => p.company || 'Other', () => 0)), txn: count(group(allTxns, (t) => t.what, () => 0)),
     }
-    if (filter !== 'all') txns = txns.filter((t) => t.type === filter)
-    return txns
-  }, [mfTransactions, mfPortfolios, selectedMember, filter])
+  }, [mf0, typeOf, broadOf, houseOf, stP, stH, want, src, stockCaps, capOf, sectorOf, facets, rows, liabilityList, insurancePolicies, pick, allTxns]), years = useMemo(() => [...new Set(allTxns.map((t) => t.fy))], [allTxns])
 
-  // Stock transactions filtered by member
-  const stkTxns = useMemo(() => {
-    let txns = [...stockTransactions].sort((a, b) => new Date(b.date) - new Date(a.date))
-    if (selectedMember !== 'all') {
-      const memberPortfolioIds = new Set(
-        stockPortfolios.filter((p) => p.ownerId === selectedMember).map((p) => p.portfolioId)
-      )
-      txns = txns.filter((t) => memberPortfolioIds.has(t.portfolioId))
-    }
-    if (filter !== 'all') txns = txns.filter((t) => t.type === filter)
-    return txns
-  }, [stockTransactions, stockPortfolios, selectedMember, filter])
-
-  const txns = tab === 'mf' ? mfTxns : stkTxns
-  const totalBuy = txns.filter((t) => t.type === 'BUY').reduce((s, t) => s + (t.totalAmount || 0), 0)
-  const totalSell = txns.filter((t) => t.type === 'SELL').reduce((s, t) => s + (t.totalAmount || 0), 0)
-  const totalGL = txns.reduce((s, t) => s + (t.gainLoss || t.realizedPL || 0), 0)
-
+  const names = pick ? people.filter((p) => pick.includes(p.id)).map((p) => mv(p.first, 'name')).join(', ') : 'Everyone'
+  useEffect(() => { setPhoneBar({ subtitle: names }); return () => setPhoneBar(null) }, [names])
+  if (!mfHoldings || !stockHoldings || otherInvList === null) return <PageLoading title="Loading reports" cards={5} />
+  const shown = PARTS.filter(([k]) => f.parts.includes(k)), n = f.who.length + Object.values(src).reduce((s, v) => s + (v === 1 ? 1 : v.length), 0) + Object.values(sub).reduce((s, v) => s + v.length, 0)
+  // the same report as a file: what is ticked, for the people and investments picked
+  const make = async (kind) => {
+    if (busy) return
+    setBusy(kind)
+    const done = (how) => { if (how !== 'closed') showToast(`${kind === 'pdf' ? 'PDF' : 'Excel file'} ${how === 'shared' ? 'shared' : 'saved in your downloads'}.${masked ? ' It has the real amounts.' : ''}`) }
+    try {
+      const now = new Date(), tables = reportTables({ r, parts: shown.map(([k]) => k), f, mf, stocks, txns }), T = r.statement.totals
+      const of = people.filter((p) => pick?.includes(p.id)).map((p) => p.first), some = facets.flatMap((c) => (src[c.key] === 1 ? [c.name] : Array.isArray(src[c.key]) ? c.items.filter((i) => src[c.key].includes(i.id)).map((i) => i.name) : []))
+      const { dayText, reportPdf } = await import('../utils/reportPdf'), day = dayText(now)
+      const head = { title: shown.length === 1 ? tables[0]?.title || shown[0][1] : pick?.length === 1 ? `${people.find((p) => p.id === pick[0])?.name || ''}: financial report` : 'Family financial report', who: of.length ? of.join(', ') : 'Everyone', what: [some.length ? some.join(', ') : 'All investments', ...['kind', 'type', 'plan', 'house', 'cap', 'sector'].flatMap((k) => subs[k].filter((i) => sub[k]?.includes(i.id)).map((i) => i.name))].join(', '), day }
+      const file = `Capital Friends ${shown.length === 1 ? shown[0][1] : 'report'}${of.length ? ` ${of.join(' ')}` : ''} ${day}`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 90)
+      if (kind === 'pdf') {
+        const doc = await reportPdf({ tables, head, now, top: r.some ? [['Value', T.assets.total]] : [['Net worth', T.net.total], ...(T.loans.total ? [['Assets', T.assets.total], ['Loans', T.loans.total, 'red']] : [])], mix: [...r.statement.assets].sort((a, b) => b.total - a.total).map((l) => ({ name: l.name, color: l.color, value: l.total })) })
+        done(await saveFile(doc.output('blob'), `${file}.pdf`))
+      } else {
+        const { reportXlsx } = await import('../utils/reportXlsx')
+        done(await saveFile(new Blob([await reportXlsx({ tables, head, now })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${file}.xlsx`))
+      }
+    } catch (e) { if (e?.name !== 'AbortError') showToast(`The ${kind === 'pdf' ? 'PDF' : 'Excel file'} could not be made. Please try again.`, 'error') } finally { setBusy('') }
+  }
+  const panel = <Filters f={{ ...f, src }} set={set} people={people} facets={facets} subs={subs} years={years} mv={mv} inr={inr} />
   return (
-    <div className="space-y-4">
-      {/* Stat Cards (phones: one summary card) */}
-      <PhoneSummary label={`Total bought · ${txns.length} transactions`} value={formatINR(totalBuy)} rows={[
-        { k: 'Total sold', v: formatINR(totalSell) },
-        { k: 'Realised P&L', v: `${totalGL >= 0 ? '+' : '−'}${formatINR(Math.abs(totalGL))}`, cls: totalGL >= 0 ? 'text-emerald-400' : 'text-rose-400' },
-      ]} />
-      {/* laptop: one slim line (phones: the card above) */}
-      <SummaryLine className="max-lg:hidden" items={[
-        { icon: FileText, color: '#38bdf8', label: txns.length === 1 ? 'transaction' : 'transactions', value: txns.length },
-        { label: 'bought', value: formatINR(totalBuy) },
-        { label: 'sold', value: formatINR(totalSell) },
-        { label: 'realised P&L', value: `${totalGL >= 0 ? '+' : '−'}${formatINR(Math.abs(totalGL))}`, tone: totalGL >= 0 ? 'up' : 'down' },
-      ]} />
-
-      {/* Tabs + Filter */}
-      <div className="flex items-center justify-between px-1">
-        <div className="flex gap-1">
-          {['mf', 'stocks'].map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                tab === t
-                  ? 'bg-violet-500/20 text-violet-400 border border-violet-500/30'
-                  : 'text-[var(--text-dim)] hover:text-[var(--text-primary)] border border-transparent'
-              }`}
-            >
-              {t === 'mf' ? 'Mutual Funds' : 'Stocks'}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-1">
-          <Filter size={12} className="text-[var(--text-dim)]" />
-          {['all', 'BUY', 'SELL'].map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
-                filter === f
-                  ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border)]'
-                  : 'text-[var(--text-dim)] hover:text-[var(--text-muted)]'
-              }`}
-            >
-              {f === 'all' ? 'All' : f}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Transaction Table */}
-      <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] overflow-hidden">
-        {txns.length === 0 ? (
-          <div className="py-12 flex flex-col items-center gap-3">
-            <FileText size={32} className="text-[var(--text-dim)]" />
-            <p className="text-sm text-[var(--text-muted)]">No transactions found</p>
+    <div className="mf-page rp">
+      <div className="rp-wrap">
+        {!phone && <aside className="mf-card rp-side" aria-label="What the report is about">{panel}</aside>}
+        <div className="rp-main">
+          <div className="mf-card rp-bar">
+            <button type="button" className="mf-btn rp-fb" onClick={() => setSheet(true)}><SlidersHorizontal size={16} />Filter{n > 0 && <em>{n}</em>}</button>
+            <Tags f={{ ...f, src }} set={set} people={people} facets={facets} subs={subs} mv={mv} />
+            <div className="rp-dl"><button type="button" className="mf-btn pri" disabled={!shown.length || !!busy} onClick={() => make('pdf')}><FileText size={16} />{busy === 'pdf' ? 'Making…' : 'PDF'}</button><button type="button" className="mf-btn" disabled={!shown.length || !!busy} onClick={() => make('xlsx')}><FileSpreadsheet size={16} />{busy === 'xlsx' ? 'Making…' : 'Excel'}</button></div>
           </div>
-        ) : (
-          <>
-            {/* Desktop */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-sm min-w-[700px]">
-                <thead>
-                  <tr className="border-b border-[var(--border-light)] bg-[var(--bg-inset)]">
-                    <th className="text-left py-2.5 px-4 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Date</th>
-                    <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Type</th>
-                    <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">{tab === 'mf' ? 'Fund' : 'Stock'}</th>
-                    <th className="text-left py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Portfolio</th>
-                    <th className="text-right py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">{tab === 'mf' ? 'Units' : 'Qty'}</th>
-                    <th className="text-right py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">{tab === 'mf' ? 'NAV' : 'Price'}</th>
-                    <th className="text-right py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Amount</th>
-                    <th className="text-right py-2.5 px-3 text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">P&L</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {txns.map((t) => {
-                    const gl = t.gainLoss || t.realizedPL || 0
-                    return (
-                      <tr key={t.transactionId} className="border-b border-[var(--border-light)] last:border-0 hover:bg-[var(--bg-hover)] transition-colors">
-                        <td className="py-2.5 px-4 text-xs text-[var(--text-muted)] tabular-nums">{t.date}</td>
-                        <td className="py-2.5 px-3">
-                          <div className="flex items-center gap-1">
-                            <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${typeBadge[t.type] || ''}`}>{t.type}</span>
-                            {t.transactionType && (
-                              <span className={`text-xs font-semibold px-1 py-0.5 rounded ${subBadge[t.transactionType] || ''}`}>{t.transactionType}</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3">
-                          {t.fundName ? (
-                            <>
-                              <p className="text-xs font-medium text-[var(--text-primary)] truncate max-w-[180px]">{splitFundName(t.fundName).main}</p>
-                              {splitFundName(t.fundName).plan && <p className="text-xs text-[var(--text-dim)]">{splitFundName(t.fundName).plan}</p>}
-                            </>
-                          ) : (
-                            <p className="text-xs font-medium text-[var(--text-primary)] truncate max-w-[180px]">{t.companyName}</p>
-                          )}
-                          <p className="text-xs text-[var(--text-dim)]">{t.fundCode || t.symbol}</p>
-                        </td>
-                        <td className="py-2.5 px-3 text-xs text-[var(--text-muted)]">{t.portfolioName || ''}</td>
-                        <td className="py-2.5 px-3 text-right text-xs text-[var(--text-muted)] tabular-nums">
-                          {(t.units || t.quantity || 0).toFixed(tab === 'mf' ? 2 : 0)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right text-xs text-[var(--text-muted)] tabular-nums">
-                          {formatINR(t.price || t.pricePerShare || 0)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right text-xs font-semibold text-[var(--text-primary)] tabular-nums">
-                          {formatINR(t.totalAmount || 0)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          {gl !== 0 ? (
-                            <span className={`text-xs font-semibold tabular-nums ${gl >= 0 ? 'text-emerald-400' : 'text-[var(--accent-rose)]'}`}>
-                              {gl >= 0 ? '+' : ''}{formatINR(Math.abs(gl))}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-[var(--text-dim)]">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile */}
-            <div className="sm:hidden divide-y divide-[var(--row-divider)]">
-              {txns.map((t) => {
-                const gl = t.gainLoss || t.realizedPL || 0
-                return (
-                  <div key={t.transactionId} className="px-4 py-3">
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex-1 min-w-0 mr-2">
-                        {t.fundName ? (
-                          <>
-                            <p className="text-sm font-medium text-[var(--text-primary)] truncate">{splitFundName(t.fundName).main}</p>
-                            {splitFundName(t.fundName).plan && <p className="text-xs text-[var(--text-dim)]">{splitFundName(t.fundName).plan}</p>}
-                          </>
-                        ) : (
-                          <p className="text-sm font-medium text-[var(--text-primary)] truncate">{t.companyName}</p>
-                        )}
-                      </div>
-                      <span className={`text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 ${typeBadge[t.type] || ''}`}>{t.type}</span>
-                    </div>
-                    <p className="text-xs text-[var(--text-muted)]">{t.date} · {t.portfolioName}</p>
-                    <div className="flex items-center justify-between mt-1.5">
-                      <span className="text-xs text-[var(--text-dim)]">{(t.units || t.quantity || 0).toFixed(tab === 'mf' ? 2 : 0)} @ {formatINR(t.price || t.pricePerShare || 0)}</span>
-                      <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums">{formatINR(t.totalAmount || 0)}</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </>
-        )}
+          {!shown.length ? <div className="mf-card oi-none"><LayoutGrid size={30} /><b>Tick what the report should show</b><span>Under Include: the net worth statement, investments, loans and more.</span></div>
+            : shown.map(([k, l, I]) => { const Part = VIEW[k]; return <section key={k} className="rp-sec" aria-label={l}><Part r={r} f={f} set={set} mf={mf} stocks={stocks} txns={txns} full={k === 'list'} title={l} I={I} phone={phone} mv={mv} /></section> })}
+        </div>
       </div>
+      {phone && <Sheet open={sheet} onClose={() => setSheet(false)} title="What the report shows" footer={<div className="mf-page mf-sheet rp" style={{ paddingBottom: 0 }}><button type="button" className="mf-btn pri w-full justify-center" style={{ height: 46 }} onClick={() => setSheet(false)}>Show the report</button></div>}><div className="mf-page mf-sheet rp">{panel}</div></Sheet>}
     </div>
   )
 }
-

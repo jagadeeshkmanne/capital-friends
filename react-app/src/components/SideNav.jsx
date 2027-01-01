@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import {
   Home, PieChart, CandlestickChart, Layers, LayoutGrid, Target, Bell, ClipboardCheck, Users, HandCoins, Banknote, ShieldCheck,
-  CreditCard, Settings, MessageSquareText, TrendingUp, CalendarCheck, BookUser, LineChart, FlaskConical, Compass, Inbox, ChevronDown, Wrench, ShieldPlus, ArrowLeftRight,
+  CreditCard, FileChartColumn, Settings, MessageSquareText, TrendingUp, CalendarCheck, BookUser, LineChart, FlaskConical, Compass, Inbox, ChevronDown, Wrench, ShieldPlus, ArrowLeftRight,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { openFeedback } from './FeedbackForm'
@@ -37,6 +37,7 @@ const GROUPS = [
     ['/accounts/insurance', 'Insurance', ShieldCheck, '#22d3ee'], ['/accounts/loans', 'Loans', CreditCard, '#fb7185'], ['/accounts/budget', 'Income & expenses', HandCoins, '#fbbf24'],
     ['/accounts/safety', 'Safety plan', ShieldPlus, '#34d399']] },
 ]
+export const REPORTS = ['/reports', 'Reports', FileChartColumn, '#5fe0bd']   // under Home: it covers the family, the investments and the loans
 export { GROUPS as NAV_GROUPS }   // the phone's Menu page lists the same groups
 export const ADMIN_PAGES = [['/admin/paper', 'Stock rule', LineChart, '#a3e635'], ['/admin/fund-rule', 'Fund rule', FlaskConical, '#38bdf8'], ['/admin/found-us', 'Found us', Compass, '#34d399'], ['/admin/feedback', 'Feedback page', Inbox, '#a78bfa'], ['/admin/users', 'Users', Users, '#f472b6']]
 export const RESEARCH_PAGES = ADMIN_PAGES.slice(0, 2)   // research viewers: the two rule pages only
@@ -99,6 +100,7 @@ export default function SideNav() {
       </Link>
       <nav ref={navRef} className="sm-nav" data-up={more.up || undefined} data-down={more.down || undefined}>
         {row(['/dashboard', 'Home', Home])}
+        {row(REPORTS)}
         {WEB_GROUPS.map((g) => (
           <div key={g.key} className="sm-grp">
             <p className="sm-h">{g.title}</p>

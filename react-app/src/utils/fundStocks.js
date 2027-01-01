@@ -71,6 +71,9 @@ async function master() {
   return capList
 }
 
+/** AMFI's size for shares held directly, by the company's name: Map('hdfc bank' -> 'Large') */
+export const loadStockCaps = async () => new Map([...(await master()).values()].filter((x) => /^(Large|Mid|Small)$/.test(x.cap)).map((x) => [cleanStock(x.name).toLowerCase(), x.cap]))
+
 export async function loadFundStocks(codes) {
   const info = new Map()
   const ctx = { info, memo: new Map() }

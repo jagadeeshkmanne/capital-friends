@@ -11,40 +11,9 @@ import PageLoading from '../../components/PageLoading'
 import { useFamily } from '../../context/FamilyContext'
 import { splitFundName } from '../../data/familyData'
 import { buildFundsModel } from '../../utils/fundsDashboard'
+import { CLASS_COLOR, classesOf, splitsOf } from '../../utils/assetClasses'
 import { openPortfolios, isClosedPortfolio } from '../../utils/mfClosed'
 import { isBuyOpportunity, isStrongBuyOpportunity } from '../../utils/buyOpportunities'
-
-// Infer asset category from fund name (client-side fallback)
-function inferCategory(name) {
-  if (!name) return 'Other'
-  const n = name.toLowerCase()
-  if (n.includes('gold') || n.includes('silver') || n.includes('commodity')) return 'Commodity'
-  if (n.includes('liquid') || n.includes('money market') || n.includes('overnight')) return 'Liquid'
-  if (n.includes('gilt') || n.includes('government securities') || n.includes('constant maturity')) return 'Gilt'
-  if (n.includes('elss') || n.includes('tax saver')) return 'ELSS'
-  if (n.includes('debt') || n.includes('bond') || n.includes('income fund') || n.includes('corporate bond') ||
-      n.includes('banking & psu') || n.includes('short duration') || n.includes('medium duration') ||
-      n.includes('long duration') || n.includes('short term') || n.includes('medium term') ||
-      n.includes('floater') || n.includes('floating rate') || n.includes('credit') ||
-      n.includes('accrual') || n.includes('savings fund') || n.includes('ultra short')) return 'Debt'
-  if (n.includes('multi asset')) return 'Multi-Asset'
-  if (n.includes('hybrid') || n.includes('balanced') || n.includes('dynamic asset') ||
-      n.includes('arbitrage') || n.includes('retirement') ||
-      n.includes('children') || n.includes('pension')) return 'Hybrid'
-  if (n.includes('equity') || n.includes('flexi cap') || n.includes('large cap') || n.includes('mid cap') ||
-      n.includes('small cap') || n.includes('multi cap') || n.includes('focused') || n.includes('contra') ||
-      n.includes('value fund') || n.includes('thematic') || n.includes('sectoral') ||
-      n.includes('consumption') || n.includes('infrastructure') || n.includes('pharma') ||
-      n.includes('healthcare') || n.includes('technology') || n.includes('fmcg') ||
-      n.includes('mnc') || n.includes('opportunities fund') || n.includes('midcap') ||
-      n.includes('smallcap') || n.includes('largecap') || n.includes('large & mid')) return 'Equity'
-  if (n.includes('index') || n.includes('etf') || n.includes('nifty') || n.includes('sensex')) return 'Index'
-  if (n.includes('fund of fund') || n.includes('fof')) return 'Hybrid'
-  if (n.includes('aggressive') || n.includes('conservative')) return 'Hybrid'
-  return 'Other'
-}
-
-const ASSET_CLASS_HEX = { Equity: '#8b5cf6', Debt: '#60a5fa', Gold: '#fbbf24', Commodities: '#eab308', 'Real Estate': '#f97316', Hybrid: '#818cf8', Cash: '#94a3b8', Other: '#94a3b8' }
 
 const ALLOC_TYPE_COLORS = [
   '#f97316', '#8b5cf6', '#fbbf24', '#f59e0b', '#34d399', '#ec4899', '#60a5fa', '#3b82f6',
@@ -112,55 +81,13 @@ export default function Dashboard() {
     const totalAssets = mfCurrentValue + stkCurrentValue + otherCurrentValue
     const netWorth = totalAssets - totalLiabilities
 
-    // Asset class breakdown (Equity/Debt/Gold/Hybrid/etc.)
-    const allocMap = {}
-    if (assetAllocations) {
-      for (const a of assetAllocations) {
-        if (a.assetAllocation) allocMap[a.fundCode] = a.assetAllocation
-      }
-    }
-
-    const assetClasses = { Equity: 0, Debt: 0, Gold: 0, Hybrid: 0, Commodities: 0, 'Real Estate': 0, Cash: 0, Other: 0 }
-
-    activeMFHoldings.forEach((h) => {
-      const detailed = allocMap[h.schemeCode || h.fundCode]
-      if (detailed) {
-        for (const [cls, pct] of Object.entries(detailed)) {
-          if (cls in assetClasses) assetClasses[cls] += h.currentValue * (pct / 100)
-          else assetClasses.Other += h.currentValue * (pct / 100)
-        }
-      } else {
-        let cat = h.category
-        if (!cat || cat === 'Other') cat = inferCategory(h.fundName)
-        if (cat === 'Equity' || cat === 'ELSS' || cat === 'Index') assetClasses.Equity += h.currentValue
-        else if (cat === 'Debt' || cat === 'Gilt') assetClasses.Debt += h.currentValue
-        else if (cat === 'Liquid') assetClasses.Cash += h.currentValue
-        else if (cat === 'Commodity') assetClasses.Commodities += h.currentValue
-        else if (cat === 'Multi-Asset') {
-          assetClasses.Equity += h.currentValue * 0.50
-          assetClasses.Debt += h.currentValue * 0.30
-          assetClasses.Commodities += h.currentValue * 0.20
-        } else if (cat === 'Hybrid' || cat === 'FoF') {
-          assetClasses.Equity += h.currentValue * 0.65
-          assetClasses.Debt += h.currentValue * 0.35
-        } else assetClasses.Other += h.currentValue
-      }
-    })
-    assetClasses.Equity += stkCurrentValue
-    activeOther.forEach((inv) => {
-      const t = (inv.investmentType || '').toLowerCase()
-      if (t.includes('gold') || t.includes('sgb') || t.includes('sovereign gold')) assetClasses.Gold += inv.currentValue
-      else if (t.includes('silver') || t.includes('commodity')) assetClasses.Commodities += inv.currentValue
-      else if (t.includes('fd') || t.includes('fixed') || t.includes('bond') || t.includes('ppf') || t.includes('epf') || t.includes('nps') || t.includes('rd') || t.includes('nsc') || t.includes('ssy')) assetClasses.Debt += inv.currentValue
-      else if (t.includes('real estate') || t.includes('property')) assetClasses['Real Estate'] += inv.currentValue
-      else if (inv.investmentCategory === 'Equity' || /equity|esop|rsu|shares/.test(t)) assetClasses.Equity += inv.currentValue
-      else assetClasses.Other += inv.currentValue
-    })
+    // Asset class breakdown (Equity/Debt/Gold/Hybrid/etc.): the same sums as the reports
+    const assetClasses = classesOf({ funds: activeMFHoldings, stocks: stkCurrentValue, others: activeOther, splits: splitsOf(assetAllocations) })
 
     const assetClassList = Object.entries(assetClasses)
       .filter(([, val]) => val > 0)
       .sort(([, a], [, b]) => b - a)
-      .map(([cls, val]) => ({ name: cls, value: val, pct: totalAssets > 0 ? (val / totalAssets) * 100 : 0, fill: ASSET_CLASS_HEX[cls] || '#94a3b8' }))
+      .map(([cls, val]) => ({ name: cls, value: val, pct: totalAssets > 0 ? (val / totalAssets) * 100 : 0, fill: CLASS_COLOR[cls] || '#94a3b8' }))
 
     // Asset allocation by investment TYPE (for donut chart)
     const typeMap = {}

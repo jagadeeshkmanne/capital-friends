@@ -81,6 +81,6 @@ export function buildStocks({ portfolioData, highs = () => null, bench = null, n
     return { code, name: txns.find((t) => t.companyName)?.companyName || code, gl: booked(txns), last, txns }
   }).sort((a, b) => (b.last || 0) - (a.last || 0))
   const t = stockReturns(all.map((x) => x.h), allTx, now), cost = sum(ports, (q) => q.cost), realised = sum(ports, (q) => q.realised)
-  const tot = { value: sum(ports, (q) => q.value), cost, realised, moneyIn: cost - realised, xirr: t.total.xirr, cagr: t.total.cagr, why: why(t.total) }
+  const tot = { value: sum(ports, (q) => q.value), cost, realised, moneyIn: cost - realised, xirr: t.total.xirr, cagr: t.total.cagr, why: why(t.total), vs: groupVs(allTx, all, t.total.xirr, 'these stocks') }
   return { ports, stocks, sold, tot, undated: t.undated, txns: allTx, portBy: (id) => ports.find((q) => q.id === id) || null, stockBy: (code) => stocks.find((s) => s.code === code) || null }
 }

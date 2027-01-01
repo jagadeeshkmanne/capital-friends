@@ -300,3 +300,5 @@
 @container hmhome (max-width: 899.98px) { .hm-nc { grid-template-areas: 'r t' } .hm-nc .hm-ncw { display: none } }
 /* a phone: the income prompt after the tiles, so the tiles come first (the Income tile also says Add) */
 @container hmhome (max-width: 559.98px) { .hm-home > .hm-budget { order: 1 } .hm-home > .hm-asof { order: 2 } }
+/* under the holdings: add one, or the statement with a column for each person (Reports) */
+.hm-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 18px }
