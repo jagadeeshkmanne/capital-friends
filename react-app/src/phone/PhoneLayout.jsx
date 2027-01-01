@@ -151,7 +151,7 @@ export default function PhoneLayout() {
             <IonButtons slot="end">
               {bar?.right ? bar.right : (
                 <IonButton className="cf-icon-btn" onClick={() => navigate('/action-items')} aria-label={actions.length ? `Action items: ${actions.length}` : 'Action items'}>
-                  <span className="relative"><span key={unseen} className={`cf-bell${unseen ? ' ring' : ''}`}><Bell size={21} /></span>{actions.length > 0 && <IonBadge color="danger" className="cf-badge">{actions.length}</IonBadge>}</span>
+                  <span className="relative"><span key={unseen} className={`cf-bell${unseen ? ' rings' : ''}`}><Bell size={21} /></span>{actions.length > 0 && <IonBadge color="danger" className="cf-badge">{actions.length}</IonBadge>}</span>
                 </IonButton>
               )}
               <IonButton className="cf-icon-btn" onClick={() => setMe(true)} aria-label="You: viewing as, hide amounts, settings, sign out"><span className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center text-[13px] font-bold">{initial}</span></IonButton>

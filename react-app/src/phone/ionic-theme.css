@@ -262,7 +262,7 @@ body:has(.cf-phone) { background: var(--ion-background-color) !important; }
 .cf-chip[aria-selected="true"] { color: var(--ion-text-color); }
 .cf-chip[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--ion-color-primary); }
 .cf-top-tabs-wrap { background: var(--ion-toolbar-background) !important; }
-.cf-badge { position: absolute; top: -7px; right: -9px; font-size: 10px; min-width: 17px; height: 17px; line-height: 17px; padding: 0 4px; border-radius: 9px; }
+.cf-badge { position: absolute; top: -7px; right: -6px; font-size: 10px; min-width: 17px; height: 17px; line-height: 17px; padding: 0 4px; border-radius: 9px; }
 .cf-phone-content { --padding-bottom: 0; }
 .cf-phone-footer { background: var(--ion-tab-bar-background); }
 .cf-footer-actions { display: flex; gap: 12px; padding: 10px 16px; background: var(--ion-background-color); border-top: 1px solid var(--ion-border-color); }

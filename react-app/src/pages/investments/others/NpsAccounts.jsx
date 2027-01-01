@@ -1,5 +1,6 @@
 // NPS: one account with its split (equity, company bonds, government bonds), then Tier 1 and Tier 2, every scheme with its units,
 // today's price and value; and every scheme of the family in one list. Prices are NPS Trust's of the last working day.
+import { Link } from 'react-router-dom'
 import { ChevronRight, Plus } from 'lucide-react'
 import './epf.css'
 import { NPS_CLASS } from '../../../utils/nps'
@@ -37,7 +38,7 @@ export function NpsDetail({ r, mv, edit }) {
             </div>
           )
         })}</div>
-        <p className="np-f">{r.monthly > 0 && <>{inr(r.monthly)} goes in every month · </>}Price of {day(r.nps.on)}, from NPS Trust{!r.paid.length && <> · <button type="button" className="ep-ask" onClick={() => edit(r.i)}>Add your past payments</button> to see the yearly return</>}</p>
+        <p className="np-f">{r.monthly > 0 && <>{inr(r.monthly)} goes in every month · </>}Price of {day(r.nps.on)}, from NPS Trust{!r.paid.length && <> · <Link className="ep-ask" to="/investments/import-nps">Import your NPS statement</Link> or <button type="button" className="ep-ask" onClick={() => edit(r.i)}>add your past payments</button> to see the yearly return</>}{r.short > 0 && <> · {inr(r.short)} of contributions are from years that are not here. <Link className="ep-ask" to="/investments/import-nps">Add those statements</Link> to see the yearly return</>}</p>
       </>) : (
         <button type="button" className="np-add" onClick={() => edit(r.i)}><Plus size={16} /><span><b>Add the schemes and units once</b><small>Then the value follows the daily NPS price by itself. They are on the NPS statement.</small></span></button>
       )}

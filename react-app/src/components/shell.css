@@ -62,15 +62,15 @@
 /* the bell (web and phone): when something has come that you have not seen on the Action Items page, it rings and
    glows like a torch three times, then stays still with its red count. Never a non-stop flash. */
 .cf-bell { position: relative; display: inline-grid; place-items: center }
-.cf-bell.ring::before { content: ""; position: absolute; inset: -9px; border-radius: 999px; pointer-events: none; opacity: 0;
+.cf-bell.rings::before { content: ""; position: absolute; inset: -9px; border-radius: 999px; pointer-events: none; opacity: 0;
   background: radial-gradient(circle, rgba(251, 113, 133, .9) 0%, rgba(251, 113, 133, .42) 40%, transparent 70%); animation: cf-glow 1.2s ease-out 3 }
-.cf-bell.ring svg { transform-origin: 50% 12%; animation: cf-swing 1.2s ease-in-out 3 }
+.cf-bell.rings svg { transform-origin: 50% 12%; animation: cf-swing 1.2s ease-in-out 3 }
 @keyframes cf-glow { 0% { transform: scale(.5); opacity: 0 } 20% { opacity: 1 } 100% { transform: scale(2.1); opacity: 0 } }
 @keyframes cf-swing {
   0%, 100% { transform: rotate(0); color: #fb7185; filter: drop-shadow(0 0 5px rgba(251, 113, 133, .95)) }
   10% { transform: rotate(16deg) } 22% { transform: rotate(-14deg) } 34% { transform: rotate(10deg) } 46% { transform: rotate(-6deg) } 60% { transform: rotate(0) }
 }
-@media (prefers-reduced-motion: reduce) { .cf-bell.ring::before, .cf-bell.ring svg { animation: none } }
+@media (prefers-reduced-motion: reduce) { .cf-bell.rings::before, .cf-bell.rings svg { animation: none } }
 .tb-avatar { display: grid; place-items: center; width: 32px; height: 32px; margin-left: 4px; border: 0; border-radius: 999px; background: #8b5cf6; color: #fff; font-size: 13px; font-weight: 600 }
 
 /* pop-ups under the top bar */

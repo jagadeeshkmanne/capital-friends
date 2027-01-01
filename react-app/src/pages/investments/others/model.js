@@ -11,6 +11,7 @@ import { KINDS, kindOf } from '../../../utils/otherKinds'
 import { npsHolding } from '../../../utils/nps'
 import { savedEpf, epfReturn } from '../../../utils/epf/passbook'
 import { readPaid, paidSum, paidReturn } from '../../../utils/payments'
+import { npsShort } from '../../../utils/nps/statement'
 import { depositOn, isDepositType } from '../../../utils/deposits'
 import { ppfOn, isPpfType } from '../../../utils/ppf'
 
@@ -35,14 +36,14 @@ function row(i, { metals, loans, now, npsRows }) {
   const ppf = kind === 'ppf' && isPpfType(type) ? { ...ppfOn(i, now), dyn } : null, p = ppf?.ok ? ppf : null   // its balance worked out from its deposits
   const live = metalLiveValue(type, dyn, metals) || units, value = live > 0 ? live : p ? Math.round(p.value) : num(i.currentValue)
   const dep = kind === 'deposits' && isDepositType(type) ? depositOn(i, now) : null, self = !!dep?.ok && !dep.t.byHand && dep.started   // worked out from its terms
-  const epf = kind === 'epf' ? savedEpf(dyn) : null, paid = p ? p.t.paid : readPaid(dyn), put = p ? p.put || 0 : paid.length ? paidSum(paid) : num(i.investedAmount), invested = put > 1 ? put : value
+  const epf = kind === 'epf' ? savedEpf(dyn) : null, paid = p ? p.t.paid : readPaid(dyn), short = kind === 'nps' ? npsShort(dyn.npsSums, paid) : 0, put = p ? p.put || 0 : paid.length && !short ? paidSum(paid) : num(i.investedAmount), invested = put > 1 ? put : value   // short: contributions of years whose statement is not here
   const linked = String(i.linkedLiabilityId || '').split(',').map((x) => loans[x.trim()]).filter(Boolean)
   const official = OFFICIAL.find(([re]) => re.test(type))?.[1], matures = dateOf(p ? p.next : dyn.maturityDate)
   // a bond: what it pays a year, and what comes back at the end (its face value, whatever its price is today)
   const back = kind === 'bonds' ? num(dyn.faceValue) * num(dyn.units) : 0, income = kind === 'bonds' ? ((back || value) * num(dyn.interestRate)) / 100 : 0
   return {
     i, id: i.investmentId, kind, type, name: i.investmentName || type, who: i.familyMemberId || '', whoName: i.familyMemberName || '',
-    value, invested, profit: self ? dep.earned : p ? p.earned : value - invested, noCost: !(put > 1), live: live > 0 || self || !!p, dep, ppf, paid, xirr: p ? p.xirr : paid.length ? paidReturn(paid, value, now) : epf ? epfReturn([epf])?.rate ?? null : null,
+    value, invested, profit: self ? dep.earned : p ? p.earned : value - invested, noCost: !(put > 1), live: live > 0 || self || !!p, dep, ppf, paid, short, xirr: p ? p.xirr : short ? null : paid.length ? paidReturn(paid, value, now) : epf ? epfReturn([epf])?.rate ?? null : null,
     rate: p ? p.rate : num(dyn.interestRate) || (official ? OFFICIAL_RATES[official] : 0), rateOfficial: p ? !p.t.rates.length : !num(dyn.interestRate) && !!official,
     nps, epf, units: num(dyn.units), isin: String(dyn.isin || ''), payout: String(dyn.payout || ''), back, income,
     monthly: num(dyn.monthlyContribution), matures, days: matures ? daysTo(matures, now) : null,

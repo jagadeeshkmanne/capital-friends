@@ -82,7 +82,7 @@ export default function TopBar() {
       <GetHelpPill />
 
       <Link to="/action-items" className={`tb-ib${pathname === '/action-items' ? ' on' : ''}`} aria-label={actions.length ? `Action items: ${actions.length}` : 'Action items'}>
-        <span key={unseen} className={`cf-bell${unseen ? ' ring' : ''}`}><Bell size={19} /></span>{actions.length > 0 && <b>{actions.length}</b>}
+        <span key={unseen} className={`cf-bell${unseen ? ' rings' : ''}`}><Bell size={19} /></span>{actions.length > 0 && <b>{actions.length}</b>}
       </Link>
 
       <div className="tb-pop-at">

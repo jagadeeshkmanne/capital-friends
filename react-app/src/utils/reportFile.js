@@ -1,4 +1,4 @@
-// Tables (reportTables.js, spendTables.js) as a PDF or an Excel file, given to the person: a phone gets its share sheet, a laptop a download.
+// Tables (reportTables.js, spendTables.js) as a PDF or an Excel file, saved in the person's downloads (saveFile.js).
 // Returns the words to show, or '' when it was closed. The code that makes the file loads only now.
 import { saveFile } from './saveFile'
 

@@ -27,3 +27,7 @@
 .pp-2 small { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted) } .pp-2 b { display: block; margin-top: 4px; font-size: 17px; font-weight: 600; color: var(--text-primary) } .pp-2 em { font-style: normal; font-size: 13px; font-weight: 400; color: var(--text-muted) } .pp-2 p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary) } .pp-2 .amb { color: #fbbf24 }
 .pp-m { height: 6px; margin-top: 7px; border-radius: 3px; overflow: hidden; background: rgba(148, 163, 184, .16) } .pp-m i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #0ea5a0, #34d399) }
 .pp-w { margin: 0 16px 10px }
+/* the NPS statement: each tier's schemes, then its years */
+.nps-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; align-items: start }
+.ep-y.nt > div { grid-template-columns: minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 1.15fr) } .ep-y.nt b { white-space: normal } .ep-y.nt b i { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 3px } .ep-y.nt small { display: block; font-size: 11.5px; font-weight: 400; color: var(--text-muted) } .ep-y.nt b small { margin-left: 16px } .ep-y.nt small.down { color: #fb7185 }
+a.ep-ask { text-decoration: none } .ep-top b.ep-ok { color: #34d399 } [data-theme="light"] .ep-top b.ep-ok { color: #047857 }
