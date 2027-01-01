@@ -488,6 +488,7 @@ function installDailyTriggerForUser() {
  * This function ONLY syncs data — email is handled by a separate trigger.
  */
 function dailyUserSync() {
+  entry_();
   try {
     var email = Session.getEffectiveUser().getEmail();
     if (!email) {

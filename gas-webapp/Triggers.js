@@ -9,6 +9,7 @@
  * Sets spreadsheet context automatically before installing triggers.
  */
 function manualInstallTriggers() {
+  entry_();
   var email = Session.getEffectiveUser().getEmail();
   var userRecord = findUserByEmail(email);
   if (!userRecord) {
@@ -170,6 +171,7 @@ function removeEmailScheduleTrigger() {
  * Called automatically by time-based trigger
  */
 function sendScheduledDailyEmail() {
+  entry_();
   try {
     Logger.log('=== SCHEDULED EMAIL STARTED at ' + new Date().toLocaleTimeString('en-IN') + ' ===');
 

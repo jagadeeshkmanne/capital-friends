@@ -36,6 +36,7 @@ var WEBAPP_CONFIG = {
  * @returns {Object} - { success: boolean, data: any, error: string }
  */
 function apiRouter(request) {
+  entry_(); // who is asking comes from Google, below (UserRegistry.js)
   _inApiRequest = true; // Sheets API adapter batches all writes of this request
   try {
     // With Execution API, Session.getActiveUser() returns the calling user
@@ -166,6 +167,7 @@ function freshAfterWrite_(action) {
  * Handle GET requests (health check and trigger installation popup)
  */
 function doGet(e) {
+  entry_();
   // Trigger Installation Popup Handler (the only place triggers can be created: the Apps Script API cannot create them)
   if (e && e.parameter && e.parameter.action === 'installTriggers') {
     return installTriggersPage_(e.parameter.expected || '');
@@ -213,6 +215,7 @@ function doorHtml_(url, email, id) {
  * Route API action to the appropriate business logic function
  */
 function routeAction(action, params, userRecord) {
+  insideOnly_(); // userRecord is the caller's own only when it comes from apiRouter
   switch (action) {
 
     // ── Auth / User ──
@@ -1344,6 +1347,7 @@ function installTriggersPage_(expected) {
 
 // ── Research pages (fund rule, paper books): the admin plus an allow-list of emails kept in the script property RESEARCH_VIEWERS ──
 function researchViewers_() {
+  insideOnly_();
   var raw = PropertiesService.getScriptProperties().getProperty('RESEARCH_VIEWERS') || '';
   return raw.split(',').map(function (e) { return e.trim().toLowerCase(); }).filter(String);
 }

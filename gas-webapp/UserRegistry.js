@@ -18,6 +18,22 @@
  */
 
 // ============================================================================
+// WHO MAY USE IT
+// ============================================================================
+
+/**
+ * Google lets anyone who is signed in run a function of this script by its name. Functions that read or change other
+ * people's entries, or use the app's own keys, begin with insideOnly_(): they work only inside one of the app's entry
+ * points (a call of the app, a page of the script, a daily job). Those begin with entry_() and learn from Google who is
+ * asking. Every run starts anew with this closed.
+ */
+var _entry = false;
+function entry_() { _entry = true; }
+function insideOnly_() { if (!_entry) throw new Error('Not available'); }
+/** For the reports that the admin runs from the editor. */
+function adminOnly_() { if (Session.getActiveUser().getEmail() !== CONFIG.adminEmail) throw new Error('Not available'); }
+
+// ============================================================================
 // REGISTRY ACCESS (Script Properties)
 // ============================================================================
 
@@ -26,6 +42,7 @@
  * @returns {Object|null} User record or null
  */
 function findUserByEmail(email) {
+  insideOnly_();
   var props = PropertiesService.getScriptProperties();
   var data = props.getProperty('user:' + email.toLowerCase());
   if (!data) return null;
@@ -39,6 +56,7 @@ function findUserByEmail(email) {
  * Save a user record to Script Properties
  */
 function saveUserRecord(email, record) {
+  insideOnly_();
   var props = PropertiesService.getScriptProperties();
   // Don't store email inside the value (it's the key)
   var toSave = {
@@ -67,6 +85,7 @@ function saveUserRecord(email, record) {
  * Lock must NOT be held when this is called — createAllSheets() is slow (minutes).
  */
 function createNewUser(email, name) {
+  insideOnly_();
   email = email.toLowerCase();
 
   var spreadsheet = createUserSpreadsheet_('Capital Friends - ' + name);
@@ -105,6 +124,7 @@ function createNewUser(email, name) {
 }
 
 function getOrCreateUser(email, name) {
+  insideOnly_();
   email = email.toLowerCase();
 
   // Fast path: check without lock first (existing users — majority of calls)
@@ -226,6 +246,7 @@ function getOrCreateUser(email, name) {
  * Only owners can invite.
  */
 function inviteToFamily(ownerRecord, memberEmail, memberName) {
+  insideOnly_();
   if (!memberEmail) {
     throw new Error('Email is required to invite a family member.');
   }
@@ -272,6 +293,7 @@ function inviteToFamily(ownerRecord, memberEmail, memberName) {
  * Only owners can remove members.
  */
 function removeFromFamily(ownerRecord, memberEmail) {
+  insideOnly_();
   if (!memberEmail) {
     throw new Error('Email is required.');
   }
@@ -312,6 +334,7 @@ function removeFromFamily(ownerRecord, memberEmail) {
  * Get all members sharing a spreadsheet
  */
 function getSharedMembers(spreadsheetId) {
+  insideOnly_();
   var props = PropertiesService.getScriptProperties();
   var all = props.getProperties();
   var members = [];

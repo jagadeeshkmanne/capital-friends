@@ -68,6 +68,7 @@ function checkinDone_(params, userRecord) {
 
 /** POST to the master DB admin endpoint (AppStats.js has the URL); returns its data or throws. */
 function feedbackMaster_(payload) {
+  insideOnly_();
   var secret = PropertiesService.getScriptProperties().getProperty('MASTER_DB_ADMIN_SECRET');
   if (!secret) throw new Error('Feedback is not set up yet');
   payload.secret = secret;

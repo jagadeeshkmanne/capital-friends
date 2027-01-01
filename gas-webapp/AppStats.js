@@ -49,6 +49,7 @@ function publishAppStats_(force) {
 
 /** Run from the editor to send the numbers right away. */
 function publishAppStatsNow() {
+  adminOnly_();
   var r = publishAppStats_(true);
   Logger.log(JSON.stringify(r));
   return r;
@@ -56,6 +57,7 @@ function publishAppStatsNow() {
 
 /** Admin page: the private paper-trading book kept by the master DB (needs MASTER_DB_ADMIN_SECRET). */
 function getPaperBook_() {
+  insideOnly_();
   var secret = PropertiesService.getScriptProperties().getProperty('MASTER_DB_ADMIN_SECRET');
   if (!secret) throw new Error('MASTER_DB_ADMIN_SECRET is not set');
   var res = UrlFetchApp.fetch(APPSTATS_MASTER_URL_, {
@@ -99,6 +101,7 @@ function getPaperLive_(symbols) {
  * the day they joined and the last time they signed in, newest first. Only the admin gets it (WebApp.js).
  */
 function usersAdmin_() {
+  insideOnly_();
   var all = PropertiesService.getScriptProperties().getProperties();
   var users = [], fam = {};
   Object.keys(all).forEach(function (k) {

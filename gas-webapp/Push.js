@@ -33,6 +33,7 @@ function pushRandom_(n) {
 
 /** the app's key pair { pub, priv }, made the first time */
 function pushKeys_() {
+  insideOnly_();
   var P = PropertiesService.getScriptProperties(), v = P.getProperty('PUSH_KEYS');
   if (v) return JSON.parse(v);
   var lock = LockService.getScriptLock(); lock.waitLock(15000);   // two people at the same moment: one pair

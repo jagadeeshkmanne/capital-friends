@@ -18,6 +18,7 @@
  * within their advance notice window (not past due date).
  */
 function checkAndSendReminders() {
+  entry_();
   try {
     Logger.log('=== REMINDER CHECK STARTED at ' + new Date().toLocaleTimeString('en-IN') + ' ===');
 

@@ -86,6 +86,7 @@ function sendFeedback_(params, userRecord) {
 
 /** Where families came from: counts per answer and the details they wrote (newest first). */
 function foundUsStats_() {
+  insideOnly_();
   var all = PropertiesService.getScriptProperties().getProperties();
   var counts = {}, list = [], total = 0;
   // who belongs to which family sheet (from the user registry), owner first
@@ -116,6 +117,7 @@ function foundUsStats_() {
 
 /** Run from the editor to see the same numbers as the admin page (/admin/found-us). */
 function foundUsReport() {
+  adminOnly_(); entry_();
   var out = foundUsStats_();
   Logger.log(JSON.stringify(out, null, 2));
   return out;
