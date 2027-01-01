@@ -1,10 +1,10 @@
-// Reports: pick what to show, whose money and which investments, and it is one report on the page: the net worth statement,
-// investments, allocation, market cap, performance, loans, insurance, transactions. PDF and Excel give the same report as
-// a file. The filter is a panel that floats over the left side (from the bottom on a phone) and stays until it is closed, so the
+// Reports: one report of what the family has, each thing once: net worth and allocation at the top, the net worth statement, the
+// investments, loans, insurance, and, when ticked, the spending and the transactions. At first it is everyone and every investment; the
+// filter narrows it. PDF and Excel give the same report as a file. The filter is a panel that floats over the left side (from the bottom on a phone) and stays until it is closed, so the
 // report has the whole width; the bar with its button stays in view while the page scrolls. The figures come from utils/report.js; the filters and the parts are in reports/.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { FileSpreadsheet, FileText, LayoutGrid, SlidersHorizontal } from 'lucide-react'
+import { FileSpreadsheet, FileText, LayoutGrid, SlidersHorizontal, Users } from 'lucide-react'
 import './investments/mf/mf.css'
 import './investments/others/others.css'
 import './reports/reports.css'
@@ -28,18 +28,19 @@ import { useFmt } from './investments/mf/ui'
 import { useFundExtras } from './investments/mf/useFundExtras'
 import { BENCH_IDS, buildStocks } from './investments/stocks/model'
 import { buildOthers } from './investments/others/model'
-import { EMPTY, Filters, MORE, PARTS, Tags, finerOf, keepReport, savedReport } from './reports/filters'
+import { EMPTY, Filters, MORE, PARTS, Tags, keepReport, savedReport, tagsOf } from './reports/filters'
+import { NONE } from '../utils/ticks'
 import LeftPanel from './reports/LeftPanel'
-import { Allocation, Insurance, Investments, Loans, MarketCap, NetWorth, Performance, Transactions } from './reports/parts'
+import { ByType, Details, NetWorth, Summary, Transactions } from './reports/parts'
 import { Spending } from './reports/SpendPart'
 import useSpending from '../hooks/useSpending'
 import { reportFile } from '../utils/reportFile'
 import { catOf, quickRanges, rangeName, spanOf, withCardBills } from '../utils/spending'
 import { MOST, spendHead, spendTables } from '../utils/spendTables'
 
-const VIEW = { net: NetWorth, sum: Investments, list: Investments, alloc: Allocation, caps: MarketCap, perf: Performance, loans: Loans, cover: Insurance, spend: Spending, txns: Transactions }
+const DETAIL = ['inv', 'loans', 'cover'], VIEW = { top: Summary, net: NetWorth, types: ByType, details: Details, spend: Spending, txns: Transactions }
 const first = (n) => String(n || '').trim().split(/\s+/)[0] || 'Member'
-const NO = [], planOf = (p) => (/^direct/i.test(p.tag) ? 'Direct' : 'Regular')
+const NO = [], ALONE = ['loans', 'cover', 'spend'], planOf = (p) => (/^direct/i.test(p.tag) ? 'Direct' : 'Regular')
 
 export default function ReportsPage() {
   const d = useData(), { selectedMember, familyMembers } = useFamily(), { mv, masked } = useMask(), { inr } = useFmt(), phone = useIsPhone(), { showToast } = useToast()
@@ -52,12 +53,12 @@ export default function ReportsPage() {
   const seen = useRef(selectedMember)
   useEffect(() => { if (seen.current !== selectedMember) { seen.current = selectedMember; setF((o) => ({ ...o, who: selectedMember === 'all' ? [] : [selectedMember] })) } }, [selectedMember])
 
-  const ids = familyMembers.map((m) => m.memberId), whoKey = f.who.filter((x) => ids.includes(x)).sort().join(',')
+  const ids = familyMembers.map((m) => m.memberId), noWho = f.who[0] === NONE, noSrc = !!f.src[NONE], known = f.who.filter((x) => ids.includes(x)), whoKey = known.length === ids.length ? '' : known.sort().join(',')
   const pick = useMemo(() => (whoKey ? whoKey.split(',') : null), [whoKey]), want = useMemo(() => (id) => !pick || pick.includes(id), [pick])
   const rows = useMemo(() => buildOthers({ list: otherInvList, liabilities: liabilityList }).rows, [otherInvList, liabilityList])
   const mfP = mfPortfolios || NO, mfH = mfHoldings || NO, stP = stockPortfolios || NO, stH = stockHoldings || NO
   const facets = useMemo(() => facetsOf({ mfPortfolios: mfP, mfHoldings: mfH, stockPortfolios: stP, stockHoldings: stH, rows, want }), [mfP, mfH, stP, stH, rows, want])
-  const src = useMemo(() => Object.fromEntries(Object.entries(f.src).map(([k, v]) => { const c = facets.find((x) => x.key === k); return [k, !c ? null : v === 1 ? 1 : v.filter((id) => c.items.some((x) => x.id === id))] }).filter(([, v]) => v === 1 || v?.length)), [f.src, facets])
+  const src = useMemo(() => (f.src[NONE] ? { [NONE]: 1 } : Object.fromEntries(Object.entries(f.src).map(([k, v]) => { const c = facets.find((x) => x.key === k); return [k, !c ? null : v === 1 ? 1 : v.filter((id) => c.items.some((x) => x.id === id))] }).filter(([, v]) => v === 1 || v?.length))), [f.src, facets])
   const people = useMemo(() => { const has = facetsOf({ mfPortfolios: mfP, mfHoldings: mfH, stockPortfolios: stP, stockHoldings: stH, rows }).flatMap((c) => c.items); return familyMembers.map((m) => ({ id: m.memberId, name: m.memberName, first: first(m.memberName), value: has.filter((x) => x.who === m.memberId).reduce((s, x) => s + x.value, 0) })) }, [familyMembers, mfP, mfH, stP, stH, rows])
 
   // these people's portfolios, worked out as their own pages do it
@@ -99,35 +100,38 @@ export default function ReportsPage() {
   }, [mf0, typeOf, broadOf, houseOf, stP, stH, want, src, stockCaps, capOf, sectorOf, facets, rows, liabilityList, insurancePolicies, pick, allTxns]), years = useMemo(() => [...new Set(allTxns.map((t) => t.fy))], [allTxns])
 
   // the spending, only when it is ticked: the same tables as its own page makes
-  const spendOn = f.parts.includes('spend'), SP = useSpending(spendOn), { list: spendRaw, accounts: spendAcc, ready: spendReady } = SP, [now] = useState(() => new Date())
+  // (the list is asked for anyway: without one there is no Spending to tick)
+  const spendOn = f.parts.includes('spend'), SP = useSpending(), { list: spendRaw, accounts: spendAcc, ready: spendReady } = SP, [now] = useState(() => new Date())
   const spend = useMemo(() => {
     if (!spendOn || !spendReady || !spendRaw.length) return null
     const list = withCardBills(spendRaw, spendAcc), quick = quickRanges(list, now), r0 = f.spendIn?.from !== undefined ? f.spendIn : quick.find((q) => q.key === 'm6'), dates = { from: r0.from, to: r0.to }, who = pick || [], sf = { ...dates, who, cats: sub.spendCat || [], accs: [], min: 0 }, each = sub.spendEach || []
     const r2 = spendTables({ list, f: sf, people, now, want: ['cats', 'months', 'in', ...(each.includes('names') ? ['names'] : []), 'who', ...(each.includes('accs') ? ['accs'] : []), ...(each.includes('all') ? ['all'] : [])] }), sums = new Map(); for (const e of list) if ((!dates.from || e.date >= dates.from) && (!dates.to || e.date <= dates.to) && (!who.length || who.includes(e.who)) && catOf(e.cat).is === 'out') sums.set(e.cat, (sums.get(e.cat) || 0) - e.amount)
-    return { top: spendHead({ v: r2.v, f: sf, people }).top, ...r2, f: sf, name: rangeName(dates), when: { ...dates, quick, last: spanOf(list).last }, cats: [...sums].map(([id, value]) => ({ id, name: catOf(id).name, value })).sort((a, b) => b.value - a.value) }
+    return { list, top: spendHead({ v: r2.v, f: sf, people, list }).top, ...r2, f: sf, name: rangeName(dates), when: { ...dates, quick, last: spanOf(list).last }, cats: [...sums].map(([id, value]) => ({ id, name: catOf(id).name, value })).sort((a, b) => b.value - a.value) }
   }, [spendOn, spendReady, spendRaw, spendAcc, f.spendIn, sub.spendCat, sub.spendEach, pick, people, now])
 
   const names = pick ? people.filter((p) => pick.includes(p.id)).map((p) => mv(p.first, 'name')).join(', ') : 'Everyone'
   useEffect(() => { setPhoneBar({ subtitle: names }); return () => setPhoneBar(null) }, [names])
   if (!mfHoldings || !stockHoldings || otherInvList === null) return <PageLoading title="Loading reports" cards={5} />
-  const shown = PARTS.filter(([k]) => f.parts.includes(k)), n = f.who.length + Object.values(src).reduce((s, v) => s + (v === 1 ? 1 : v.length), 0) + finerOf(sub).reduce((s, [, v]) => s + v.length, 0), finer = { ...subs, ...r.picks, spendCat: spend?.cats || NO }
+  const has = (k) => ({ loans: (liabilityList || NO).some((l) => l.status === 'Active'), cover: (insurancePolicies || NO).some((p) => (p.status || 'Active') === 'Active'), spend: spendRaw.length > 0 || (spendOn && !spendReady), txns: (mfTransactions || NO).length + (stockTransactions || NO).length > 0 })[k] ?? true
+  const ticked = PARTS.filter(([k]) => f.parts.includes(k) && has(k)), shown = noWho ? NO : noSrc ? ticked.filter(([k]) => ALONE.includes(k)) : ticked, finer = { ...subs, ...r.picks, spendCat: spend?.cats || NO }
+  const f2 = { ...f, src, who: noWho ? [NONE] : pick || [] }, tags = tagsOf({ f: f2, set, people, facets, subs: finer, mv }), n = tags.length
   // the same report as a file: what is ticked, for the people and investments picked
   const make = async (kind) => {
     if (busy) return
     setBusy(kind)
     try {
-      const order = shown.map(([k]) => k), tables = order.flatMap((k) => (k === 'spend' ? (spend?.tables || NO).filter((t) => kind === 'xlsx' || t.key !== 'sp-all' || t.rows.length <= MOST) : reportTables({ r, parts: [k], f, mf, stocks, txns }))), T = r.statement.totals
-      const of = people.filter((p) => pick?.includes(p.id)).map((p) => p.first), some = facets.flatMap((c) => (src[c.key] === 1 ? [c.name] : Array.isArray(src[c.key]) ? c.items.filter((i) => src[c.key].includes(i.id)).map((i) => i.name) : []))
+      const has2 = (k) => shown.some(([x]) => x === k), want = Object.fromEntries(DETAIL.map((k) => [k, has2(k)])), pdf = kind === 'pdf', order = pdf ? [...new Set(shown.map(([k]) => (DETAIL.includes(k) ? 'details' : k)))] : shown.map(([k]) => k), tables = order.flatMap((k) => (k === 'spend' ? (spend?.tables || NO).filter((t) => kind === 'xlsx' || t.key !== 'sp-all' || t.rows.length <= MOST) : reportTables({ r, parts: [k], f, mf, stocks, txns, want, flat: !pdf }))), T = r.statement.totals
+      const of = people.filter((p) => pick?.includes(p.id)).map((p) => p.first), some = tagsOf({ f: f2, people, facets, subs: finer }).filter((t) => !t.who).map((t) => t.text)
       const only = order.length === 1 && order[0] === 'spend' && spend, day = `${now.getDate()} ${now.toLocaleString('en', { month: 'short' })} ${now.getFullYear()}`
-      const about = only ? spendHead({ v: spend.v, f: spend.f, people }) : {
-        head: { title: order.length === 1 ? tables[0]?.title || shown[0][1] : pick?.length === 1 ? `${people.find((p) => p.id === pick[0])?.name || ''}: financial report` : 'Family financial report', who: of.length ? of.join(', ') : 'Everyone', what: [some.length ? some.join(', ') : 'All investments', ...['kind', 'type', 'plan', 'house', 'cap', 'sector'].flatMap((k) => subs[k].filter((i) => sub[k]?.includes(i.id)).map((i) => i.name))].join(', ') },
-        top: r.some ? [['Value', T.assets.total]] : [['Net worth', T.net.total], ...(T.loans.total ? [['Assets', T.assets.total], ['Loans', T.loans.total, 'red']] : [])], mix: [...r.statement.assets].sort((a, b) => b.total - a.total).map((l) => ({ name: l.name, color: l.color, value: l.total })),
+      const about = only ? spendHead({ v: spend.v, f: spend.f, people, list: spend.list }) : {
+        head: { title: order.length === 1 ? tables[0]?.title || shown[0][1] : pick?.length === 1 ? `${people.find((p) => p.id === pick[0])?.name || ''}: financial report` : 'Family financial report', who: of.length ? of.join(', ') : 'Everyone', what: some.length ? some.join(', ') : 'All investments' },
+        top: [...(r.some ? [['Value', T.assets.total], ['Invested', r.total.invested]] : [['Net worth', T.net.total], ...(T.loans.total ? [['Assets', T.assets.total], ['Loans', T.loans.total, 'red']] : [])]), ...(r.total.profit ? [[`Profit${r.total.pct == null ? '' : ` ${r.total.pct < 0 ? '−' : '+'}${Math.abs(r.total.pct).toFixed(1)}%`}`, r.total.profit, 'sign']] : [])], mix: [...r.statement.assets].sort((a, b) => b.total - a.total).map((l) => ({ name: l.name, color: l.color, value: l.total })),
         file: `Capital Friends ${order.length === 1 ? shown[0][1] : 'report'}${of.length ? ` ${of.join(' ')}` : ''} ${day}`,
       }
       const say = await reportFile(kind, { ...about, tables, real: masked, now }); if (say) showToast(say)
     } catch (e) { if (e?.name !== 'AbortError') showToast(`The ${kind === 'pdf' ? 'PDF' : 'Excel file'} could not be made. Please try again.`, 'error') } finally { setBusy('') }
   }
-  const close = () => { setSheet(false); btn.current?.focus() }, panel = <Filters f={{ ...f, src }} set={set} people={people} facets={facets} subs={finer} years={years} mv={mv} inr={inr} spendWhen={spend?.when} />
+  const close = () => { setSheet(false); btn.current?.focus() }, panel = <Filters f={f2} set={set} people={people} facets={facets} subs={finer} years={years} has={has} mv={mv} inr={inr} spendWhen={spend?.when} />
   return (
     <div className="mf-page rp">
       <div>
@@ -135,12 +139,12 @@ export default function ReportsPage() {
           <div className="rp-stick">
           <div className="mf-card rp-bar">
             <button ref={btn} type="button" className="mf-btn rp-fb" aria-expanded={sheet} aria-haspopup="dialog" onClick={() => setSheet(!sheet)}><SlidersHorizontal size={16} />Filter{n > 0 && <em>{n}</em>}</button>
-            <Tags f={{ ...f, src }} set={set} people={people} facets={facets} subs={finer} mv={mv} />
+            <Tags tags={tags} set={set} />
             <div className="rp-dl"><button type="button" className="mf-btn pri" disabled={!shown.length || !!busy} onClick={() => make('pdf')}><FileText size={16} />{busy === 'pdf' ? 'Making…' : 'PDF'}</button><button type="button" className="mf-btn" disabled={!shown.length || !!busy} onClick={() => make('xlsx')}><FileSpreadsheet size={16} />{busy === 'xlsx' ? 'Making…' : 'Excel'}</button></div>
           </div>
           </div>
-          {!shown.length ? <div className="mf-card oi-none"><LayoutGrid size={30} /><b>Tick what the report should show</b><span>Under Include: the net worth statement, investments, loans and more.</span></div>
-            : shown.map(([k, l, I]) => { const Part = VIEW[k]; return <section key={k} className="rp-sec" aria-label={l}><Part r={r} f={f} set={set} mf={mf} stocks={stocks} txns={txns} S={SP} spend={spend} full={k === 'list'} title={l} I={I} phone={phone} mv={mv} /></section> })}
+          {(noWho || !ticked.length || (noSrc && shown.length < ticked.length)) && <div className="mf-card oi-none"><LayoutGrid size={30} />{noWho ? <><b>No one is ticked</b><span>Tick at least one person under Family.</span></> : !ticked.length ? <><b>Tick what the report should show</b><span>Under Include: the net worth statement, investments, loans and more.</span></> : <><b>No investment is ticked</b><span>Tick at least one under Investments.</span></>}</div>}
+          {[...new Map(shown.map((x) => (DETAIL.includes(x[0]) ? ['details', ['details', 'The details', Users]] : [x[0], x]))).values()].map(([k, l, I]) => { const Part = VIEW[k]; return <section key={k} className="rp-sec" aria-label={l}><Part r={r} f={f} set={set} mf={mf} stocks={stocks} txns={txns} S={SP} spend={spend} want={Object.fromEntries(DETAIL.map((x) => [x, shown.some(([y]) => y === x)]))} title={l} I={I} phone={phone} mv={mv} /></section> })}
         </div>
       </div>
       {!phone && sheet && <LeftPanel onClose={close}>{panel}</LeftPanel>}

@@ -1,6 +1,6 @@
 // Transactions, the same list on the Mutual Funds home, a portfolio, a fund and a closed portfolio.
 //   Newest first, grouped by month with the money that came in and went out that month.
-//   Funds you hold / All (funds you have sold are only under All), type pills with their counts, 30 at a time.
+//   Funds you hold / All (funds you have sold are only under All), the filter (dates, type, portfolio, fund …), 30 at a time.
 //   A sale and a buy of the same amount in one portfolio (same day, or a switch within 4 days) show as one move,
 //   each pointing to the other fund. Tap one for its details. Nothing to add: they come in with the CAMS import.
 import { useMemo, useState } from 'react'
@@ -11,7 +11,9 @@ import { splitHouse } from '../../../utils/fundLabel'
 import { parseD, isSell, MONTHS, DAY } from './model'
 import { Screen } from '../../../components/native'
 import { afterClose } from '../../../utils/backClose'
-import { useFmt, Tap, Pop, pc, FName } from './ui'
+import { useFmt, Tap, Pop, pc, FName, useUrlTab } from './ui'
+import { useListFilter } from '../filter/ListFilter'
+import { txnGroups } from '../filter/groups'
 
 const num = (v) => Number(v) || 0
 const SUB = (t) => String(t.transactionType || '').toUpperCase()
@@ -71,18 +73,18 @@ function labelOf(x) {
   return x.initial ? 'Opening' : 'Lump sum'
 }
 const chipOf = (x) => (x.move ? (x.sell ? 'O' : 'I') : x.k === 'D' ? 'L' : x.k)
-const TYPES = [['all', 'All'], ['S', 'SIP'], ['L', 'Lump sum'], ['R', 'Redeemed'], ['X', 'Switches & moves'], ['D', 'Dividends']]
-const typeOk = (x, ty) => ty === 'all' || (ty === 'X' ? !!x.move || x.k === 'I' || x.k === 'O' : !x.move && x.k === ty)
+const TYPES = [['S', 'SIP'], ['L', 'Lump sum'], ['R', 'Redeemed'], ['X', 'Switches & moves'], ['D', 'Dividends']]
+const typeOf = (x) => (x.move || x.k === 'I' || x.k === 'O' ? 'X' : x.k)
 
 /**
  * The list. scope: 'mf' (every portfolio), 'p' (one portfolio), 'f' (one fund), 'closed' (a closed portfolio).
  * items come from useTxns; pname(id) names a portfolio; ports: show the portfolio on each row of a fund in several;
  * openFund / openPort: { can(x), go(x) } to open those pages from the details; onDelete(id) for ones added by hand.
  */
-export function TxnList({ items, scope, pname, ports, openFund, openPort, onDelete }) {
+export function TxnList({ items, scope, pname, ports, openFund, openPort, onDelete, portBy = null, dn, mv }) {
   const { inr, rs } = useFmt()
   const [which, setWhich] = useState('held')
-  const [ty, setTy] = useState('all')
+  const [sp, setT] = useUrlTab()
   const [q, setQ] = useState('')
   const [n, setN] = useState(30)
   const [sel, setSel] = useState(null)
@@ -91,9 +93,9 @@ export function TxnList({ items, scope, pname, ports, openFund, openPort, onDele
   const heldOnly = seg && which === 'held' && nHeld > 0 && nHeld < items.length
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean)
   const textOf = (x) => `${x.name} ${x.t.fundName || ''} ${scope === 'mf' ? pname(x.pid) : ''}`.toLowerCase()
-  const pool = items.filter((x) => (!heldOnly || x.held) && terms.every((t) => textOf(x).includes(t)))
-  const list = pool.filter((x) => typeOk(x, ty)), shown = list.slice(0, n)
-  const types = TYPES.filter(([k]) => k === 'all' || k === ty || pool.some((x) => typeOk(x, k)))   // the picked one stays, even when empty
+  const pool = heldOnly ? items.filter((x) => x.held) : items
+  const filter = useListFilter({ items: pool, groups: txnGroups(pool, { kinds: TYPES, kindOf: typeOf, what: scope === 'f' ? null : ['Fund', (x) => x.code, (x) => x.base || x.name], portBy: scope === 'mf' || (scope === 'f' && ports) ? portBy : null, dn, mv }), sp, setT: (x) => { setT(x); setN(30) }, noun: ['transaction', 'transactions'] })
+  const list = pool.filter((x) => filter.keep(x) && terms.every((t) => textOf(x).includes(t))), shown = list.slice(0, n)
   const months = []
   shown.forEach((x) => { const k = `${MONTHS[x.d.getMonth()]} ${x.d.getFullYear()}`, last = months[months.length - 1]; if (last && last[0] === k) last[1].push(x); else months.push([k, [x]]) })
   const inOut = (xs) => {
@@ -113,23 +115,21 @@ export function TxnList({ items, scope, pname, ports, openFund, openPort, onDele
           <button type="button" role="tab" aria-selected={which === 'all'} className={which === 'all' ? 'on' : ''} onClick={() => { setWhich('all'); setN(30) }}>All · <span className="n">{items.length.toLocaleString('en-IN')}</span></button>
         </div>
       )}
-      {items.length > 30 && scope !== 'f' && (
-        <label className="mf-srch mf-txs">
-          <Search size={17} />
-          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setN(30) }} enterKeyHint="search" autoComplete="off" spellCheck={false}
-            placeholder={scope === 'mf' ? 'Search fund or portfolio' : 'Search fund'} aria-label="Search transactions" onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
-          {q && <button type="button" className="clr" onClick={() => setQ('')} aria-label="Clear search"><X size={15} /></button>}
-        </label>
-      )}
-      {types.length > 2 && (
-        <div className="mf-pills" role="tablist">
-          {types.map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={ty === k} className={ty === k ? 'on' : ''} onClick={() => { setTy(k); setN(30) }}>
-              {l} <span className="n">{pool.filter((x) => typeOk(x, k)).length.toLocaleString('en-IN')}</span>
-            </button>
-          ))}
+      {(filter.button || (items.length > 30 && scope !== 'f')) && (
+        <div className="mf-tools mf-txt">
+          {filter.button}
+          {items.length > 30 && scope !== 'f' ? (
+            <label className="mf-srch">
+              <Search size={17} />
+              <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setN(30) }} enterKeyHint="search" autoComplete="off" spellCheck={false}
+                placeholder={scope === 'mf' ? 'Search fund or portfolio' : 'Search fund'} aria-label="Search transactions" onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+              {q && <button type="button" className="clr" onClick={() => setQ('')} aria-label="Clear search"><X size={15} /></button>}
+            </label>
+          ) : <span className="mf-count">{pool.length.toLocaleString('en-IN')} transactions</span>}
         </div>
       )}
+      {filter.tags}{filter.panel}
+      {(filter.n > 0 || terms.length > 0) && list.length > 0 && <div className="mf-card mf-txsum n"><b>{list.length.toLocaleString('en-IN')} {list.length === 1 ? 'transaction' : 'transactions'}</b><span>{inOut(list)}</span></div>}
       {heldOnly && sold > 0 && <p className="mf-note" style={{ margin: '8px 4px 0' }}>Only funds you hold today. {sold === 1 ? 'The fund you sold is' : `The ${sold} funds you sold are`} under All.</p>}
       {months.map(([m, xs]) => (
         <div key={m} className="mf-sec">
@@ -160,7 +160,7 @@ export function TxnList({ items, scope, pname, ports, openFund, openPort, onDele
           </div>
         </div>
       ))}
-      {!list.length && <div className="mf-card mf-empty"><span>No transactions{terms.length ? ` match “${q}”` : ' of this type'}.</span>{terms.length > 0 && <button type="button" className="mf-btn" onClick={() => setQ('')}>Clear search</button>}</div>}
+      {!list.length && <div className="mf-card mf-empty"><span>No transactions {terms.length ? `match “${q}”` : 'fit what you picked'}.</span>{terms.length > 0 ? <button type="button" className="mf-btn" onClick={() => setQ('')}>Clear search</button> : filter.n > 0 && <button type="button" className="mf-btn" onClick={filter.clear}>Clear filter</button>}</div>}
       {list.length > 0 && (
         <div className="mf-txfoot">
           <span className="n">Showing {shown.length.toLocaleString('en-IN')} of {list.length.toLocaleString('en-IN')}</span>
@@ -216,7 +216,8 @@ function TxnDetail({ x, onClose, pname, openFund, openPort, onDelete, rs }) {
 /** The list wired to the Mutual Funds pages: names, opening a fund or a portfolio, deleting one added by hand */
 export function MFTxns({ raw, v, props, open, scope }) {
   const items = useTxns(raw, v)
-  const closedName = (id) => v.closed.find((p) => p.portfolioId === id)?.portfolioName
+  const shut = (id) => v.closed.find((p) => p.portfolioId === id), closedName = (id) => shut(id)?.portfolioName
+  const portOf = (id) => v.portBy(id) || (shut(id) ? { name: shut(id).portfolioName, owner: shut(id).ownerName, p: shut(id) } : null)
   const pname = (id) => props.dn(v.portBy(id)?.name || closedName(id) || '')
   const openFund = scope === 'f' ? null : {
     can: (x) => !!v.fundBy(x.code),
@@ -229,7 +230,7 @@ export function MFTxns({ raw, v, props, open, scope }) {
   }
   const openPort = { can: (x) => !!(v.portBy(x.pid) || closedName(x.pid)), go: (x) => open({ p: x.pid }) }
   const ports = scope === 'f' && new Set(items.map((x) => x.pid)).size > 1
-  return <TxnList items={items} scope={scope} pname={pname} ports={ports} openFund={openFund} openPort={openPort} onDelete={props.onDeleteTxn} />
+  return <TxnList items={items} scope={scope} pname={pname} ports={ports} openFund={openFund} openPort={openPort} onDelete={props.onDeleteTxn} portBy={portOf} dn={props.dn} mv={props.mv} />
 }
 
 /** A closed portfolio: everything in it is sold. What it booked, then its transactions. */

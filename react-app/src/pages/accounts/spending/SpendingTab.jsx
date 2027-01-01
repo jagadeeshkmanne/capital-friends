@@ -14,7 +14,7 @@ import { MOST, spendHead, spendTables } from '../../../utils/spendTables'
 import { pc, useFmt } from '../../investments/mf/ui'
 import LeftPanel from '../../reports/LeftPanel'
 import { CatIcon } from './CatIcon'
-import SpendFilter, { NONE, SpendTags } from './SpendFilter'
+import SpendFilter, { NONE, SpendTags, spendTags } from './SpendFilter'
 
 const monthly = (m) => ({ from: monthStart(m), to: monthEnd(m) }), MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], mon = (m) => MON[Number(m.slice(5, 7)) - 1]
 
@@ -34,16 +34,16 @@ function Spending({ S, member, people, plan, income, planTotal, phone, mv, added
   // a month, or a part of one: with the months before it, whole. More: month by month, only these days
   const few = !!f.from && inside.length === 1, bars = useMemo(() => { const l = few ? lastMonths(monthOf(f.to), 6) : f.from && f.to ? monthsOf(f.from, f.to) : monthsOf(span.first, span.last); return byMonth(list, l.slice(-24), few ? { ...f, from: '', to: '' } : f) }, [list, f, few, span])
   const planOf = f.who.length === 1 ? f.who[0] : 'all', vs = one && !narrow ? planVsReal(list, plan, now, planOf) : [], vsIn = one && !narrow ? incomeVsReal(list, income, now, planOf) : []
-  const line = one && !narrow && !f.who.length ? planTotal : 0, top = Math.max(1, line, ...bars.map((m) => m.spent)), change = v.last > 0 ? ((v.spent - v.last) / v.last) * 100 : null, go = (k) => set(stepRange(f, k)), canNext = !!f.to && f.to < (ms ? monthEnd(monthOf(span.last)) : span.last), canBack = !!f.from && f.from > (ms ? monthStart(monthOf(span.first)) : span.first), cat1 = f.cats.length === 1 ? catOf(f.cats[0]) : null, shops = by === 'shop' || !!cat1, parts = shops ? v.names.slice(0, 40) : v.cats
+  const line = one && !narrow && !f.who.length ? planTotal : 0, top = Math.max(1, line, ...bars.map((m) => m.spent)), change = v.last > 0 ? ((v.spent - v.last) / v.last) * 100 : null, go = (k) => set(stepRange(f, k)), canNext = !!f.to && f.to < (ms ? monthEnd(monthOf(span.last)) : span.last), canBack = !!f.from && f.from > (ms ? monthStart(monthOf(span.first)) : span.first), cat1 = f.cats.length === 1 && f.cats[0] !== '-' ? catOf(f.cats[0]) : null, shops = by === 'shop' || !!cat1, parts = shops ? v.names.slice(0, 40) : v.cats
   const find = q.trim().toLowerCase(), rows = v.rows.filter((e) => (kind === 'all' || (kind === 'one' ? e.one && spentOf(e) : kind === 'sort' ? e.cat === 'other' : !e.one && spentOf(e))) && (!find || `${e.name} ${e.text} ${e.note} ${catOf(e.cat).name} ${Math.abs(e.amount)}`.toLowerCase().includes(find))), shown = big ? [...rows].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)) : rows
-  const sum = spentIn(rows), came = rows.reduce((s, e) => s + inOf(e), 0), ones = v.rows.filter((e) => e.one && spentOf(e)).length, picks = f.cats.length + f.accs.length + f.who.length + (f.min ? 1 : 0), months = Math.max(1, bars.filter((m) => m.any).length), cardBills = v.cats.find((c) => c.key === 'cardbill'), many = !few
+  const sum = spentIn(rows), came = rows.reduce((s, e) => s + inOf(e), 0), ones = v.rows.filter((e) => e.one && spentOf(e)).length, tags = spendTags({ f, set, list, people, mv }), picks = tags.length, months = Math.max(1, bars.filter((m) => m.any).length), cardBills = v.cats.find((c) => c.key === 'cardbill'), many = !few
   const than = v.old ? `on ${v.old.to.slice(0, 4) === f.to.slice(0, 4) ? rangeName(v.old, true).replace(/ \d{4}$/, '') : rangeName(v.old, true)}` : ''
   const stats = [...(v.moneyIn || !narrow ? [['Money in', amt(v.moneyIn), 'up']] : []), ...(v.invested || !narrow ? [[v.invested < 0 ? 'Back from investments' : 'Invested', amt(Math.abs(v.invested))]] : []), ...(narrow ? [] : [[v.left < 0 ? 'Short' : 'Left', amt(Math.abs(v.left)), v.left < 0 ? 'down' : '']]), ...(many && months > 1 ? [['A month', amt(v.spent / months)]] : []), ...(narrow ? [['Entries', v.rows.length]] : [])]
   const close = () => { setOpen(false); btn.current?.focus() }, panel = <SpendFilter f={f} set={set} list={list} accounts={accounts} people={people} whole={S.whole} loaded={S.from} onAll={S.all} mv={mv} inr={inr} now={now} />
   // what the page shows now, as a file
   const make = async (kind) => {
     if (busy) return; setBusy(kind)
-    try { const r = spendTables({ list, f, people, plan, income, now, want: ['cats', 'months', 'in', 'plan', 'names', 'who', 'accs', ...(kind === 'xlsx' || v.rows.length <= MOST ? ['all'] : [])] }), say = await reportFile(kind, { ...spendHead({ v: r.v, f, people }), tables: r.tables, real: masked, now }); if (say) showToast(say) } catch (e) { if (e?.name !== 'AbortError') showToast(`The ${kind === 'pdf' ? 'PDF' : 'Excel file'} could not be made. Please try again.`, 'error') } finally { setBusy('') }
+    try { const r = spendTables({ list, f, people, plan, income, now, want: ['cats', 'months', 'in', 'plan', 'names', 'who', 'accs', ...(kind === 'xlsx' || v.rows.length <= MOST ? ['all'] : [])] }), say = await reportFile(kind, { ...spendHead({ v: r.v, f, people, list }), tables: r.tables, real: masked, now }); if (say) showToast(say) } catch (e) { if (e?.name !== 'AbortError') showToast(`The ${kind === 'pdf' ? 'PDF' : 'Excel file'} could not be made. Please try again.`, 'error') } finally { setBusy('') }
   }
   const Head = ({ m }) => { const l = rows.filter((e) => monthOf(e.date) === m); return <div className="sp-h n"><b>{monthName(m)}</b><span>{rs(spentIn(l))}</span></div> }
   return (
@@ -51,7 +51,7 @@ function Spending({ S, member, people, plan, income, planTotal, phone, mv, added
       <div className="rp-stick sp-stick"><div className="mf-card rp-bar">
         <button ref={btn} type="button" className="mf-btn rp-fb" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}><SlidersHorizontal size={16} />Filter{picks > 0 && <em>{picks}</em>}</button>
         <div className="sp-mo"><button type="button" onClick={() => go(-1)} disabled={!canBack} aria-label="The time before"><ChevronLeft size={18} /></button><button type="button" className="p" onClick={() => setOpen(true)} title="Pick other dates">{rangeName(f, phone)}</button><button type="button" onClick={() => go(1)} disabled={!canNext} aria-label="The time after"><ChevronRight size={18} /></button></div>
-        <SpendTags f={f} set={set} people={people} mv={mv} />
+        <SpendTags tags={tags} set={set} />
         {phone ? <button type="button" className="sp-dl" disabled={!!busy} onClick={() => setFiles(true)} aria-label="Download"><Download size={18} /></button> : <div className="rp-dl"><button type="button" className="mf-btn" disabled={!!busy || !v.rows.length} onClick={() => make('pdf')}><FileText size={16} />{busy === 'pdf' ? 'Making…' : 'PDF'}</button><button type="button" className="mf-btn" disabled={!!busy || !v.rows.length} onClick={() => make('xlsx')}><FileSpreadsheet size={16} />{busy === 'xlsx' ? 'Making…' : 'Excel'}</button></div>}
       </div></div>
       {added && <div className="sp-added" role="status"><CircleCheck size={17} /><span><b>{added.n} {added.n === 1 ? 'entry' : 'entries'} added</b>{added.there > 0 && ` · ${added.there} were here already`}</span>{added.imps?.length > 0 && <button type="button" onClick={onUndo}>Undo</button>}<button type="button" onClick={onSeen} aria-label="Close"><X size={16} /></button></div>}

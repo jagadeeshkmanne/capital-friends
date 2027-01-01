@@ -1,9 +1,10 @@
 // Stocks on phone and laptop: the same screens as Mutual Funds, picked from the URL (?p= a portfolio, ?p=…&s= a stock in it,
 // ?s= a stock over every portfolio, ?sold= one no longer held). StocksPage passes the data and the dialogs in.
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import '../mf/mf.css'
 import { useIndexes } from '../../../utils/benchmarks'
+import { cleanStock, loadStockCaps } from '../../../utils/fundStocks'
 import { buildStocks, BENCH_IDS } from './model'
 import { StocksHome, StockPortfolio, StockPage, StockSold } from './screens'
 
@@ -25,12 +26,16 @@ export default function Stocks(props) {
     if (from && !['p', 's', 'sold'].some((k) => from.get(k)) && (from.get('tab') || (many ? 'portfolios' : 'stocks')) === 'portfolios') return navigate(-1)
     setSp(many ? {} : { tab: 'portfolios' }, { replace: true })
   }
-  const all = { v, props, open, back }
+  // each company's size, for the filter: it comes a moment after the page, and is kept in this browser
+  const [caps, setCaps] = useState(null), any = v.stocks.length > 3
+  useEffect(() => { let on = true; if (any) loadStockCaps().then((m) => { if (on) setCaps(m) }).catch(() => { /* the filter has no sizes then */ }); return () => { on = false } }, [any])
+  const sizeOf = caps?.size ? (name) => caps.get(cleanStock(name).toLowerCase()) || 'Others' : null
+  const all = { v, props: { ...props, sizeOf }, open, back }
   const gone = sold ? v.sold.find((o) => o.code === sold) : null
   if (gone) return <StockSold key={'sd' + sold} o={gone} {...all} />
   const q = pid ? v.portBy(pid) : null
   const x = code ? (q ? q.pos.find((y) => y.code === code) : v.stockBy(code)) : null
   if (x) return <StockPage key={(pid || 'all') + code} x={x} {...all} />
   if (q) return <StockPortfolio key={pid} q={q} {...all} toList={toList} />
-  return <StocksHome v={v} props={props} open={open} />
+  return <StocksHome v={v} props={all.props} open={open} />
 }

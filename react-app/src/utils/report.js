@@ -31,7 +31,7 @@ export function buildReport({ members = [], pick = null, mf, closed = [], stocks
   const holdings = [
     ...ports.flatMap((q) => q.pos.map((x) => row({ id: `mf:${x.key}`, pid: q.id, cat: 'mf', name: x.base, tag: x.tag, sub: q.name, who: who(q.p.ownerId), value: x.value, invested: x.moneyIn, cost: x.cost, unr: x.value - x.cost, real: x.realised, xirr: x.xirr, cagr: x.cagr, vs: x.vs || null, units: x.units, price: x.nav, code: x.code }))),
     ...sports.flatMap((q) => q.pos.map((x) => row({ id: `st:${x.key}`, pid: q.id, cat: 'stocks', name: x.name, tag: '', sub: q.name, who: who(q.p.ownerId), value: x.value, invested: x.cost, cost: x.cost, real: x.realised, xirr: x.xirr, cagr: x.cagr, vs: x.vs || null, units: x.units, price: x.price, code: x.code }))),
-    ...oth.map((r) => row({ id: `o:${r.id}`, cat: r.kind, name: r.name, tag: r.type !== r.name ? r.type : '', sub: '', who: who(r.who), value: r.value, invested: r.invested, xirr: r.xirr ?? (r.dep?.t?.rate ? r.dep.t.rate / 100 : r.rate ? r.rate / 100 : null), noCost: r.noCost, matures: r.matures || null })),
+    ...oth.map((r) => row({ id: `o:${r.id}`, cat: r.kind, name: r.name, tag: r.type !== r.name ? r.type : '', sub: '', who: who(r.who), value: r.value, invested: r.invested, xirr: r.xirr ?? (r.dep?.t?.rate ? r.dep.t.rate / 100 : r.rate ? r.rate / 100 : null), noCost: r.noCost, matures: r.matures || null, rate: r.dep?.t?.rate || r.rate || null })),
   ].sort((a, b) => b.value - a.value)
   // profit already booked: funds sold inside a portfolio that is still open, and portfolios where everything is sold
   const booked = [...ports.map((q) => ({ id: `sold:${q.id}`, pid: q.id, cat: 'mf', name: 'Sold earlier', sub: q.name, who: who(q.p.ownerId), value: 0, invested: q.moneyIn - sum(q.pos, (x) => x.moneyIn) })).filter((x) => Math.abs(x.invested) >= 1).map((x) => ({ ...x, profit: -x.invested, real: -x.invested, sold: true })),
@@ -42,7 +42,7 @@ export function buildReport({ members = [], pick = null, mf, closed = [], stocks
     xirr: c.key === 'mf' ? mf?.tot?.xirr ?? null : c.key === 'stocks' ? stocks?.tot?.xirr ?? null : blend(rows), cagr: c.key === 'mf' ? mf?.tot?.cagr ?? null : c.key === 'stocks' ? stocks?.tot?.cagr ?? null : null } }).filter((c) => c.rows.length)
 
   // each portfolio of funds and of stocks: how it has done, with what was sold inside it
-  const portRows = [...ports.map((q) => ['mf', q]), ...sports.map((q) => ['stocks', q])].map(([cat, q]) => ({ id: q.id, cat, name: q.name, who: who(q.p.ownerId), ...totals(all.filter((r) => r.pid === q.id)), xirr: q.xirr ?? null, vs: q.vs?.xirr ?? null })).sort((a, b) => b.value - a.value)
+  const portRows = [...ports.map((q) => ['mf', q]), ...sports.map((q) => ['stocks', q])].map(([cat, q]) => ({ id: q.id, cat, name: q.name, platform: q.platform || q.p.platform || '', who: who(q.p.ownerId), ...totals(all.filter((r) => r.pid === q.id)), xirr: q.xirr ?? null, vs: q.vs?.xirr ?? null })).sort((a, b) => b.value - a.value)
 
   // what is owed
   const some = Object.keys(src).length > 0
@@ -88,7 +88,7 @@ export function buildReport({ members = [], pick = null, mf, closed = [], stocks
     capIn: held([['mf', 'Mutual funds'], ['stocks', 'Stocks']].map(([id, name]) => ({ id, name, value: sum(sized.filter((x) => x.cat === id), (x) => sum(Object.values(x.by), (v) => v)) }))) }
   const eqAll = sum(Object.values(caps), (o) => o.all), capRows = Object.entries(caps).filter(([, o]) => o.all > 0.5).map(([name, o]) => ({ name, value: o.all, pct: (o.all / eqAll) * 100, by: o }))
   const cover = policies.filter((p) => (p.status || 'Active') === 'Active' && (!pick || pick.some((id) => coversPerson(p, id))) && (!sub.cover || sub.cover.includes(p.policyType || 'Policy')) && (!sub.insurer || sub.insurer.includes(p.company || 'Other'))).map((p) => { const due = dueOf(p, now), end = endOf(p, now); return { id: p.policyId, p, type: p.policyType || 'Policy', name: p.policyName || '', company: p.company || '', covers: coversOf(p).map(who), cover: num(p.sumAssured), premium: num(p.premium), every: p.premiumFrequency || '', due: due?.date || null, late: !!due?.late, end: end?.date || null, paidUp: paidUp(p, now) } })
-  return { people, holdings, booked, cats, persons, statement, ports: portRows, classes, classEach, classPorts, caps: capRows, capEach: merge(inCap), capPorts: merge(inCap.map((x) => ({ ...x, id: x.pid, name: x.port }))), picks, some, loans: debts, policies: cover, total: { ...totals(all), assets, owed, net: assets - owed, emi: sum(debts, (d) => d.emi) }, everyone: !pick, now }
+  return { members: names, people, holdings, booked, cats, persons, statement, ports: portRows, classes, classEach, classPorts, caps: capRows, capEach: merge(inCap), capPorts: merge(inCap.map((x) => ({ ...x, id: x.pid, name: x.port }))), picks, some, loans: debts, policies: cover, total: { ...totals(all), assets, owed, net: assets - owed, emi: sum(debts, (d) => d.emi) }, everyone: !pick, now }
 }
 
 /**
@@ -103,6 +103,61 @@ export function facetsOf({ mfPortfolios = [], mfHoldings = [], stockPortfolios =
   const of = { mf: box(mfPortfolios, mfHoldings), stocks: box(stockPortfolios, stockHoldings) }
   for (const r of rows) if (want(r.who)) (of[r.kind] ||= []).push({ id: r.id, name: r.name, who: r.who, value: r.value })
   return CATS.filter((c) => of[c.key]?.length).map((c) => ({ ...c, subs: FINER[c.key] || [[`k:${c.key}`, 'Type']], items: of[c.key].sort((a, b) => b.value - a.value), value: sum(of[c.key], (x) => x.value) }))
+}
+
+const col = (t, k = 'rs') => ({ t, k })
+/**
+ * The details, in cards that stand on their own: one for each person, as the family's email has it (group 'who': their funds, stocks, other investments,
+ * loans and insurance), or one for each type ('type'). [{ key, name, person (their id) or cat, color, value, invested, profit, pct, net, assets, owed, tables }].
+ * A table has only the columns that mean something for its kind of thing, always five, the last one what it is worth: { key, title, color, what, total,
+ * cols: [{ t, k } or null], groups: [{ id, name, who, sub, gain, cells, rows: [{ id, name, who, sub, gain, cells }] }] }; a group without a name is just its rows. A cell is
+ * a raw value, or null for nothing to say; gain: the profit in %. want: { inv, loans, cover }, what to have; ends(debt): when a loan is over.
+ */
+export function cardsOf(r, group = 'who', { inv = true, loans = true, cover = true, ends = () => null } = {}) {
+  const inside = new Map(); for (const h of [...r.holdings, ...r.booked]) if (h.pid) inside.set(h.pid, [...(inside.get(h.pid) || []), h])
+  const cat = new Map(r.cats.map((c, i) => [c.key, { ...c, i }])), gain = (x) => (x.noCost || x.sold || !(x.invested > 0) || !(x.value > 0) ? null : (x.profit / x.invested) * 100), vs = (x) => (typeof x.vs === 'number' ? x.vs : x.vs?.xirr ?? null), count = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`
+  const fund = (x) => ({ id: x.id, name: x.name, sub: /regular/i.test(x.tag || '') ? 'Regular plan' : x.cat === 'stocks' && x.units ? `${x.units.toLocaleString('en-IN')} shares` : '', gain: gain(x), cells: [x.sold ? null : x.invested || null, x.profit || null, x.xirr ?? null, vs(x), x.sold ? null : x.value] })
+  const ported = (key, what, keep) => {
+    const c = cat.get(key); if (!c) return null
+    const groups = r.ports.filter((q) => q.cat === key && keep(q)).map((q) => { const l = inside.get(q.id) || []; return { id: q.id, name: q.name, who: q.who, sub: [q.platform, count(l.filter((x) => !x.sold).length, what.toLowerCase())].filter(Boolean).join(' · '), gain: gain(q), cells: [q.invested || null, q.profit || null, q.xirr ?? null, vs(q), q.value], rows: l.map(fund) } })
+    const gone = r.booked.filter((x) => !x.pid && x.cat === key && keep(x)); if (gone.length) groups.push({ id: 'closed', name: 'Closed portfolios', sub: '', gain: null, cells: [null, sum(gone, (x) => x.profit) || null, null, null, null], rows: gone.map((x) => ({ ...fund(x), name: x.sub || x.name, who: x.who })) })
+    return { key, title: c.name, color: c.color, what, total: sum(groups, (g) => g.cells[4]), cols: [col('Invested'), col('Profit', 'gain'), col('XIRR', 'rate'), col('Benchmark', 'rate'), col('Value')], groups }
+  }
+  const same = (a, b) => String(a).toLowerCase().replace(/s$/, '') === String(b).toLowerCase().replace(/s$/, '')
+  const rest = (key, title, color, keep) => {
+    const l = r.holdings.filter((x) => !x.pid && keep(x)).sort((a, b) => cat.get(a.cat).i - cat.get(b.cat).i || b.value - a.value), any = (f) => l.some((x) => f(x))
+    return { key, title, color, what: 'Name', total: sum(l, (x) => x.value), cols: [col('Invested'), col('Profit', 'gain'), any((x) => x.rate) ? col('Rate', 'pct2') : null, any((x) => x.matures) ? col('Matures', 'month') : null, col('Value')],
+      groups: [{ rows: l.map((x) => ({ id: x.id, cat: x.cat, name: x.name, who: x.who, sub: [x.tag || (key === 'other' ? cat.get(x.cat)?.name : '')].filter((w) => w && !same(w, title) && !same(w, x.name))[0] || '', gain: gain(x), cells: [x.noCost ? null : x.invested || null, x.noCost ? null : x.profit || null, x.rate || null, x.matures ? new Date(x.matures) : null, x.value] })) }] }
+  }
+  const owed = (keep) => { const l = r.loans.filter(keep); return { key: 'loans', title: 'Loans', color: '#fb7185', what: 'Loan', total: sum(l, (d) => d.value), cols: [null, col('EMI'), col('Rate', 'pct2'), col('Ends', 'month'), col('Left to pay')], groups: [{ rows: l.map((d) => ({ id: d.id, name: d.name, who: d.who, sub: d.sub, cells: [null, d.emi || null, d.rate || null, ends(d), d.value] })) }] } }
+  // a policy is with the one who holds it; when only others were asked for, with the first of them it covers
+  const has = (id) => r.people.some((x) => x.id === id), holder = (p) => { const own = p.p.memberId; return r.everyone || has(own) ? own : p.covers.find(has) ?? own }
+  const safe = (keep) => { const l = r.policies.filter((x) => keep({ who: holder(x) })); return { key: 'cover', title: 'Insurance', color: '#22d3ee', what: 'Policy', total: null, cols: [null, col('Premium'), null, col('Next date', 'date'), col('Cover')], groups: [{ rows: l.map((x) => ({ id: x.id, name: x.type, who: holder(x), covers: x.covers, sub: [x.company, x.name].filter(Boolean).join(' · '), late: x.late, soon: !!x.due && (x.due - r.now) / 864e5 <= 30, paidUp: x.paidUp, till: x.end || null, cells: [null, x.paidUp ? null : x.premium || null, null, x.due || null, x.cover || null] })) }] } }
+  const full = (l) => l.filter((t) => t?.groups.some((g) => g.rows.length)), all = () => true
+
+  if (group === 'type') return [
+    ...(inv ? r.cats.map((c) => ({ ...c, rows: undefined, cat: c.key, tables: full([c.key === 'mf' ? ported('mf', 'Fund', all) : c.key === 'stocks' ? ported('stocks', 'Stock', all) : rest(c.key, c.name, c.color, (x) => x.cat === c.key)]) })) : []),
+    ...[loans && ['loans', owed(all)], cover && ['cover', safe(all)]].filter(Boolean).map(([key, t]) => ({ key, cat: key === 'loans' ? 'loan' : key, name: t.title, color: t.color, value: t.total, tables: full([t]) })),
+  ].filter((c) => c.tables.length)
+  const more = cover && r.everyone ? r.members.filter((m) => !has(m.id) && r.policies.some((p) => holder(p) === m.id)) : [], T = r.statement.totals
+  return [...r.people, ...more].map((p) => {
+    const own = (x) => x.who === p.id, sums = r.persons.find((x) => x.id === p.id)
+    return { key: `p:${p.id}`, person: p.id, name: p.name, first: p.first, value: T.net.by[p.id] || 0, net: T.net.by[p.id] || 0, assets: T.assets.by[p.id] || 0, owed: T.loans.by[p.id] || 0, invested: sums?.invested || 0, profit: sums?.profit || 0, pct: sums?.pct ?? null,
+      tables: full([...(inv ? [ported('mf', 'Fund', own), ported('stocks', 'Stock', own), rest('other', 'Other investments', '#f5b83d', own)] : []), loans ? owed(own) : null, cover ? safe(own) : null]) }
+  }).filter((p) => p.tables.length)
+}
+
+/**
+ * The Investments table: every type (or person) with its own sums, in it each portfolio, deposit or house, and inside a portfolio its funds or
+ * stocks: [{ key, name, color, person, …sums, xirr, vs, rows: [{ key, cat, name, sub, …sums, xirr, vs, items: [holdings] or null }] }].
+ * vs: what its benchmarks made a year ({ mf, stocks } for the types).
+ */
+export function investGroups(r, group = 'type', vs = {}) {
+  const inside = new Map(); for (const h of [...r.holdings, ...r.booked]) if (h.pid) inside.set(h.pid, [...(inside.get(h.pid) || []), h])
+  const count = (q) => { const n = q.items.filter((x) => !x.sold).length, one = q.cat === 'mf' ? 'fund' : 'stock'; return `${n} ${n === 1 ? one : `${one}s`}` }
+  const rows = [...r.ports.map((q) => ({ ...q, key: `q:${q.id}`, items: inside.get(q.id) || [] })).map((q) => ({ ...q, count: count(q) })), ...[...r.holdings, ...r.booked].filter((h) => !h.pid).map((h) => ({ ...h, key: h.id, vs: h.vs?.xirr ?? null, pct: h.invested > 0 && !h.noCost ? (h.profit / h.invested) * 100 : null, share: r.total.assets > 0 ? (h.value / r.total.assets) * 100 : 0, items: null }))]
+  const order = new Map(r.cats.map((c, i) => [c.key, i])), sorted = (l) => l.sort((a, b) => order.get(a.cat) - order.get(b.cat) || b.value - a.value)
+  return group === 'type' ? r.cats.map((c) => ({ ...c, vs: vs[c.key] ?? null, rows: sorted(rows.filter((x) => x.cat === c.key)) })) : r.persons.map((p) => ({ ...p, key: `p:${p.id}`, person: true, xirr: null, vs: null, noCost: false, rows: sorted(rows.filter((x) => x.who === p.id)) }))
 }
 
 /** the holdings that made the most and the least, as % of what they cost (funds and stocks held for real money) */

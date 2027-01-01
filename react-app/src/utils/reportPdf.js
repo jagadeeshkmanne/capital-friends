@@ -56,8 +56,8 @@ export async function reportPdf({ tables, head, top = [], mix = [], now = new Da
   font(12.5, true); text(head.title, W - M, y + 2.2, 'right'); font(7.8, false, GREY); text(fit([head.who, head.what, dayText(now)].filter(Boolean).join('  ·  '), 128), W - M, y + 6.3, 'right')
   y += 9; box(M, y, IN, 0.7, GREEN); y += 3
   if (top.length) {
-    const w = 38, h = 11.5
-    top.forEach(([l, v, tone], i) => { const x = M + i * (w + 2); box(x, y, w, h, i ? STRIPE : SOFT); box(x, y, 0.9, h, tone === 'red' ? RED : i ? [96, 130, 200] : GREEN); font(7.2, false, GREY); text(l, x + 3, y + 3.3); font(i ? 10 : 11.5, true, tone === 'red' || v < 0 ? RED : i ? INK : GREEN); text(`${v < 0 ? '−' : ''}₹${inr(v)}`, x + 3, y + 8) })
+    const w = top.length > 3 ? 33.5 : 38, h = 11.5
+    top.forEach(([l, v, tone], i) => { const x = M + i * (w + 2); box(x, y, w, h, i ? STRIPE : SOFT); box(x, y, 0.9, h, tone === 'red' ? RED : i ? [96, 130, 200] : GREEN); font(7.2, false, GREY); text(l, x + 3, y + 3.3); font(i ? 10 : 11.5, true, tone === 'red' || v < 0 ? RED : i && tone !== 'sign' ? INK : GREEN); text(`${v < 0 ? '−' : tone === 'sign' ? '+' : ''}₹${inr(v)}`, x + 3, y + 8) })
     const x0 = M + top.length * (w + 2) + 1, bw = W - M - x0, all = mix.reduce((s, m) => s + m.value, 0)
     if (all > 0 && bw > 40) {
       let x = x0; mix.forEach((m) => { const ww = (m.value / all) * bw; box(x, y + 0.6, Math.max(ww - 0.25, 0.15), 3.6, rgb(m.color)); x += ww })
@@ -83,7 +83,7 @@ export async function reportPdf({ tables, head, top = [], mix = [], now = new Da
       if (row.kind === 'net') line(x, y, x + w, y, GREEN, 0.45); else line(x, y, x + w, y)
       if (row.kind === 'head') { font(big, true, RED); text(row.cells[0], x + 1.4, y + h / 2); y += h; return }
       row.cells.forEach((v, i) => {
-        const k = t.cols[i].k, s = v == null && strong && row.kind !== 'group' ? { t: '' } : show(v, k), left = k === 'text' || (k === 'date' && i === 0), pad = i === 0 && row.kind === 'item' ? 3.6 : 1.4; let lx = cx[i] + pad
+        const k = t.cols[i].k, s = v == null && (t.dashless || (strong && row.kind !== 'group')) ? { t: '' } : show(v, k), left = k === 'text' || (k === 'date' && i === 0), pad = i === 0 && row.kind === 'item' ? 3.6 : 1.4; let lx = cx[i] + pad
         const last = t.last === i, sz = row.kind === 'item' ? big - 0.25 : row.kind === 'net' ? big + 0.4 : big
         if (i === 0 && row.color && k === 'text') { const d = row.kind === 'item' ? 1.2 : 1.9; box(lx, y + (h - d) / 2, d, d, c); lx += d + 1.2 }
         const sign = (k === 'rs' && /profit|unrealised|booked/i.test(t.cols[i].t)) || k === 'pct' && t.cols[i].t === '%'
@@ -98,29 +98,35 @@ export async function reportPdf({ tables, head, top = [], mix = [], now = new Da
     frame()
   }
   const cut = (r) => r.filter((c) => c.pct >= 0.3)
-  const title = (t, x = M, w = IN) => { font(10, true); box(x, y + 0.5, 1.1, 4, GREEN); text(t.title, x + 2.8, y + 2.6); const ww = width(t.title); if (t.note) { font(7.4, false, GREY); text(fit(t.note, w - ww - 8), x + 2.8 + ww + 2.6, y + 2.8) } y += 6.2 }
-  // a ring in wedges of small steps, with its shares beside it
-  const ring = (t, x, w, yy) => {
-    const R1 = 11.5, R0 = 6.9, cx = x + R1 + 1, cy = yy + R1 + 0.5, all = t.sum || 1; let a = -Math.PI / 2
+  // the band over a person's (or a type's) tables: the name in large, its figures at the right, all in its own colour
+  const band = (t) => {
+    const c = rgb(t.color), h = 10.5; box(M, y, IN, h, tint(c, 0.15)); box(M, y, 1.8, h, c); font(13, true); text(fit(t.title, 62), M + 5, y + h / 2 + 0.1); let x = W - M - 3
+    for (const [l, v, tone] of [...t.figures].reverse()) { const big = tone === 'big', s = `${v < 0 ? '−' : tone === 'sign' ? '+' : ''}₹${inr(v)}`; font(big ? 11.5 : 9, true, tone === 'red' || v < 0 ? RED : tone === 'sign' ? GREEN : INK); const ww = width(s); text(s, x, y + 7.1, 'right'); font(6.9, false, GREY); text(l, x, y + 2.9, 'right'); x -= Math.max(ww, width(l)) + 6 }
+    y += h + 2.6
+  }
+  const title = (t, x = M, w = IN) => { if (t.inBand) { if (t.bare) return; font(9.2, true); box(x, y + 1, 2, 2, rgb(t.color)); text(t.title, x + 3.6, y + 2.2); if (t.sum) text(`₹${inr(t.sum)}`, x + w - 1.4, y + 2.2, 'right'); y += 5; return } font(10, true); box(x, y + 0.5, 1.1, 4, GREEN); text(t.title, x + 2.8, y + 2.6); const ww = width(t.title); if (t.note) { font(7.4, false, GREY); text(fit(t.note, w - ww - 8), x + 2.8 + ww + 2.6, y + 2.8) } y += 6.2 }
+  // a ring in wedges of small steps; the table beside it says what each colour is
+  const ring = (t, x, yy) => {
+    const R1 = 11.5, R0 = 6.9, cx = x + R1 + 0.5, cy = yy + R1 + 0.5, all = t.sum || 1; let a = -Math.PI / 2
     for (const c of cut(t.ring)) { const to = a + (c.value / all) * 2 * Math.PI, n = Math.max(2, Math.ceil((to - a) / 0.09)), pts = []; for (let i = 0; i <= n; i++) { const q = a + ((to - a) * i) / n; pts.push([cx + R1 * Math.cos(q), cy + R1 * Math.sin(q)]) } for (let i = n; i >= 0; i--) { const q = a + ((to - a) * i) / n; pts.push([cx + R0 * Math.cos(q), cy + R0 * Math.sin(q)]) }
       doc.setFillColor(...rgb(c.color)); doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.3); doc.lines(pts.slice(1).map((p, i) => [p[0] - pts[i][0], p[1] - pts[i][1]]), pts[0][0], pts[0][1], [1, 1], 'FD', true); a = to }
-    const L = cut(t.ring), lx = cx + R1 + 4, step = Math.min(4.1, 24 / L.length); let ly = cy - ((L.length - 1) * step) / 2
-    for (const c of L) { box(lx, ly - 1, 2, 2, rgb(c.color)); const p = `${c.pct < 10 ? c.pct.toFixed(1) : Math.round(c.pct)}%`; font(7.6, true); text(p, x + w - 1, ly, 'right'); const room2 = x + w - 2 - width(p) - lx - 3; font(7.6, false); text(fit(c.name, room2), lx + 3, ly); ly += step }
     return 2 * R1 + 2.5
   }
 
+  // a table with a ring: the ring, and the table beside it
+  const beside = (t, x, w) => { const at = y, g = t.ring ? 27 : 0; if (g) ring(t, x, at); table(t, x + g, w - g, at); y = Math.max(y, g ? at + 24.5 : 0) }
   // narrow parts (one person's statement, allocation, market cap) go beside each other; the others take the whole width
-  const left = [...tables], tall = (z) => 6.2 + z.rows.length * 5 + 7 + (z.ring && z.narrow ? 25 : 0)
+  const left = [...tables], tall = (z) => 6.2 + Math.max(z.rows.length * 5 + 7, z.ring ? 25 : 0)
   while (left.length) {
     const t = left.shift(), k = t.narrow ? left.findIndex((z) => z.narrow) : -1
+    if (t.band) { const n = left.findIndex((z) => !z.inBand), own = left.slice(0, n < 0 ? left.length : n).reduce((s, z) => s + tall(z) + 3, 15); room(own < 110 ? own : 60); band(t); continue }   // a small card is kept whole; a large one starts with room for its first lines
     if (k >= 0) {
       const u = left.splice(k, 1)[0], w = (IN - 5) / 2, ends = []; room(Math.max(tall(t), tall(u))); const at = y
-      ;[t, u].forEach((z, n) => { const x = M + n * (w + 5); y = at; title({ ...z, note: '' }, x, w); if (z.ring) y += ring(z, x, w, y); table(z, x, w); ends.push(y) }); y = Math.max(...ends) + 5; continue
+      ;[t, u].forEach((z, n) => { const x = M + n * (w + 5); y = at; title({ ...z, note: '' }, x, w); beside(z, x, w); ends.push(y) }); y = Math.max(...ends) + 5; continue
     }
-    if (t.ring) { room(Math.max(tall(t), 34)); title(t); const w = 58, at = y; ring(t, M, w, at); table(t, M + w + 5, IN - w - 5, at); y = Math.max(y, at + 26) + 5; continue }
-    room(tall(t) <= 45 ? tall(t) : 34); title(t); table(t)
+    room(tall(t) <= 45 ? tall(t) : 34); title(t); if (t.ring) beside(t, M, IN); else table(t)
     if (t.pair?.length) { y += 2.5; const w = (IN - 4) / 2; room(8 + Math.max(...t.pair.map((p) => p.rows.length)) * 5); const at = y, ends = t.pair.map((p, n) => { table(p, M + (t.pair.length > 1 ? n * (w + 4) : 0), t.pair.length > 1 ? w : IN, at); return y }); y = Math.max(...ends) }
-    y += 5
+    y += t.inBand ? (left[0]?.inBand ? 3 : 7) : 5
   }
   // ── a line at the foot of every page ──
   const pages = doc.getNumberOfPages()

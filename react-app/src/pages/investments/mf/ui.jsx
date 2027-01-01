@@ -373,8 +373,7 @@ function useSort(group, sorts, cols = TCOLS) {
 /**
  * A list with search (when there are more than five) and sort.
  * items: [{ ...numbers, sortName }]; text(item) is what the search looks through; render(item, terms) draws a card.
- * filter: { keep(item), pills, node }: the filter pills (beside the search on a laptop, under it on a phone), and what is picked
- * taken together; only the items kept are listed.
+ * filter: useListFilter's (../filter/ListFilter.jsx), and node: what is picked, taken together. Only the items it keeps are listed.
  */
 export function ListTools({ group, items, sorts, ph, noun, text, render, empty, table, filter }) {
   const [q, setQ] = useState('')
@@ -417,6 +416,7 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
   return (
     <>
       <div className="mf-tools">
+        {filter?.button}
         {canSearch ? (
           <label className="mf-srch">
             <Search size={17} />
@@ -424,8 +424,7 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
             {q && <button type="button" className="clr" onClick={() => setQ('')} aria-label="Clear search"><X size={15} /></button>}
           </label>
-        ) : <span className="mf-count">{n} {n === 1 ? noun[0] : noun[1]}</span>}
-        {filter?.pills}
+        ) : <span className="mf-count">{filter?.n ? `${kept.length} of ` : ''}{n} {n === 1 ? noun[0] : noun[1]}</span>}
         {n > 1 && (
           <button type="button" className="mf-btn mf-sortb" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-label="Sort">
             <ArrowUpDown size={16} /><span>{SORTS[s.by][1]}</span><em>{dirMark(s.by, s.dir)}</em>
@@ -443,10 +442,13 @@ export function ListTools({ group, items, sorts, ph, noun, text, render, empty, 
           <div className="mf-page mf-sheet" style={{ paddingBottom: 0 }}>{opts}<p className="mf-hint">Tap the ticked one again to flip the order.</p></div>
         </Sheet>
       )}
+      {filter?.tags && (canSearch ? <div className="lf-w">{filter.tags}<span className="mf-count">{kept.length} of {n} {noun[1]}</span></div> : filter.tags)}
       {filter?.node}
+      {filter?.panel}
       {terms.length > 0 && <div className="mf-meta n"><span>{list.length} of {kept.length} {noun[1]}</span><button type="button" className="mf-lnk" onClick={() => setQ('')}>Clear</button></div>}
       <div ref={box}>
-        {!list.length ? <div className="mf-card mf-empty"><span>No {noun[1]} match “{q}”.</span><button type="button" className="mf-btn" onClick={() => setQ('')}>Clear search</button></div>
+        {!list.length ? (!kept.length && filter?.n ? <div className="mf-card mf-empty"><span>No {noun[1]} fit what you picked.</span><button type="button" className="mf-btn" onClick={filter.clear}>Clear filter</button></div>
+          : <div className="mf-card mf-empty"><span>No {noun[1]} match “{q}”.</span><button type="button" className="mf-btn" onClick={() => setQ('')}>Clear search</button></div>)
           : table && cols && !phone ? <Table list={list} terms={terms} s={s} pick={pick} table={table} noun={noun} cols={cols} top={terms.length ? 0 : 12} />
             : <div className="mf-grid" style={{ marginTop: terms.length ? 0 : 12 }}>{list.map((x) => render(x, terms))}</div>}
       </div>

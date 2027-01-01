@@ -5,7 +5,9 @@ import { useNavigate } from 'react-router-dom'
 import { FileUp, FolderPlus, TrendingDown, Pencil, ChevronRight, Briefcase, Layers, ReceiptText, CirclePlus, CalendarDays } from 'lucide-react'
 import { Screen, setPhoneBar } from '../../../components/native'
 import { Summary, Strip, Tabs, useUrlTab, ListTools, Trio, Tap, Avatar, Hl, Below, PortName, VsLine, useFmt, pc, rate, saveSort, TCOLS, COL } from '../mf/ui'
-import { VsBars } from '../mf/kindUI'
+import { KindTotal, VsBars } from '../mf/kindUI'
+import { useListFilter } from '../filter/ListFilter'
+import { stockGroups } from '../filter/groups'
 import { heldOverYear, MONTHS } from '../mf/model'
 import { parseDate } from '../../../utils/mfMetrics'
 import { WHY } from '../../../utils/stockReturns'
@@ -77,11 +79,12 @@ const Empty = ({ text, action, onClick }) => <div className="mf-card mf-empty"><
 const stockSorts = ['value', 'invested', 'profit', 'profitPct', 'xirr', 'cagr', 'ahead', 'below', 'yr', 'name']
 const ADD_TIP = 'Write down one buy or sell. It only records it here: nothing is bought or sold at your broker.'
 const TIP = 'What the same money, on the same dates, would have made in a Nifty 500 index fund, the 500 biggest companies together. Green: you did better than the market. Red: the market did.'
+const STOCKS = ['stock', 'stocks']
 const stockTable = (open) => ({ key: (x) => x.key, open, cols: [...TCOLS, COL.bench, COL.below], benchTip: TIP, name: (x, terms) => <StockName x={x} terms={terms} /> })
 
 /** what the transactions list needs from the page */
 const txnProps = (v, props, open) => ({
-  now: (t) => v.stockBy(t.symbol)?.price || 0, pname: (id) => v.portBy(id)?.name || '', onEdit: (t) => props.setModal({ editTxn: t }), onDelete: props.onDeleteTxn,
+  now: (t) => v.stockBy(t.symbol)?.price || 0, pname: (id) => v.portBy(id)?.name || '', portBy: v.portBy, mv: props.mv, onEdit: (t) => props.setModal({ editTxn: t }), onDelete: props.onDeleteTxn,
   openStock: { can: (t) => !!v.portBy(t.portfolioId)?.pos.some((x) => x.code === t.symbol), go: (t) => open({ p: t.portfolioId, s: t.symbol }) },
 })
 
@@ -102,6 +105,7 @@ export function StocksHome({ v, props, open }) {
     { icon: FolderPlus, label: 'New portfolio', short: true, onClick: () => props.setModal('addPortfolio') },
     v.stocks.length > 0 && { icon: TrendingDown, label: 'Below high', short: true, n: low || '', title: 'Stocks 20% or more below their all-time high', onClick: () => { saveSort('stocks', { by: 'below', dir: -1 }); setT({ tab: 'stocks' }) } },
   ]
+  const stocks = v.stocks.map((x) => ({ ...x, sortName: x.name })), filter = useListFilter({ items: stocks, groups: stockGroups(v, stocks, { mv: props.mv, sizeOf: props.sizeOf }), sp, setT, noun: STOCKS })
   const openStock = (x) => (x.pos.length > 1 ? open({ s: x.code }) : open({ p: x.pos[0].pid, s: x.code }))
   if (!v.ports.length) return <div className="mf-page"><Empty text="No stocks yet. Import your broker's tradebook, or a CDSL / NSDL statement." action="Import stocks" onClick={() => navigate(IMPORT)} />
     <p className="mf-note">Or <button type="button" className="mf-lnk" onClick={() => props.setModal('addPortfolio')}>create a portfolio</button> and add your transactions one by one.</p></div>
@@ -118,7 +122,7 @@ export function StocksHome({ v, props, open }) {
               render={(q, terms) => <PortCard key={q.id} q={q} terms={terms} mv={props.mv} onOpen={() => open({ p: q.id })} />}
               table={{ key: (q) => q.id, open: (q) => open({ p: q.id }), cols: [...TCOLS, COL.bench], benchTip: TIP, name: (q, terms) => <PortName q={q} terms={terms} name={q.name} owner={props.mv(q.owner, 'name')} fundText={words} /> }} />
           ) : (
-            <ListTools key="stocks" group="stocks" items={v.stocks.map((x) => ({ ...x, sortName: x.name }))} sorts={stockSorts} ph="Search stock or portfolio" noun={['stock', 'stocks']}
+            <ListTools key="stocks" group="stocks" items={stocks} sorts={stockSorts} ph="Search stock or portfolio" noun={STOCKS} filter={{ ...filter, node: <KindTotal items={stocks} cur={filter} group={v.group} tip={TIP} /> }}
               text={(x) => `${words(x)} ${x.pos.map((y) => `${v.portBy(y.pid)?.name} ${props.mv(v.portBy(y.pid)?.owner || '', 'name')}`).join(' ')}`}
               render={(x, terms) => <StockCard key={x.key} x={x} terms={terms} onOpen={() => openStock(x)} />} table={stockTable(openStock)}
               empty={<Empty text="No stocks held just now. Import your tradebook, or add a transaction." action="Import stocks" onClick={() => navigate(IMPORT)} />} />
@@ -169,6 +173,7 @@ export function StockPortfolio({ q, v, props, open, back, toList }) {
   const tab = sp.get('tab') === 'txns' ? 'txns' : 'stocks'
   const [inl, setInl] = useState(false)
   const { setModal } = props, folder = q.p
+  const stocks = q.pos.map((x) => ({ ...x, sortName: x.name })), filter = useListFilter({ items: stocks, groups: stockGroups(v, stocks, { q, sizeOf: props.sizeOf }), sp, setT, noun: STOCKS })
   const right = useMemo(() => (
     <button type="button" onClick={() => setModal({ editPortfolio: folder })} aria-label="Edit portfolio" title="Edit portfolio"
       className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-white/5"><Pencil size={17} /></button>
@@ -186,7 +191,7 @@ export function StockPortfolio({ q, v, props, open, back, toList }) {
         <Tabs items={[['ports', 'Portfolios', v.ports.length, Briefcase], ['stocks', 'Stocks', q.pos.length, Layers], ['txns', 'Transactions', q.txns.length, ReceiptText]]} cur={tab} onPick={(t) => (t === 'ports' ? toList() : setT({ tab: t === 'stocks' ? null : t }))} actions={acts} onInline={setInl} />
         <div className="mf-tabbody">
           {tab === 'txns' ? <StockTxns raw={q.txns} {...txnProps(v, props, open)} onImport={() => navigate(IMPORT)} />
-            : <ListTools key={'ps' + q.id} group="pstocks" items={q.pos.map((x) => ({ ...x, sortName: x.name }))} sorts={stockSorts} ph="Search stock in this portfolio" noun={['stock', 'stocks']} text={words}
+            : <ListTools key={'ps' + q.id} group="pstocks" items={stocks} sorts={stockSorts} ph="Search stock in this portfolio" noun={STOCKS} text={words} filter={{ ...filter, node: <KindTotal items={stocks} cur={filter} group={v.group} tip={TIP} /> }}
               render={(x, terms) => <StockCard key={x.key} x={x} terms={terms} onOpen={() => open({ p: q.id, s: x.code })} />} table={stockTable((x) => open({ p: q.id, s: x.code }))}
               empty={<Empty text="No stocks in this portfolio just now." action="Import stocks" onClick={() => navigate(IMPORT)} />} />}
           {tab === 'stocks' && <NoDates n={q.undated} />}

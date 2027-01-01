@@ -7,6 +7,7 @@ import { getNavHistories } from '../../../utils/navHistory'
 import { useIndexes, benchName, benchWhat } from '../../../utils/benchmarks'
 import { kindOf, heldOf, indexesFor, byHolding, whyNoIndex, standIn } from '../../../utils/fundKind'
 import { vsIndex, together, rowsOf } from '../../../utils/fundVsIndex'
+import { NONE as NOTHING } from '../../../utils/ticks'
 
 const key = (code, pid) => `${pid || ''}::${code}`
 const NONE = { type: 'Other', sub: '', known: false }
@@ -92,39 +93,34 @@ export const sameMoney = (vs, since) => `The same money, on the same dates${sinc
 export const vsText = (vs) => `${sameMoney(vs)} It made ${pct(vs.xirr)} a year; ${vs.who || 'this fund'} is ${level(vs) ? 'level with it' : aheadText(vs)}.`
 
 /**
- * The kinds of funds picked in the Filter, from the page's address: ?ty=Equity,Hybrid (whole types) and
- * ?st=Equity/Flexi Cap,Equity/Mid Cap (only these sub-types of a type). A kind not held is ignored.
- * @returns { pick: Map(type → Set of its sub-types; empty: all of it), n (how many are picked), keep(item) }
+ * Which kinds of funds are ticked, from the page's address: ?ty=Equity,Hybrid (all of these types), ?st=Equity/Flexi Cap,Equity/Mid Cap (only these
+ * sub-types of a type), ?ty=- (none). Nothing there is every kind. A kind not held is ignored.
+ * @returns { src: as in utils/ticks.js, { Equity: ['Flexi Cap'], Hybrid: 1 } or {} for all; types: the types held; keep(item) }
  */
 export function pickedKind(items, sp) {
-  const held = kindsHeld(items), pick = new Map()
+  const held = kindsHeld(items), types = [...held.keys()], src = {}
   const list = (k) => String(sp.get(k) || '').split(',').map((x) => x.trim()).filter(Boolean)
-  for (const t of list('ty')) if (held.has(t)) pick.set(t, new Set())
+  if (list('ty')[0] === NOTHING) return { src: { [NOTHING]: 1 }, types, keep: () => false }
+  for (const t of list('ty')) if (held.has(t)) src[t] = 1
   for (const x of list('st')) {
     // an older link has the sub-type alone (?ty=Equity&st=Flexi Cap)
-    const at = x.indexOf('/'), sub = x.slice(at + 1), type = at > 0 ? x.slice(0, at) : [...pick.keys()][0]
-    if (!held.get(type)?.has(sub)) continue
-    if (!pick.has(type)) pick.set(type, new Set())
-    pick.get(type).add(sub)
+    const at = x.indexOf('/'), sub = x.slice(at + 1), type = at > 0 ? x.slice(0, at) : Object.keys(src)[0]
+    if (held.get(type)?.has(sub)) src[type] = [...new Set([...(Array.isArray(src[type]) ? src[type] : []), sub])]
   }
-  for (const [t, subs] of pick) if (subs.size && subs.size === held.get(t).size) subs.clear()   // all of its sub-types: the type
-  const n = [...pick.values()].reduce((a, subs) => a + (subs.size || 1), 0)
-  return { pick, n, keep: (x) => { const subs = pick.get(x.kind?.type); return !pick.size || (!!subs && (!subs.size || subs.has(x.kind.sub))) } }
+  for (const [t, v] of Object.entries(src)) if (Array.isArray(v) && v.length === held.get(t).size) src[t] = 1   // all of its sub-types: the type
+  const all = !Object.keys(src).length || (types.length > 0 && types.every((t) => src[t] === 1))
+  return { src: all ? {} : src, types, keep: (x) => all || src[x.kind?.type] === 1 || !!src[x.kind?.type]?.includes?.(x.kind.sub) }
+}
+/** the types held, the biggest first, each with its sub-types: [{ name, n, value, subs: [{ name, n, value }] }]. n: how many of `now` (the funds the
+ *  rest of the filter leaves) */
+export function typesOf(items, now = items) {
+  const tally = (list, left, k) => { const m = new Map(); for (const x of list) { const name = x.kind?.[k]; if (!name) continue; const c = m.get(name) || { name, n: 0, value: 0 }; c.value += x.value; m.set(name, c) } for (const x of left) { const c = m.get(x.kind?.[k]); if (c) c.n++ } return [...m.values()].sort((a, b) => b.value - a.value) }
+  return tally(items, now, 'type').map((t) => ({ ...t, subs: tally(items.filter((x) => x.kind?.type === t.name), now.filter((x) => x.kind?.type === t.name), 'sub') }))
 }
 const kindsHeld = (items) => {
   const m = new Map()
   for (const { kind } of items) if (kind?.type) { if (!m.has(kind.type)) m.set(kind.type, new Set()); if (kind.sub) m.get(kind.type).add(kind.sub) }
   return m
 }
-/** One tap in the filter. A type: all of it, or off again. A sub-type: on or off; when its whole type is on, every sub-type is
- *  ticked, so a tap takes that one out and the others stay (all: the sub-types of the type that are held). */
-export function tapKind(pick, type, sub, all = []) {
-  const next = new Map([...pick].map(([t, subs]) => [t, new Set(subs)])), had = next.get(type)
-  if (!sub) { if (had && !had.size) next.delete(type); else next.set(type, new Set()); return next }
-  const subs = had && !had.size ? new Set(all) : had || new Set()
-  if (!subs.delete(sub)) subs.add(sub)
-  if (subs.size) next.set(type, subs); else next.delete(type)
-  return next
-}
-/** the picked kinds as they are kept in the page's address */
-export const kindParams = (pick) => ({ ty: [...pick].filter(([, subs]) => !subs.size).map(([t]) => t).join(',') || null, st: [...pick].flatMap(([t, subs]) => [...subs].map((x) => `${t}/${x}`)).join(',') || null })
+/** the ticked kinds as they are kept in the page's address */
+export const kindParams = (src) => ({ ty: src[NOTHING] ? NOTHING : Object.keys(src).filter((t) => src[t] === 1).join(',') || null, st: Object.entries(src).flatMap(([t, v]) => (Array.isArray(v) ? v.map((x) => `${t}/${x}`) : [])).join(',') || null })

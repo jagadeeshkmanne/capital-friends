@@ -5,6 +5,8 @@ import { ChevronRight, Eye, EyeOff, PieChart, CandlestickChart, Plus, CalendarCl
 import { Screen, setPhoneBar } from '../../../components/native'
 import { useMask } from '../../../context/MaskContext'
 import { Avatar, Tap, useFmt, tone, Hl, Strip, Tabs, ListTools, useUrlTab } from '../mf/ui'
+import { useListFilter } from '../filter/ListFilter'
+import { otherGroups } from '../filter/groups'
 import { KIND_ICON } from '../../../components/kindIcons'
 import { KINDS, kindPath } from '../../../utils/otherKinds'
 import { agoText } from '../../../utils/stale'
@@ -164,10 +166,25 @@ function topOf(k, d, inr, metals, nps) {
   return { boxes: [gain, ...more.slice(0, 2)], line: [{ label: 'Invested', value: noCost ? '—' : inr(d.invested) }, ...more.slice(2).filter((x) => x !== count || more.length > 3).map((x) => ({ label: x.label === 'Next to mature' ? 'Next matures' : x.label, value: x.short || x.value }))].slice(0, 4) }
 }
 
+/** what is picked in the filter, taken together */
+function Picked({ rows, all, earned }) {
+  const { inr } = useFmt(), value = rows.reduce((s, r) => s + r.value, 0), paid = rows.filter((r) => !r.noCost), put = paid.reduce((s, r) => s + r.invested, 0), profit = paid.reduce((s, r) => s + r.profit, 0)
+  if (!rows.length) return null
+  return (
+    <div className="mf-card mf-ks n">
+      <div><small>Value</small><b>{inr(value)}</b></div>
+      <div><small>Share</small><b>{all > 0 ? `${Math.round((value / all) * 100)}%` : '—'}</b></div>
+      <div><small>Invested</small><b>{put > 0 ? inr(put) : '—'}</b></div>
+      <div><small>{earned}</small><b className={put > 0 ? tone(profit) : 'dim'}>{put > 0 ? inr(profit, 1) : '—'}</b><small className={tone(profit)}>{put > 0 ? pct(profit, put) : ''}</small></div>
+    </div>
+  )
+}
+
 export function KindPage({ k, v, metals, mv, member, everyone, phone, canReceive, onReceive, edit, add, go, open, lentList }) {
   const { inr } = useFmt()
   const [sp, setT] = useUrlTab(), [inl, setInl] = useState(false)
   const d = v.kind(k.key), I = KIND_ICON[k.key], n = d?.n || 0
+  const filter = useListFilter({ items: d?.rows || [], groups: otherGroups(k.key, d?.rows || [], { mv }), sp, setT, noun: k.noun })
   const sub = n ? `${plural(n, k.noun)}${member ? ` · ${first(mv(member.memberName, 'name'))}` : ''}` : k.full
   useEffect(() => { setPhoneBar({ subtitle: sub }); return () => setPhoneBar(null) }, [sub])
   const addNew = () => add(k.types[0])
@@ -227,6 +244,7 @@ export function KindPage({ k, v, metals, mv, member, everyone, phone, canReceive
   const widths = { value: 'minmax(96px, 1fr)', gain: 'minmax(96px, 1fr)', income: 'minmax(136px, 1.4fr)', matures: 'minmax(96px, 1fr)' }, w = (key) => widths[key] || 'minmax(84px, 1fr)'
   const list = () => (
     <ListTools key={k.key} group={`oi-${k.key}`} items={d.rows.map((r) => ({ ...r, r, sortName: r.name, moneyIn: r.invested, gain: r.profit, matureAt: r.matures ? r.matures.getTime() : null, yours: r.loan > 0 ? r.value - r.loan : null, age: r.live ? 0 : r.months }))}
+      filter={{ ...filter, node: filter.n > 0 && <Picked rows={d.rows.filter(filter.keep)} all={d.value} earned={earned(k.key)} /> }}
       sorts={['value', 'invested', 'gain', ...cols.map(([key]) => key), 'name']} ph={`Search ${k.noun[0]} or person`} noun={k.noun} text={(x) => `${x.name} ${x.type} ${x.isin} ${mv(x.whoName, 'name')}`}
       render={(x, terms) => <Card key={x.id} r={x.r} terms={terms} who={person(x)} />}
       table={{ key: (x) => x.id, open: (x) => openRow(x.r), cols: [['value', 'Value / invested'], ['gain', earned(k.key)], ...cols], widths: Object.fromEntries(['value', 'gain', ...cols.map(([key]) => key)].map((key) => [key, w(key)])), name: (x, terms) => <Name r={x.r} terms={terms} who={person(x)} />, cell: (key, x) => (key === 'value' ? <Val r={x.r} /> : key === 'gain' ? <Gain r={x.r} /> : <Fact c={key} r={x.r} />) }} />

@@ -1,5 +1,6 @@
 // Actual spending as plain tables: what the page's filter shows, for its PDF and Excel file and for the Spending part of Reports. The rows are the
 // same in all of them. A cell is a raw value and its column says how to show it (reportTables.js has the list).
+import { tagsFor } from './ticks'
 import { catOf, inOf, incomeVsReal, lastMonths, monthEnd, monthName, monthOf, monthStart, monthsOf, periodView, planVsReal, rangeName, spanOf, spentOf, wholeMonths } from './spending.js'
 
 const col = (t, k = 'rs', w = 1) => ({ t, k, w }), less = (c) => ({ ...c, no: true }), day = (d) => new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8))), sum = (l, g) => l.reduce((s, e) => s + g(e), 0), dash = (v) => (Math.abs(v) < 0.5 ? null : v)
@@ -51,8 +52,9 @@ export function spendTables({ list, f = {}, people = [], plan = [], income = [],
 }
 
 /** the heading and the first figures of the file. mv: names as they are (a file never hides them) */
-export function spendHead({ v, f = {}, people = [] }) {
-  const who = people.filter((p) => f.who?.includes(p.id)), picks = [...(f.cats || []).map((c) => catOf(c).name), ...(f.accs || []), ...(f.min ? [`₹${f.min.toLocaleString('en-IN')} and more`] : [])], some = f.cats?.length || f.accs?.length || f.min, n = Math.max(1, new Set(v.rows.map((e) => monthOf(e.date))).size), name = rangeName(f)
+export function spendHead({ v, f = {}, people = [], list = [] }) {
+  const say = (key, of, name) => (list.length ? (tagsFor(f[key], [...new Set(list.map(of))]) || []).map((t) => `${t.out ? 'without ' : ''}${name(t.id)}`) : (f[key] || []).map(name))   // in the fewest words: what is in, or what is left out
+  const who = people.filter((p) => f.who?.includes(p.id)), picks = [...say('cats', (e) => e.cat, (c) => catOf(c).name), ...say('accs', (e) => e.acc, (a) => a), ...(f.min ? [`₹${f.min.toLocaleString('en-IN')} and more`] : [])], some = f.cats?.length || f.accs?.length || f.min, n = Math.max(1, new Set(v.rows.map((e) => monthOf(e.date))).size), name = rangeName(f)
   return {
     head: { title: `Spending, ${name}`, who: who.length === 1 ? who[0].name || who[0].first : who.length ? who.map((p) => p.first).join(', ') : 'The whole family', what: picks.join(', ') },
     top: some ? [['Spent', v.spent], ...(n > 1 ? [['A month', v.spent / n]] : []), ...(v.oneOff > 0 ? [['One-off in it', v.oneOff]] : [])] : [['Money in', v.moneyIn], ['Spent', v.spent], ['Invested', v.invested], ['Left', v.left]],

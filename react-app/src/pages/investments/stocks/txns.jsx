@@ -3,48 +3,52 @@
 import { useMemo, useState } from 'react'
 import { Search, X, Pencil, Trash2, ChevronRight } from 'lucide-react'
 import { MONTHS, parseD } from '../mf/model'
-import { useFmt, Tap, Pop } from '../mf/ui'
+import { useFmt, Tap, Pop, useUrlTab } from '../mf/ui'
+import { useListFilter } from '../filter/ListFilter'
+import { txnGroups } from '../filter/groups'
 import { afterClose } from '../../../utils/backClose'
 import { price } from './model'
 
 const num = (v) => Number(v) || 0
-const TYPES = [['all', 'All'], ['B', 'Bought'], ['S', 'Sold']]
+const TYPES = [['B', 'Bought'], ['S', 'Sold']]
 
 /** raw: transactions; now(t): the stock's price today (or 0); pname(id); showStock / showPort: what each row names;
  *  open: { stock(t) or null }; onEdit(t), onDelete(id) */
-export function StockTxns({ raw, now, pname, showStock = true, showPort = false, openStock, onEdit, onDelete, onImport }) {
+export function StockTxns({ raw, now, pname, portBy = null, mv, showStock = true, showPort = false, openStock, onEdit, onDelete, onImport }) {
   const { inr, rs } = useFmt()
-  const [ty, setTy] = useState('all')
+  const [sp, setT] = useUrlTab()
   const [q, setQ] = useState('')
   const [n, setN] = useState(30)
   const [sel, setSel] = useState(null)
-  const items = useMemo(() => (raw || []).map((t, i) => ({ t, i, d: parseD(t.date), sell: String(t.type || '').toUpperCase() === 'SELL', a: num(t.netAmount) || num(t.totalAmount), u: num(t.quantity), p: num(t.pricePerShare) }))
+  const items = useMemo(() => (raw || []).map((t, i) => ({ t, i, pid: t.portfolioId, d: parseD(t.date), sell: String(t.type || '').toUpperCase() === 'SELL', a: num(t.netAmount) || num(t.totalAmount), u: num(t.quantity), p: num(t.pricePerShare) }))
     .filter((x) => x.d).sort((a, b) => b.d - a.d || b.i - a.i), [raw])
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean)
   const pool = items.filter((x) => { const s = `${x.t.companyName} ${x.t.symbol} ${pname(x.t.portfolioId)}`.toLowerCase(); return terms.every((w) => s.includes(w)) })
-  const list = pool.filter((x) => ty === 'all' || (ty === 'S') === x.sell), shown = list.slice(0, n)
+  const filter = useListFilter({ items, groups: txnGroups(items, { kinds: TYPES, kindOf: (x) => (x.sell ? 'S' : 'B'), what: showStock ? ['Stock', (x) => x.t.symbol, (x) => x.t.companyName || x.t.symbol] : null, portBy: showPort ? portBy : null, mv }), sp, setT: (x) => { setT(x); setN(30) }, noun: ['transaction', 'transactions'] })
+  const list = pool.filter(filter.keep), shown = list.slice(0, n)
   if (!items.length) return <div className="mf-card mf-empty"><span>No transactions yet.</span>{onImport && <button type="button" className="mf-btn pri" onClick={onImport}>Import your tradebook</button>}</div>
   const months = []
   shown.forEach((x) => { const k = `${MONTHS[x.d.getMonth()]} ${x.d.getFullYear()}`, last = months[months.length - 1]; if (last && last[0] === k) last[1].push(x); else months.push([k, [x]]) })
   const inOut = (xs) => { const i = xs.filter((x) => !x.sell).reduce((s, x) => s + x.a, 0), o = xs.filter((x) => x.sell).reduce((s, x) => s + x.a, 0); return [i ? `in ${inr(i)}` : '', o ? `out ${inr(o)}` : ''].filter(Boolean).join(' · ') }
-  const both = items.some((x) => x.sell) && items.some((x) => !x.sell)
   const then = (fn) => { setSel(null); afterClose(fn) }   // the details close first, then the next window opens
   const s = sel, up = s && !s.sell && now(s.t) > 0 && s.p > 0 ? ((now(s.t) - s.p) / s.p) * 100 : null
   const k = (a, b) => <div><span>{a}</span><b>{b}</b></div>
   return (
     <div className="mf-tx">
-      {items.length > 30 && showStock && (
-        <label className="mf-srch mf-txs">
-          <Search size={17} />
-          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setN(30) }} enterKeyHint="search" autoComplete="off" spellCheck={false} placeholder="Search stock or portfolio" aria-label="Search transactions" onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
-          {q && <button type="button" className="clr" onClick={() => setQ('')} aria-label="Clear search"><X size={15} /></button>}
-        </label>
-      )}
-      {both && (
-        <div className="mf-pills" role="tablist">
-          {TYPES.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={ty === id} className={ty === id ? 'on' : ''} onClick={() => { setTy(id); setN(30) }}>{l} <span className="n">{pool.filter((x) => id === 'all' || (id === 'S') === x.sell).length.toLocaleString('en-IN')}</span></button>)}
+      {(filter.button || (items.length > 30 && showStock)) && (
+        <div className="mf-tools mf-txt">
+          {filter.button}
+          {items.length > 30 && showStock ? (
+            <label className="mf-srch">
+              <Search size={17} />
+              <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setN(30) }} enterKeyHint="search" autoComplete="off" spellCheck={false} placeholder="Search stock or portfolio" aria-label="Search transactions" onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+              {q && <button type="button" className="clr" onClick={() => setQ('')} aria-label="Clear search"><X size={15} /></button>}
+            </label>
+          ) : <span className="mf-count">{items.length.toLocaleString('en-IN')} transactions</span>}
         </div>
       )}
+      {filter.tags}{filter.panel}
+      {(filter.n > 0 || terms.length > 0) && list.length > 0 && <div className="mf-card mf-txsum n"><b>{list.length.toLocaleString('en-IN')} {list.length === 1 ? 'transaction' : 'transactions'}</b><span>{inOut(list)}</span></div>}
       {months.map(([m, xs]) => (
         <div key={m} className="mf-sec">
           <div className="mf-sech"><h3>{m}</h3><span className="n">{inOut(xs)}</span></div>
@@ -73,7 +77,7 @@ export function StockTxns({ raw, now, pname, showStock = true, showPort = false,
           </div>
         </div>
       ))}
-      {!list.length && <div className="mf-card mf-empty"><span>No transactions{terms.length ? ` match “${q}”` : ' of this type'}.</span></div>}
+      {!list.length && <div className="mf-card mf-empty"><span>No transactions {terms.length ? `match “${q}”` : 'fit what you picked'}.</span>{!terms.length && filter.n > 0 && <button type="button" className="mf-btn" onClick={filter.clear}>Clear filter</button>}</div>}
       {list.length > 0 && (
         <div className="mf-txfoot">
           <span className="n">Showing {shown.length.toLocaleString('en-IN')} of {list.length.toLocaleString('en-IN')}</span>

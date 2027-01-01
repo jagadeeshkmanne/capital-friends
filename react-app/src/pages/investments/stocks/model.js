@@ -22,7 +22,7 @@ const off = (x) => (x == null ? null : Math.max(0, -x * 100))   // 12.4 = 12.4% 
  * bench: Map(code -> prices) of the Nifty 500 and Nifty 50 index funds (utils/benchmarks.js), or null: each stock is
  * compared with the same money in the Nifty 500 (vs, in the shape Mutual Funds uses).
  * portfolioData: [{ portfolioId, portfolioName, ownerName, platform, holdings, txns, … }]; highs(h): utils/stockHighs.js.
- * Returns { ports, stocks, sold, tot, undated, portBy(id), stockBy(symbol) }
+ * Returns { ports, stocks, sold, tot, undated, portBy(id), stockBy(symbol), group(stocks) → { xirr, index } }
  *   port:  { id, p, name, owner, platform, value, cost, realised, moneyIn, xirr, cagr, why, undated, pos }
  *   pos:   { key, h, pid, code, name, exchange, sector, units, avg, price, value, cost, realised, moneyIn, xirr, cagr, why, low, below, yr, txns }
  *   stock: one row a stock over every portfolio (the same fields, pos: its positions)
@@ -82,5 +82,7 @@ export function buildStocks({ portfolioData, highs = () => null, bench = null, n
   }).sort((a, b) => (b.last || 0) - (a.last || 0))
   const t = stockReturns(all.map((x) => x.h), allTx, now), cost = sum(ports, (q) => q.cost), realised = sum(ports, (q) => q.realised)
   const tot = { value: sum(ports, (q) => q.value), cost, realised, moneyIn: cost - realised, xirr: t.total.xirr, cagr: t.total.cagr, why: why(t.total), vs: groupVs(allTx, all, t.total.xirr, 'these stocks') }
-  return { ports, stocks, sold, tot, undated: t.undated, txns: allTx, portBy: (id) => ports.find((q) => q.id === id) || null, stockBy: (code) => stocks.find((s) => s.code === code) || null }
+  // some of them taken together (what is picked in the filter): { xirr, index }
+  const group = (xs) => { const pos = xs.flatMap((x) => x.pos || [x]), ts = pos.flatMap((x) => x.txns), r = stockReturns(pos.map((x) => x.h), ts, now).total; return { xirr: r.xirr, index: groupVs(ts, pos, r.xirr, '')?.xirr ?? null } }
+  return { ports, stocks, sold, tot, group, undated: t.undated, txns: allTx, portBy: (id) => ports.find((q) => q.id === id) || null, stockBy: (code) => stocks.find((s) => s.code === code) || null }
 }
