@@ -211,8 +211,8 @@ export default function KeepUpToDate() {
   const { items, done, ready } = usePlanChecks()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  // the Safety plan page has its own list, and Home its Safety plan tile
-  if (!ready || !items.length || pathname.startsWith('/accounts/safety') || pathname === '/dashboard') return null
+  // the Safety plan page has its own list, and Home its Safety plan tile; a report is for reading
+  if (!ready || !items.length || pathname.startsWith('/accounts/safety') || pathname === '/dashboard' || pathname.startsWith('/reports')) return null
   const here = AREA_AT.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))?.[1]
   const mine = here ? items.filter((it) => it.area === here).length : 0
   const { pct } = progressOf(items, done)

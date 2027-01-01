@@ -2,6 +2,8 @@
    with one green highlight for the page you are on. */
 
 /* ── side menu: always open ── */
+/* the page beside the menu: it moves over while a filter lies over the menu (pages/reports/LeftPanel.jsx) */
+.cf-col { margin-left: var(--side-over, 0px); transition: margin-left .18s ease-out }
 .sm { position: relative; width: 232px; flex: none; height: 100%; display: flex; flex-direction: column; background: var(--bg-sidebar); border-right: 1px solid var(--border); overflow: hidden }
 .sm.rail { width: 64px }
 .sm-brand { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 18px; flex: none; text-decoration: none; border-bottom: 1px solid var(--border) }

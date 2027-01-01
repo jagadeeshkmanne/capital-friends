@@ -41,7 +41,7 @@ export default function ReportsPage() {
   const { mfPortfolios, mfHoldings, mfTransactions, stockPortfolios, stockHoldings, stockTransactions, otherInvList, liabilityList, insurancePolicies, investmentAccounts, assetAllocations } = d
   const [sp] = useSearchParams(), show = sp.get('show')   // ?show=net: opened for one part (the statement, from Home)
   const [f, setF] = useState(() => { const s = savedReport(); return { ...s, ...(PARTS.some(([k]) => k === show) ? { ...EMPTY, parts: [show] } : {}), ...(selectedMember !== 'all' ? { who: [selectedMember] } : {}) } })
-  const [sheet, setSheet] = useState(false), [busy, setBusy] = useState(''), btn = useRef(null), wrap = useRef(null)
+  const [sheet, setSheet] = useState(false), [busy, setBusy] = useState(''), btn = useRef(null)
   const set = (patch) => setF((o) => { const n = { ...o, ...patch }; keepReport(n); return n })
   // the person picked in the top bar is who the report is about
   const seen = useRef(selectedMember)
@@ -120,7 +120,7 @@ export default function ReportsPage() {
   const close = () => { setSheet(false); btn.current?.focus() }, panel = <Filters f={{ ...f, src }} set={set} people={people} facets={facets} subs={finer} years={years} mv={mv} inr={inr} />
   return (
     <div className="mf-page rp">
-      <div ref={wrap} className="rp-wrap">
+      <div>
         <div className="rp-main">
           <div className="rp-stick">
           <div className="mf-card rp-bar">
@@ -133,7 +133,7 @@ export default function ReportsPage() {
             : shown.map(([k, l, I]) => { const Part = VIEW[k]; return <section key={k} className="rp-sec" aria-label={l}><Part r={r} f={f} set={set} mf={mf} stocks={stocks} txns={txns} full={k === 'list'} title={l} I={I} phone={phone} mv={mv} /></section> })}
         </div>
       </div>
-      {!phone && sheet && <LeftPanel page={wrap} onClose={close}>{panel}</LeftPanel>}
+      {!phone && sheet && <LeftPanel onClose={close}>{panel}</LeftPanel>}
       {phone && <Sheet open={sheet} onClose={() => setSheet(false)} title="What the report shows" footer={<div className="mf-page mf-sheet rp" style={{ paddingBottom: 0 }}><button type="button" className="mf-btn pri w-full justify-center" style={{ height: 46 }} onClick={() => setSheet(false)}>Show the report</button></div>}><div className="mf-page mf-sheet rp">{panel}</div></Sheet>}
     </div>
   )

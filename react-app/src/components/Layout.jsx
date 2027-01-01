@@ -71,7 +71,7 @@ export default function Layout() {
     <ActionItemsProvider>
     <div className="cf-app flex h-dvh bg-[var(--bg-base)] overflow-hidden">
       <SideNav />
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="cf-col flex-1 min-w-0 flex flex-col">
       <TopBar />
       <MarketTicker />
 

@@ -13,7 +13,8 @@ export const PARTS = [
   ['alloc', 'Asset allocation', PieChart, [['cls', 'Only'], ['clsEach', 'Also show', 'show']]], ['caps', 'Market cap', Gauge, [['size', 'Company size'], ['capIn', 'Held in'], ['capEach', 'Also show', 'show']]],
   ['perf', 'Performance', TrendingUp, [['perfEach', 'Also show', 'show']]], ['loans', 'Loans', CreditCard, [['loan', 'Loan type'], ['lender', 'Lender']]], ['cover', 'Insurance', ShieldCheck, [['cover', 'Policy type'], ['insurer', 'Company']]], ['txns', 'Transactions', ArrowLeftRight, [['txn', 'Kind']]],
 ]
-const FIRST = ['net', 'sum', 'alloc'], KEEP = 'cf-report'
+// ticked at first: all that is useful to read. The two long lists (every investment, the transactions) are one tap away
+const FIRST = ['net', 'sum', 'alloc', 'caps', 'perf', 'loans', 'cover'], KEEP = 'cf-report', BEFORE = 'net,sum,alloc'   // before: the first ones until 1 Jan 2027, kept by those who never changed them
 // src: the investments picked ({} is all); sub: finer picks { kind, type, plan, house (funds), cap, sector (stocks), 'k:gold' (types of gold),
 // loan, lender, cover, insurer, txn; for one part only: cls, size, capIn, and what more it shows: netEach, clsEach, capEach, perfEach }; fy: the years of the transactions ('': the latest, 'all', or a list)
 export const EMPTY = { who: [], src: {}, sub: {}, parts: FIRST, group: 'type', fy: '' }
@@ -23,7 +24,7 @@ export const MORE = { netEach: [{ id: 'each', name: 'Each investment' }], clsEac
 export const finerOf = (sub) => Object.entries(sub || {}).filter(([k]) => !MORE[k])
 /** the report made last time, kept in this browser */
 export function savedReport() {
-  try { const f = JSON.parse(localStorage.getItem(KEEP) || 'null'); return f && Array.isArray(f.parts) ? { ...EMPTY, ...f, parts: f.parts.filter((p) => PARTS.some(([k]) => k === p)) } : EMPTY } catch { return EMPTY }
+  try { const f = JSON.parse(localStorage.getItem(KEEP) || 'null'); return f && Array.isArray(f.parts) ? { ...EMPTY, ...f, parts: f.parts.join() === BEFORE ? FIRST : f.parts.filter((p) => PARTS.some(([k]) => k === p)) } : EMPTY } catch { return EMPTY }
 }
 export const keepReport = (f) => { try { localStorage.setItem(KEEP, JSON.stringify(f)) } catch { /* a private window */ } }
 
