@@ -10,7 +10,7 @@ import {
   IonApp, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonFooter,
   IonTabBar, IonTabButton, IonLabel, IonBadge, IonRefresher, IonRefresherContent,
 } from '@ionic/react'
-import { Home, PieChart, CandlestickChart, LayoutGrid, Target, ChevronLeft, Bell, X } from 'lucide-react'
+import { Home, PieChart, CandlestickChart, LayoutGrid, Target, ChevronLeft, Bell, X, Sparkles } from 'lucide-react'
 import './ionic-setup'
 import { usePhoneBar } from '../components/native'
 import { mobileTitle, isTabPath } from '../components/Header'
@@ -49,7 +49,7 @@ const tabTop = (path) => TABS.find((t) => t.key === tabOf(path))?.root || '/more
 
 const LOGO = `${import.meta.env.BASE_URL}logo-mark.png`
 // step-by-step screens keep the whole height: no bottom tab bar there
-const FOCUS = /^\/(health-check|import|investments\/stocks\/import-trades|investments\/import-(statement|epf))/
+const FOCUS = /^\/(ask|health-check|import|investments\/stocks\/import-trades|investments\/import-(statement|epf))/
 // admin / research pages: a row of chips to hop between them (replaces the page, so Back still goes to More)
 const ADMIN_TABS = [['/admin/fund-rule', 'Fund rule'], ['/admin/paper', 'Stock rule'], ['/admin/found-us', 'Found us'], ['/admin/feedback', 'Feedback']]
 
@@ -149,6 +149,7 @@ export default function PhoneLayout() {
               {bar?.subtitle && <div className="cf-subtitle truncate">{bar.subtitle}</div>}
             </IonTitle>
             <IonButtons slot="end">
+              {!bar?.right && !FOCUS.test(pathname) && <IonButton className="cf-ask" fill="clear" onClick={() => navigate('/ask')} aria-label="Ask AI"><span><Sparkles size={14} />Ask AI</span></IonButton>}
               {bar?.right ? bar.right : (
                 <IonButton className="cf-icon-btn" onClick={() => navigate('/action-items')} aria-label={actions.length ? `Action items: ${actions.length}` : 'Action items'}>
                   <span className="relative"><span key={unseen} className={`cf-bell${unseen ? ' rings' : ''}`}><Bell size={21} /></span>{actions.length > 0 && <IonBadge color="danger" className="cf-badge">{actions.length}</IonBadge>}</span>

@@ -366,3 +366,7 @@ ion-segment.cf-top-tabs ion-segment-button::part(indicator-background) { border-
 .cf-sub-row::-webkit-scrollbar { display: none; }
 .cf-sub-chip { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ion-color-medium); font-size: 14.5px; font-weight: 600; white-space: nowrap; transition: color .15s, border-color .15s; }
 .cf-sub-chip[aria-selected="true"] { background: transparent; border-bottom-color: #00b386; color: var(--ion-text-color); }
+
+/* Ask AI, in the header of every page */
+.cf-ask { --padding-start: 0; --padding-end: 0; margin-right: 2px } .cf-ask span { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 15px; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #fff; background: linear-gradient(135deg, #7c6cf0, #22a892) }
+@media (max-width: 345px) { .cf-ask span { font-size: 0; gap: 0; padding: 0 8px } }

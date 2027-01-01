@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, Check, Users, Download, Eye, EyeOff, LogOut } from 'lucide-react'
+import { Sparkles, Bell, ChevronDown, ChevronLeft, ChevronRight, Check, Users, Download, Eye, EyeOff, LogOut } from 'lucide-react'
 import { useFamily } from '../context/FamilyContext'
 import { useAuth } from '../context/AuthContext'
 import { useMask } from '../context/MaskContext'
 import { useInstall } from './InstallApp'
+import { openAsk } from '../pages/ask/askStore'
 import { desktopTitle } from './Header'
 import { trailOf } from '../utils/navTrail'
 import { usePhoneBar } from './native'
@@ -78,6 +79,8 @@ export default function TopBar() {
       {!inst.installed && inst.canPrompt && (
         <button type="button" className="tb-inst" onClick={inst.install}><Download size={15} />Install app <small>· free, no ads</small></button>
       )}
+
+      {pathname !== '/ask' && <button type="button" className="tb-ask" onClick={openAsk}><Sparkles size={15} />Ask AI</button>}
 
       <GetHelpPill />
 

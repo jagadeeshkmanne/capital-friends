@@ -60,6 +60,8 @@ const MASK_FNS = {
   clientId: maskClientId,
   policy: maskPolicyNumber,
   name: maskName,
+  amount: () => '₹ ••••',   // the same as amounts written by useFmt and formatINR
+  units: () => '•••',
 }
 
 export function MaskProvider({ children }) {

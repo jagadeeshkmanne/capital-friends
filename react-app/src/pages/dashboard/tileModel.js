@@ -57,7 +57,7 @@ export function vsIndexOf(nav, hs) {
   }).filter(Boolean)
   if (!pts.length) return { state: 'none' }
   return { state: 'ok', beat: pts.filter((p) => p.y > p.v).length, of: pts.length, you: pts[0].y,
-    n50: (pts.find((p) => p.name === 'Nifty 50') || pts[0]).v, byYear }
+    n50: (pts.find((p) => p.name === 'Nifty 50') || pts[0]).v, byYear, pts: pts.map(({ name, v }) => ({ name, v })) }
 }
 
 /**

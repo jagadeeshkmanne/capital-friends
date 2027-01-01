@@ -2,13 +2,14 @@ import { useEffect, lazy, Suspense } from 'react'
 import PageLoading from './PageLoading'
 import { prefetchPages } from '../pageImports'
 import { useIsPhone } from './native'
-const PhoneLayout = lazy(() => import('../phone/PhoneLayout'))
+const PhoneLayout = lazy(() => import('../phone/PhoneLayout')), AskPanel = lazy(() => import('../pages/ask/AskPanel'))   // the chat loads when it is opened
 import { Outlet, useLocation } from 'react-router-dom'
 import { keepsScroll } from '../utils/scrollKeep'
 import { useRef as useRefScroll, useLayoutEffect as useLayoutEffectScroll } from 'react'
 import { useScreenMask } from '../hooks/useScreenMask'
 import { useGoalPoolSync } from '../hooks/useGoalPoolSync'
 import TopBar from './TopBar'
+import { useAsk } from '../pages/ask/askStore'
 import MarketTicker from './MarketTicker'
 import { ActionItemsProvider } from '../hooks/useActionItems'
 import BottomNav from './BottomNav'
@@ -41,7 +42,7 @@ export default function Layout() {
   useLayoutEffectScroll(() => { if (keepsScroll(pathname + search)) return; if (mainRef.current) mainRef.current.scrollTop = 0; window.scrollTo(0, 0) }, [pathname, search])
 
   const { loading, error, settling } = useData()
-  const phone = useIsPhone()
+  const phone = useIsPhone(), asking = useAsk().open
 
   if (loading) {
     return <BrandedLoading />
@@ -99,6 +100,7 @@ export default function Layout() {
 
 
       </div>
+      {asking && <Suspense fallback={null}><AskPanel /></Suspense>}
       <GetHelpHost />
       <FoundUsDialog />
       <FeedbackAsk />

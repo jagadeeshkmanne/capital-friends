@@ -44,6 +44,7 @@ const StockTradesImportPage = lazy(() => import('./pages/investments/StockTrades
 const ImportSpendingPage = lazy(() => import('./pages/accounts/ImportSpendingPage'))
 const EpfImportPage = lazy(() => import('./pages/investments/EpfImportPage'))
 const NewsPage = lazy(() => import('./pages/NewsPage'))
+const AskPage = lazy(() => import('./pages/ask/AskPage'))
 const NpsImportPage = lazy(() => import('./pages/investments/NpsImportPage'))
 const StatementImportPage = lazy(() => import('./pages/investments/StatementImportPage'))
 
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="investments/stocks" element={<StocksPage />} />
           <Route path="investments/import-epf" element={<Suspense fallback={<PageLoading />}><EpfImportPage /></Suspense>} />
           <Route path="news" element={<Suspense fallback={<PageLoading />}><NewsPage /></Suspense>} />
+          <Route path="ask" element={<Suspense fallback={<PageLoading />}><AskPage /></Suspense>} />
           <Route path="investments/import-nps" element={<Suspense fallback={<PageLoading />}><NpsImportPage /></Suspense>} />
           <Route path="investments/import-statement" element={<Suspense fallback={<PageLoading />}><StatementImportPage /></Suspense>} />
           <Route path="investments/stocks/import-trades" element={<Suspense fallback={<PageLoading />}><StockTradesImportPage /></Suspense>} />
