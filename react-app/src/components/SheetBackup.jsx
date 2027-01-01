@@ -15,6 +15,8 @@ import { saveFile } from '../utils/saveFile'
 import './sheet-backup.css'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', KIND = { hand: 'made by you', month: 'monthly', before: 'the sheet used until then' }
+// the Excel file is hidden until such a file can also be used again as a backup
+const EXCEL = false
 const mine = (user) => !!user?.sheetId && user.role !== 'member'
 
 export default function SheetBackup() {
@@ -51,7 +53,7 @@ export default function SheetBackup() {
       <h3><DatabaseBackup size={16} />Backup</h3>
       {owner && <div className="r"><Copy size={17} /><p><b>A backup in your Google Drive</b><small>{copies === null ? 'Looking in your Drive…' : copies.length ? `Last one: ${stamp(copies[0].at)}` : 'None yet. It is kept next to your sheet.'}</small></p><button type="button" className="g" disabled={!!busy} onClick={backUp}>{busy === 'copy' ? 'Backing up…' : 'Back up now'}</button></div>}
       {wrong('copy')}
-      <div className="r"><Download size={17} /><p><b>An Excel file on this device</b><small>All your data, to keep or to open in Excel</small></p><button type="button" disabled={!!busy} onClick={excel}>{busy === 'xlsx' ? 'Getting it…' : 'Download'}</button></div>
+      {EXCEL && <div className="r"><Download size={17} /><p><b>An Excel file on this device</b><small>All your data, to keep or to open in Excel</small></p><button type="button" disabled={!!busy} onClick={excel}>{busy === 'xlsx' ? 'Getting it…' : 'Download'}</button></div>}
       {wrong('xlsx')}
       {owner && <div className="r"><CalendarClock size={17} /><p><b>One every month, by itself</b><small>The newest three stay in your Drive</small></p><button type="button" role="switch" aria-checked={monthly} aria-label="A backup every month" className="sw" onClick={month}><i /></button></div>}
       {owner && copies?.length > 0 && <div className="l"><h4>Your backups</h4>{(all ? copies : copies.slice(0, 3)).map((c) => <div key={c.id}><p><b>{stamp(c.at)}</b><small>{KIND[c.kind]}</small></p><a href={sheetLink(c.id)} target="_blank" rel="noopener noreferrer">Open</a><button type="button" onClick={() => take(c)}>Use this one</button></div>)}{copies.length > 3 && <button type="button" className="m" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${copies.length}`}</button>}</div>}
