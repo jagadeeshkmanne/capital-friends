@@ -31,8 +31,8 @@ export async function wasTapped(key) {
   } catch { return false }
 }
 
-/** which notifications the family wants, all but the amounts on at first (Settings › PushWhat): { due, day, low, add, rs } */
-export function readWhat(settings) { let w = {}; try { w = JSON.parse(settings?.PushWhat || '{}') || {} } catch { /* as at first */ } return { due: 1, day: 1, low: 1, add: 1, rs: 0, ...w } }
+/** which notifications the family wants, all but the amounts on at first (Settings › PushWhat): { due, day, low, add, news, rs } */
+export function readWhat(settings) { let w = {}; try { w = JSON.parse(settings?.PushWhat || '{}') || {} } catch { /* as at first */ } return { due: 1, day: 1, low: 1, add: 1, news: 1, rs: 0, ...w } }
 
 /**
  * what this device can do: 'on' · 'off' · 'blocked' (the browser was told no) · 'home' (an iPhone shows them only for an app on its Home

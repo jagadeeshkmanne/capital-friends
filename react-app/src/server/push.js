@@ -8,6 +8,7 @@
 import { p256, gcm, hmac, sha256 } from './vendor/noble-push.js'
 import { pushText } from '../utils/pushText'
 import { fundNews } from '../utils/fundNews'
+import { heldBy, newsFor, newsPush } from '../utils/familyNews'
 
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 export function b64(bytes) {
@@ -61,3 +62,6 @@ export function request(device, message, { keys: k, random, now = Date.now(), tt
     bytes: Array.from(bytes, (b) => (b > 127 ? b - 256 : b)) }   // Apps Script's bytes go from -128 to 127
 }
 export { pushText, fundNews }
+/** RBI's and SEBI's releases about what the family holds, as one message: items (the public list), data { otherInvestments, stockHoldings,
+ *  bankAccounts, liabilities, mfHoldings }, seen (the ids sent before) → { msg, seen } (utils/familyNews.js) */
+export const familyNews = (items, data, seen, now) => newsPush(newsFor(items, heldBy(data)).mine, seen, now)

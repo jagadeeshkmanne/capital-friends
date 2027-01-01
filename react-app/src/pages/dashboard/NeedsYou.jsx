@@ -2,13 +2,14 @@
 // line with its page's icon, what it is, one line of detail and its button. A phone shows two lines a group (the rest
 // under "N more"); wider, four, and two to a row on a laptop. Nothing waiting: one quiet line says so.
 import { lazy, Suspense, useMemo, useState } from 'react'
-import { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, Gem, Target, LifeBuoy, TreePalm, Bell, ClipboardCheck, TrendingDown, ChevronRight, BellRing, CircleCheck } from 'lucide-react'
+import { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, Gem, Target, LifeBuoy, TreePalm, Bell, ClipboardCheck, TrendingDown, Newspaper, ChevronRight, BellRing, CircleCheck } from 'lucide-react'
 import Modal from '../../components/Modal'
+import { useNews } from '../../hooks/useNews'
 import { buildNeeds } from './needsModel'
 import './needs-you.css'
 
 const MFRebalanceDialog = lazy(() => import('../../components/forms/MFRebalanceDialog'))
-const ICONS = { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, Gem, Target, LifeBuoy, TreePalm, Bell, ClipboardCheck, TrendingDown }
+const ICONS = { ShieldCheck, CreditCard, HandCoins, ShieldPlus, PieChart, Gem, Target, LifeBuoy, TreePalm, Bell, ClipboardCheck, TrendingDown, Newspaper }
 
 function Line({ r, onOpen }) {
   const Icon = ICONS[r.icon] || Target
@@ -37,7 +38,8 @@ function Group({ title, tone, rows, onOpen, onMore }) {
 }
 
 export default function NeedsYou({ actions, plan, below, hasMF, hasMoney, navigate }) {
-  const { todo, decide } = useMemo(() => buildNeeds({ actions, plan, below, hasMF }), [actions, plan, below, hasMF])
+  const { open: news } = useNews(hasMoney)
+  const { todo, decide } = useMemo(() => buildNeeds({ actions, plan, below, hasMF, news }), [actions, plan, below, hasMF, news])
   const [dialog, setDialog] = useState(null)
   const open = (r) => (r.dialog ? setDialog(r.dialog) : r.to && navigate(r.to))
   const all = () => navigate('/action-items')

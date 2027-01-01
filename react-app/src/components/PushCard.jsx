@@ -5,7 +5,7 @@
 //   <PushKeeper />      once in the app: opens a tapped notification's page, and puts a device with a changed address back
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowDownToLine, BellOff, BellRing, CalendarClock, FileUp, IndianRupee, MonitorSmartphone, RotateCw, Settings2, Share, SquarePlus, TrendingUp, TriangleAlert, X } from 'lucide-react'
+import { Newspaper, ArrowDownToLine, BellOff, BellRing, CalendarClock, FileUp, IndianRupee, MonitorSmartphone, RotateCw, Settings2, Share, SquarePlus, TrendingUp, TriangleAlert, X } from 'lucide-react'
 import './push.css'
 import * as api from '../services/api'
 import Modal from './Modal'
@@ -35,7 +35,7 @@ function usePush() {
 }
 
 /** what can be sent: each with its own switch */
-const WHAT = [['due', <CalendarClock key="i" size={17} />, 'Dates', 'Premiums, renewals, FD maturity, EMIs. Also the day before'], ['day', <TrendingUp key="i" size={17} />, 'Your funds, up or down', 'Tuesday to Saturday, when the new NAVs are in'], ['low', <ArrowDownToLine key="i" size={17} />, 'A fund well below its high', 'When it passes 10%, 15%, 20% …, at most once a week'], ['add', <FileUp key="i" size={17} />, 'Statements to add', 'Once a month: the CAS of your funds, and bank and cards if you import them'], ['rs', <IndianRupee key="i" size={17} />, 'Show amounts', 'They can then be read on a locked screen']]
+const WHAT = [['due', <CalendarClock key="i" size={17} />, 'Dates', 'Premiums, renewals, FD maturity, EMIs. Also the day before'], ['day', <TrendingUp key="i" size={17} />, 'Your funds, up or down', 'Tuesday to Saturday, when the new NAVs are in'], ['low', <ArrowDownToLine key="i" size={17} />, 'A fund well below its high', 'When it passes 10%, 15%, 20% …, at most once a week'], ['news', <Newspaper key="i" size={17} />, 'News about what you hold', 'From RBI and SEBI. Only when it is about you, once a day at most'], ['add', <FileUp key="i" size={17} />, 'Statements to add', 'Once a month: the CAS of your funds, and bank and cards if you import them'], ['rs', <IndianRupee key="i" size={17} />, 'Show amounts', 'They can then be read on a locked screen']]
 
 /** the browser was told no: it does not let any site ask again, so the person allows it there. The card looks again when they come back */
 const Blocked = () => {

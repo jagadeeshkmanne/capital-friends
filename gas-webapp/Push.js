@@ -3,13 +3,15 @@
  *
  * Who gets them: every device where the person tapped "Turn on" (the Reminders page, or Settings > Alerts). The device's own
  *   address is in this family's sheet: Settings['PushDevices'] = [{ id, n: its name, e: address, p, a: its keys, at: day added }].
- * What and when, each with its own switch (Settings['PushWhat'] = { due, day, low, add, rs }; only rs is off at first):
+ * What and when, each with its own switch (Settings['PushWhat'] = { due, day, low, add, news, rs }; only rs is off at first):
  *   due  dates (premium, maturity, EMI …): with the day's Action required email (ActionEmail.js), about 10 in the morning
  *   day  the funds are up or down: once for each day of NAVs (Tuesday to Saturday), at the first of the three daily runs (10 am, 1 pm,
  *        4 pm) that has almost all of them; low: a fund that passes 10%, 15% … below its high, once each (utils/fundNews.js)
+ *   news RBI or SEBI put out something about what the family holds (a gold bond's price, limits on their bank, an order about a company):
+ *        once a day at most, each release once (utils/familyNews.js). The list is public; what they hold is compared with it here
  *   add  once a month, that last month's statements can be imported (the day is in Settings > Alerts): on its own, or a line of 'due'
  *   rs   amounts too. Without it there is never an amount: it shows on a locked screen
- *   So two a day at most, one about dates and one about the funds. And a test when a device is added or asks for one.
+ *   So two a day at most, one about dates and one about the funds, and rarely a third, the news. And a test when a device is added or asks for one.
  * How: PushCode.js locks the message for that one device and signs it with the app's own key, so Google, Apple or Mozilla
  *   carry it without being able to read it, and nobody else can send one. The key pair is made once, the first time anyone
  *   turns notifications on, and stays in this project's Script Properties (PUSH_KEYS). Only its public half leaves.
@@ -99,7 +101,7 @@ function pushSend_(msg, id) {
 }
 
 /** which notifications are wanted: { due, day, low, add, rs } as 1 or 0 */
-function pushWhat_() { return Object.assign({ due: 1, day: 1, low: 1, add: 1, rs: 0 }, incomeJson_(getSetting('PushWhat'), {})); }
+function pushWhat_() { return Object.assign({ due: 1, day: 1, low: 1, add: 1, news: 1, rs: 0 }, incomeJson_(getSetting('PushWhat'), {})); }
 
 /**
  * The day's dates (ActionEmail.js). due: the dates this email is about; count: everything to do; first: the first other thing; cas: the month's
@@ -132,4 +134,24 @@ function pushNews_(start, today) {
   if (!r.msg || start) return { sent: 0, why: r.why };
   var m = { title: r.msg.title, body: r.msg.body, url: r.msg.url, kind: r.msg.kind, bars: r.msg.bars, tag: 'cf-funds' };
   return { sent: pushSend_(m).sent, why: r.why };
+}
+
+/**
+ * RBI's and SEBI's news about what this family holds: called by each of the three daily runs, after the fund news. The list is public
+ * (capital-friends-india-mf-data, v1/news). Settings['NewsSent'] = { on: the day of the last message, ids: the releases already sent }.
+ */
+function pushFamilyNews_(today) {
+  if (!pushDevices_().length || !pushWhat_().news) return { sent: 0, why: 'off' };
+  today = today || new Date();
+  var day = Utilities.formatDate(today, 'Asia/Kolkata', 'yyyy-MM-dd'), was = incomeJson_(getSetting('NewsSent'), {});
+  if (was.on === day) return { sent: 0, why: 'sent today' };
+  var res = UrlFetchApp.fetch(CFH_API + '/news/latest.json', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return { sent: 0, why: 'no list: ' + res.getResponseCode() };
+  var items = (JSON.parse(res.getContentText()) || {}).items || [];
+  var data = { otherInvestments: getAllInvestments() || [], stockHoldings: getAllStockHoldingsData() || [], bankAccounts: getAllBankAccounts() || [], liabilities: getAllLiabilities() || [],
+    mfHoldings: (getAllMFHoldings() || []).map(function (h) { return { fundName: h.fundName, units: h.units }; }) };
+  var r = cfPush_().familyNews(items, JSON.parse(JSON.stringify(data)), was.ids || [], today);
+  if (!r.msg) return { sent: 0, why: 'nothing new' };
+  updateSetting('NewsSent', JSON.stringify({ on: day, ids: r.seen }));
+  return { sent: pushSend_({ title: r.msg.title, body: r.msg.body, url: r.msg.url, kind: r.msg.kind, tag: 'cf-news' }).sent, why: 'sent' };
 }

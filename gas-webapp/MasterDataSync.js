@@ -519,6 +519,8 @@ function dailyUserSync() {
     try { var ae = sendActionEmail_(); if (ae.sent) log('Action email sent: ' + JSON.stringify(ae)); } catch (e) { log('sendActionEmail_ error: ' + e); }
     // The news of the funds on the phones where notifications are on (Push.js): up or down, or well below a high
     try { var pn = pushNews_(); if (pn.sent) log('Fund news sent: ' + JSON.stringify(pn)); } catch (e) { log('pushNews_ error: ' + e); }
+    // RBI's and SEBI's news about what they hold (Push.js): once a day at most
+    try { var fn = pushFamilyNews_(); if (fn.sent) log('Family news sent: ' + JSON.stringify(fn)); } catch (e) { log('pushFamilyNews_ error: ' + e); }
 
   } catch (e) {
     log('dailyUserSync error: ' + e.toString());

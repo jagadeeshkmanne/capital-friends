@@ -48,4 +48,8 @@ describe("Home's Needs you", () => {
   it('nothing waiting: both groups empty', () => {
     expect(buildNeeds({})).toEqual({ todo: [], decide: [] })
   })
+  it('RBI or SEBI news about what they hold: a line each, two at most', () => {
+    const x = (id) => ({ id, by: 'RBI', title: `RBI has put limits on ${id}`, about: 'Your bank' }), n = buildNeeds({ news: [x('A Bank'), x('B Bank'), x('C Bank')] })
+    expect(n.todo).toEqual([]); expect(n.decide.map((l) => [l.title, l.detail, l.to, l.action])).toEqual([['RBI has put limits on A Bank', 'Your bank · RBI', '/news', 'Read'], ['RBI has put limits on B Bank', 'Your bank · RBI', '/news', 'Read']])
+  })
 })

@@ -19,11 +19,13 @@ const SPLIT = / is off its target split$/
 
 /**
  * actions: the Action Items (useActionItems, already without snoozed ones); plan: { items, pct, ready } (usePlanChecks);
- * below: Home's funds below their high, deepest first [{ fundName, belowATHPct }]; hasMF: any mutual funds held.
+ * below: Home's funds below their high, deepest first [{ fundName, belowATHPct }]; hasMF: any mutual funds held; news: what RBI or
+ * SEBI put out about something they hold that needs a look and was not opened yet (hooks/useNews.js).
  * Returns { todo, decide }: lines { key, icon, color, title, detail, action, to | dialog }, most important first.
  */
-export function buildNeeds({ actions = [], plan = {}, below = [], hasMF = false }) {
+export function buildNeeds({ actions = [], plan = {}, below = [], hasMF = false, news = [] }) {
   const todo = [], decide = []
+  for (const x of news.slice(0, 2)) decide.push({ key: `news:${x.id}`, icon: 'Newspaper', color: '#7cb4ff', title: x.title, detail: `${x.about} · ${x.by}`, action: 'Read', to: '/news', r: 1 })
   const line = (it) => ({ key: it.key, ...look(it), title: it.title, detail: it.description || '', action: it.action || 'Open', to: it.to, dialog: it.dialog, r: it.r || 9 })
 
   // the safety plan: one line for every detail only you can add

@@ -42,6 +42,7 @@ var CFPush = (() => {
   var push_exports = {};
   __export(push_exports, {
     b64: () => b64,
+    familyNews: () => familyNews,
     fundNews: () => fundNews,
     keys: () => keys,
     lock: () => lock,
@@ -3286,12 +3287,12 @@ Also: ${add2.month} statements can be added` : ""), url, kind, act: buttons(a) }
   function funds(holdings) {
     const m = /* @__PURE__ */ new Map();
     for (const h of holdings || []) {
-      const code = String(h.fundCode || h.schemeCode || ""), nav = num(h.currentNav), units = num(h.units), day2 = dayKey(h.navDate);
-      if (!code || !(nav > 0) || !(units > 0) || !day2) continue;
-      const o = m.get(code) || { code, name: shortFund(h.fundName), nav, day: day2, units: 0, below: 0 };
+      const code = String(h.fundCode || h.schemeCode || ""), nav = num(h.currentNav), units = num(h.units), day3 = dayKey(h.navDate);
+      if (!code || !(nav > 0) || !(units > 0) || !day3) continue;
+      const o = m.get(code) || { code, name: shortFund(h.fundName), nav, day: day3, units: 0, below: 0 };
       o.units += units;
-      if (day2 > o.day) {
-        o.day = day2;
+      if (day3 > o.day) {
+        o.day = day3;
         o.nav = nav;
       }
       const b = num(h.belowATHPct);
@@ -3300,8 +3301,8 @@ Also: ${add2.month} statements can be added` : ""), url, kind, act: buttons(a) }
     }
     return [...m.values()];
   }
-  function fundNews(holdings, seen, { now = /* @__PURE__ */ new Date(), last = false, what = { day: 1, low: 1 }, rupees = null } = {}) {
-    const list = funds(holdings), old = seen && seen.nav ? seen : null, keep = (day2, low2, lowAt) => ({ day: day2, nav: Object.fromEntries(list.map((f) => [f.code, [f.day, f.nav]])), low: low2, lowAt: lowAt || "" });
+  function fundNews(holdings, seen, { now = /* @__PURE__ */ new Date(), last = false, what = { day: 1, low: 1 }, rupees: rupees2 = null } = {}) {
+    const list = funds(holdings), old = seen && seen.nav ? seen : null, keep = (day3, low2, lowAt) => ({ day: day3, nav: Object.fromEntries(list.map((f) => [f.code, [f.day, f.nav]])), low: low2, lowAt: lowAt || "" });
     if (!list.length) return { msg: null, seen: old, why: "no funds" };
     const newest = list.reduce((d, f) => f.day > d ? f.day : d, ""), today = dayKey(now);
     if (newest > today) return { msg: null, seen: old, why: "a date in the future" };
@@ -3313,7 +3314,7 @@ Also: ${add2.month} statements can be added` : ""), url, kind, act: buttons(a) }
       const was2 = old.nav[f.code][1];
       return __spreadProps(__spreadValues({}, f), { was: f.units * was2, by: f.units * (f.nav - was2), pct: (f.nav / was2 - 1) * 100 });
     }).sort((a, b) => b.pct - a.pct);
-    const was = moved.reduce((s, f) => s + f.was, 0), amount = moved.reduce((s, f) => s + f.by, 0), pct = was > 0 ? amount / was * 100 : 0;
+    const was = moved.reduce((s, f) => s + f.was, 0), amount = moved.reduce((s, f) => s + f.by, 0), pct2 = was > 0 ? amount / was * 100 : 0;
     const low = {}, passed = [];
     for (const f of list) {
       const told = f.below < 3 ? 0 : num((old.low || {})[f.code]), l = level(f.below);
@@ -3329,16 +3330,298 @@ Also: ${add2.month} statements can be added` : ""), url, kind, act: buttons(a) }
       for (const f of passed) low[f.code] = f.l;
     } else if (what.low && sat && deep.length && since >= 6) line = deep.length === 1 ? `${deep[0].name} is ${Math.floor(deep[0].below)}% below its high` : `${deep.length} funds are ${LEVELS[0]}% or more below their highs`;
     const next = keep(newest, low, line ? today : old.lowAt);
-    const show = what.day && moved.length > 0 && Math.abs(pct) >= 0.05, LOW = { kind: "low", url: "/investments/mutual-funds?v=below" };
+    const show = what.day && moved.length > 0 && Math.abs(pct2) >= 0.05, LOW = { kind: "low", url: "/investments/mutual-funds?v=below" };
     if (!show) return { msg: line && (!what.day || one || sat) ? __spreadProps(__spreadValues({}, LOW), { title: line, body: "Tap to see them in Mutual Funds", bars: [] }) : null, seen: next, why: line ? "below high" : what.day ? "hardly moved" : "switched off" };
-    const up = pct > 0, best = moved[0], weak = moved[moved.length - 1], gap = [...Array(Math.round((at(newest) - at(old.day)) / DAY) - 1)].filter((_, i) => {
+    const up = pct2 > 0, best = moved[0], weak = moved[moved.length - 1], gap = [...Array(Math.round((at(newest) - at(old.day)) / DAY) - 1)].filter((_, i) => {
       const d = new Date(at(old.day).getTime() + (i + 1) * DAY + 36e5).getDay();
       return d > 0 && d < 6;
     }).length;
-    const size = `${Math.abs(pct) < 10 ? Math.abs(pct).toFixed(1) : Math.round(Math.abs(pct))}%`, title = `Your funds are ${up ? "up" : "down"} ${rupees ? `${rupees(Math.abs(amount))} (${size})` : size}${gap > 1 ? ` since ${at(old.day).getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][at(old.day).getMonth()]}` : ""}`;
+    const size = `${Math.abs(pct2) < 10 ? Math.abs(pct2).toFixed(1) : Math.round(Math.abs(pct2))}%`, title = `Your funds are ${up ? "up" : "down"} ${rupees2 ? `${rupees2(Math.abs(amount))} (${size})` : size}${gap > 1 ? ` since ${at(old.day).getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][at(old.day).getMonth()]}` : ""}`;
     const mover = moved.length > 1 ? up ? `Best: ${best.name} ${pctText(best.pct)}` : `Weakest: ${weak.name} ${pctText(weak.pct)}` : "";
     const bars = moved.length > 1 ? (moved.length <= 4 ? moved : [...moved.slice(0, 2), ...moved.slice(-2)]).map((f) => [f.name, Math.round(f.pct * 10) / 10]) : [];
-    return { msg: { kind: up ? "up" : "down", title, body: [mover, line].filter(Boolean).join("\n"), url: "/investments/mutual-funds", bars, pct, amount, day: newest }, seen: next, why: "sent" };
+    return { msg: { kind: up ? "up" : "down", title, body: [mover, line].filter(Boolean).join("\n"), url: "/investments/mutual-funds", bars, pct: pct2, amount, day: newest }, seen: next, why: "sent" };
+  }
+
+  // src/utils/otherKinds.js
+  var KINDS = [
+    { key: "epf", name: "EPF", full: "Employees’ Provident Fund", color: "#34d399", noun: ["account", "accounts"], types: ["EPF"], put: "You and your employer put in" },
+    { key: "ppf", name: "PPF", full: "Public Provident Fund", color: "#2dd4bf", noun: ["account", "accounts"], types: ["PPF"], put: "You put in" },
+    { key: "nps", name: "NPS", full: "National Pension System", color: "#60a5fa", noun: ["account", "accounts"], types: ["NPS"], put: "You put in" },
+    { key: "deposits", name: "Deposits", full: "FD, RD and other deposits", color: "#38bdf8", noun: ["deposit", "deposits"], types: ["Fixed Deposit", "Recurring Deposit", "Sweep-in FD"], put: "You put in" },
+    { key: "bonds", name: "Bonds", full: "Company and government bonds", color: "#818cf8", noun: ["bond", "bonds"], types: ["Bonds"], put: "You put in" },
+    { key: "gold", name: "Gold & silver", full: "Jewellery, coins, digital and gold bonds", color: "#fbbf24", noun: ["item", "items"], types: ["Physical Gold", "Digital Gold", "Sovereign Gold Bond", "Physical Silver", "Digital Silver"], put: "You paid" },
+    { key: "property", name: "Real estate", full: "House, flat, plot or land", color: "#fb923c", noun: ["property", "properties"], types: ["Real Estate"], put: "You paid" },
+    { key: "cash", name: "Cash", full: "Savings account and cash", color: "#94a3b8", noun: ["account", "accounts"], types: ["Cash / Savings"], put: "You put in" },
+    { key: "shares", name: "Other shares", full: "ESOP, unlisted and foreign shares", color: "#a78bfa", noun: ["holding", "holdings"], types: ["ESOP / RSU", "Unlisted Shares", "Equity"], put: "You put in" },
+    { key: "crypto", name: "Crypto", full: "Bitcoin and other coins", color: "#f472b6", noun: ["holding", "holdings"], types: ["Crypto"], put: "You put in" },
+    { key: "lent", name: "Money lent", full: "To family or friends", color: "#a3e635", noun: ["person", "people"], types: ["Money lent"], put: "You gave" },
+    { key: "more", name: "Others", full: "Anything else", color: "#cbd5e1", noun: ["investment", "investments"], types: ["Other"], put: "You put in" }
+  ];
+  var BY_KEY = Object.fromEntries(KINDS.map((k) => [k.key, k]));
+  var kindPath = (key) => `/investments/${key}`;
+  var KIND_PATHS = KINDS.map((k) => kindPath(k.key));
+  var RULES = [
+    ["lent", /^money lent$/i],
+    ["gold", /gold|silver|jewel/i],
+    ["ppf", /\bppf\b|public provident/i],
+    ["epf", /\b(epf|vpf|epfo|gpf|pf)\b|provident fund/i],
+    ["nps", /\bnps\b|pension/i],
+    ["deposits", /deposit|\bfd\b|\brd\b|sweep|\b(nsc|kvp|scss|ssy)\b|sukanya|post office|savings certificate|chit/i],
+    ["bonds", /bond|debenture|\bncd\b|g-?sec|treasury|t-?bill/i],
+    ["property", /real estate|property|\bland\b|\bplot\b|house|\bflat\b|apartment|villa|\bshop\b/i],
+    ["crypto", /crypto|bitcoin|\bbtc\b|ethereum/i],
+    ["shares", /esop|\brsu\b|unlisted|equity|shares|\bpms\b|\baif\b/i],
+    ["cash", /cash|saving|bank balance/i]
+  ];
+  var BY_CATEGORY = { gold: "gold", silver: "gold", property: "property", cash: "cash", equity: "shares", lent: "lent" };
+  function kindOf(i) {
+    const type = String((i == null ? void 0 : i.investmentType) || "").trim();
+    const hit = RULES.find(([, re]) => re.test(type));
+    return hit ? hit[0] : BY_CATEGORY[String((i == null ? void 0 : i.investmentCategory) || "").trim().toLowerCase()] || "more";
+  }
+
+  // src/utils/held.js
+  var isHeld = (i) => !!i && (!i.status || i.status === "Active");
+
+  // src/utils/goldBonds.js
+  var ROWS = `IN0020150085|2015 I|2015-11-30|2684
+IN0020150101|2016 I|2016-02-08|2600
+IN0020150119|2016 II|2016-03-29|2916
+IN0020160027|2016-17 I|2016-08-05|3119
+IN0020160043|2016-17 II|2016-09-30|3150
+IN0020160076|2016-17 III|2016-11-17|3007
+IN0020160126|2016-17 IV|2017-03-17|2943
+IN0020170018|2017-18 I|2017-05-12|2951
+IN0020170034|2017-18 II|2017-07-28|2830
+IN0020170059|2017-18 III|2017-10-16|2956
+IN0020170067|2017-18 IV|2017-10-23|2987
+IN0020170075|2017-18 V|2017-10-30|2971
+IN0020170083|2017-18 VI|2017-11-06|2945
+IN0020170091|2017-18 VII|2017-11-13|2934
+IN0020170109|2017-18 VIII|2017-11-20|2961
+IN0020170117|2017-18 IX|2017-11-27|2964
+IN0020170125|2017-18 X|2017-12-04|2961
+IN0020170133|2017-18 XI|2017-12-11|2952
+IN0020170141|2017-18 XII|2017-12-18|2890
+IN0020170158|2017-18 XIII|2017-12-26|2866
+IN0020170166|2017-18 XIV|2018-01-01|2881
+IN0020180033|2018-19 I|2018-05-04|3114
+IN0020180249|2018-19 II|2018-10-23|3146
+IN0020180314|2018-19 III|2018-11-13|3183
+IN0020180389|2018-19 IV|2019-01-01|3119
+IN0020180462|2018-19 V|2019-01-22|3214
+IN0020180561|2018-19 VI|2019-02-12|3326
+IN0020190073|2019-20 I|2019-06-11|3196
+IN0020190081|2019-20 II|2019-07-16|3443
+IN0020190107|2019-20 III|2019-08-14|3499
+IN0020190115|2019-20 IV|2019-09-17|3890
+IN0020190370|2019-20 V|2019-10-15|3788
+IN0020190388|2019-20 VI|2019-10-30|3835
+IN0020190461|2019-20 VII|2019-12-10|3795
+IN0020190537|2019-20 VIII|2020-01-21|4016
+IN0020190545|2019-20 IX|2020-02-11|4070
+IN0020190552|2019-20 X|2020-03-11|4260
+IN0020200062|2020-21 I|2020-04-28|4639
+IN0020200088|2020-21 II|2020-05-19|4590
+IN0020200104|2020-21 III|2020-06-16|4677
+IN0020200146|2020-21 IV|2020-07-14|4852
+IN0020200161|2020-21 V|2020-08-11|5334
+IN0020200195|2020-21 VI|2020-09-08|5117
+IN0020200203|2020-21 VII|2020-10-20|5051
+IN0020200286|2020-21 VIII|2020-11-18|5177
+IN0020200377|2020-21 IX|2021-01-05|5000
+IN0020200385|2020-21 X|2021-01-19|5104
+IN0020200393|2020-21 XI|2021-02-09|4912
+IN0020200427|2020-21 XII|2021-03-09|4662
+IN0020210053|2021-22 I|2021-05-25|4777
+IN0020210061|2021-22 II|2021-06-01|4842
+IN0020210087|2021-22 III|2021-06-08|4889
+IN0020210111|2021-22 IV|2021-07-20|4807
+IN0020210129|2021-22 V|2021-08-17|4790
+IN0020210145|2021-22 VI|2021-09-07|4732
+IN0020210178|2021-22 VII|2021-11-02|4761
+IN0020210228|2021-22 VIII|2021-12-07|4791
+IN0020210236|2021-22 IX|2022-01-18|4786
+IN0020210319|2021-22 X|2022-03-08|5109
+IN0020220045|2022-23 I|2022-06-28|5091
+IN0020220078|2022-23 II|2022-08-30|5197
+IN0020220110|2022-23 III|2022-12-27|5409
+IN0020220169|2022-23 IV|2023-03-14|5611
+IN0020230069|2023-24 I|2023-06-27|5926
+IN0020230093|2023-24 II|2023-09-20|5923
+IN0020230168|2023-24 III|2023-12-28|6199
+IN0020230184|2023-24 IV|2024-02-21|6263`;
+  var GOLD_BONDS = ROWS.split("\n").map((l) => {
+    const [isin, series, issued, price] = l.split("|");
+    return { isin, series, name: `Gold bond ${series.replace(" ", " Series ")}`, issued, price: Number(price), matures: `${Number(issued.slice(0, 4)) + 8}${issued.slice(4)}`, rate: issued < "2016-11-01" ? 2.75 : 2.5 };
+  });
+  var goldBondOf = (isin) => GOLD_BONDS.find((b) => b.isin === String(isin || "").trim().toUpperCase()) || null;
+
+  // src/utils/statement/banks.js
+  var BANKS2 = [
+    ["OneCard", "OneCard", /\bone ?card\b|one credit card statement/i],
+    ["Scapia", "Scapia", /\bscapia\b/i],
+    ["Jupiter", "Jupiter", /\bjupiter\b|\bedge\b.{0,30}\bcsb\b/i],
+    ["slice", "slice", /\bslice\b/i, "NESF"],
+    ["American Express", "Amex", /american express|\bamex\b/i],
+    ["SBI Card", "SBI Card", /\bsbi ?cards?\b|sbicard/i],
+    ["State Bank of India", "SBI", /state bank of india|\bsbi\b|onlinesbi|\byono\b/i, "SBIN"],
+    ["HDFC Bank", "HDFC", /hdfc ?bank/i, "HDFC"],
+    ["ICICI Bank", "ICICI", /icici ?bank/i, "ICIC"],
+    ["Axis Bank", "Axis", /axis ?bank/i, "UTIB"],
+    ["Kotak Mahindra Bank", "Kotak", /kotak/i, "KKBK"],
+    ["IDFC FIRST Bank", "IDFC FIRST", /idfc ?first/i, "IDFB"],
+    ["YES Bank", "Yes Bank", /\byes ?bank\b/i, "YESB"],
+    ["IndusInd Bank", "IndusInd", /indus ?ind/i, "INDB"],
+    ["Federal Bank", "Federal", /federal bank/i, "FDRL"],
+    ["Union Bank of India", "Union Bank", /union bank of india/i, "UBIN"],
+    ["Union Bank of India", "Union Bank", /andhra bank|corporation bank/i, "ANDB"],
+    ["Bank of Baroda", "Bank of Baroda", /bank of baroda|\bbobcard\b|bob world/i, "BARB"],
+    ["Canara Bank", "Canara", /canara bank/i, "CNRB"],
+    ["Punjab National Bank", "PNB", /punjab national bank|\bpnb\b/i, "PUNB"],
+    ["Bank of India", "Bank of India", new RegExp("(?<!union |state )\\bbank of india\\b", "i"), "BKID"],
+    ["Indian Bank", "Indian Bank", /\bindian bank\b|allahabad bank/i, "IDIB"],
+    ["Indian Overseas Bank", "IOB", /indian overseas bank/i, "IOBA"],
+    ["Central Bank of India", "Central Bank", /central bank of india/i, "CBIN"],
+    ["UCO Bank", "UCO", /\buco bank\b/i, "UCBA"],
+    ["Bank of Maharashtra", "Maharashtra", /bank of maharashtra/i, "MAHB"],
+    ["IDBI Bank", "IDBI", /\bidbi\b/i, "IBKL"],
+    ["RBL Bank", "RBL", /\brbl bank\b/i, "RATN"],
+    ["AU Small Finance Bank", "AU", /\bau small finance|au ?bank/i, "AUBL"],
+    ["Bandhan Bank", "Bandhan", /bandhan bank/i, "BDBL"],
+    ["South Indian Bank", "South Indian", /south indian bank/i, "SIBL"],
+    ["Karnataka Bank", "Karnataka", /karnataka bank/i, "KARB"],
+    ["Karur Vysya Bank", "KVB", /karur vysya/i, "KVBL"],
+    ["City Union Bank", "City Union", /city union bank/i, "CIUB"],
+    ["Tamilnad Mercantile Bank", "TMB", /tamil ?nad mercantile/i, "TMBL"],
+    ["DCB Bank", "DCB", /\bdcb bank\b/i, "DCBL"],
+    ["CSB Bank", "CSB", /\bcsb bank\b/i, "CSBK"],
+    ["Equitas Small Finance Bank", "Equitas", /equitas/i, "ESFB"],
+    ["Ujjivan Small Finance Bank", "Ujjivan", /ujjivan/i, "UJVN"],
+    ["Suryoday Small Finance Bank", "Suryoday", /suryoday/i, "SURY"],
+    ["HSBC", "HSBC", /\bhsbc\b/i, "HSBC"],
+    ["Standard Chartered Bank", "StanChart", /standard chartered/i, "SCBL"],
+    ["DBS Bank", "DBS", /\bdbs bank\b|digibank|digisavings/i, "DBSS"],
+    ["Citibank", "Citi", /\bciti ?bank\b/i, "CITI"],
+    ["India Post Payments Bank", "IPPB", /india post payments/i, "IPOS"],
+    ["Airtel Payments Bank", "Airtel Bank", /airtel payments/i, "AIRP"],
+    ["Kerala Gramin Bank", "Kerala Gramin", /kerala gramin/i, "KLGB"],
+    ["Telangana Grameena Bank", "Telangana Grameena", /telangana gramee?na/i],
+    ["Saraswat Bank", "Saraswat", /saraswat/i, "SRCB"],
+    ["Paytm Payments Bank", "Paytm Bank", /paytm payments/i, "PYTM"]
+  ].map(([name, short2, re, ifsc]) => ({ name, short: short2, re, ifsc }));
+  var shortOf = (name) => {
+    const n = String(name || "").trim(), b = BANKS2.find((x) => x.short.toLowerCase() === n.toLowerCase()) || BANKS2.find((x) => x.re.test(n) || x.re.test(`${n} bank`));
+    return b ? b.short : n.replace(new RegExp("(?<!^)\\s*\\b(bank|ltd\\.?|limited)\\b", "gi"), "").trim() || "Account";
+  };
+  var BANK_NAMES = [...new Set(BANKS2.map((b) => b.name))];
+
+  // src/utils/autoReminders.js
+  function dynOf(x) {
+    let d = x == null ? void 0 : x.dynamicFields;
+    try {
+      if (typeof d === "string") d = JSON.parse(d || "{}");
+      if (typeof d === "string") d = JSON.parse(d);
+    } catch (e) {
+      d = {};
+    }
+    return d && typeof d === "object" ? d : {};
+  }
+  var ALL = ["n", "w", "e", "d", "l1", "l2", "l3", "l4"];
+  var QUARTER = ALL.slice(0, 6);
+
+  // src/utils/familyNews.js
+  var txt = (s) => String(s != null ? s : "").replace(/\s+/g, " ").trim();
+  var KNOWN = new Set(BANK_NAMES.map((n) => shortOf(n)));
+  var PLAIN = /* @__PURE__ */ new Set(["the", "ltd", "limited", "pvt", "private", "company", "co", "corporation", "corp", "india", "indian", "of", "and", "for", "inc", "plc", "ms"]);
+  var COOP = /* @__PURE__ */ new Set(["bank", "coop", "urban", "sahakari", "maryadit", "niyamit", "nagari", "nagrik", "credit", "society"]);
+  var words = (s, drop) => txt(s).toLowerCase().split(",")[0].replace(/\([^)]*\)/g, " ").replace(/co-?\s?operative|\bco-?op\b/g, "coop").replace(/&/g, " and ").replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w && !PLAIN.has(w) && !(drop == null ? void 0 : drop.has(w)));
+  function sameCompany(a, b, drop) {
+    const x = words(a, drop), y = words(b, drop), [s, l] = x.length <= y.length ? [x, y] : [y, x];
+    return s.length > 0 && (s.length > 1 || l.length === 1) && s.every((w, i) => l[i] === w);
+  }
+  function sameBank(a, b) {
+    const x = shortOf(txt(a).split(",")[0]), y = shortOf(txt(b).split(",")[0]);
+    return KNOWN.has(x) || KNOWN.has(y) ? x === y : sameCompany(a, b, COOP);
+  }
+  function heldBy({ otherInvestments = [], stockHoldings = [], bankAccounts = [], liabilities = [], mfHoldings = [] }) {
+    const other = (otherInvestments || []).filter(isHeld), of = (k) => other.filter((i) => kindOf(i) === k), live = (x) => !(x == null ? void 0 : x.status) || x.status === "Active";
+    const gold = other.filter((i) => /gold bond|\bsgb\b/i.test(i.investmentType || "")).map((i) => {
+      const d = dynOf(i), b = goldBondOf(d.isin), m = /(\d{4}-\d{2})\s*(?:Series)?\s*([IVX]+)\b/i.exec(`${i.investmentName} ${i.notes || ""}`);
+      return { series: (b == null ? void 0 : b.series) || (m ? `${m[1]} ${m[2].toUpperCase()}` : ""), grams: Number(d.weightGrams || d.units) || 0, who: i.familyMemberName || "" };
+    }).filter((g) => g.series);
+    const inBank = (i) => txt(i.investmentName).replace(/\b(fd|rd|fds|fixed deposit|recurring deposit|deposits?|ppf|savings?|account|a\/c|bank fd)\b/gi, " ").replace(/[-–·].*$/, (m) => /[a-z]/i.test(txt(m).replace(/^[-–·]\s*/, "")) && /^[-–·]?\s*$/.test(txt(i.investmentName).split(/[-–·]/)[0].replace(/\b(fd|rd|ppf)\b/gi, "")) ? m.replace(/^[-–·]/, "") : "");
+    return {
+      gold,
+      banks: [...(bankAccounts || []).filter(live).map((b) => ({ name: txt(b.bankName), what: "account" })), ...of("deposits").map((i) => ({ name: txt(inBank(i)), what: "deposit" })), ...other.filter((i) => /^ppf|cash|saving/i.test(i.investmentType || "") && !/scheme|samriddhi|certificate/i.test(i.investmentType || "")).map((i) => ({ name: txt(inBank(i)), what: "account" }))].filter((b) => b.name),
+      companies: [...(stockHoldings || []).filter((s) => Number(s.quantity) > 0).map((s) => ({ name: txt(s.companyName || s.stockName || s.symbol), what: "shares" })), ...of("bonds").map((i) => ({ name: txt(i.investmentName).replace(/\s*\d+(\.\d+)?\s*%.*$/, "").replace(/\b(19|20)\d{2}\b/g, " ").replace(/\b(ncd|bonds?|debentures?)\b/gi, " "), what: "bond" }))].filter((c) => c.name),
+      houses: [...new Set((mfHoldings || []).filter((h) => Number(h.units) > 0).map((h) => txt(h.fundName || h.schemeName)))].filter(Boolean),
+      homeLoan: (liabilities || []).some((l) => live(l) && Number(l.outstandingBalance) > 0 && /home|housing|mortgage|property/i.test(`${l.liabilityType || ""} ${l.loanType || ""}`)),
+      deposits: of("deposits").length > 0,
+      savingsBonds: other.some((i) => /floating rate|rbi (savings )?bond|\bfrsb\b/i.test(`${i.investmentType} ${i.investmentName}`)),
+      funds: (mfHoldings || []).some((h) => Number(h.units) > 0)
+    };
+  }
+  var MON2 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var day2 = (iso) => iso ? `${Number(iso.slice(8))} ${MON2[Number(iso.slice(5, 7)) - 1]}` : "";
+  var rupees = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+  var pct = (n) => `${Number(n).toFixed(2)}%`;
+  var short = (name) => txt(name).split(",")[0].replace(/^the\s+/i, "").replace(/\s+(ltd|limited)\.?$/i, "");
+  function inWords(x, h) {
+    if (x.kind === "gold") {
+      const mine = h.gold.filter((g) => {
+        var _a;
+        return (_a = x.series) == null ? void 0 : _a.includes(g.series);
+      });
+      if (!mine.length) return null;
+      const grams = mine.reduce((s, g) => s + g.grams, 0), name = `Gold bond ${mine[0].series.replace(" ", " Series ")}`, at2 = x.price ? `: ${rupees(x.price)} a gram` : "";
+      return x.what === "final" ? { act: true, about: "Your gold bond", title: `${name} is paid out${at2}`, text: `${x.due ? `On ${day2(x.due)}, ` : ""}${x.due ? "into" : "Into"} the bank account linked to the bond. It earns nothing after that.`, worth: x.price * grams || 0, grams } : { act: false, about: "Your gold bond", title: `${name}, early exit${at2}`, text: "RBI’s price for those who asked to be paid early. The next chance comes in six months.", worth: x.price * grams || 0, grams };
+    }
+    if (x.kind === "bank") {
+      const bank = h.banks.find((b) => sameBank(b.name, x.name)), firm = bank ? null : h.companies.find((c) => sameCompany(c.name, x.name)), who = short(x.name);
+      if (!bank && !firm) return null;
+      const about = bank ? h.banks.some((b) => b.what === "deposit" && sameBank(b.name, x.name)) ? "A bank where you have a deposit" : "Your bank" : `You have its ${firm.what}`;
+      return {
+        fined: { act: false, about, title: `RBI fined ${who}`, text: bank ? "It broke one of RBI’s rules. A fine like this does not touch your money there." : "It broke one of RBI’s rules. Read what it was." },
+        limits: { act: true, about, title: `RBI has put limits on ${who}`, text: "Taking money out may be restricted. Read RBI’s order, and check your money there." },
+        closed: { act: true, about, title: `RBI cancelled the licence of ${who}`, text: "Deposits are insured by DICGC up to a limit. Read RBI’s order for what to do next." },
+        lifted: { act: false, about, title: `RBI removed its limits on ${who}`, text: "The bank can work as usual again." }
+      }[x.act] || null;
+    }
+    if (x.kind === "rate") {
+      if (!h.homeLoan && !h.deposits) return null;
+      const loan = h.homeLoan, at2 = x.repo ? ` ${x.move === "same" ? "at" : "to"} ${pct(x.repo)}` : "";
+      return {
+        down: { act: loan, about: loan ? "Your home loan" : "Your deposits", title: `RBI cut the repo rate${at2}`, text: loan ? "A home loan linked to the repo rate gets cheaper, usually within three months." : "Banks may pay less on new deposits. A running FD keeps its own rate." },
+        up: { act: loan, about: loan ? "Your home loan" : "Your deposits", title: `RBI raised the repo rate${at2}`, text: loan ? "A home loan linked to the repo rate gets costlier, usually within three months." : "Banks may pay more on new deposits. A running FD keeps its own rate." },
+        same: { act: false, about: loan ? "Your home loan" : "Your deposits", title: `RBI kept the repo rate${at2}`, text: loan ? "Nothing changes for a loan linked to it." : "Nothing changes for your deposits." }
+      }[x.move] || { act: false, about: loan ? "Your home loan" : "Your deposits", title: "RBI’s rate decision is out", text: "Read what it decided on the repo rate." };
+    }
+    if (x.kind === "savings") return h.savingsBonds ? { act: false, about: "Your RBI savings bonds", title: `RBI savings bonds pay ${x.rate ? pct(x.rate) : "a new rate"}`, text: "The interest of Floating Rate Savings Bonds for the next six months." } : null;
+    if (x.kind === "order") {
+      let firm = null;
+      const name = (x.names || []).find((n) => {
+        firm = h.companies.find((c) => sameCompany(c.name, n));
+        return firm || /asset management|mutual fund|trustee/i.test(n) && h.houses.some((f) => words(f)[0] === words(n)[0]);
+      });
+      return name ? { act: true, about: firm ? `You have its ${firm.what}` : "The fund house of your fund", title: `SEBI order about ${short(name)}`, text: "Read what SEBI decided, on its own page." } : null;
+    }
+    return null;
+  }
+  function newsFor(items, held) {
+    const mine = [], all = [];
+    for (const x of items || []) {
+      const w = inWords(x, held);
+      if (w) mine.push(__spreadValues({ id: x.id, by: x.by, on: x.on, kind: x.kind, url: x.url, said: x.title }, w));
+      else all.push({ id: x.id, by: x.by, on: x.on, kind: x.kind, url: x.url, title: x.title });
+    }
+    return { mine, all };
+  }
+  function newsPush(mine, seen = [], now = /* @__PURE__ */ new Date()) {
+    const had = new Set(seen), from = new Date(+now - 4 * 864e5 + 5.5 * 36e5).toISOString().slice(0, 10), fresh = mine.filter((x) => x.on >= from && !had.has(x.id)).sort((a, b) => Number(b.act) - Number(a.act) || (a.on < b.on ? 1 : -1));
+    if (!fresh.length) return { msg: null, seen };
+    const next = [...fresh.map((x) => x.id), ...seen].slice(0, 200), one = fresh.length === 1 ? fresh[0] : null;
+    return { msg: { kind: "news", url: "/news", title: one ? one.title : `${fresh.length} things about what you hold`, body: one ? one.text : fresh.slice(0, 4).map((x) => `• ${x.title}`).join("\n") }, seen: next };
   }
 
   // src/server/push.js
@@ -3418,6 +3701,7 @@ Also: ${add2.month} statements can be added` : ""), url, kind, act: buttons(a) }
       bytes: Array.from(bytes, (b) => b > 127 ? b - 256 : b)
     };
   }
+  var familyNews = (items, data, seen, now) => newsPush(newsFor(items, heldBy(data)).mine, seen, now);
   return __toCommonJS(push_exports);
 })();
   return (cfPush_.m = CFPush);

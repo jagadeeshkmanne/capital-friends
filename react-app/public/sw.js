@@ -7,7 +7,7 @@ self.addEventListener('fetch', () => {})
 // A notification from the family's own daily check (gas-webapp/Push.js): { title, body, url, tag, kind, bars, list, act }. kind: its
 // colour picture (/n/…png); bars: [[fund, % of the day]] and list: [[kind, name, when]], drawn as a small picture where the browser shows
 // one; act: [[button, page or '']]. Every message is shown: phones switch notifications off for an app that receives one and shows nothing.
-const KINDS = { up: '📈', down: '📉', low: '⬇️', shield: '🛡️', late: '⚠️', bank: '🏦', home: '🏠', card: '💳', bell: '🔔', file: '📄' }
+const KINDS = { up: '📈', down: '📉', low: '⬇️', shield: '🛡️', late: '⚠️', bank: '🏦', home: '🏠', card: '💳', bell: '🔔', file: '📄', news: '📰' }
 // Safari (iPhone, iPad, Mac) shows only the app's own icon: an emoji says the kind there
 const SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|chromium|android|edg|firefox/i.test(navigator.userAgent)
 // Chrome on a Mac uses the Mac's own notifications, which have no room for a picture
@@ -32,7 +32,7 @@ function fit(x, text, most) { let t = String(text); while (x.measureText(t).widt
 async function png(c) { const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return `data:image/png;base64,${btoa(s)}` }
 
 /** the dates as a list: its colour picture, the name, and when */
-const COLOUR = { up: '#4fd1a1', down: '#f78a9c', low: '#8ea7ff', shield: '#5cc8ff', late: '#ff9f5a', bank: '#fbbf24', home: '#a78bfa', card: '#a78bfa', bell: '#fbbf24', file: '#22d3ee' }
+const COLOUR = { up: '#4fd1a1', down: '#f78a9c', low: '#8ea7ff', shield: '#5cc8ff', late: '#ff9f5a', bank: '#fbbf24', home: '#a78bfa', card: '#a78bfa', bell: '#fbbf24', file: '#22d3ee', news: '#7cb4ff' }
 async function dates(list) {
   const [c, x] = paper(), l = list.slice(0, 4), row = Math.min(108, (H - 24) / l.length), top = (H - row * l.length) / 2
   const icons = await Promise.all(l.map(([k]) => (KINDS[k] ? fetch(`/n/${k}.png`).then((r) => r.blob()).then((b) => createImageBitmap(b)).catch(() => null) : null)))
