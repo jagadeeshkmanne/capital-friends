@@ -606,6 +606,19 @@ function routeAction(action, params, userRecord) {
     case 'spending:delete':
       return spendDelete_(params);
 
+    // ── Ask AI: the person's own Gemini key, and a question to it (AskAI.js) ──
+    case 'ask:status':
+      return askStatus_();
+
+    case 'ask:key':
+      return askKey_(params);
+
+    case 'ask:forget':
+      return askForget_();
+
+    case 'ask:say':
+      return askSay_(params);
+
     // ── Notifications on the phone, also when the app is closed (Push.js) ──
     case 'push:key':
       return { key: pushKeys_().pub };

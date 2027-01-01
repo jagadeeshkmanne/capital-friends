@@ -1,7 +1,7 @@
 // Ask AI, the answers the app works out itself: one for each topic, from the facts of pages/ask/useAskFacts.js, so a number here is the
 // number on its own page. No key, no limit, nothing leaves the app. It says what is, and what a choice would cost; never what to buy or sell.
 // An answer: { q, blocks, from, next: [topic], more: [[label, path]] }. Blocks: say (the answer in a line), p, list [[tone, title, detail, path]], flow (one bar
-// in parts), bars, prog (goals), ways (choices), fall (now → after), amounts (asks how much). say: { m (₹, hidden when amounts are hidden), n (a person's name) }.
+// in parts), bars, prog (goals), ways (choices), fall (now → after), amounts (asks how much). say: { m (₹, hidden when amounts are hidden), n (a person's name), open (a limit everyone knows; as m when it is not given) }.
 import { catOf, monthName, periodView, thisMonth, addMonth, monthStart, monthEnd } from './spending.js'
 import { GOOD_MARKET_BELOW } from './needMoney.js'
 
@@ -86,6 +86,8 @@ function health(F, { m }) {
   if (days != null && days <= NEAR) return { k: 'health', bad: true, days, t: days ? `Health cover ends in ${many(days, 'day')}` : 'Health cover ends today', d: `${m(c)}, valid until ${dm(end, F.now)}`, to: '/accounts/insurance' }
   return { k: 'health', bad: !!F.safe?.healthLow, t: `Health cover is ${m(c)}`, d: F.safe?.healthLow ? 'Small for a family today' : end ? `Valid until ${dm(end, F.now)}` : 'For the family', to: '/accounts/insurance' }
 }
+/** a loan from today: { k: months left, cost: interest still to pay }, or null when the EMI does not cover the interest */
+export const loanEnds = (b, rate, emi) => { const i = rate / 1200; if (!(emi > b * i) || !(b > 0)) return null; const k = i > 0 ? Math.log(emi / (emi - b * i)) / Math.log(1 + i) : b / emi; return { k: Math.ceil(k), cost: Math.max(0, k * emi - b) } }
 const noLife = (F) => (F.safe?.terms || []).filter((t) => t.none && t.income > 0)
 const lifeGap = (F, { m, n }) => noLife(F).map((t) => ({ k: 'term', bad: true, t: `${n(first(t.name))} has no life cover`, d: `${m(t.income)} a month would stop${t.tp?.needed > 1000 ? `; the family would need about ${m(t.tp.needed)}` : ''}`, to: '/accounts/insurance' }))
 const row = (x, tone = x.bad ? 'mid' : 'ok') => [tone, x.t, x.d, x.to]
@@ -124,7 +126,7 @@ const A = {
     const a = goals?.all; if (a && a.need > 0 && a.eqHave - a.eqNeed > a.need * 0.05) out.push({ w: 5, t: `${m(a.eqHave - a.eqNeed)} more in equity than your goals want`, d: a.debtNeed > a.debtHave ? `Safe money is ${m(a.debtNeed - a.debtHave)} short` : 'They want more safe money', to: '/goals' })
     // one bank: only the insured part is sure to come back
     const banks = new Map(); for (const h of r.holdings) if (h.cat === 'deposits' && !/post office|kvp|nsc|scss|senior citizen|sukanya|corporate|company|nbfc|finance/i.test(`${h.name} ${h.tag}`)) { const b = String(h.name).replace(/\b(fd|rd|fixed|recurring|deposits?|tax saver)\b.*$/i, '').trim() || h.name, k = `${h.who}|${b.toLowerCase()}`, o = banks.get(k) || { b, who: h.who, v: 0 }; o.v += h.value; banks.set(k, o) }
-    for (const o of banks.values()) if (o.v > INSURED) out.push({ w: 6, t: `${m(o.v)} in one bank: ${o.b}`, d: `Only ${m(INSURED)} for each person in a bank is insured`, to: '/investments/deposits' })
+    for (const o of banks.values()) if (o.v > INSURED) out.push({ w: 6, t: `${m(o.v)} in one bank: ${o.b}`, d: `Only ${(S.open || m)(INSURED)} for each person in a bank is insured`, to: '/investments/deposits' })
     const firm = r.holdings.filter((h) => h.cat === 'deposits' && /corporate|company|nbfc|finance|fincorp/i.test(`${h.name} ${h.tag}`)); if (firm.length) out.push({ w: 6.5, t: `${m(sum(firm, (h) => h.value))} in company deposits`, d: 'They are not insured like a bank deposit', to: '/investments/deposits' })
     // too much in one place
     const big = funds.filter((x) => x.value > T.assets * 0.2)[0]; if (big) out.push({ w: 6, t: `${whole(big.value / T.assets)} of your money is in one fund`, d: big.name, to: '/investments/mutual-funds?tab=funds' })
@@ -206,19 +208,19 @@ const A = {
   loans(F, { m }) {
     const L = F.r.loans || [], T = F.r.total; if (!L.length) return nothing('loans', 'You have no loans in the app.', [['Add a loan', '/accounts/loans']])
     // the months left and the interest still to pay, from what is owed, the rate and the EMI
-    const ends = (b, rate, emi) => { const i = rate / 1200; if (!(emi > b * i) || !(b > 0)) return null; const k = i > 0 ? Math.log(emi / (emi - b * i)) / Math.log(1 + i) : b / emi; return { k: Math.ceil(k), cost: Math.max(0, k * emi - b) } }
+    const ends = loanEnds
     const rows = L.map((l) => ({ l, e: l.rate > 0 && l.emi > 0 ? ends(l.value, l.rate, l.emi) : null })), dear = rows.filter((x) => x.e).sort((a, b) => b.l.rate - a.l.rate)[0], more = dear ? Math.max(1000, Math.round((dear.l.emi * 0.1) / 1000) * 1000) : 0, fast = dear ? ends(dear.l.value, dear.l.rate, dear.l.emi + more) : null, t = F.budget?.t, when = (k) => my(new Date(F.now.getFullYear(), F.now.getMonth() + k, 1))
     return { blocks: [{ k: 'say', t: `You owe ${m(T.owed)}.${t?.income > 0 && T.emi > 0 ? ` EMIs take ${whole(t.emiShare)} of your income.` : T.emi > 0 ? ` EMIs are ${m(T.emi)} a month.` : ''}` },
       { k: 'list', items: rows.map(({ l, e }) => [l.rate >= 12 || (l.rate > 0 && l.emi > 0 && !e) ? 'mid' : 'ok', `${l.name}${l.sub ? `, ${l.sub}` : ''}: ${m(l.value)}`, [l.rate ? `${l.rate}%` : '', l.emi ? `EMI ${m(l.emi)}` : '', e ? `ends ${when(e.k)}` : '', e ? `${m(e.cost)} interest to go` : ''].filter(Boolean).join(' · ') || 'Add its rate and EMI to see more', '/accounts/loans']) },
       ...(fast && dear.e.k - fast.k > 1 ? [{ k: 'p', t: `Paying ${m(more)} a month more on the ${dear.l.name.toLowerCase()} ends it ${many(dear.e.k - fast.k, 'month')} sooner and saves about ${m(dear.e.cost - fast.cost)} of interest.` }] : [])], from: 'Loans, with today’s balance and rate', next: ['status', 'spend', 'risk'], more: [['Open Loans', '/accounts/loans']] }
   },
 
-  tax(F, { m, n }) {
+  tax(F, { m, n, open = m }) {
     const X = F.tax, P = (X?.people || []).filter((p) => p.long + p.short > 500); if (!P.length) return nothing('tax', F.funds.length ? 'Your equity funds have no gain to tax today.' : 'You have no mutual funds in the app yet.')
     const long = sum(P, (p) => p.long), short = sum(P, (p) => p.short), end = new Date(X.from.getFullYear() + 1, 2, 31)
     return { blocks: [{ k: 'say', t: `Nothing is due until you sell. Your equity funds have ${m(long + short)} of gain today.` },
       { k: 'list', items: P.map((p) => [p.all > 0 ? 'mid' : 'ok', `${n(first(p.name)) || 'No name'}: ${m(p.long + p.short)} gain`, p.all > 0 ? `If everything is sold today, the tax is about ${m(p.all)}` : 'No tax, even if everything is sold today', '/investments/mutual-funds']) },
-      { k: 'p', t: `Each person can take ${m(X.free)} of gain from units held over a year without tax, every financial year. This year ends on ${dm(end, F.now)}.` }, ...(X.booked ? [{ k: 'p', t: `Booked from funds since 1 April: ${X.booked < 0 ? '−' : ''}${m(Math.abs(X.booked))}.` }] : []),
+      { k: 'p', t: `Each person can take ${open(X.free)} of gain from units held over a year without tax, every financial year. This year ends on ${dm(end, F.now)}.` }, ...(X.booked ? [{ k: 'p', t: `Booked from funds since 1 April: ${X.booked < 0 ? '−' : ''}${m(Math.abs(X.booked))}.` }] : []),
       { k: 'p', t: 'Over a year: 12.5% above that limit. Under a year: 20%. Debt funds, gold, stocks and cess are not in this figure.' }], from: 'your mutual fund purchases, oldest units first', next: ['need', 'funds'] }
   },
 
@@ -259,7 +261,7 @@ const A = {
 
 // ── a fund, a stock, a shop or a kind of spending, asked for by its name ──
 const PLAIN = new Set('the and how much many did does our your mine has have had was were what which when where who why this that last year years month months week today now money rupees spend spent spending expense expenses paid pay cost fund funds mutual stock stocks share shares invest invested investment investments doing perform performance return returns value worth profit loss total about with from for per all any show tell give list bank ltd limited india indian growth direct regular plan option scheme company services industries cap equity debt hybrid index insurance loan home large mid small flexi multi asset short term'.split(' '))
-const parts = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !PLAIN.has(w))
+export const parts = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !PLAIN.has(w))
 /** what a typed question names: { type: fund | stock | shop | cat, ids }, or null. Words in it (fund, share, spent) say which of them is meant */
 export function named(F, text) {
   if (!F?.loaded) return null

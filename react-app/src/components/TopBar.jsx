@@ -5,7 +5,6 @@ import { useFamily } from '../context/FamilyContext'
 import { useAuth } from '../context/AuthContext'
 import { useMask } from '../context/MaskContext'
 import { useInstall } from './InstallApp'
-import { openAsk } from '../pages/ask/askStore'
 import { desktopTitle } from './Header'
 import { trailOf } from '../utils/navTrail'
 import { usePhoneBar } from './native'
@@ -80,7 +79,7 @@ export default function TopBar() {
         <button type="button" className="tb-inst" onClick={inst.install}><Download size={15} />Install app <small>· free, no ads</small></button>
       )}
 
-      {pathname !== '/ask' && <button type="button" className="tb-ask" onClick={openAsk}><Sparkles size={15} />Ask AI</button>}
+      {pathname !== '/ask' && <Link to="/ask" className="tb-ask"><Sparkles size={15} />Ask AI</Link>}
 
       <GetHelpPill />
 

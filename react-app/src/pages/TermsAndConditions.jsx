@@ -74,6 +74,7 @@ export default function TermsAndConditions() {
           <ul className="mt-3 space-y-2">
             <Li>You agree to <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">Google&apos;s Terms of Service</a></Li>
             <Li>Our use of Google APIs complies with the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">Google API Services User Data Policy</a>, including the Limited Use requirements</Li>
+            <Li>Ask AI is optional. It sends what the <a href="/privacy/" className="text-cyan-400 hover:underline">Privacy Policy</a> lists to Google Gemini, with your own key, and Google&apos;s terms for the Gemini API apply to that key. Its answers can be wrong and are not investment advice</Li>
             <Li>We do not use data obtained from Google APIs for advertising, training AI models, or any purpose beyond providing the app&apos;s functionality to you</Li>
           </ul>
         </Sec>

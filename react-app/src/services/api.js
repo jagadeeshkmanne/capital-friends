@@ -416,6 +416,11 @@ export const getPushKey = () => callAPI('push:key')
 export const pushOn = (device) => callAPI('push:on', device)
 export const pushOff = (which) => callAPI('push:off', which)
 export const pushTest = () => callAPI('push:test', {})
+// Ask AI with Google's Gemini (gas-webapp AskAI.js): the person's own key stays on the server; a question goes there in codes (utils/askAI.js)
+export const askStatus = () => callAPI('ask:status')
+export const askKey = (key) => callAPI('ask:key', key ? { key } : {})   // saves and tests a new key, or tests the saved one
+export const askForget = () => callAPI('ask:forget')
+export const askSay = (x) => callAPI('ask:say', x)
 // Actual spending (Income & expenses): entries of bank and card statements, and cash added by hand
 export const getSpending = (from) => callAPI('spending:list', from ? { from } : {})
 export const addSpending = (data) => callAPI('spending:add', data)

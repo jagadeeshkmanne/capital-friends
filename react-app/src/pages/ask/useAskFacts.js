@@ -1,5 +1,5 @@
 // What the chat answers from: the same figures the app's own pages work out, for the whole family. Worked out only while the chat is
-// open, each time from today's data: nothing is stored or sent anywhere. The answers are in utils/ask.js.
+// open, each time from today's data. The app's own answers are in utils/ask.js; what Gemini may see of these facts, in codes, is in utils/askAI.js.
 import { useMemo, useState } from 'react'
 import { useData } from '../../context/DataContext'
 import { useFamily } from '../../context/FamilyContext'
@@ -85,5 +85,6 @@ export default function useAskFacts() {
   }, [mfHoldings, mfPortfolios, mfTransactions, stockHoldings, stockPortfolios, otherInvList, investmentAccounts, members, now, locked])
 
   const SP = useSpending(), spend = useMemo(() => ({ ready: SP.ready, failed: !!SP.error, list: SP.ready ? withCardBills(SP.list, SP.accounts) : NO }), [SP.ready, SP.error, SP.list, SP.accounts])
-  return useMemo(() => ({ loaded, now, r, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks: banks || NO }), [loaded, now, r, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks])
+  const people = useMemo(() => (familyMembers || NO).map((x) => { const born = birthOf((members || NO).find((q) => q.memberId === x.memberId) || x); return { id: x.memberId, name: x.memberName, rel: x.relationship, kid: born ? now.getFullYear() - born.getFullYear() < 18 : null } }), [familyMembers, members, now])
+  return useMemo(() => ({ loaded, now, people, r, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks: banks || NO }), [loaded, now, people, r, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks])
 }
