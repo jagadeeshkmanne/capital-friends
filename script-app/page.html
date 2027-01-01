@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><base target="_top"><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#0b1220;color:#e2e8f0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}#cf-load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}#cf-load b{font-size:20px}#cf-load p{margin:0;max-width:340px;font-size:14px;line-height:1.5;color:#94a3b8}#cf-load i{display:block;width:180px;height:4px;border-radius:9px;background:#1e293b;overflow:hidden}#cf-load u{display:block;width:6%;height:100%;border-radius:9px;background:#10b981;transition:width .4s}#cf-load button{padding:10px 20px;border:0;border-radius:10px;background:#10b981;color:#04261a;font:600 14px Inter,sans-serif;cursor:pointer}</style></head>
+<body><div id="root"></div>
+<div id="cf-load"><b>Capital Friends</b><p id="cf-say">Opening your app&hellip;</p><i><u id="cf-bar"></u></i></div>
+<script>
+(function () {
+  // filled in by the script (AppPage.js): who opened the page, this build's name, and in how many pieces the app comes
+  var ME = {{ME}}, BUILD = {{BUILD}}, PARTS = {{PARTS}};
+  var $ = function (id) { return document.getElementById(id); }, app = null, token = null, got = 0;
+
+  // Safari keeps nothing for a page inside another one, and throws: then it is kept while the page is open
+  ['localStorage', 'sessionStorage'].forEach(function (k) {
+    try { window[k].setItem('cf-t', '1'); window[k].removeItem('cf-t'); } catch (e) {
+      var m = new Map();
+      Object.defineProperty(window, k, { configurable: true, value: { getItem: function (a) { return m.has(a) ? m.get(a) : null; }, setItem: function (a, b) { m.set(a, String(b)); }, removeItem: function (a) { m.delete(a); }, clear: function () { m.clear(); }, key: function (i) { return Array.from(m.keys())[i] || null; }, get length() { return m.size; } } });
+    }
+  });
+
+  // ── Google's bridge to the script, which runs as the person who opened the page ──
+  function run(fn, arg) {
+    return new Promise(function (ok, no) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { no(new Error(plain(e))); }); arg === undefined ? r[fn]() : r[fn](arg); });
+  }
+  function plain(e) {
+    var m = String((e && e.message) || e || '');
+    if (/authorization is required|permission_denied|not have permission to (access|perform)/i.test(m)) return 'Google could not confirm your account. If this browser is signed in to more than one Google account, open this link in an incognito window and sign in with only one.';
+    if (/networkerror|connection failure|http 0/i.test(m)) return 'There is no internet connection. Please try again.';
+    return m || 'Google did not answer. Please try again.';
+  }
+  // what the app's own fetch to the script's API gives back
+  window.__cfRun = function (url, o) {
+    var q = JSON.parse(o.body).parameters[0];
+    return run('apiRouter', q).then(function (r) { return { json: function () { return Promise.resolve({ response: { result: r } }); } }; }, function (e) { return { json: function () { return Promise.resolve({ error: { code: 500, message: e.message } }); } }; });
+  };
+  window.__cfWho = function () { return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ email: ME.email, name: ME.name, picture: '' }); } }); };
+
+  // the sign-in: Google has done it already, so it never ends while the page is open. The token is only for the app's own files in Google Drive;
+  // it lasts an hour, so a new one comes before that
+  var LONG = 3e8, tokenAt = 0;   // seconds
+  function newToken() { return run('appToken').then(function (t) { token = t; tokenAt = Date.now(); return t; }); }
+  function keepToken() { if (app && Date.now() - tokenAt > token.seconds * 1000) newToken().then(function (t) { localStorage.setItem('cf_access_token', t.token); }, function () { /* the next time */ }); }
+  setInterval(keepToken, 240000); document.addEventListener('visibilitychange', function () { if (!document.hidden) keepToken(); });
+  window.google = window.google || {};
+  google.accounts = { oauth2: { hasGrantedAnyScope: function () { return true; }, hasGrantedAllScopes: function () { return true; }, revoke: function () {},
+    initTokenClient: function (c) { var t = { callback: c.callback, requestAccessToken: function () { newToken().then(function (x) { t.callback({ access_token: x.token, expires_in: LONG, scope: c.scope }); }, function (e) { if (c.error_callback) c.error_callback({ type: e.message }); }); } }; return t; } } };
+
+  // ── where the app is, and opening it again ──
+  window.__cfAt = function () { var l = window.__cfHere || { pathname: '/dashboard', search: '' }; return { pathname: l.pathname, search: l.search }; };
+  window.__cfReload = function () {
+    try { window.__cfRoot.unmount(); } catch (e) { /* it was not up */ }
+    document.querySelectorAll('body > :not(#cf-load):not(script)').forEach(function (x) { x.remove(); });
+    var d = document.createElement('div'); d.id = 'root'; document.body.prepend(d); window.__cfHere = null; go('/dashboard'); start();
+  };
+  window.__cfBye = function () {
+    try { window.__cfRoot.unmount(); } catch (e) { /* it was not up */ }
+    $('cf-load').hidden = false; $('cf-load').style.display = ''; $('cf-load').innerHTML = '<b>You are signed out</b><p>Your data stays in your own Google Drive. You can close this page. To use another Google account, sign out of Google in this browser first.</p>';
+    var b = document.createElement('button'); b.textContent = 'Open the app again'; b.onclick = function () { b.disabled = true; newToken().then(function () { seed(); window.__cfReload(); }); }; $('cf-load').append(b);
+  };
+  function go(to) { try { history.replaceState(null, '', '#' + to); } catch (e) { location.hash = '#' + to; } }
+
+  // ── the app's files: from the script the first time, then kept in this browser until the next build ──
+  function store(mode, f) {
+    return new Promise(function (ok) {
+      try {
+        var q = indexedDB.open('cf-app', 1); q.onupgradeneeded = function () { q.result.createObjectStore('f'); };
+        q.onerror = q.onblocked = function () { ok(null); };
+        q.onsuccess = function () { try { var t = q.result.transaction('f', mode), r = f(t.objectStore('f')); t.oncomplete = function () { q.result.close(); ok(r && r.result); }; t.onerror = t.onabort = function () { ok(null); }; } catch (e) { ok(null); } };
+      } catch (e) { ok(null); }
+    });
+  }
+  function unzip(list) {   // base64 pieces of one zipped text
+    var bytes = list.map(function (b) { var s = atob(b.trim()), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; });
+    return new Response(new Blob(bytes).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }
+  function pieces(name, n, onOne) { return Promise.all(Array.from({ length: n }, function (_, i) { return run('appPart', name + '_' + (i + 1)).then(function (t) { if (onOne) onOne(); return t; }); })).then(unzip); }
+  function text(name, onOne) {
+    var key = BUILD + ' ' + name;
+    return store('readonly', function (s) { return s.get(key); }).then(function (t) {
+      if (t) return t;
+      return pieces(name, PARTS[name], onOne).then(function (x) { store('readwrite', function (s) { if (name === 'app') s.clear(); return s.put(x, key); }); return x; });
+    });
+  }
+  window.__cfMore = function (name) { return text(name).then(function (t) { return URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); }); };
+
+  // ── start ──
+  function seed() {
+    var was = ''; try { was = (JSON.parse(localStorage.getItem('cf_last_account') || '{}').email || '').toLowerCase(); } catch (e) { /* none */ }
+    if (was && was !== ME.email.toLowerCase()) { localStorage.clear(); try { indexedDB.deleteDatabase('capital-friends'); } catch (e) { /* none */ } }   // another person's page was open here before
+    localStorage.setItem('cf_access_token', token.token); localStorage.setItem('cf_token_expiry', String(Date.now() + LONG * 1000));
+    if (ME.sheetId) { localStorage.setItem('cf_user_profile', JSON.stringify(Object.assign({}, JSON.parse(localStorage.getItem('cf_user_profile') || '{}'), ME))); localStorage.setItem('cf_user_name', ME.name); localStorage.removeItem('cf_idb_stale'); }
+  }
+  function start() { var s = document.createElement('script'); s.textContent = app; document.head.append(s); s.remove(); }
+  function fail(e) { $('cf-say').textContent = plain(e); var b = document.createElement('button'); b.textContent = 'Try again'; b.onclick = function () { b.remove(); begin(); }; $('cf-load').append(b); }
+  function begin() {
+    if (typeof DecompressionStream === 'undefined') { $('cf-say').textContent = 'This browser is too old for the app. Please update it, or use Chrome.'; return; }
+    got = 0; $('cf-say').textContent = 'Opening your app\u2026';
+    Promise.all([text('app', function () { got++; $('cf-bar').style.width = Math.round(6 + 88 * got / PARTS.app) + '%'; if (got === 1) $('cf-say').textContent = 'Getting the app. Only the first time takes a little longer\u2026'; }), newToken()]).then(function (x) {
+      var at = x[0].indexOf('\u0001'), css = document.createElement('style'); css.textContent = x[0].slice(0, at); document.head.append(css); app = x[0].slice(at + 1);
+      if (ME.sheetId) open(); else welcome();
+    }).catch(fail);
+  }
+  function open() { seed(); if (!/^#\//.test(location.hash)) go('/dashboard'); $('cf-load').style.display = 'none'; start(); }
+  // someone without a sheet yet: it is made once, after a tap
+  function welcome() {
+    $('cf-bar').parentNode.style.display = 'none'; $('cf-say').textContent = 'Welcome. The app keeps your family\u2019s money in one Google Sheet, in your own Google Drive. It is made once, for ' + ME.email + '.';
+    var b = document.createElement('button'); b.textContent = 'Make my sheet'; $('cf-load').append(b);
+    b.onclick = function () {
+      b.remove(); $('cf-say').textContent = 'Making your sheet. This takes one or two minutes. Please keep this page open\u2026';
+      run('apiRouter', { action: 'auth:me', params: {}, userName: ME.name }).then(function (r) { if (!r || !r.success) throw new Error((r && r.error) || 'The sheet could not be made.'); ME.sheetId = r.data.spreadsheetId; ME.role = r.data.role; ME.name = r.data.name || ME.name; open(); }).catch(fail);
+    };
+  }
+  begin();
+})();
+</script></body></html>
