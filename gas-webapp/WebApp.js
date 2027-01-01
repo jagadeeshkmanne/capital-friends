@@ -67,6 +67,12 @@ function apiRouter(request) {
         flushSheets_(); // send the new sheet's queued writes before answering
         return JSON.parse(JSON.stringify({ success: true, data: { recreated: true, spreadsheetId: fresh.spreadsheetId } }));
       }
+      // ... or going on with a copy of it (SheetCopies.js)
+      if ((action === 'sheet:check' || action === 'sheet:use') && userRecord.role === 'owner') {
+        var other = action === 'sheet:check' ? sheetCheck_(params.id) : sheetUse_(userRecord, params.id);
+        flushSheets_();
+        return JSON.parse(JSON.stringify({ success: true, data: other }));
+      }
       var isMember = userRecord.role === 'member';
       var owner = isMember && userRecord.invitedBy ? findUserByEmail(userRecord.invitedBy) : null;
       var titleName = isMember ? (owner && owner.displayName) : userRecord.displayName;
@@ -165,14 +171,38 @@ function doGet(e) {
     return installTriggersPage_(e.parameter.expected || '');
   }
 
-  var result = {
-    status: 'ok',
-    app: 'Capital Friends',
-    version: CONFIG.appVersion,
-    timestamp: new Date().toISOString()
+  // ?action=status: a line for a machine that checks whether the script answers
+  if (e && e.parameter && e.parameter.action === 'status') {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', app: 'Capital Friends', version: CONFIG.appVersion, timestamp: new Date().toISOString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  return doorPage_();
+}
+
+/** Where the app is today. The script property APP_URL changes it without a deploy (another address, should this one end). */
+function appUrl_() {
+  var u = String(PropertiesService.getScriptProperties().getProperty('APP_URL') || '').trim().replace(/\/+$/, '');
+  return /^https:\/\/[\w.-]+(\/[\w.\/-]*)?$/.test(u) ? u : 'https://capitalfriends.in';
+}
+
+/** The script's own page: a second way in, should the app's address not open. It leads to the app, to the person's own sheet and to an Excel file of it. */
+function doorPage_() {
+  var email = '', id = '';
+  try { email = Session.getActiveUser().getEmail() || ''; var r = email ? findUserByEmail(email) : null; if (r && r.status !== 'Suspended') id = r.spreadsheetId || ''; } catch (err) { log('doorPage_: ' + err.message); }
+  return HtmlService.createHtmlOutput(doorHtml_(appUrl_(), email, id)).setTitle('Capital Friends').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+function doorHtml_(url, email, id) {
+  var esc = function (t) { return String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+  var btn = function (href, title, sub, main) {
+    return '<a href="' + esc(href) + '" target="_top" style="display:block;margin:10px 0 0;padding:14px 16px;border-radius:12px;text-align:left;text-decoration:none;' + (main ? 'background:#10b981;color:#04261a' : 'background:#111c33;color:#e2e8f0;border:1px solid #22304d') + '"><b style="display:block;font-size:16px">' + esc(title) + '</b><span style="font-size:13px;opacity:.8">' + esc(sub) + '</span></a>';
   };
-  return ContentService.createTextOutput(JSON.stringify(result))
-    .setMimeType(ContentService.MimeType.JSON);
+  var who = email ? '&authuser=' + encodeURIComponent(email) : '', sheet = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(id);
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_top"></head><body style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:#0c1222;color:#e2e8f0;margin:0;padding:34px 18px">' +
+    '<div style="max-width:420px;margin:0 auto"><div style="font-size:13px;letter-spacing:2px;color:#64748b">CAPITAL FRIENDS</div><h1 style="font-size:22px;margin:8px 0 4px">Your family\u2019s money, in your own Google Drive</h1>' +
+    btn(url, 'Open the app', url.replace(/^https:\/\//, ''), true) +
+    (id ? btn(sheet + '/edit?usp=drivesdk' + who, 'Open my Google Sheet', 'All your data, as the app keeps it') + btn(sheet + '/export?format=xlsx' + who, 'Download my data in Excel', 'A file to keep on this device') : '') +
+    (email ? '<p style="font-size:13px;color:#64748b;margin:16px 0 0">You are signed in to Google as ' + esc(email) + (id ? '.' : ', which has no Capital Friends sheet yet.') + '</p>' : '') +
+    '<p style="font-size:13px;color:#64748b;margin:8px 0 0">Keep this link. It leads to the app, also when the app\u2019s address changes.</p></div></body></html>';
 }
 
 // ============================================================================
@@ -198,6 +228,10 @@ function routeAction(action, params, userRecord) {
         askRating: askRating_(userRecord),  // ask "How do you like Capital Friends?" now (AppFeedback.js)
         askCheckin: askCheckin_(userRecord) // ask "Anything not working for you?" now (AppFeedback.js)
       };
+
+    // ── Going on with a copy of the sheet (SheetCopies.js) ──
+    case 'sheet:check': return sheetCheck_(params.id);
+    case 'sheet:use': return sheetUse_(userRecord, params.id);
 
     case 'admin:paper-live':   // research page: live prices (Yahoo Finance) for the paper holdings and top-40 charts
       if (!isResearchViewer_()) throw new Error('Not available');

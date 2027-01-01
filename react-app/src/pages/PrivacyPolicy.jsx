@@ -38,6 +38,7 @@ export default function PrivacyPolicy() {
           <ul className="mt-3 space-y-2">
             <Li>The spreadsheet is owned by you and stored in your Google Drive</Li>
             <Li>Only you (and people you explicitly share it with) can access it</Li>
+            <Li>Backups: when you press Back up now, and once a month by itself, the app makes a copy of this spreadsheet in your own Google Drive, next to it. Only the newest three monthly copies are kept; older ones go to your Drive’s Trash. You can switch the monthly one off in Settings &gt; Data &amp; sync</Li>
             <Li>The developer has no server-side copy of your data</Li>
             <Li>The web app is a static site hosted on GitHub Pages — there is no backend server or database</Li>
             <Li>All data operations run via Google Apps Script (Execution API) — the script reads and writes only your Capital Friends spreadsheet</Li>

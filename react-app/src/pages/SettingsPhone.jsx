@@ -14,6 +14,7 @@ import { useMask } from '../context/MaskContext'
 import { useToast } from '../context/ToastContext'
 import { useConfirm } from '../context/ConfirmContext'
 import * as api from '../services/api'
+import SheetBackup from '../components/SheetBackup'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
 import { suggestCasDay } from '../utils/incomePlan'
 import { openGetHelp } from '../components/getHelpLinks'
@@ -159,7 +160,7 @@ export default function SettingsPhone({ tab = 'account' }) {
         )}
         {importBeta && <IonItem button detail onClick={() => navigate('/import')}><Ico I={FileUp} /><IonLabel><h3 className="!text-[15px] !font-semibold">Import statement</h3><p>All mutual fund transactions from a CAMS PDF</p></IonLabel></IonItem>}
       </IonList>
-
+      <div className="mx-4 mt-4"><SheetBackup /></div>
       </>}
       {tab === 'email' && <>
       <Head>Email Reports</Head>

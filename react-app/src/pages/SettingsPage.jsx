@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext'
 import { useMask } from '../context/MaskContext'
 import { useToast } from '../context/ToastContext'
 import * as api from '../services/api'
+import SheetBackup from '../components/SheetBackup'
 import { clearStocksCache } from '../components/forms/StockSearchInput'
 import { suggestCasDay } from '../utils/incomePlan'
 import PushCard from '../components/PushCard'
@@ -366,6 +367,7 @@ function SettingsDesktop({ tab }) {
           )}
         </div>
       </Card>
+      <SheetBackup />
 
       </div>}
       {tab === 'email' && <div className="space-y-4">

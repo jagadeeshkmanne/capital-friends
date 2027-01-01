@@ -23,6 +23,7 @@ import './phone-shell.css'
 import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
 import { PushBanner } from '../components/PushCard'
 import GoalsReachBanner from '../components/GoalsReachBanner'
+import { SheetCare } from '../components/SheetBackup'
 import KeepUpToDate from '../components/KeepUpToDate'
 import FolderShare from '../pages/accounts/safety/useFolderShare'
 import PhoneProfile from './PhoneProfile'
@@ -182,6 +183,7 @@ export default function PhoneLayout() {
               </div>
             )}
             {hasInvestTabs(pathname) && !bar?.onBack && <InvestTabs />}
+            <SheetCare />
             <DailyUpdatesBanner><PushBanner /></DailyUpdatesBanner>
             <GoalsReachBanner />
             <KeepUpToDate />

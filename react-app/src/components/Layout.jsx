@@ -26,6 +26,7 @@ import InvestTabs from './InvestTabs'
 import { hasInvestTabs } from '../utils/otherKinds'
 import DailyUpdatesBanner from './DailyUpdatesBanner'
 import GoalsReachBanner from './GoalsReachBanner'
+import { SheetCare } from './SheetBackup'
 import KeepUpToDate from './KeepUpToDate'
 import FolderShare from '../pages/accounts/safety/useFolderShare'
 import { useData } from '../context/DataContext'
@@ -84,6 +85,7 @@ export default function Layout() {
             </div>
           )}
           {hasInvestTabs(pathname) && <InvestTabs />}
+          <SheetCare />
           <DailyUpdatesBanner><PushBanner /></DailyUpdatesBanner>
           <GoalsReachBanner />
           <KeepUpToDate />

@@ -10,10 +10,10 @@ export const familyFolderName = (surname) => (surname ? `${surname} Family – I
 /** the name the folder had before (renamed once, the first time its owner opens the Safety plan) */
 export const OLD_FOLDER_NAME = 'Capital Friends · Family documents'
 
-async function call(url, opts = {}, again = true) {
+async function call(url, { as, ...opts } = {}, again = true) {
   const token = await freshToken()
   const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${token}`, ...(opts.headers || {}) } })
-  if (res.status === 401 && again) { await renewToken(); return call(url, opts, false) }
+  if (res.status === 401 && again) { await renewToken(); return call(url, { as, ...opts }, false) }
   if (!res.ok) {
     let msg = ''
     try { msg = (await res.json())?.error?.message || '' } catch { /* not JSON */ }
@@ -21,7 +21,7 @@ async function call(url, opts = {}, again = true) {
     err.status = res.status
     throw err
   }
-  return res.status === 204 ? null : res.json()
+  return res.status === 204 ? null : as === 'blob' ? res.blob() : res.json()
 }
 const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const enc = encodeURIComponent
@@ -62,6 +62,25 @@ export const shareWith = (id, email, role = 'reader') => call(`${API}/files/${en
 /** stop sharing with one person */
 export const unshare = (id, permissionId) => call(`${API}/files/${enc(id)}/permissions/${enc(permissionId)}`, { method: 'DELETE' })
 
+// ── copies of the family's sheet (utils/sheetCopies.js) ──
+/** the folder or file the app marked with this, if it is there: { id } or null */
+export const marked = async (key, value) => (await call(`${API}/files?q=${enc(`appProperties has { key='${key}' and value='${value}' } and trashed = false`)}&pageSize=1&fields=files(id)`))?.files?.[0] || null
+/** the sheets the app marked as copies, newest first: [{ id, name, createdTime, appProperties }] */
+export async function sheetCopies() {
+  const one = (v) => call(`${API}/files?q=${enc(`appProperties has { key='cfCopy' and value='${v}' } and trashed = false`)}&orderBy=createdTime%20desc&pageSize=50&fields=files(id,name,createdTime,modifiedTime,appProperties)`)
+  const [a, b] = await Promise.all([one('1'), one('2')])
+  return [...(a?.files || []), ...(b?.files || [])]
+}
+/** a copy of a sheet, in a folder ('root' is My Drive), with the app's own marks on it: { id, name, createdTime } */
+export const copySheet = (id, name, marks, parent) => call(`${API}/files/${enc(id)}/copy?fields=id,name,createdTime`, json('POST', { name, appProperties: marks, ...(parent ? { parents: [parent] } : {}) }))
+/** a name and marks for a file that is there */
+export const markFile = (id, name, marks) => call(`${API}/files/${enc(id)}?fields=id`, json('PATCH', { name, appProperties: marks }))
+/** a new folder with the app's mark on it, so it is found again. parent: where (My Drive when empty) */
+export const markedFolder = (name, key, value, parent) => call(`${API}/files?fields=id`, json('POST', { name, mimeType: 'application/vnd.google-apps.folder', appProperties: { [key]: value }, ...(parent ? { parents: [parent] } : {}) }))
+/** a Google Sheet as an Excel file (Google gives up to 10 MB this way) */
+export const excelOf = (id) => call(`${API}/files/${enc(id)}/export?mimeType=${enc('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}`, { as: 'blob' })
+
+export const sheetLink = (id) => `https://docs.google.com/spreadsheets/d/${id}/edit`
 export const fileLink = (id) => `https://drive.google.com/file/d/${id}/view`
 export const folderLink = (id) => `https://drive.google.com/drive/folders/${id}`
 /** the size Drive takes from the browser in one go here; a phone photo or a scanned PDF is far smaller */

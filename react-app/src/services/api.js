@@ -242,6 +242,8 @@ export function triggerInstallUrl() {
   const q = email ? `&expected=${encodeURIComponent(email)}&authuser=${encodeURIComponent(email)}` : ''
   return `https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec?action=installTriggers${q}`
 }
+/** the script's own page (gas-webapp doGet): a second way in, whatever the app's address is */
+export const scriptLink = () => (DEPLOYMENT_ID ? `https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec` : null)
 export function installUserTriggers() {
   const url = triggerInstallUrl()
   if (!url) { console.error('No GAS Deployment ID found for triggers'); return null }
@@ -426,6 +428,8 @@ export const getSpending = (from) => callAPI('spending:list', from ? { from } : 
 export const addSpending = (data) => callAPI('spending:add', data)
 export const editSpending = (data) => callAPI('spending:edit', data)
 export const deleteSpending = (data) => callAPI('spending:delete', data)
+export const sheetCheck = (id) => callAPI('sheet:check', { id }, true, true)   // what is in a copy of the family's sheet
+export const sheetUse = (id) => callAPI('sheet:use', { id }, true, true)       // go on with that one from now on
 export const pushStart = () => callAPI('push:start')   // keeps today's NAVs, so tomorrow's news has something to compare with
 
 // Email Reports
