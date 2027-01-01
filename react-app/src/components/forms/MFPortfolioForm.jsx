@@ -58,12 +58,9 @@ export default function MFPortfolioForm({ initial, onSave, onDelete, onCancel })
     if (!validate()) return
     setSaving(true)
     try {
-      // Resolve account name from ID — GAS expects investmentAccount (name), not investmentAccountId
-      const selectedAccount = activeInvestmentAccounts.find((a) => a.accountId === form.investmentAccountId)
-      const accountLabel = selectedAccount ? `${selectedAccount.accountName} - ${selectedAccount.platformBroker}` : form.investmentAccountId
       await onSave({
         ...form,
-        investmentAccount: accountLabel,
+        investmentAccount: form.investmentAccountId,   // its id, not its name: the name can change
         initialInvestment: Number(form.initialInvestment) || 0,
         sipTarget: Number(form.sipTarget) || 0,
         lumpsumTarget: Number(form.lumpsumTarget) || 0,

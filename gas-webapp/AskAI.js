@@ -26,11 +26,11 @@ function askKey_(p) {
   var r = null, limit = false;
   for (var i = 0; i < ASK_MODELS_.length && i < 3; i++) {
     r = askOne_(k, ASK_MODELS_[i], 'Answer with one word.', 'Say OK.');
-    if (r.text || r.why === 'key' || r.why === 'closed') break;
+    if (r.text || r.why === 'key' || r.why === 'closed' || r.why === 'billing') break;
     if (r.why === 'limit') limit = true;
   }
   // a good key whose free questions are used up for today is kept too; the app says so
-  if (!r.text && !limit) return { success: true, ok: false, why: r.why, code: r.code };
+  if (!r.text && !limit) return { success: true, ok: false, why: r.why, code: r.code, said: r.said || '' };
   if (fresh) { P.setProperty(ASK_KEY_, fresh); askRest_(true); }
   return { success: true, ok: !!r.text, saved: true, why: r.text ? '' : 'limit', until: r.text ? '' : askMidnight_().toISOString(), last4: k.slice(-4) };
 }
@@ -44,12 +44,12 @@ function askForget_() {
 /**
  * One question. p: { rules, text }, both in codes.
  * light: a few words under the app's own answer, so the smaller model goes first and the better one is kept for typed questions.
- * → { ok: true, text, model } or { ok: false, why: 'none'|'private'|'key'|'closed'|'limit' (of the day, until)|'minute'|'busy'|'empty', code }
+ * → { ok: true, text, model } or { ok: false, why: 'none'|'private'|'key'|'closed'|'billing'|'limit' (of the day, until)|'minute'|'busy'|'empty', code }
  */
 function askSay_(p) {
   var key = PropertiesService.getUserProperties().getProperty(ASK_KEY_);
   if (!key) return { success: true, ok: false, why: 'none' };
-  var rules = String((p && p.rules) || '').slice(0, 9000), text = String((p && p.text) || '').slice(0, 60000);
+  var rules = String((p && p.rules) || '').slice(0, 12000), text = String((p && p.text) || '').slice(0, 60000);
   if (!text || askPrivate_(text)) return { success: true, ok: false, why: text ? 'private' : 'empty' };
   var rest = askRest_(), last = null, tried = 0, order = p.light ? [ASK_MODELS_[1], ASK_MODELS_[0]].concat(ASK_MODELS_.slice(2)) : ASK_MODELS_;
   for (var i = 0; i < order.length; i++) {
@@ -59,7 +59,7 @@ function askSay_(p) {
     var r = askOne_(key, m, rules, text);
     if (r.text) { CacheService.getUserCache().remove('ask:again'); return { success: true, ok: true, text: r.text, model: m }; }
     last = r;
-    if (r.why === 'key' || r.why === 'closed') return { success: true, ok: false, why: r.why, code: r.code };
+    if (r.why === 'key' || r.why === 'closed' || r.why === 'billing') return { success: true, ok: false, why: r.why, code: r.code };
     if (r.why === 'limit' && r.day) askRest_(false, m);
   }
   if (last && last.why !== 'limit') return { success: true, ok: false, why: last.why, code: last.code };
@@ -71,13 +71,13 @@ function askSay_(p) {
 
 /** Google's newer call first; when it says the request itself is wrong, the older one, which takes the plain text only */
 function askOne_(key, model, rules, text) {
-  var r = askFetch_(key, 'post', 'interactions', { model: model, system_instruction: rules, input: text, generation_config: { max_output_tokens: 3000, thinking_level: 'low' }, store: false });
+  var r = askFetch_(key, 'post', 'interactions', { model: model, system_instruction: rules, input: text, generation_config: { max_output_tokens: 8000, thinking_level: 'low' }, store: false });
   var why = r.code === 200 ? '' : askWhy_(r);
   if (why === 'request') {
     r = askFetch_(key, 'post', 'models/' + model + ':generateContent', { contents: [{ role: 'user', parts: [{ text: rules + '\n\n' + text }] }] });
     why = r.code === 200 ? '' : askWhy_(r);
   }
-  if (why) return { why: why === 'request' ? 'busy' : why, code: r.code, day: why === 'limit' && askDaily_(r) };
+  if (why) return { why: why === 'request' ? 'busy' : why, code: r.code, day: why === 'limit' && askDaily_(r), said: askSaid_(r, key) };
   var said = askText_(r.body);
   return said ? { text: said } : { why: 'empty', code: 200 };
 }
@@ -107,6 +107,7 @@ function askFetch_(key, method, path, body) {
 /** why Google said no, in one word. Both spellings of its errors are read: authentication / UNAUTHENTICATED … */
 function askWhy_(r) {
   var e = (r.body && r.body.error) || {}, t = [e.status, e.code, e.message, JSON.stringify(e.details || '')].join(' ');
+  if (r.code === 402 || /payment_required|prepayment|credits are depleted/i.test(t)) return 'billing';   // a key of a paid project with no credit: the free plan is off there
   if (r.code === 429) return 'limit';
   if (r.code === 401 || /API[ _]?KEY[ _]?(NOT[ _])?(IN)?VALID|API key (is missing|expired)|authentication/i.test(t)) return 'key';
   if (/location is not supported|not available in your country/i.test(t)) return 'busy';   // Google's own servers run this: the next try can come from another place
@@ -114,6 +115,8 @@ function askWhy_(r) {
   if (r.code === 400) return 'request';
   return 'busy';   // 404: this model is gone; 500 and 503: too many people at once
 }
+/** Google's own words, short, for someone who has to find out why (never the key) */
+function askSaid_(r, key) { var e = (r.body && r.body.error) || {}; return String(e.message || '').split(key).join('(key)').replace(/\s+/g, ' ').trim().slice(0, 160); }
 function askDaily_(r) { var t = JSON.stringify((r.body && r.body.error) || {}); return /quota_exceeded|PerDay|per day|daily/i.test(t); }
 
 /** the models used up for today: kept until Google's day ends (six hours at most, the longest a cache keeps) */
@@ -132,5 +135,5 @@ function askMidnight_() {
 
 /** a last look at what leaves: a rupee amount, a PAN, an e-mail, or a long number should not be in it */
 function askPrivate_(t) {
-  return /(₹|\brs\.?|\binr)\s*\d/i.test(t.replace(/₹1\.25 lakh|₹5 lakh|₹1\.5 lakh/g, '')) || /\b[A-Z]{5}\d{4}[A-Z]\b/i.test(t) || /[\w.+-]+@[\w-]+\.\w/.test(t) || /\d(?:[ -]?\d){7,}/.test(t);
+  return /(₹|\brs\.?|\binr)\s*\d/i.test(t.replace(/₹(1\.25 lakh|5 lakh|1\.5 lakh|50,000|2 lakh)/g, '')) || /\b[A-Z]{5}\d{4}[A-Z]\b/i.test(t) || /[\w.+-]+@[\w-]+\.\w/.test(t) || /\d(?:[ -]?\d){7,}/.test(t);
 }

@@ -1,6 +1,7 @@
 // Consolidated fund-level model for the All Funds dashboard.
 // Pure functions so the numbers can be unit-tested without React.
 
+import { accountOf } from './portfolioOwners'
 import { parseDate, computeXIRR, computeCAGR } from './mfMetrics.js'
 import { inferCategory } from './fundCategory.js'
 import { isBuyOpportunity, isStrongBuyOpportunity } from './buyOpportunities.js'
@@ -11,11 +12,8 @@ export function resolvePortfolioOwners(mfPortfolios, investmentAccounts, members
   const accounts = investmentAccounts || []
   const people = members || []
   return (mfPortfolios || []).filter((p) => p.status !== 'Inactive').map((p) => {
-    let account = accounts.find((a) => a.accountId === p.investmentAccountId)
-    if (!account && p.investmentAccountId) {
-      account = accounts.find((a) => `${a.accountName} - ${a.platformBroker}` === p.investmentAccountId)
-    }
-    const ownerId = account?.memberId || p.ownerId || ''
+    const account = accountOf(p, accounts)
+    const ownerId = p.ownerId && people.some((m) => m.memberId === p.ownerId) ? p.ownerId : account?.memberId || p.ownerId || ''
     const member = ownerId ? people.find((m) => m.memberId === ownerId) : null
     return { ...p, ownerId, ownerName: member?.memberName || p.ownerName || '' }
   })

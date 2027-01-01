@@ -32,6 +32,7 @@ import ImportNudge from '../../components/ImportNudge'
 import MFTabs from '../../components/MFTabs'
 import { useFundBreakdown, useImportDue, useBreakdownTodo, MFTodoCards, FundBreakdownPanel } from '../../components/MFTodo'
 import { useIsPhone } from '../../components/native'
+import { accountOf } from '../../utils/portfolioOwners'
 import SummaryCards, { toneOf } from '../../components/SummaryCards'
 import { PATH_BAR, PathLinks } from '../../components/PathBar'
 const MutualFundsPhone = lazy(() => import('./mf'))   // the redesigned screens (they fall back to ./MutualFundsPhone for the rest)
@@ -321,13 +322,8 @@ export default function MutualFundsPage() {
     if (!mfPortfolios) return []
     return mfPortfolios.filter((p) => p.status !== 'Inactive').map((p) => {
       // GAS may store name label instead of ID in investmentAccountId
-      let account = activeInvestmentAccounts.find((a) => a.accountId === p.investmentAccountId)
-      if (!account && p.investmentAccountId) {
-        account = activeInvestmentAccounts.find((a) =>
-          `${a.accountName} - ${a.platformBroker}` === p.investmentAccountId
-        )
-      }
-      const resolvedOwnerId = account?.memberId || p.ownerId || ''
+      const account = accountOf(p, activeInvestmentAccounts)
+      const resolvedOwnerId = p.ownerId || account?.memberId || ''
       const member = resolvedOwnerId ? activeMembers.find((m) => m.memberId === resolvedOwnerId) : null
       return {
         ...p,

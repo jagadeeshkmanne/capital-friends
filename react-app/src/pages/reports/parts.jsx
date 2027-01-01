@@ -39,6 +39,7 @@ export function NetWorth({ r, f, title, I, phone, mv }) {
   )
   const total = (cls, label, t) => { const all = <td className={`fam${t.total < 0 ? ' neg' : ''}`}>{amt(t.total)}</td>; return <tr className={cls}><th scope="row">{label}</th>{phone && all}{cols.map((p) => <td key={p.id} className={t.by[p.id] < 0 ? 'neg' : ''}>{t.by[p.id] ? amt(t.by[p.id]) : '–'}</td>)}{!phone && all}</tr> }
   const head = <th scope="col" className="fam">{one ? 'Value' : r.everyone ? 'Family' : 'Together'}</th>
+  const lost = r.everyone && cols.some((p) => !p.id) ? [...new Set([...s.assets, ...s.loans].flatMap((l) => l.items.filter((x) => !x.who && x.value > 0).map((x) => x.name)))] : []
   const T = s.totals, share = T.net.total > 0 && !one && r.people.every((p) => T.net.by[p.id] >= 0)
   if (!s.assets.length && !s.loans.length) return <Empty I={I} title={title} text="Nothing here for what is picked." />
   return (
@@ -54,6 +55,7 @@ export function NetWorth({ r, f, title, I, phone, mv }) {
           {share && <tr className="shr"><th scope="row">Share</th>{phone && <td className="fam">100%</td>}{cols.map((p) => <td key={p.id}>{share1((T.net.by[p.id] / T.net.total) * 100)}</td>)}{!phone && <td className="fam">100%</td>}</tr>}
         </tbody>
       </table></div>
+      {lost.length > 0 && <p className="rp-lost">No family member is set for {lost.slice(0, 6).map((n) => mv(n, 'name')).join(', ')}{lost.length > 6 ? ` and ${lost.length - 6} more` : ''}. Open each one, press Edit and choose the person. It then moves to that person’s column.</p>}
     </>
   )
 }

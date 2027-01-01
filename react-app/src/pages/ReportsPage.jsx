@@ -19,6 +19,7 @@ import { splitsOf } from '../utils/assetClasses'
 import { cleanStock, loadStockCaps } from '../utils/fundStocks'
 import { loanLabel } from '../utils/moneyLent'
 import { coversPerson } from '../utils/insurance'
+import { accountOf } from '../utils/portfolioOwners'
 import { buildReport, buildTxns, facetsOf, picked } from '../utils/report'
 import { reportTables } from '../utils/reportTables'
 import { useToast } from '../context/ToastContext'
@@ -62,8 +63,8 @@ export default function ReportsPage() {
   const people = useMemo(() => { const has = facetsOf({ mfPortfolios: mfP, mfHoldings: mfH, stockPortfolios: stP, stockHoldings: stH, rows }).flatMap((c) => c.items); return familyMembers.map((m) => ({ id: m.memberId, name: m.memberName, first: first(m.memberName), value: has.filter((x) => x.who === m.memberId).reduce((s, x) => s + x.value, 0) })) }, [familyMembers, mfP, mfH, stP, stH, rows])
 
   // these people's portfolios, worked out as their own pages do it
-  const acc = useMemo(() => new Map((investmentAccounts || []).map((a) => [a.accountId, a.platformBroker || ''])), [investmentAccounts])
-  const mfData = useMemo(() => mfP.filter((p) => p.status !== 'Inactive' && want(p.ownerId) && picked(src, 'mf', p.portfolioId)).map((p) => ({ ...p, platform: acc.get(p.investmentAccountId) || '', holdings: mfH.filter((h) => h.portfolioId === p.portfolioId), closed: isClosedPortfolio(p, mfH, mfTransactions || []) })), [mfP, mfH, mfTransactions, acc, want, src])
+  const acc = useMemo(() => ({ get: (p) => accountOf(p, investmentAccounts)?.platformBroker || '' }), [investmentAccounts])
+  const mfData = useMemo(() => mfP.filter((p) => p.status !== 'Inactive' && want(p.ownerId) && picked(src, 'mf', p.portfolioId)).map((p) => ({ ...p, platform: acc.get(p) || '', holdings: mfH.filter((h) => h.portfolioId === p.portfolioId), closed: isClosedPortfolio(p, mfH, mfTransactions || []) })), [mfP, mfH, mfTransactions, acc, want, src])
   const mf0 = useMFView({ portfolioData: mfData }), x = useFundExtras(mf0, mfTransactions)
   const sub = f.sub, typeOf = useMemo(() => (code) => { const k = x.kind(code); return k?.sub || k?.type || 'Other' }, [x]), broadOf = useMemo(() => (code) => x.kind(code)?.type || 'Other', [x])
   const houseOf = useMemo(() => { const m = new Map(mf0.funds.map((q) => [q.code, String(q.house || 'Other').replace(/\s+(mutual fund|mf)$/i, '')])); return (code) => m.get(code) || 'Other' }, [mf0]), someFunds = !!(sub.kind || sub.type || sub.plan || sub.house)
@@ -79,7 +80,7 @@ export default function ReportsPage() {
   useEffect(() => { let on = true; if (hasStocks) loadStockCaps().then((m) => { if (on) setStockCaps(m) }).catch(() => { /* they stay "not classified" */ }); return () => { on = false } }, [hasStocks])
   const capOf = useMemo(() => (name) => stockCaps?.get(cleanStock(name).toLowerCase()) || 'Others', [stockCaps]), sectorOf = useMemo(() => { const m = new Map(stH.map((h) => [h.symbol, h.sector || 'Other'])); return (t) => m.get(t.symbol) || 'Other' }, [stH])
   const size = useMemo(() => (t) => (!sub.cap || sub.cap.includes(capOf(t.companyName || t.symbol))) && (!sub.sector || sub.sector.includes(sectorOf(t))), [sub.cap, sub.sector, capOf, sectorOf])
-  const stocks = useMemo(() => buildStocks({ bench, portfolioData: stP.filter((p) => p.status !== 'Inactive' && want(p.ownerId) && picked(src, 'stocks', p.portfolioId)).map((p) => ({ ...p, platform: acc.get(p.investmentAccountId) || '', holdings: stH.filter((h) => h.portfolioId === p.portfolioId && size(h)), txns: (stockTransactions || []).filter((t) => t.portfolioId === p.portfolioId && size(t)) })) }), [stP, stH, stockTransactions, acc, want, bench, src, size])
+  const stocks = useMemo(() => buildStocks({ bench, portfolioData: stP.filter((p) => p.status !== 'Inactive' && want(p.ownerId) && picked(src, 'stocks', p.portfolioId)).map((p) => ({ ...p, platform: acc.get(p) || '', holdings: stH.filter((h) => h.portfolioId === p.portfolioId && size(h)), txns: (stockTransactions || []).filter((t) => t.portfolioId === p.portfolioId && size(t)) })) }), [stP, stH, stockTransactions, acc, want, bench, src, size])
   const r = useMemo(() => buildReport({ members: familyMembers, pick, src, sub, mf, closed: someFunds ? NO : mfData.filter((p) => p.closed), stocks, others: rows, loans: liabilityList || [], policies: insurancePolicies || [], splits: splitsOf(assetAllocations), capSplits: Object.fromEntries((assetAllocations || []).filter((a) => a.equityAllocation).map((a) => [a.fundCode, a.equityAllocation])), capOf }), [familyMembers, pick, src, sub, someFunds, mf, mfData, stocks, rows, liabilityList, insurancePolicies, assetAllocations, capOf])
   const allTxns = useMemo(() => {
     const known = new Set(familyMembers.map((m) => m.memberId)), codes = someFunds ? new Set(mf.ports.flatMap((q) => q.pos.map((p) => p.code))) : null

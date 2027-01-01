@@ -456,6 +456,7 @@ export function AuthProvider({ children }) {
     try { await forgetDevice() } catch { /* the sign-out goes on */ }
     api.clearToken()
     clearCachedUser()
+    try { localStorage.removeItem('cf-ask-chats'); localStorage.removeItem('cf-ask-key') } catch { /* no storage */ }   // Ask AI: what was asked stays with nobody else
     try { localStorage.setItem('cf_idb_stale', '1') } catch {}
     // a window asking to sign in again: closed, and whatever waited on it stops
     const p = sessionPending.current

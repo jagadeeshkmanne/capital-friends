@@ -919,7 +919,9 @@ export function DataProvider({ children }) {
   const goalListWithMember = useMemo(() => withGoalMembers(goalList, members), [goalList, members])
   // MF portfolios carry no owner of their own (the backend sends ownerId: ''): the owner is the investment account's
   // member. Resolved once here so "Viewing as <person>" works everywhere (dashboard, header pill, alerts, forms, reports).
+  // A stock portfolio has its own owner; where that is a name from an older sheet, it becomes the member too.
   const mfPortfoliosOwned = useMemo(() => withPortfolioOwners(mfPortfolios, investmentAccounts, members), [mfPortfolios, investmentAccounts, members])
+  const stockPortfoliosOwned = useMemo(() => withPortfolioOwners(stockPortfolios, investmentAccounts, members), [stockPortfolios, investmentAccounts, members])
   // money lent to family or friends: its current value is what is owed today (the interest grows every day); a deposit's is
   // worked out from its terms
   const otherInvToday = useMemo(() => withPpfToday(withDepositsToday(withLentToday(otherInvList))), [otherInvList])
@@ -958,7 +960,7 @@ export function DataProvider({ children }) {
       assetAllocations: allAssetAllocations, assetAllocationsOwn: assetAllocations, publishedHoldings,
       executeMFPlan,
       // Stock data
-      stockPortfolios, stockHoldings, stockTransactions,
+      stockPortfolios: stockPortfoliosOwned, stockHoldings, stockTransactions,
       // Stock CRUD
       addStockPortfolio, updateStockPortfolio, deleteStockPortfolio,
       buyStock, importStocks, sellStock, editStockTransaction, deleteStockTransaction, refreshStocks,

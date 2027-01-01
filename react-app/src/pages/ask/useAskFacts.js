@@ -65,14 +65,15 @@ export default function useAskFacts() {
 
   // selling funds: the gain of each person, from units held over a year and under it (funds taxed as equity only)
   const tax = useMemo(() => {
-    const info = taxInfo({ mfHoldings: mfHoldings || NO, mfTransactions: mfTransactions || NO, today: now }), by = new Map()
+    const info = taxInfo({ mfHoldings: mfHoldings || NO, mfTransactions: mfTransactions || NO, today: now }), by = new Map(), funds = {}
     for (const q of mf.ports) for (const x of q.pos) {
       const eq = classesOf({ funds: [x.h], splits }).Equity; if (!(x.value > 0) || eq / x.value < 0.65) continue
       const i = info[`${x.pid}::${x.code}`]; if (!i) continue
       const o = by.get(q.p.ownerId) || { who: q.p.ownerId, name: q.owner, long: 0, short: 0 }; o.long += x.value * i.oldShare * i.gOld; o.short += x.value * (1 - i.oldShare) * i.gNew; by.set(q.p.ownerId, o)
+      const f = (funds[x.code] ||= { long: 0, short: 0 }); f.long += x.value * i.oldShare * i.gOld; f.short += x.value * (1 - i.oldShare) * i.gNew
     }
     const from = new Date(now.getFullYear() - (now.getMonth() < 3 ? 1 : 0), 3, 1), sold = (l) => (l || NO).reduce((s, t) => { const at = parseD(t.date); return at && at >= from ? s + num(t.gainLoss ?? t.realizedGain) : s }, 0)
-    return { free: LTCG_FREE, people: [...by.values()].map((o) => ({ ...o, all: taxOn({ ltGain: o.long, stGain: o.short }) })).sort((a, b) => b.long - a.long), booked: sold(mfTransactions), from }
+    return { free: LTCG_FREE, funds, people: [...by.values()].map((o) => ({ ...o, all: taxOn({ ltGain: o.long, stGain: o.short }) })).sort((a, b) => b.long - a.long), booked: sold(mfTransactions), from }
   }, [mf, splits, mfHoldings, mfTransactions, now])
 
   // what could be taken out, with the same rules as Need money
@@ -86,5 +87,5 @@ export default function useAskFacts() {
 
   const SP = useSpending(), spend = useMemo(() => ({ ready: SP.ready, failed: !!SP.error, list: SP.ready ? withCardBills(SP.list, SP.accounts) : NO }), [SP.ready, SP.error, SP.list, SP.accounts])
   const people = useMemo(() => (familyMembers || NO).map((x) => { const born = birthOf((members || NO).find((q) => q.memberId === x.memberId) || x); return { id: x.memberId, name: x.memberName, rel: x.relationship, kid: born ? now.getFullYear() - born.getFullYear() < 18 : null } }), [familyMembers, members, now])
-  return useMemo(() => ({ loaded, now, people, r, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks: banks || NO }), [loaded, now, people, r, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks])
+  return useMemo(() => ({ loaded, now, people, r, others, mfTxns: mfTransactions || NO, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks: banks || NO }), [loaded, now, people, r, others, mfTransactions, mf, funds, vs, stocks, goals, safe, checks, budget, news, tax, need, spend, due, retire, banks])
 }
