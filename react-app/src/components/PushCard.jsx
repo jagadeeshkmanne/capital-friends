@@ -54,7 +54,7 @@ function SpamHelp({ open, onClose }) {
     <Modal open={open} onClose={onClose} title="One last step" sheet>
       <div className="pn-sp">
         <p>A test is on its way: pull down from the top of your screen. It can take a minute.</p>
-        <p>Chrome checks the messages of every website, and may call this one <b>Possible spam</b>. It is ours. Two taps, only once:</p>
+        <p>Capital Friends is a website, not a Play Store app. So Chrome may show this first message as <b>Possible spam</b>. It is safe, and it is from us. Two taps, only once:</p>
         <div className="pn-two"><Note n="1" title="Possible spam" last="Show notification">Tap <b>Show notification</b></Note><Note n="2" title="Reminders are set up" last="Always allow">Tap <b>Always allow</b></Note></div>
         <button type="button" className="pn-b" onClick={onClose}>Done</button>
       </div>
@@ -84,6 +84,7 @@ export default function PushCard({ slim, home }) {
               : 'Also when the app is closed. Two a day at most.'}</small></span>
       {p.state === 'off' && <button type="button" className="pn-b" disabled={!!p.busy} onClick={p.on}>{p.busy === 'on' ? 'Turning on…' : 'Turn on'}</button>}
       {p.state === 'on' && <span className="pn-a"><button type="button" className="pn-b line" disabled={!!p.busy} onClick={p.test}>{p.busy === 'test' ? 'Sending…' : 'Send a test'}</button><button type="button" className="pn-b line" disabled={!!p.busy} onClick={p.off}>{p.busy === 'off' ? 'Turning off…' : 'Turn off'}</button></span>}
+      {p.state === 'off' && warnsOfSpam() && <p className="pn-h note"><TriangleAlert size={15} /><span>Capital Friends is a website, not a Play Store app. So Chrome may first show our message as <b>&quot;Possible spam&quot;</b>. It is safe, and it is from us: tap <b>Show notification</b>, then <b>Always allow</b>. You do this only once.</span></p>}
       {p.state === 'home' && <Home />}{p.state === 'blocked' && <Blocked />}
       {p.devices.length > 0 && <div className="pn-w" role="group" aria-label="What to send">{WHAT.map(([k, icon, t, s]) => <button key={k} type="button" role="switch" aria-checked={!!p.what[k]} disabled={(k === 'rs' && !p.what.day) || p.busy === `w${k}`} onClick={() => p.pick(k)}>{icon}<span><b>{t}</b><small>{s}</small></span><i /></button>)}</div>}
       {others.length > 0 && <ul className="pn-d">{others.map((d) => <li key={d.id}><MonitorSmartphone size={15} /><span>{d.n}{' '}{d.at && <small>since {dmy(d.at)}</small>}</span><button type="button" disabled={!!p.busy} onClick={() => p.remove(d)}>{p.busy === d.id ? 'Removing…' : 'Remove'}</button></li>)}</ul>}
