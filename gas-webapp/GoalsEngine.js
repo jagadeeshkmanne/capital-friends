@@ -2551,16 +2551,47 @@ var CFGoals = (() => {
     return { steps, banner, runningSip, runningContrib, covered: coveredOf };
   }
 
+  // src/utils/portfolioOwners.js
+  var flat = (s) => String(s != null ? s : "").toLowerCase().replace(/\s+/g, " ").trim().replace(/ -$/, "");
+  function accountOf(p, accounts) {
+    const key = flat(p == null ? void 0 : p.investmentAccountId), l = accounts || [];
+    if (!key) return null;
+    const named = l.filter((a) => flat(a.accountName)), best = (q) => q.sort((x, y) => flat(y.accountName).length - flat(x.accountName).length)[0];
+    const sure = l.find((a) => flat(a.accountId) === key) || named.find((a) => flat(`${a.accountName} - ${a.platformBroker || ""}`) === key) || l.find((a) => a.accountClientId && flat(a.accountClientId) === key) || named.find((a) => flat(a.accountName) === key) || best(named.filter((a) => key.startsWith(`${flat(a.accountName)} - `)));
+    if (sure) return sure;
+    const at = key.lastIndexOf(" - "), same = at > 0 ? l.filter((a) => flat(a.platformBroker) === key.slice(at + 3)) : [];
+    return same.length && same.every((a) => a.memberId === same[0].memberId) ? same[0] : null;
+  }
+  var memberOf = (v, people) => {
+    const k = flat(v);
+    return k ? people.find((m) => flat(m.memberId) === k) || people.find((m) => flat(m.memberName) === k) || null : null;
+  };
+  function personIn(text, people) {
+    const said = new Set(flat(text).split(/[^\p{L}\p{N}]+/u)), hit = people.filter((m) => {
+      const w = flat(m.memberName).split(" ")[0];
+      return w.length > 2 && said.has(w);
+    });
+    return hit.length === 1 ? hit[0] : null;
+  }
+  function withPortfolioOwners(portfolios, investmentAccounts, members) {
+    if (!portfolios) return portfolios;
+    const people = members || [];
+    return portfolios.map((p) => {
+      const own = memberOf(p.ownerId, people);
+      if (own) return own.memberId === p.ownerId && p.ownerName ? p : __spreadProps(__spreadValues({}, p), { ownerId: own.memberId, ownerName: p.ownerName || own.memberName || "" });
+      const a = accountOf(p, investmentAccounts), m = a && (memberOf(a.memberId, people) || memberOf(a.memberName, people)) || ((a == null ? void 0 : a.memberId) ? null : personIn(p.investmentAccountId, people));
+      if (m) return __spreadProps(__spreadValues({}, p), { ownerId: m.memberId, ownerName: p.ownerName || m.memberName || "" });
+      return p.ownerId || !(a == null ? void 0 : a.memberId) ? p : __spreadProps(__spreadValues({}, p), { ownerId: a.memberId, ownerName: p.ownerName || a.memberName || "" });
+    });
+  }
+
   // src/utils/fundsDashboard.js
   function resolvePortfolioOwners(mfPortfolios, investmentAccounts, members) {
     const accounts = investmentAccounts || [];
     const people = members || [];
     return (mfPortfolios || []).filter((p) => p.status !== "Inactive").map((p) => {
-      let account = accounts.find((a) => a.accountId === p.investmentAccountId);
-      if (!account && p.investmentAccountId) {
-        account = accounts.find((a) => `${a.accountName} - ${a.platformBroker}` === p.investmentAccountId);
-      }
-      const ownerId = (account == null ? void 0 : account.memberId) || p.ownerId || "";
+      const account = accountOf(p, accounts);
+      const ownerId = p.ownerId && people.some((m) => m.memberId === p.ownerId) ? p.ownerId : (account == null ? void 0 : account.memberId) || p.ownerId || "";
       const member = ownerId ? people.find((m) => m.memberId === ownerId) : null;
       return __spreadProps(__spreadValues({}, p), { ownerId, ownerName: (member == null ? void 0 : member.memberName) || p.ownerName || "" });
     });
@@ -2788,20 +2819,6 @@ var CFGoals = (() => {
     const addMoney = addMoneyFor(raw, pool, core);
     const todo = goalTodo({ plans: plan.goals, family: plan.family, poolItems: pool.items, mfHoldings, mfPortfolios, otherInvList, lockedRs, eqOf, addMoney, efCredit });
     return { plan, todo, pool, active: active2, allocMap };
-  }
-
-  // src/utils/portfolioOwners.js
-  function withPortfolioOwners(mfPortfolios, investmentAccounts, members) {
-    if (!mfPortfolios) return mfPortfolios;
-    const accounts = investmentAccounts || [], people = members || [];
-    return mfPortfolios.map((p) => {
-      if (p.ownerId) return p;
-      let a = accounts.find((x) => x.accountId === p.investmentAccountId);
-      if (!a && p.investmentAccountId) a = accounts.find((x) => `${x.accountName} - ${x.platformBroker}` === p.investmentAccountId);
-      if (!a) return p;
-      const m = people.find((x) => x.memberId === a.memberId);
-      return __spreadProps(__spreadValues({}, p), { ownerId: a.memberId || "", ownerName: p.ownerName || (m == null ? void 0 : m.memberName) || "" });
-    });
   }
 
   // src/utils/moneyLent.js

@@ -4,8 +4,10 @@ import { useMemo, useState } from 'react'
 import { BookOpen, ListChecks, CirclePlus, CircleSlash, ChevronDown, X } from 'lucide-react'
 import { FormField, FormInput, FormDateInput, FormSelect, FormTextarea, FormActions } from '../Modal'
 import Payments from './Payments'
+import PpfFile from './PpfFile'
 import { ppfOn, isoDay, fyOf, fyText, yearEnd, maturesOn, partFrom, rateOn, ratesOf, addRate, quarterOf } from '../../utils/ppf'
 import { readPaid, packPaid, goingTo, addPaid } from '../../utils/payments'
+import { joinFile } from '../../utils/ppf/file'
 import './deposit-form.css'
 
 const parse = (raw) => { try { let d = raw || {}; if (typeof d === 'string') d = JSON.parse(d); if (typeof d === 'string') d = JSON.parse(d); return d && typeof d === 'object' ? d : {} } catch { return {} } }
@@ -36,7 +38,23 @@ export default function PpfForm({ initial, member, memberOptions, onSave, onDele
     bankInterest: Object.fromEntries(Object.entries(f.bank).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)])), extended: matured ? f.extended : '', going: going || undefined, rates: rates === '[]' ? undefined : JSON.parse(rates), monthlyContribution: d0.monthlyContribution,
   }), [f, from, after, paid, matured, going, rates]) // eslint-disable-line react-hooks/exhaustive-deps
   const p = ppfOn({ investmentType: 'PPF', dynamicFields: dyn }), done = p.ok ? p.years.filter((y) => !y.now).reverse() : []
+  // a file: its deposits joined with the ones here, the interest the bank gave, and a balance to start from when it does not go back to the first deposit
+  const [read, setRead] = useState(null)
+  const take = (r) => {
+    const j = joinFile(paid, r), none = !paid.length && (typed || !(Number(f.bal) > 0)), started = !none && from === 'base' && Number(f.bal) > 0, use = j.base && (none || (started && j.base.fy < Number(f.fy))) ? j.base : null, all = !use && !started, cut = use ? yearEnd(use.fy) : started ? yearEnd(Number(f.fy)) : '', first = j.list[0]?.d || ''
+    const deal = (x) => x.k === 'in' || x.k === 'out', mine = r.rows.filter((x) => deal(x) && x.d > cut), seen = joinFile(paid.filter((x) => x.d > cut), { rows: mine }), old = r.rows.filter((x) => deal(x) && x.d <= cut).length, bank = Object.fromEntries(Object.entries(j.bank).filter(([fy]) => Number(fy) <= ended && (!cut || `${Number(fy) + 1}-03-31` > cut))), guess = all && !f.opened && first ? first : ''
+    setPaid(j.list); setErr({}); if (Object.keys(bank).length) setMore(true)
+    setF((x) => ({ ...x, ...(use ? { from: 'base', fy: String(use.fy), bal: use.v, put: '' } : all ? { from: 'all' } : {}), ...(guess ? { opened: guess } : {}), bank: { ...x.bank, ...bank } }))
+    setRead({ r, ins: mine.filter((x) => x.k === 'in').length, outs: mine.filter((x) => x.k === 'out').length, added: seen.added, same: seen.same, old, interest: Object.keys(bank).length, guess, started: use })
+  }
   const years = Array.from({ length: 12 }, (_, k) => ended - k).filter((y) => !f.opened || y >= fyOf(f.opened)).map((y) => ({ value: String(y), label: `31 March ${y + 1}` }))
+  // what the file said, and whether its last balance is the one worked out here
+  const said = read && (() => {
+    const { r, ins, outs, added, same, old, interest, guess, started } = read, many = (k, w) => `${k} ${k === 1 ? w : `${w}s`}`, end = r.closing, t = end && p.ok ? ppfOn({ investmentType: 'PPF', dynamicFields: dyn }, new Date(Date.parse(`${end.d}T00:00:00`) + 36 * 36e5)) : null, off = t?.ok ? t.book - end.v : null
+    return { text: ins + outs ? `${[ins && many(ins, 'deposit'), outs && many(outs, 'withdrawal')].filter(Boolean).join(' and ')} read: ${added ? `${added} added` : 'nothing new'}${same ? `, ${same} ${same === 1 ? 'was' : 'were'} here already` : ''}.` : 'It has no new deposits.', bad: r.bad,
+      note: [started && `It starts from the balance of ${rs(started.v)} on ${day(yearEnd(started.fy))}.`, old > 0 && `${many(old, 'older one')} ${old === 1 ? 'is' : 'are'} in your starting balance. To see ${old === 1 ? 'it' : 'them'}, tap Every deposit.`, started && r.mid && `If you put money in between 1 April and ${day(r.mid)}, take a statement that begins on 1 April.`, interest > 0 && `The interest of ${many(interest, 'year')} is taken from the file.`, guess && `Opened on is set to the first deposit, ${day(guess)}. Correct it if the passbook says another day.`, off != null && Math.abs(off) <= 2 && `The balance on ${day(end.d)} is the same as in the file: ${rs(end.v)}.`].filter(Boolean).join(' '),
+      warn: off != null && Math.abs(off) > 2 ? `The file says ${rs(end.v)} on ${day(end.d)}, and with what is here it would be ${rs(t.book)}. Check the opening date, and that no year is missing.` : r.from === 'bank' && !r.proved ? 'Some balances in this statement do not add up. Please check the deposits below.' : '' }
+  })()
   async function save() {
     const e = {}
     if (!f.name.trim()) e.name = 'Required'
@@ -90,6 +108,7 @@ export default function PpfForm({ initial, member, memberOptions, onSave, onDele
         </div>
         {from && !p.ok && !paid.length && !going && !(Number(f.bal) > 0) && <button type="button" className="ppf-l" onClick={() => set('from', '')}>I only know today’s balance</button>}
       </div>}
+      <PpfFile onRead={take} said={said} />
       {from === 'base' && <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <FormField label="Balance on"><FormSelect value={f.fy} onChange={(v) => set('fy', v)} options={years} /></FormField>
         <FormField label="Balance (₹)" required error={err.bal}><FormInput type="number" inputMode="decimal" value={f.bal} onChange={(v) => set('bal', v)} placeholder="with that day’s interest" /></FormField>
