@@ -2,8 +2,8 @@
 
 The same app as on capitalfriends.in, opened from `script.google.com`. It needs no website, no domain and no GitHub to open. Everyone sees the same sheet and the same data as on the website.
 
-**Deploy:** `./deploy-script.sh` (the first run makes the link and writes it to `deployment-id.txt`; later runs update the same link).
-The website and the API it calls have deployments of their own. They are not touched: run `deploy-all.sh` for those, as before.
+**Deploy:** `deploy-all.sh` updates it at the end of every deploy of the app or the server. Alone: `./deploy-script.sh` (the first run makes the link and writes it to `deployment-id.txt`; later runs update the same link).
+The website and the API it calls have deployments of their own, which `deploy-script.sh` does not touch.
 
 ## How it works
 

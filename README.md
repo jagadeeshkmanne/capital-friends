@@ -174,8 +174,10 @@ capital-friends/
 ├── react-app/       Frontend (React 19, Vite, Tailwind) → capitalfriends.in
 ├── gas-webapp/      Per-user API (Google Apps Script) — all user data operations
 ├── master-mf-db/    Shared market-data DB (Google Apps Script) — NAVs, ATH, stocks, signals
+├── script-app/      The same app on a Google link: it works without the website and its domain
 ├── deploy.sh        Build react-app and publish it to the gh-pages branch
 ├── deploy-all.sh    Push and deploy both Apps Script projects (clasp) and/or the React app
+├── deploy-script.sh Build and deploy script-app (deploy-all.sh runs it too)
 └── CNAME            Custom domain for GitHub Pages
 ```
 
@@ -322,7 +324,7 @@ npm run dev
 
 ## Deployment
 
-Two scripts at the repository root do everything. Deployment IDs are pinned, so each deploy updates the existing deployment in place.
+The scripts at the repository root do everything. Deployment IDs are pinned, so each deploy updates the existing deployment in place.
 
 | Command | What it does |
 |---|---|
@@ -330,7 +332,11 @@ Two scripts at the repository root do everything. Deployment IDs are pinned, so 
 | `./deploy-all.sh webapp` | `npm run build:gas` (the app's goals code for the e-mail), then `clasp push` + deploy `gas-webapp` |
 | `./deploy-all.sh gas` | Both Apps Script projects |
 | `./deploy-all.sh react` (or `./deploy.sh`) | `vite build`, then copy `dist/` (plus `CNAME`) onto the `gh-pages` branch and push |
+| `./deploy-all.sh webapp react` | Several at once, the server first |
+| `./deploy-all.sh script` (or `./deploy-script.sh`) | Only the app on the Google link, see `script-app/README.md` |
 | `./deploy-all.sh` | Everything |
+
+Every deploy of the app or the server also updates the Google link at the end.
 
 Backend changes never require a React redeploy — the frontend calls the pinned deployment live. Redeploy `react-app` only when its source or `.env` changes.
 

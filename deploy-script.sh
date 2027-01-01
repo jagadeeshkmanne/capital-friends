@@ -1,6 +1,7 @@
 #!/bin/bash
 # The app on the Google script's own link: the same app as capitalfriends.in, with no website and no domain needed.
-# Separate from deploy-all.sh: the website, the API it calls and their deployments are not touched. See script-app/README.md
+# deploy-all.sh runs this at the end of every deploy of the app or the server. Alone, it touches neither the website nor
+# the API that the website calls. See script-app/README.md
 #
 # Usage:
 #   ./deploy-script.sh          # build the app and deploy it to its own link
@@ -46,3 +47,8 @@ else
 fi
 echo ""
 echo "✅ The app is here: https://script.google.com/macros/s/$(cat "$ID_FILE")/exec"
+# Google keeps at most 200 versions of one script, and the server's own deploys need them too
+USED="$( (clasp versions 2>/dev/null || true) | grep -cE '^ *[0-9]+ - ' || true)"
+if [ "${USED:-0}" -ge 170 ]; then echo "⚠️  $USED of the 200 versions that Google allows are used. Delete old ones soon: open the script > Project history > the bin icon."; fi
+# Settings > Data & sync shows this link too
+grep -q "$(cat "$ID_FILE")" "$REPO_DIR/react-app/src/services/api.js" || echo "⚠️  The app shows another link in Settings: put this one in react-app/src/services/api.js (scriptLink)."

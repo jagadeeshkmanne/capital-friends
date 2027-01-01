@@ -242,8 +242,8 @@ export function triggerInstallUrl() {
   const q = email ? `&expected=${encodeURIComponent(email)}&authuser=${encodeURIComponent(email)}` : ''
   return `https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec?action=installTriggers${q}`
 }
-/** the script's own page (gas-webapp doGet): a second way in, whatever the app's address is */
-export const scriptLink = () => (DEPLOYMENT_ID ? `https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec` : null)
+/** the same app on a link of Google's own (script-app/, deploy-script.sh): a second way in, should the website's address not open */
+export const scriptLink = () => 'https://script.google.com/macros/s/AKfycbzYz9EgaJiJO1tsPjtsGACdd6D8NFl4LztuZRt1_76VdtQvNrfAIJ8SsPen5_AcMPaP/exec'
 export function installUserTriggers() {
   const url = triggerInstallUrl()
   if (!url) { console.error('No GAS Deployment ID found for triggers'); return null }
