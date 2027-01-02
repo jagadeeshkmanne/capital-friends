@@ -90,6 +90,20 @@ export function setFilePickerHandler(fn) {
   _filePickerHandler = fn
 }
 
+// ── Open with the saved copy (set by AuthContext; utils/savedCopy.js) ──
+// Google's sign-in has run out and the app shows the copy kept on this device. What the app asks for by itself then fails quietly: only the
+// person's own taps (Update, a save, a page that needs the server) open Google's window or the one asking to sign in again.
+let _saved = false, _tap = -1e9
+export const setSaved = (v) => { _saved = !!v }
+export const inSaved = () => _saved
+/** the person tapped already, in the notification itself: what follows may ask to sign in */
+export const tapped = () => { _tap = performance.now() }
+// a tap in the last seconds (a browser that cannot tell: yes, as before)
+const byTap = () => performance.now() - _tap < 5000 || navigator.userActivation?.isActive !== false
+const WAIT = 'Tap Update to get the latest.'
+const BY_ITSELF = new Set(['data:init', 'data:load-all', 'data:sync-if-stale', 'data:check-freshness', 'data:market', 'settings:list', 'income:apply', 'triggers:status',
+  'import:enabled', 'nps:schemes', 'nav:history', 'stock:highs', 'push:key', 'healthcheck:get', 'healthcheck:status'])
+
 // ── API Call (Apps Script Execution API) ──
 
 // A save can send back the updated lists it changed ('fresh'); DataContext shows them at once.
@@ -109,6 +123,7 @@ const inTime = (p, ms = 30000) => Promise.race([p, new Promise((_, rej) => setTi
  *  or a new one when it has run out, as callAPI does. Throws when nobody is signed in. */
 export async function freshToken() {
   let token = getStoredToken()
+  if (!token && _saved && !byTap()) throw new Error(WAIT)
   if (!token && _refreshTokenFn) { try { await inTime(_refreshTokenFn()) } catch { /* still signed out */ } token = getStoredToken() }
   if (!token && _sessionEndedHandler) { try { await _sessionEndedHandler() } catch { /* they signed out instead */ } token = getStoredToken() }
   if (!token) throw new Error('Not authenticated. Please sign in.')
@@ -122,6 +137,7 @@ export async function renewToken() {
 
 export async function callAPI(action, params = {}, retry = true, pickerTried = false, consentTried = false) {
   let token = getStoredToken()
+  if (!token && _saved && (BY_ITSELF.has(action) || !byTap())) throw new Error(WAIT)
   // The sign-in lasts about an hour. When it has run out and this call comes from a tap or a pull to refresh, renew it
   // now (a browser lets Google's sign-in window open only then); otherwise say so as before.
   if (!token && _refreshTokenFn && typeof navigator !== 'undefined' && navigator.userActivation?.isActive) {
@@ -133,9 +149,7 @@ export async function callAPI(action, params = {}, retry = true, pickerTried = f
     try { await _sessionEndedHandler() } catch { /* they signed out instead */ }
     token = getStoredToken()
   }
-  if (!token) {
-    throw new Error('Not authenticated. Please sign in.')
-  }
+  if (!token) throw new Error(_saved ? 'This needs your Google sign-in. Nothing was changed.' : 'Not authenticated. Please sign in.')
 
   // devMode: true uses Script ID (latest saved, owner only)
   // devMode: false uses Deployment ID (published, all users)

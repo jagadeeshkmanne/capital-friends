@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { inSaved } from '../../services/api'
 import { useData } from '../../context/DataContext'
 import { computeRetirementPlan, useGoalAttribution } from './RetirementBucketsPage'
 import { readIncomePlan, readIncomeLog, incomeStatus } from '../../utils/incomePlan'
@@ -35,7 +36,7 @@ export function useBucketActions() {
   // the email reads this copy (it can't run the refill plan itself); write only when the list changed
   const writing = useRef(false)
   useEffect(() => {
-    if (!items || writing.current) return
+    if (!items || writing.current || inSaved()) return   // (not while the app is open with its saved copy)
     const patch = {}
     for (const [gid, list] of Object.entries(items)) {
       let saved = null

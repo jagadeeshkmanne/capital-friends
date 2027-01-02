@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Users, LockKeyhole, Target } from 'lucide-react'
+import BrandedLoading from '../components/BrandedLoading'
 import LandingHeader from './landing/LandingHeader'
 import StoryHero, { STORY_CSS } from './landing/StoryHero'
 import HeroOne from './landing/HeroOne'
@@ -562,7 +563,7 @@ background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(10px);backdrop-fil
 // v2: the home page: the app's screens and features in the hero, then three steps and who makes it (v1, the old one, is kept
 // for going back). preview (/new-home): stays open when signed in, so it can be checked.
 export default function LandingPage({ v2 = false, preview = false }) {
-  const { isAuthenticated, loading, signIn } = useAuth()
+  const { isAuthenticated, loading, signIn, opening } = useAuth()
   const families = useFamiliesCount()
   const navigate = useNavigate()
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768)
@@ -590,6 +591,7 @@ export default function LandingPage({ v2 = false, preview = false }) {
     navigate(to, { replace: true })
   }, [isAuthenticated, navigate, preview])
 
+  if (opening && !preview) return <BrandedLoading />   // the app is about to open with the copy kept on this device (utils/savedCopy.js)
   return (
     <div style={{ fontFamily: "'Inter', sans-serif", background: '#f8fafc', color: '#0f172a', WebkitFontSmoothing: 'antialiased', overflowX: 'clip' }}>
       {/* ─── HEADER + HERO: logo, socials, sign in; then the animated story of what the app does, with the families count ─── */}

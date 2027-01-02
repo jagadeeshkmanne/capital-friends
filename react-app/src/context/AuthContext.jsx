@@ -4,6 +4,7 @@ import * as idb from '../services/idb'
 import { track, markInternalTraffic } from '../services/track'
 import BrandedLoading from '../components/BrandedLoading'
 import { forgetDevice } from '../utils/push'
+import { mayBe, savedCopyAt } from '../utils/savedCopy'
 import { SCOPES } from '../auth/scopes'   // the Google permissions (shared with the sign-in button on the guide pages)
 
 const AuthContext = createContext(null)
@@ -82,6 +83,8 @@ export function AuthProvider({ children }) {
   const [error, setError] = useState(null)
   const tokenClientRef = useRef(null)
   const refreshWait = useRef(null)   // a silent renewal waiting for Google's answer
+  const [savedAt, setSavedAt] = useState(0)   // open with the copy kept on this device, made then (ms); 0: signed in, or nobody is
+  const savedTry = useRef(null), [opening, setOpening] = useState(() => !cachedUser && mayBe(getCachedUser()?.email))
   const againWait = useRef(null)     // "Sign in again" waiting for Google's window
 
   // Wrap setUser to also persist to cache
@@ -91,12 +94,21 @@ export function AuthProvider({ children }) {
     else clearCachedUser()
   }
 
+  // The sign-in has run out: on the person's own device the app opens (or goes on) with the copy kept here, until something has to be updated or
+  // saved (utils/savedCopy.js). false: not allowed here, or nothing kept
+  async function openSaved() {
+    const u = userRef.current || getCachedUser(), at = u?.email ? await savedCopyAt(u.email) : 0
+    if (!at || api.isTokenValid()) return false
+    api.setSaved(true); setSavedAt(at); setUser((now) => now || u); setLoading(false)
+    return true
+  }
+  // a new token from Google: signed in again, so DataContext gets everything fresh
+  function signedIn(response) { api.storeToken(response.access_token, response.expires_in, response.scope); api.setSaved(false); setSavedAt(0) }
+  useEffect(() => { if (!api.isTokenValid()) savedTry.current = openSaved().finally(() => setOpening(false)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Initialize Google Identity Services (OAuth2 Token Client)
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID) {
-      setLoading(false)
-      return
-    }
+    if (!GOOGLE_CLIENT_ID) { Promise.resolve(savedTry.current).then(() => setLoading(false)); return }
 
     const initGIS = () => {
       if (!window.google?.accounts?.oauth2) {
@@ -124,20 +136,11 @@ export function AuthProvider({ children }) {
       api.setReauthHandler(askForConsent)
       api.setSessionEndedHandler(askToSignInAgain)
 
-      const explicitLogout = localStorage.getItem('cf_idb_stale') === '1'
-
-      if (api.isTokenValid()) {
-        // Valid token in storage — restore session immediately (page refresh)
-        restoreSession()
-      } else if (getCachedUser() && !explicitLogout) {
-        // Token expired but user didn't explicitly log out — restore from cache immediately.
-        // The API module will refresh the token lazily on the first API call (via setTokenRefreshFn).
-        // Do NOT call requestAccessToken here — it can show an account-switcher popup on page load.
-        setLoading(false)
-      } else {
-        // Explicit logout or first-time user — show login page
-        setLoading(false)
-      }
+      // Valid token in storage — restore session immediately (page refresh)
+      if (api.isTokenValid()) restoreSession()
+      // None: the app opens with the copy kept here when it may (openSaved), else the home page asks to sign in.
+      // Do NOT call requestAccessToken here — it can show an account-switcher popup on page load.
+      else Promise.resolve(savedTry.current).then(() => setLoading(false))
     }
 
     initGIS()
@@ -156,7 +159,7 @@ export function AuthProvider({ children }) {
       setError(null)
 
       // Store access token
-      api.storeToken(response.access_token, response.expires_in, response.scope)
+      signedIn(response)
       // A permission skipped on Google's screen: ask for it now (Google's screen again, or the dialog if the popup is blocked)
       const skipped = missingScopes(response)
       if (skipped.length) askForConsent(skipped[0]).catch(() => { /* Not now: they can still use the rest; a failing call asks again */ })
@@ -275,20 +278,27 @@ export function AuthProvider({ children }) {
       // Temporarily override callback for this refresh
       const client = tokenClientRef.current
       const originalCallback = client.callback
+      const email = userRef.current?.email || ''
       refreshWait.current = { reject: (e) => { client.callback = originalCallback; reject(e) } }
-      client.callback = (response) => {
+      client.callback = async (response) => {
         client.callback = originalCallback // restore
         refreshWait.current = null
-        if (response.error) {
-          reject(new Error(response.error))
-        } else {
-          api.storeToken(response.access_token, response.expires_in, response.scope)
-          resolve()
-        }
+        if (response.error) { reject(new Error(response.error)); return }
+        if (await sameAccount(response)) { signedIn(response); resolve() }
       }
-      // Empty prompt = try silent refresh (no popup if user already authorized)
-      client.requestAccessToken({ prompt: '' })
+      // Empty prompt = try silent refresh (no popup if user already authorized); the same account, when the browser has several
+      client.requestAccessToken({ prompt: '', ...(email ? { login_hint: email } : {}) })
     })
+  }
+  // Another Google account was picked in Google's window: the page starts again as that account, with its own sheet and data (false).
+  async function sameAccount(response) {
+    const email = userRef.current?.email || ''
+    try {
+      const profile = await fetchUserProfile(response.access_token)
+      if (!email || !profile.email || profile.email.toLowerCase() === email.toLowerCase()) return true
+      signedIn(response); clearCachedUser(); window.location.reload()
+      return false
+    } catch { return true /* the next call checks the sign-in anyway */ }
   }
 
   // Ask the user (with a button = real click) to approve the app's Google permissions
@@ -396,29 +406,27 @@ export function AuthProvider({ children }) {
       client.callback = originalCallback
       againWait.current = null
       if (response.error) return fail('', response.error_description || 'Could not sign in. Try again.')
-      api.storeToken(response.access_token, response.expires_in, response.scope)
-      // another Google account was picked: start again as that account (its own sheet and data)
-      try {
-        const profile = await fetchUserProfile(response.access_token)
-        if (email && profile.email && profile.email.toLowerCase() !== email.toLowerCase()) { window.location.reload(); return }
-      } catch { /* keep going: the next call checks the sign-in anyway */ }
-      finishSession(true)
+      if (await sameAccount(response)) { signedIn(response); finishSession(true) }
     }
     client.callback = answer
     againWait.current = (type) => fail(type)
     setSessionEnded({ busy: true, error: '' })
     client.requestAccessToken({ prompt: '', ...(email ? { login_hint: email } : {}) })
   }
-  // the app was left open, or in the background, past the hour: ask as soon as it is looked at again, not at the
-  // next failed save
+  // the app was left open, or in the background, past the hour: it goes on with the copy kept here on the person's own device; anywhere else it asks
+  // as soon as it is looked at again, not at the next failed save
   useEffect(() => {
     if (!user) return undefined
-    const check = () => { if (!document.hidden && !api.isTokenValid() && tokenClientRef.current) askToSignInAgain().catch(() => {}) }
+    const check = () => {
+      if (document.hidden) return
+      if (api.isTokenValid()) { if (api.inSaved()) { api.setSaved(false); setSavedAt(0) } return }   // (signed in again in another tab)
+      if (!api.inSaved() && tokenClientRef.current) openSaved().then((ok) => { if (!ok) askToSignInAgain().catch(() => {}) })
+    }
     document.addEventListener('visibilitychange', check)
     window.addEventListener('focus', check)
     const t = setInterval(check, 60000)
     return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); clearInterval(t) }
-  }, [user])
+  }, [user]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Manual sign-in trigger.
   // After explicit logout → show account picker so user can switch accounts.
@@ -470,6 +478,12 @@ export function AuthProvider({ children }) {
     setTimeout(() => { try { window.location.replace(import.meta.env.BASE_URL || '/') } catch { window.location.href = '/' } }, 250)
   }, [])
 
+  // the Update button or a pull to refresh (a tap, so Google's window may open). Google's script may still be on its way just after opening
+  const renew = useCallback(async () => {
+    for (let i = 0; i < 20 && !tokenClientRef.current; i++) await new Promise((r) => setTimeout(r, 200))
+    await silentRefresh()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const value = {
     user,
     loading,
@@ -480,13 +494,17 @@ export function AuthProvider({ children }) {
     isResearch: !!user?.isAdmin || !!user?.isResearch,
     signIn,
     signOut,
+    opening,   // about to open with it
+    savedAt,   // open with the copy kept on this device, made then (ms): components/SavedBar.jsx
+    renew,
   }
 
   return (
     <AuthContext.Provider value={value}>
       {signingOut ? <BrandedLoading phase="out" /> : children}
       {sessionEnded && user && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="cf-again-t">
+        // above everything: a save waits behind it with its "Saving…" cover, a phone's form or the feedback window
+        <div className="fixed inset-0 z-[100010] flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="cf-again-t">
           <div className="fixed inset-0 bg-[#020617]/75 backdrop-blur-[2px]" />
           <div className="relative w-full max-w-[400px] bg-[var(--bg-card)] border border-white/[.08] rounded-[20px] shadow-[0_30px_60px_-20px_rgba(0,0,0,.7)] overflow-hidden text-sm text-[var(--text-muted)] leading-relaxed">
             <div className="flex items-start gap-3.5 px-6 pt-6">
@@ -494,8 +512,8 @@ export function AuthProvider({ children }) {
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
               </div>
               <div className="min-w-0">
-                <h2 id="cf-again-t" className="text-[17px] font-bold text-[var(--text-primary)] tracking-tight mb-1">Your session has ended</h2>
-                <p>Google signs you out of Capital Friends about an hour after you sign in. Sign in again to carry on where you were.</p>
+                <h2 id="cf-again-t" className="text-[17px] font-bold text-[var(--text-primary)] tracking-tight mb-1">{savedAt ? 'Sign in to do this' : 'Your session has ended'}</h2>
+                <p>{savedAt ? 'Google’s sign-in lasts about an hour. Sign in again to update or save. What is on the screen stays.' : 'Google signs you out of Capital Friends about an hour after you sign in. Sign in again to carry on where you were.'}</p>
               </div>
             </div>
             {sessionEnded.error && <p className="mx-6 mt-3 text-xs text-rose-400">{sessionEnded.error}</p>}
@@ -506,15 +524,15 @@ export function AuthProvider({ children }) {
                 )}
                 Sign in again
               </button>
-              <button onClick={() => { finishSession(false); signOut() }} className="px-4 py-[11px] rounded-[10px] shadow-[inset_0_0_0_1px_rgba(255,255,255,.08)] text-sm text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
-                Sign out
+              <button onClick={() => { finishSession(false); if (!savedAt) signOut() }} className="px-4 py-[11px] rounded-[10px] shadow-[inset_0_0_0_1px_rgba(255,255,255,.08)] text-sm text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
+                {savedAt ? 'Not now' : 'Sign out'}
               </button>
             </div>
           </div>
         </div>
       )}
       {consentAsk && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center px-4">
+        <div className="fixed inset-0 z-[100010] flex items-center justify-center px-4">
           <div className="fixed inset-0 bg-[#020617]/70 backdrop-blur-[2px]" />
           <div className="relative w-full max-w-[440px] bg-[var(--bg-card)] border border-white/[.08] rounded-[20px] shadow-[0_30px_60px_-20px_rgba(0,0,0,.7)] overflow-hidden text-sm text-[var(--text-muted)] leading-relaxed">
             {consentAsk.missing?.length ? (

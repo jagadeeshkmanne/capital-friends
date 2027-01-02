@@ -69,8 +69,8 @@ export default function SheetBackup() {
 
 /** once a day on a device, for the owner of the sheet */
 export function SheetCare() {
-  const { user } = useAuth(), { settings, members } = useData(), { showToast } = useToast(), [gone, setGone] = useState(false), [busy, setBusy] = useState(false)
-  const id = mine(user) && settings && members?.length ? user.sheetId : '', off = settings?.MonthlyCopy === 'FALSE', name = user?.name
+  const { user, savedAt } = useAuth(), { settings, members } = useData(), { showToast } = useToast(), [gone, setGone] = useState(false), [busy, setBusy] = useState(false)
+  const id = mine(user) && !savedAt && settings && members?.length ? user.sheetId : '', off = settings?.MonthlyCopy === 'FALSE', name = user?.name
   useEffect(() => {
     if (!id) return undefined
     const key = 'cf-sheet-care', day = `${new Date().toLocaleDateString('en-CA')} ${id}`

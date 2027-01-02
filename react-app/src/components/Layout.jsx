@@ -25,6 +25,7 @@ import AdminTabs from './AdminTabs'
 import InvestTabs from './InvestTabs'
 import { hasInvestTabs } from '../utils/otherKinds'
 import DailyUpdatesBanner from './DailyUpdatesBanner'
+import SavedBar from './SavedBar'
 import GoalsReachBanner from './GoalsReachBanner'
 import { SheetCare } from './SheetBackup'
 import KeepUpToDate from './KeepUpToDate'
@@ -84,6 +85,7 @@ export default function Layout() {
               Updating your fund values. After an import your sheet needs up to a minute to work out every NAV and value.
             </div>
           )}
+          <SavedBar />
           {hasInvestTabs(pathname) && <InvestTabs />}
           <SheetCare />
           <DailyUpdatesBanner><PushBanner /></DailyUpdatesBanner>

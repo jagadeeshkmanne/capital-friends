@@ -23,6 +23,7 @@ import { policyRecord } from '../utils/policyRecord'
 import ReminderCalendar from './ReminderCalendar'
 import PushCard from '../components/PushCard'
 import { wasTapped } from '../utils/push'
+import { tapped } from '../services/api'
 import './investments/mf/mf.css'
 import './reminders.css'
 
@@ -45,7 +46,7 @@ function AskDone({ done, items, act, clear, mt }) {
   useEffect(() => {
     if (renew) { navigate(`/accounts/insurance?renew=${renew}`, { replace: true }); return }
     if (!done) return
-    let on = true; wasTapped(done).then((yes) => { if (!on) return; if (yes && a) mark(r, a); else setAsk(done) })
+    let on = true; wasTapped(done).then((yes) => { if (!on) return; if (yes && a) { tapped(); mark(r, a) } else setAsk(done) })
     return () => { on = false }
   }, [done, renew]) // eslint-disable-line react-hooks/exhaustive-deps
   if (renew) return null

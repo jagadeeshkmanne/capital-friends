@@ -21,6 +21,7 @@ import useActionItems, { useUnseenActions } from '../hooks/useActionItems'
 import { useInstall } from '../components/InstallApp'
 import './phone-shell.css'
 import DailyUpdatesBanner from '../components/DailyUpdatesBanner'
+import SavedBar from '../components/SavedBar'
 import { PushBanner } from '../components/PushCard'
 import GoalsReachBanner from '../components/GoalsReachBanner'
 import { SheetCare } from '../components/SheetBackup'
@@ -71,7 +72,7 @@ export default function PhoneLayout() {
     setPulling(true)
     Promise.resolve(refreshData(true, { rethrow: true }))
       .then(() => showToast('Your data is up to date'))
-      .catch((err) => showToast(/sign in|authenticat/i.test(err?.message || '') ? 'Your Google sign-in has ended. Sign in again to get the latest data.' : `Could not refresh: ${err?.message || 'try again'}`, 'error'))
+      .catch((err) => showToast(/^popup_/.test(err?.message || '') ? 'Tap Update to get the latest data' : /sign in|authenticat/i.test(err?.message || '') ? 'Your Google sign-in has ended. Sign in again to get the latest data.' : `Could not refresh: ${err?.message || 'try again'}`, 'error'))
       .finally(() => { clearTimeout(slow); finish(); setPulling(false) })
   }
   const actions = useActionItems()
@@ -182,6 +183,7 @@ export default function PhoneLayout() {
                 Updating your fund values. Up to a minute after an import.
               </div>
             )}
+            <SavedBar />
             {hasInvestTabs(pathname) && !bar?.onBack && <InvestTabs />}
             <SheetCare />
             <DailyUpdatesBanner><PushBanner /></DailyUpdatesBanner>

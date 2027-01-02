@@ -32,7 +32,7 @@ function setIDBOwner(email) {
 }
 
 export function DataProvider({ children }) {
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated, user, savedAt, renew } = useAuth()
   const cachedHC = isAuthenticated ? getHCSession() : null
 
   // ── Loading & Error State ──
@@ -74,6 +74,7 @@ export function DataProvider({ children }) {
   const hcSaveRef = useRef(0)   // counts saves, so an older read that comes back late never replaces a newer answer
 
   const didInitRef = useRef(false)
+  const loads = useRef(0)   // full loads going on (refreshData)
   // When each section was last written by a section refresh (after an add/edit), and which sections hold data.
   // A full load that started before such a write must not put the older copy back (e.g. a new loan
   // "disappearing" when a slower background load finishes later), and a section the server failed to
@@ -142,10 +143,12 @@ export function DataProvider({ children }) {
   // ── Load All Data from API ──
   // rethrow: the caller wants the error too (pull to refresh says why it could not)
   const refreshData = useCallback(async (background = false, { rethrow = false } = {}) => {
+    loads.current++
     try {
       if (background) setIsRefreshing(true)
       else setLoading(true)
       setError(null)
+      if (api.inSaved()) await renew()   // open with the copy kept on this device: Google first (this comes from a tap)
       const started = Date.now()
       const data = { ...(await api.loadAllData()) }
       // keep newer section writes, and keep what we have for sections the server could not read
@@ -169,10 +172,11 @@ export function DataProvider({ children }) {
       if (!Object.keys(hasData.current).length) setError(err.message)
       if (rethrow) throw err
     } finally {
+      loads.current--
       setLoading(false)
       setIsRefreshing(false)
     }
-  }, [hydrateState, persistToIDB])
+  }, [hydrateState, persistToIDB, renew])
 
   // After an import the sheet keeps working out NAVs and values for a while (thousands of formulas), so the
   // first load can still show zeros. Load again a few times until every held fund has a value.
@@ -413,6 +417,15 @@ export function DataProvider({ children }) {
     return result
   }, [])
 
+  // this user's copy of the fund data is older than the master DB: refresh it, and load again quietly
+  const syncIfStale = useCallback(() => api.syncMasterIfStale().then(async (r) => {
+    if (!r?.refreshed) return
+    clearStocksCache()   // the stock & ETF list was refreshed too
+    const fresh = await api.loadAllData()
+    hydrateState(fresh)
+    persistToIDB(fresh)
+  }).catch(() => {}), [hydrateState, persistToIDB])
+
   // ── Init: IDB hydration → then background API refresh ──
   useEffect(() => {
     if (!isAuthenticated) {
@@ -519,19 +532,21 @@ export function DataProvider({ children }) {
       // Step 4: safety net for NAVs — if this user's copy of the fund data is older than the
       // master DB (e.g. their background sync didn't run), refresh it and reload quietly.
       // Non-blocking: any failure here leaves the screen exactly as it is.
-      api.syncMasterIfStale()
-        .then(async (r) => {
-          if (!r?.refreshed) return
-          clearStocksCache()   // the stock & ETF list was refreshed too
-          const fresh = await api.loadAllData()
-          hydrateState(fresh)
-          persistToIDB(fresh)
-        })
-        .catch(() => {})
+      syncIfStale()
     }
 
     init()
-  }, [isAuthenticated, hydrateState, persistToIDB, refreshSettings, resolveHealthCheck])
+  }, [isAuthenticated, hydrateState, persistToIDB, refreshSettings, resolveHealthCheck, syncIfStale])
+
+  // Signed in again after the app was open with the copy kept on this device (utils/savedCopy.js): everything fresh
+  const wasSaved = useRef(false)
+  useEffect(() => {
+    if (savedAt) { wasSaved.current = true; return }
+    if (!wasSaved.current || !isAuthenticated) return
+    wasSaved.current = false
+    refreshSettings().catch(() => {})
+    if (loads.current) syncIfStale(); else refreshData(true).then(syncIfStale)
+  }, [savedAt, isAuthenticated, refreshSettings, refreshData, syncIfStale])
 
   // On logout: reset init flag so next login re-runs init.
   // IDB is kept for fast re-login; init() checks cf_idb_owner to clear if a different user logs in.

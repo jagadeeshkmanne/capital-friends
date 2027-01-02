@@ -1,0 +1,7 @@
+/* "You are seeing the data saved today, 10:05 am" and Update (SavedBar.jsx) */
+.svd { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 7px 8px 7px 13px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg-card); font-size: 13px; line-height: 1.4; color: var(--text-secondary) }
+.svd > svg { flex: none; color: #7cb4ff } .svd p { flex: 1; min-width: 0; margin: 0 } .svd small { display: block; margin-top: 2px; font-size: 12px; color: #fbbf24 } [data-theme='light'] .svd small { color: #92400e }
+.svd button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid rgba(0, 179, 134, .55); border-radius: 9px; background: rgba(0, 179, 134, .14); color: var(--text-primary); font-size: 13px; font-weight: 600; white-space: nowrap }
+.svd button:disabled { opacity: .7 } .svd .go { animation: svd-go 1s linear infinite } @keyframes svd-go { to { transform: rotate(1turn) } }
+@media (max-width: 560px) { .svd { margin-bottom: 10px } .svd p > span { display: none } .svd p::first-letter { text-transform: uppercase } .svd button { min-height: 36px } }
+@media (prefers-reduced-motion: reduce) { .svd .go { animation: none } }

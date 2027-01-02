@@ -17,9 +17,10 @@ async function load(who, from = since()) {
 }
 
 export default function useSpending(want = true) {
-  const { user } = useAuth() || {}, who = user?.email || 'me', [, draw] = useState({})
+  const { user, savedAt } = useAuth() || {}, who = user?.email || 'me', [, draw] = useState({})
   useEffect(() => { heard.add(draw); return () => { heard.delete(draw) } }, [])
   useEffect(() => { if (S.who !== who) { S = { ...NEW(), who } } if (want && !S.ready && !S.busy && !S.error) load(who) }, [want, who])
+  useEffect(() => { if (!savedAt && want && S.who === who && S.error && !S.ready) load(who) }, [savedAt]) // eslint-disable-line react-hooks/exhaustive-deps -- signed in again
   const mine = S.who === who ? S : NEW()
 
   /** entries (new ones, each with its statement's import id), whose accounts they are and what was learned. Many go in parts. Returns { added: n, there, imps (to undo it) } */

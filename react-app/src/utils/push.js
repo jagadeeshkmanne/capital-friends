@@ -7,6 +7,8 @@ import * as api from '../services/api'
 const FLAG = 'cf-push', SAVED = 'cf-push-saved', KEY = 'cf-push-key', WEEK = 7 * 864e5
 const box = { get: (k) => { try { return localStorage.getItem(k) || '' } catch { return '' } }, set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k) } catch { /* private window */ } } }
 const flag = { on: () => box.get(FLAG) === '1', set: (v) => { box.set(FLAG, v ? '1' : ''); if (!v) box.set(SAVED, '') } }
+/** the person turned them on here and the browser still allows them: a device of their own */
+export const turnedOnHere = () => flag.on() && canPush() && Notification.permission === 'granted'
 /** turned on here a moment ago (or the sheet could not be told yet): on already, the sheet follows */
 export const waiting = (address) => !!address && flag.on() && box.get(SAVED) !== address
 

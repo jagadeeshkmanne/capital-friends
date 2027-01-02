@@ -30,7 +30,7 @@ export function folderShareChanges(s, members, me, now = new Date()) {
 
 export function useFolderShare() {
   const { settings, updateSettings, members } = useData() || {}
-  const { user } = useAuth() || {}
+  const { user, savedAt } = useAuth() || {}
   const me = low(user?.email)
   const s = readSafety(settings)
   const id = s.folder?.id, owner = low(s.folder?.owner)
@@ -40,7 +40,7 @@ export function useFolderShare() {
   const sig = mine && (add.length || off.length) ? `${id}|${add.map((x) => `${x.memberId}:${low(x.email)}`).join(',')}|${off.join(',')}` : ''
 
   useEffect(() => {
-    if (!sig || busy || sig === tried) return
+    if (!sig || busy || sig === tried || savedAt) return
     busy = true
     tried = sig
     ;(async () => {
@@ -73,7 +73,7 @@ export function useFolderShare() {
     })()
   // runs when what needs changing changes (sig says it all)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig])
+  }, [sig, savedAt])
 }
 
 /** where the hook lives: nothing to show */

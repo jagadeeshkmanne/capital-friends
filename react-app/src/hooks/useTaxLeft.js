@@ -1,6 +1,7 @@
 // The gain the family can still take free of tax this financial year (utils/taxHarvest.js), for Home and the reminder. It is
 // kept in the setting TaxLeft, { gain, to }, so that the daily email knows it too: saved only when it changed by ₹20,000.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { inSaved } from '../services/api'
 import { useData } from '../context/DataContext'
 import { readTax, TAX_KEY } from '../utils/autoReminders'
 import { totalOf, yearOf } from '../utils/taxHarvest'
@@ -18,7 +19,7 @@ export function useTaxLeft() {
   const stale = ready && known && !!settings && (was.to !== to ? all >= STEP : Math.abs((was.gain || 0) - all) >= STEP)
   useEffect(() => {
     if (!stale || busy.current) return undefined
-    const t = setTimeout(() => { busy.current = true; updateSettings({ [TAX_KEY]: JSON.stringify({ gain: all, to }) }).catch(() => {}).finally(() => { busy.current = false }) }, 6000)
+    const t = setTimeout(() => { if (inSaved()) return; busy.current = true; updateSettings({ [TAX_KEY]: JSON.stringify({ gain: all, to }) }).catch(() => {}).finally(() => { busy.current = false }) }, 6000)
     return () => clearTimeout(t)
   }, [stale, all, to, updateSettings])
   return useMemo(() => ({ gain: total.gain, later: total.later, to: year.to, name: year.name, show: ready && known && year.days <= 90 && total.gain >= STEP, soon: year.days <= 31 }), [ready, known, year, total])
