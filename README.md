@@ -4,6 +4,9 @@
 
 🌐 Live app: **[capitalfriends.in](https://capitalfriends.in)** · Second address: **[jagadeeshkmanne.github.io](https://jagadeeshkmanne.github.io)** ([why two?](#two-addresses-one-app)) · [Guides](https://capitalfriends.in/guides/) · [Demo videos](https://www.youtube.com/@capitalfriendsin)
 
+> [!IMPORTANT]
+> **If capitalfriends.in does not open one day, use [jagadeeshkmanne.github.io](https://jagadeeshkmanne.github.io).** It is the same website and the same app with your same data, made by the same person. Please note it down. [Why two addresses?](#two-addresses-one-app)
+
 Capital Friends tracks everything an Indian family owns and owes — mutual funds, stocks, fixed deposits, PPF, EPF, NPS, gold and silver, property, insurance and loans — for every family member, with one combined family view. Import a CAMS + KFintech consolidated account statement (CAS) and every purchase, SIP, switch and redemption comes in with its real date, so invested amount, XIRR and CAGR are right. There is no server database and no bank or broker login: the app works on one Google Sheet in **your** Drive, as you, and the developer has no access to it.
 
 > Sign in with Google → a private spreadsheet is created in your Drive → the app reads and writes only that sheet, as you.

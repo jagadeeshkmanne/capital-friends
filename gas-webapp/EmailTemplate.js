@@ -410,6 +410,7 @@ function _goalAddBoxHTML(goalAdd, flat, opts) {
 // HEADER AND FOOTER OF EVERY EMAIL: the website's (capitalfriends.in) look
 // ══════════════════════════════════════════════════════════════════════
 var CF_SITE_ = 'https://capitalfriends.in';
+var CF_SECOND_ = 'https://jagadeeshkmanne.github.io';   // the same site and app on a free address, should CF_SITE_ not open one day
 var CF_LOGO_MARK_ = CF_SITE_ + '/logo-mark.png';   // the site header's logo: its C and F are white, for the dark band
 var CF_FONT_ = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
 
@@ -438,7 +439,7 @@ function _cfHeaderHTML(opts) {
   return h;
 }
 
-/** The site's footer, made for email: the brand and what the app is, the links, who made it, then why this email came. */
+/** The site's footer, made for email: the brand and what the app is, the second address to write down, the links, who made it, then why this email came. */
 function _cfFooterHTML(why, manage) {
   var pill = 'display:inline-block;padding:5px 12px;border-radius:999px;border:1px solid #334155;color:#cbd5e1;font-size:12px;font-weight:600;text-decoration:none;margin:0 6px 6px 0;white-space:nowrap';
   var h = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#0a0f1f;border-radius:12px;margin-top:4px"><tbody><tr><td style="padding:20px">';
@@ -447,6 +448,7 @@ function _cfFooterHTML(why, manage) {
     + '<td style="vertical-align:middle;font-family:' + CF_FONT_ + ';font-size:16px;font-weight:700;letter-spacing:-0.3px;color:#ffffff;white-space:nowrap">Capital <span style="color:#34d399">Friends</span></td>'
     + '</tr></tbody></table></a>';
   h += '<div style="font-size:13px;color:#94a3b8;line-height:1.55;margin:10px 0 12px">Free, open-source family net worth and portfolio tracker for India. Your data stays in your own Google Drive.</div>';
+  h += '<div style="margin:0 0 14px;padding:10px 14px;border:1px solid #10b981;border-radius:10px;background:#0c2a26;font-size:12.5px;color:#cbd5e1;line-height:1.55">Please note this down: <a href="' + CF_SECOND_ + '" style="color:#34d399;font-size:14.5px;font-weight:700;text-decoration:underline;white-space:nowrap">' + CF_SECOND_.replace('https://', '') + '</a><br>If capitalfriends.in does not open one day, open this one. Same app, same data, made by the same person.</div>';
   h += '<div><a href="https://www.youtube.com/@capitalfriendsin" style="' + pill + '">YouTube</a>'
     + '<a href="https://www.linkedin.com/in/jagadeesh-manne/" style="' + pill + '">LinkedIn</a>'
     + '<a href="https://github.com/jagadeeshkmanne/capital-friends" style="' + pill + '">GitHub</a>'

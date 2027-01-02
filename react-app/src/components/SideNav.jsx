@@ -7,12 +7,13 @@ import { Newspaper,
 import { useAuth } from '../context/AuthContext'
 import { openFeedback } from './FeedbackForm'
 import { KIND_PATHS } from '../utils/otherKinds'
+import { SecondAddressLine } from './SecondAddress'
 import './shell.css'
 import { useCanTakeOut } from '../hooks/useBudget'
 import { usePlanChecks } from '../hooks/usePlanChecks'
 
 // Web side menu (1024px and wider; phones have the bottom bar and the Menu page). Always open:
-// Home, then Family, Investments and Planning, then Settings; Help & Feedback at the foot.
+// Home, then Family, Investments and Planning, then Settings; Help & Feedback at the foot, and under it the second address of the app.
 // A small amber dot marks a page with details the plans still need (Keep your details up to date: utils/planChecks.js).
 // Plain icons, one green highlight for the page you are on. A page can ask for a thin icon strip or no menu
 // (present mode): useSideNavOverride('rail' | 'hidden').
@@ -118,6 +119,7 @@ export default function SideNav() {
         <button type="button" id="cf-feedback-btn" className="sm-it" onClick={() => openFeedback('rate')} title="Help & Feedback: report a problem, share an idea or rate the app">
           <MessageSquareText size={18} /><span className="sm-t">Help &amp; Feedback</span>
         </button>
+        {ov !== 'rail' && <SecondAddressLine />}
       </div>
     </aside>
   )

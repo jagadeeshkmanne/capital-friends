@@ -7,6 +7,7 @@ import './ionic-setup'
 import { FileUp, Layers, Settings, Info, Instagram, Youtube, Linkedin, Lock, FileText, CircleAlert, Lightbulb, Smile } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { GetHelpRow } from '../components/GetHelp'
+import { SecondAddressLine } from '../components/SecondAddress'
 import { INSTAGRAM_URL } from '../components/getHelpLinks'
 import { openFeedback } from '../components/FeedbackForm'
 import { YOUTUBE_URL, LINKEDIN_URL } from '../components/FollowCard'
@@ -48,6 +49,7 @@ export default function PhoneMore() {
   return (
     <div className="cf-menu pb-8">
       <GetHelpRow />
+      <SecondAddressLine className="more" />
       {isAdmin && (<>
         <Head>Trading · only you</Head>
         <div className="cf-menu-grid"><Tile label={TRADE_PAGE[1]} I={TRADE_PAGE[2]} c={TRADE_PAGE[3]} onClick={() => navigate(TRADE_PAGE[0])} /></div>

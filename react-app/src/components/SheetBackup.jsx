@@ -1,7 +1,7 @@
 // Settings > Data & sync: backups of the family's sheet in its own Google Drive, the whole sheet as an Excel file, and switching to a backup
 // (utils/sheetCopies.js). SheetCare, in the frame of every page: the monthly backup, and a bar when the sheet is in Drive's trash.
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarClock, Check, Copy, DatabaseBackup, Download, FileSpreadsheet, Link2, Trash2 } from 'lucide-react'
+import { CalendarClock, Copy, DatabaseBackup, Download, FileSpreadsheet, Trash2 } from 'lucide-react'
 import * as api from '../services/api'
 import { excelOf, folderState, restoreFolder, sheetLink, trashFile } from '../services/drive'
 import { pickSpreadsheet } from '../services/picker'
@@ -21,8 +21,8 @@ const mine = (user) => !!user?.sheetId && user.role !== 'member'
 
 export default function SheetBackup() {
   const { user } = useAuth(), { settings, updateSettings } = useData(), confirm = useConfirm(), { showToast, showBlockUI, hideBlockUI } = useToast()
-  const id = user?.sheetId, owner = mine(user), title = titleOf(user?.name), monthly = settings?.MonthlyCopy !== 'FALSE', door = api.scriptLink()
-  const [copies, setCopies] = useState(null), [busy, setBusy] = useState(''), [err, setErr] = useState(null), [all, setAll] = useState(false), [copied, setCopied] = useState(false)
+  const id = user?.sheetId, owner = mine(user), title = titleOf(user?.name), monthly = settings?.MonthlyCopy !== 'FALSE'
+  const [copies, setCopies] = useState(null), [busy, setBusy] = useState(''), [err, setErr] = useState(null), [all, setAll] = useState(false)
   const look = useCallback(() => listCopies().then(setCopies).catch(() => setCopies([])), [])
   useEffect(() => { if (owner) look() }, [owner, look])
   if (!id) return null
@@ -50,7 +50,6 @@ export default function SheetBackup() {
     try { await trashFile(c.id); await look(); showToast('The backup is in Google Drive’s Trash') } catch { showToast('Google Drive did not delete it. Please try again.', 'error') } finally { hideBlockUI() }
   }
   async function other() { try { const pick = await pickSpreadsheet({ token: await api.freshToken(), title: 'Capital Friends' }); if (pick && pick !== id) await take({ id: pick }); else if (pick) showToast('The app uses this sheet already') } catch (e) { showToast(e.message || 'Google’s window did not open', 'error') } }
-  const keep = async () => { try { await navigator.clipboard.writeText(door); setCopied(true); setTimeout(() => setCopied(false), 2500) } catch { showToast('Press the link and copy it', 'error') } }
   const wrong = (at) => err?.at === at && <p className="w">{err.text} <a href={err.link} target="_blank" rel="noopener noreferrer">{err.say}</a></p>
 
   return (
@@ -64,7 +63,6 @@ export default function SheetBackup() {
       {owner && copies?.length > 0 && <div className="l"><h4>Your backups</h4>{(all ? copies : copies.slice(0, 3)).map((c) => <div key={c.id}><p><b>{stamp(c.at)}</b>{' '}<small>{KIND[c.kind]}</small></p><a href={sheetLink(c.id)} target="_blank" rel="noopener noreferrer">Open</a><button type="button" onClick={() => take(c)}>Use this one</button><button type="button" className="x" aria-label={`Delete the backup of ${stamp(c.at)}`} title="Delete" onClick={() => drop(c)}><Trash2 size={15} /></button></div>)}{copies.length > 3 && <button type="button" className="m" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${copies.length}`}</button>}</div>}
       {owner && <p className="n">Made a copy yourself in Google Sheets? <button type="button" onClick={other}>Use that one</button></p>}
       <p className="n">Something changed by mistake? Google keeps every earlier version too: <a href={sheetLink(id)} target="_blank" rel="noopener noreferrer">open the sheet</a>, then File &gt; Version history.</p>
-      {door && <div className="r d"><Link2 size={17} /><p><b>A second way in</b><small>The same app on a Google link, with the same data. It also works if capitalfriends.in does not open one day. Keep the link.</small></p><button type="button" onClick={keep}>{copied ? <><Check size={14} />Copied</> : 'Copy link'}</button><a href={door} target="_blank" rel="noopener noreferrer">Open</a></div>}
     </section>
   )
 }

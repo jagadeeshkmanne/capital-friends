@@ -23,7 +23,8 @@ Yes. Both addresses are made by one person, **Jagadeesh Manne** ([@jagadeeshkman
 
 - On this address the app opens through Google Apps Script, where the Capital Friends server runs in your own name.
 - In Chrome and Edge, on a computer or an Android phone, the app opens inside this website after the first sign-in. On an iPhone, in Safari and in Firefox it opens on Google's own page (`script.google.com`), because those browsers do not allow it inside another website.
-- Phone notifications and "Install app" work only on capitalfriends.in.
+- You can install it as an app from here too, in Chrome or Edge: open the app, then the browser's menu, then "Add to Home screen" or "Install".
+- Phone notifications work only on capitalfriends.in.
 
 ## Questions and ideas
 

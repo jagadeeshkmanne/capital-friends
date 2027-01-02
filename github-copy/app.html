@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#0b1220">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@700;800&display=swap" rel="stylesheet">
 <style>
   :root { color-scheme: dark }
@@ -47,6 +48,8 @@
 // page: so the first time the person goes there and comes back, and after that the app opens here by itself. Chrome, Edge and the other browsers made from
 // Chrome can do that, on a computer and on Android. Safari (every browser on an iPhone) and Firefox do not let a page inside another one see who is signed
 // in to Google: they go to the Google link itself.
+//
+// "cf_inside" says that the app has opened here: then the home page leads straight to it (react-app/index.html), until the person signs out.
 (function () {
   var APP = document.getElementById('go').href.split('?')[0], $ = function (id) { return document.getElementById(id); };
   var back = location.hash === '#in';   // the person comes from Google's pages, signed in
@@ -55,25 +58,34 @@
   if (!navigator.userAgentData || (outside && !back)) { location.replace(APP); return; }
   if (back) history.replaceState(null, '', location.pathname);
 
-  var known = get('cf_inside') === '1', open = false, timer, frame = document.createElement('iframe');
+  var open = false, waited = 0, app = null, offer = null, timer, frame = document.createElement('iframe');
   frame.title = 'Capital Friends'; frame.allow = 'clipboard-read *; clipboard-write *; fullscreen *; web-share *'; frame.src = APP + '?in=gh';
   // the page inside says hello when it is there; when Google shows something else (its sign-in), nothing comes
   window.addEventListener('message', function (e) {
     if (!/^https:\/\/[\w-]+\.googleusercontent\.com$/.test(e.origin)) return;   // where Google keeps the pages of scripts
-    if (e.data === 'cf-hello') { e.source.postMessage('cf-yes', e.origin); show(); }
-    if (e.data === 'cf-bye') location.href = '/';
+    if (e.data === 'cf-hello') { app = { page: e.source, at: e.origin }; e.source.postMessage('cf-yes', e.origin); show(); if (offer) tell('cf-can-install'); }
+    if (e.data === 'cf-install' && offer) { offer.prompt(); offer = null; }
+    if (e.data === 'cf-bye') { set('cf_inside', '0'); location.href = '/'; }
   });
+  // Chrome offers to install this page as an app: the app inside shows its own "Install app" button for it
+  function tell(m) { if (app) app.page.postMessage(m, app.at); }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); offer = e; tell('cf-can-install'); });
+  window.addEventListener('appinstalled', function () { offer = null; tell('cf-installed'); });
   function show() {
     if (open) return;
     open = true; clearTimeout(timer); set('cf_inside', '1'); set('cf_outside', '0'); $('card').hidden = true; frame.className = 'on'; frame.focus();
   }
   function late() {
     if (open) return;
+    // Google's page is there and still puts the app into it (it has a frame of its own): wait on. A page that may not be shown here has nothing in it
+    var busy = false; try { busy = frame.contentWindow.length > 0; } catch (e) { /* not there yet */ }
+    if (busy && ++waited < 6) { timer = setTimeout(late, 3000); return; }
     if (back) { set('cf_outside', String(Date.now())); location.replace(APP); return; }   // signed in, and still not here: this browser keeps it apart
+    set('cf_inside', '0');
     $('say').textContent = 'Sign in with Google once. After that, the app opens here by itself.'; $('bar').hidden = true; $('ask').hidden = false;
   }
-  frame.onload = function () { clearTimeout(timer); timer = setTimeout(late, back || known ? 9000 : 3000); };
-  timer = setTimeout(late, back || known ? 25000 : 9000);
+  frame.onload = function () { clearTimeout(timer); timer = setTimeout(late, back ? 6000 : 3000); };
+  timer = setTimeout(late, back ? 25000 : 12000);
   document.body.append(frame);
 })();
 </script>

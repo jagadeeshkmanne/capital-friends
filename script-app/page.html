@@ -123,6 +123,12 @@
     if (outer && outer !== COPY) return other();
     window.addEventListener('message', on); timer = setInterval(ask, 300); ask();
   }
+  // the page around can be installed as an app: then the app's own "Install app" button shows here as well, and asks that page to do it
+  if (INSIDE) window.addEventListener('message', function (e) {
+    if (e.source !== window.top || e.origin !== COPY) return;
+    if (e.data === 'cf-can-install') { window.__cfInstall = { prompt: function () { window.top.postMessage('cf-install', COPY); }, userChoice: Promise.resolve() }; window.dispatchEvent(new Event('cf-install-ready')); }
+    if (e.data === 'cf-installed') window.dispatchEvent(new Event('appinstalled'));
+  });
   function say(title, text, link, to, target) {
     $('cf-bar').parentNode.style.display = 'none'; document.querySelector('#cf-load b').textContent = title; $('cf-say').textContent = text;
     var l = document.createElement('a'); l.textContent = link; l.href = to; l.target = target; $('cf-load').append(l);
