@@ -83,17 +83,20 @@ function reach(p, need) {
   return best && best.g > 0 ? { ...cut(p, whole(p, best.u)), full: false } : null
 }
 
-/** What to sell and buy back for one person: as few holdings as possible, funds before shares, the smallest sale first */
+/** What to sell and buy back for one person: as few holdings as possible, funds before shares, the smallest sale first.
+ *  others: when one holding is enough, each other one that would do as well, the smallest sale first */
 export function gainPlan(list, room) {
-  const rows = [], goal = room * (1 - KEEP); let left = goal, pool = list.filter((p) => !p.why)
+  const line = (x) => ({ ...x.r, p: x.p, gain: x.r.long, cost: costOf(x.p, x.r.amount), all: x.r.units >= x.p.units * 0.999 })
+  let others = []; const rows = [], goal = room * (1 - KEEP); let left = goal, pool = list.filter((p) => !p.why)
   while (left >= MIN && pool.length && rows.length < 5) {
     const can = (kind) => pool.filter((p) => p.kind === kind).map((p) => ({ p, r: reach(p, left) })).filter((x) => x.r && x.r.long >= Math.min(MIN, left * 0.5))
     const of = can('fund').length ? can('fund') : can('share'); if (!of.length) break
-    const full = of.filter((x) => x.r.full), x = full.length ? full.sort((a, b) => a.r.amount - b.r.amount)[0] : of.sort((a, b) => b.r.long - a.r.long)[0]
-    rows.push({ ...x.r, p: x.p, gain: x.r.long, cost: costOf(x.p, x.r.amount), all: x.r.units >= x.p.units * 0.999 }); left -= x.r.long; pool = pool.filter((p) => p !== x.p)
+    const full = of.filter((x) => x.r.full).sort((a, b) => a.r.amount - b.r.amount), x = full.length ? full[0] : of.sort((a, b) => b.r.long - a.r.long)[0]
+    if (!rows.length) others = full.slice(1).map(line)
+    rows.push(line(x)); left -= x.r.long; pool = pool.filter((p) => p !== x.p)
   }
   const gain = sum(rows, (r) => r.gain)
-  return { rows, gain, amount: sum(rows, (r) => r.amount), cost: sum(rows, (r) => r.cost), later: gain * LTCG_RATE * CESS, left: Math.max(0, room - gain), short: Math.max(0, goal - gain) }
+  return { rows, others, gain, amount: sum(rows, (r) => r.amount), cost: sum(rows, (r) => r.cost), later: gain * LTCG_RATE * CESS, left: Math.max(0, room - gain), short: Math.max(0, goal - gain) }
 }
 
 /** A loss that cuts the tax on this year's gains: the holdings whose oldest units are at a loss, the biggest cut first */

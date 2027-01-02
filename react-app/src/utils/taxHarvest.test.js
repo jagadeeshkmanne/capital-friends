@@ -41,6 +41,11 @@ describe('what to sell and buy back', () => {
     expect(one([f('Half', 50), f('Most', 20), f('Little', 90)]).plan.rows.map((r) => r.p.name)).toEqual(['Most'])
     expect(one([item({ name: 'S1', units: 1000, price: 100, rows: [buy('2022-01-05', 1000, 50)] }), item({ name: 'S2', units: 1000, price: 100, rows: [buy('2022-01-05', 1000, 20)] })]).plan.rows.map((r) => [r.p.name, r.gain])).toEqual([['S2', 80000], ['S1', expect.closeTo(41250, 0)]])
   })
+  it('names the others that would do as well, the smallest sale first', () => {
+    const f = (name, cost, units = 10000) => item({ name, units, price: 100, rows: [buy('2021-01-05', units, cost)] }), r = one([f('A', 50), f('B', 40), f('C', 60), f('Small', 40, 500)]).plan
+    expect(r.rows.map((x) => x.p.name)).toEqual(['B']); expect(r.others.map((x) => x.p.name)).toEqual(['A', 'C']); expect(r.others[0].amount).toBeCloseTo(121250 * 2, -1); expect(r.others.every((x) => Math.abs(x.gain - 121250) < 1)).toBe(true)
+    expect(one([f('Small', 40, 500), f('Two', 40, 600)]).plan.others).toEqual([])   // no single one is enough: all of them are in the plan
+  })
   it('uses funds before shares, and whole shares', () => {
     const fund = item({ name: 'Fund', units: 1000, price: 100, rows: [buy('2022-01-05', 1000, 50)] }), share = item({ name: 'INFY', kind: 'share', units: 60, price: 1612, rows: [buy('2023-02-09', 60, 380)] })
     const r = one([share, fund]).plan.rows; expect(r.map((x) => x.p.name)).toEqual(['Fund', 'INFY']); expect(Number.isInteger(r[1].units)).toBe(true); expect(r[1].units).toBe(Math.floor((121250 - 50000) / 1232)); expect(r[1].cost).toBeGreaterThan(20)

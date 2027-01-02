@@ -20,7 +20,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`, first = (n) => String(n || '').split(' ')[0]
 // units are hidden with the amounts: with today's price they would say them
 const unitsIn = (masked) => (r) => (masked ? `•••• ${r.p.kind === 'share' ? 'shares' : 'units'}` : r.p.kind === 'share' ? many(r.units, 'share') : `${r.units.toLocaleString('en-IN', { maximumFractionDigits: 3 })} units`)
-const WHY = { dates: 'Added without its purchase dates', other: 'Taxed another way: the ₹1.25 lakh does not cover it', unknown: 'The app cannot tell how it is taxed', young: 'Its oldest units are held a year or less', locked: 'Locked for 3 years (ELSS)', units: 'Its purchases here do not add up to what is held', old: 'Bought before February 2018: a part of its gain is not taxed, and the app does not know how much', before: 'Its gain is from before February 2018, which is not taxed', loss: 'No gain in it now', enough: 'Not needed for the ₹1.25 lakh' }
+const WHY = { dates: 'Added without its purchase dates', other: 'Taxed another way: the ₹1.25 lakh does not cover it', unknown: 'The app cannot tell how it is taxed', young: 'Its oldest units are held a year or less', locked: 'Locked for 3 years (ELSS)', units: 'Its purchases here do not add up to what is held', old: 'Bought before February 2018: a part of its gain is not taxed, and the app does not know how much', before: 'Its gain is from before February 2018, which is not taxed', loss: 'No gain in it now', enough: 'Not needed: the ₹1.25 lakh is filled already' }
 
 /** the ₹1.25 lakh of a person as a bar: booked, in this plan, left */
 function Bar({ p, inr }) {
@@ -63,7 +63,9 @@ function Steps({ rows, loss }) {
 }
 
 function Card({ p, inr, rs }) {
-  const [open, setOpen] = useState(false), { plan, loss } = p, cut = loss.rows.length > 0, none = !plan.rows.length, dates = p.out.filter((o) => o.why === 'dates').length
+  const [open, setOpen] = useState(false), [more, setMore] = useState(false), [pick, setPick] = useState(null), { plan, loss } = p, all = [...plan.rows, ...plan.others], other = plan.others.find((r) => r.p.key === pick), rows = other ? [other] : plan.rows
+  const amount = rows.reduce((s, r) => s + r.amount, 0), cost = rows.reduce((s, r) => s + r.cost, 0), gain = rows.reduce((s, r) => s + r.gain, 0), loose = p.booked.room - FREE   // more than ₹1.25 lakh: a loss was booked
+  const cut = loss.rows.length > 0, none = !plan.rows.length, dates = p.out.filter((o) => o.why === 'dates').length
   return (
     <section className="mf-card th-c">
       <header><Avatar name={p.name} /><b>{p.name}</b><Bar p={p} inr={inr} /></header>
@@ -72,9 +74,12 @@ function Card({ p, inr, rs }) {
         <Lines rows={loss.rows} loss /><Steps rows={loss.rows} loss />
       </>}
       {!none && <>
-        <Lines rows={plan.rows} />
-        <footer><span><CircleCheck size={15} />No tax now</span><span>Costs about {rs(Math.max(1, plan.cost))}</span><span>Avoids up to <b>{inr(plan.later)}</b> of tax later</span><button type="button" className={`mf-btn${open ? '' : ' pri'}`} aria-expanded={open} onClick={() => setOpen(!open)}>How to do it<ChevronDown size={15} className={open ? 'on' : ''} /></button></footer>
-        {open && <Steps rows={plan.rows} />}
+        <Lines rows={rows} />
+        <p className="th-sub">Of this {inr(amount)}, {inr(amount - gain)} is your own money. Only the gain counts for the ₹1.25 lakh.{loose > 1 ? ` A loss booked this year gives ${inr(loose)} more room.` : ''}</p>
+        {plan.others.length > 0 && <div className="th-pick"><p><span>{other ? 'Your choice' : 'Picked: it needs the smallest sale'}</span><button type="button" aria-expanded={more} onClick={() => setMore(!more)}>Use another {plan.rows[0].p.kind === 'fund' ? 'fund' : 'share'}<ChevronDown size={14} className={more ? 'on' : ''} /></button></p>
+          {more && <div role="radiogroup" aria-label="What to sell">{all.map((r) => { const on = r.p.key === rows[0].p.key; return <button key={r.p.key} type="button" role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => setPick(r.p.key)}><i /><span>{r.p.name}<small>{r.p.where}</small></span><b>sell {inr(r.amount)}</b></button> })}</div>}</div>}
+        <footer><span><CircleCheck size={15} />No tax now</span><span>Costs about {rs(Math.max(1, cost))}</span><span>Avoids up to <b>{inr(plan.later)}</b> of tax later</span><button type="button" className={`mf-btn${open ? '' : ' pri'}`} aria-expanded={open} onClick={() => setOpen(!open)}>How to do it<ChevronDown size={15} className={open ? 'on' : ''} /></button></footer>
+        {open && <Steps rows={rows} />}
       </>}
       {none && !cut && <p className="th-note">{p.booked.room < 2000 ? <><CircleCheck size={16} /><span>{first(p.name)} has used the whole ₹1.25 lakh this year. A new one starts on 1 April.</span></> : <><Info size={16} /><span>{dates ? `${many(dates, 'holding')} ${dates === 1 ? 'has' : 'have'} no purchase dates, so the gain cannot be worked out.` : 'No gain in units held over a year right now.'}</span></>}</p>}
       {!none && plan.short > 2000 && <p className="th-sub">That is all the long-term gain there is: {inr(p.booked.room - plan.gain)} of the free amount stays unused.</p>}
@@ -108,7 +113,7 @@ const TIPS = [[CalendarClock, 'A new year starts', 'Units bought back are taxed 
 export default function TaxHarvestPage() {
   const { ready, year, people, total, soon, setOutside } = useTaxHarvest(), { inr, rs } = useFmt(), { showToast } = useToast(), navigate = useNavigate(), [sp, setSp] = useSearchParams(), tab = ['booked', 'out'].includes(sp.get('tab')) ? sp.get('tab') : 'do'
   if (!ready) return <PageLoading />
-  const sold = people.reduce((n, p) => n + p.booked.rows.length, 0), out = people.flatMap((p) => p.out.map((o) => ({ ...o, who: p.name }))), dates = out.filter((o) => o.why === 'dates' || o.why === 'units').length, save = (id) => async (v) => { try { await setOutside(id, v); showToast('Saved') } catch { showToast('That did not save. Please try again.', 'error'); throw new Error('not saved') } }
+  const sold = people.reduce((n, p) => n + p.booked.rows.length, 0), out = people.flatMap((p) => p.out.map((o) => ({ ...o, who: p.name, instead: p.plan.others.find((r) => r.p.key === o.p.key) }))), dates = out.filter((o) => o.why === 'dates' || o.why === 'units').length, save = (id) => async (v) => { try { await setOutside(id, v); showToast('Saved') } catch { showToast('That did not save. Please try again.', 'error'); throw new Error('not saved') } }
   const what = <p>Each person can take ₹1.25 lakh of gain free of tax every year. Sell units with that much gain and buy the same back: that gain is then never taxed.</p>, tips = <div className="th-tips">{TIPS.map((x) => { const I = x[0]; return <div key={x[1]} className="mf-card"><I size={18} /><b>{x[1]}</b><p>{x[2]}</p></div> })}</div>
   if (!people.length) return <div className="mf-page th"><div className="mf-card th-top none"><i><Wheat size={24} /></i>{what}<b>Add your mutual funds or stocks, and the gain you can take free of tax shows here.</b></div>{tips}</div>
   return (
@@ -129,7 +134,7 @@ export default function TaxHarvestPage() {
         {tab === 'booked' && people.map((p) => <Booked key={p.id} p={p} inr={inr} rs={rs} save={save(p.id)} />)}
         {tab === 'out' && <>
           {dates > 0 && <p className="th-note card"><FileInput size={16} /><span>{many(dates, 'holding')} could be used if the app knew when {dates === 1 ? 'it was' : 'they were'} bought.</span><button type="button" className="mf-btn" onClick={() => navigate('/import')}>Import statement</button></p>}
-          <div className="mf-card th-l">{out.map((o) => <div key={o.p.key}><span className="n"><b>{o.p.name}</b><small>{o.p.where.startsWith(first(o.who)) ? '' : `${first(o.who)} · `}{o.p.where}</small></span><span className="w">{WHY[o.why]}</span><span className="c"><b>{inr(o.p.units * o.p.price)}</b>{['dates', 'units'].includes(o.why) ? null : <small className={o.p.gain < 0 ? 'down' : 'up'}>{inr(o.p.gain, true)}</small>}</span></div>)}{!out.length && <p>Everything you hold is in the plan.</p>}</div>
+          <div className="mf-card th-l">{out.map((o) => <div key={o.p.key}><span className="n"><b>{o.p.name}</b><small>{o.p.where.startsWith(first(o.who)) ? '' : `${first(o.who)} · `}{o.p.where}</small></span><span className="w">{o.instead ? `Could be used instead: sell ${inr(o.instead.amount)}` : o.why === 'unknown' && o.p.home != null ? `Holds ${o.p.home}% in Indian shares. Taxed as equity only from 65%: check with the fund house` : WHY[o.why]}</span><span className="c"><b>{inr(o.p.units * o.p.price)}</b>{['dates', 'units'].includes(o.why) ? null : <small className={o.p.gain < 0 ? 'down' : 'up'}>{inr(o.p.gain, true)}</small>}</span></div>)}{!out.length && <p>Everything you hold is in the plan.</p>}</div>
         </>}
       </div>
     </div>

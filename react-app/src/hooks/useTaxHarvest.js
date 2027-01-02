@@ -37,7 +37,7 @@ function itemsOf({ mfPortfolios, mfHoldings, mfTransactions, stockPortfolios, st
   for (const k of new Set([...held.keys(), ...[...rows].filter(([, l]) => l.some((t) => soldSince(t, year.from))).map(([x]) => x)])) {
     const h = held.get(k), l = rows.get(k) || NO, pid = (h || l[0]).portfolioId, p = pf.get(pid); if (!p) continue
     const code = String(h ? h.schemeCode || h.fundCode : l[0].fundCode), name = (h || l[0]).fundName || '', kind = kinds.get(code)
-    items.push({ key: k, who: p.ownerId, kind: 'fund', code, name: nameParts(name).base || name, where: p.portfolioName || '', units: num(h?.units), price: num(h?.currentNav) || (num(h?.units) ? num(h?.currentValue) / num(h.units) : 0), tax: fundTax(kind, kind?.held, name), lock: kind?.sub === 'ELSS' ? 3 : 0, fmv: oldPrices.get(code) || 0, rows: fundRows(l) })
+    items.push({ key: k, who: p.ownerId, kind: 'fund', code, name: nameParts(name).base || name, where: p.portfolioName || '', units: num(h?.units), price: num(h?.currentNav) || (num(h?.units) ? num(h?.currentValue) / num(h.units) : 0), tax: fundTax(kind, kind?.held, name), lock: kind?.sub === 'ELSS' ? 3 : 0, home: kind?.known && kind.held ? Math.round(kind.held.equity - kind.held.abroad) : null, fmv: oldPrices.get(code) || 0, rows: fundRows(l) })
   }
   const own = new Map((stockHoldings || NO).filter((h) => num(h.quantity) > 0).map((h) => [key(h.portfolioId, h.symbol), h])), trades = group(stockTransactions, (t) => key(t.portfolioId, t.symbol)), noDate = undated(stockTransactions || NO, now)
   for (const k of new Set([...own.keys(), ...[...trades].filter(([, l]) => l.some((t) => soldSince(t, year.from))).map(([x]) => x)])) {
