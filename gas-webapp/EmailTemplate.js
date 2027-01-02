@@ -448,7 +448,7 @@ function _cfFooterHTML(why, manage) {
     + '<td style="vertical-align:middle;font-family:' + CF_FONT_ + ';font-size:16px;font-weight:700;letter-spacing:-0.3px;color:#ffffff;white-space:nowrap">Capital <span style="color:#34d399">Friends</span></td>'
     + '</tr></tbody></table></a>';
   h += '<div style="font-size:13px;color:#94a3b8;line-height:1.55;margin:10px 0 12px">Free, open-source family net worth and portfolio tracker for India. Your data stays in your own Google Drive.</div>';
-  h += '<div style="margin:0 0 14px;padding:10px 14px;border:1px solid #10b981;border-radius:10px;background:#0c2a26;font-size:12.5px;color:#cbd5e1;line-height:1.55">Please note this down: <a href="' + CF_SECOND_ + '" style="color:#34d399;font-size:14.5px;font-weight:700;text-decoration:underline;white-space:nowrap">' + CF_SECOND_.replace('https://', '') + '</a><br>If capitalfriends.in does not open one day, open this one. Same app, same data, made by the same person.</div>';
+  h += '<div style="margin:0 0 14px;padding:10px 14px;border:1px solid #10b981;border-radius:10px;background:#0c2a26;font-size:12.5px;color:#cbd5e1;line-height:1.55">Please note this down: <a href="' + CF_SECOND_ + '" style="color:#34d399;font-size:14.5px;font-weight:700;text-decoration:underline;white-space:nowrap">' + CF_SECOND_.replace('https://', '') + '</a><br>If capitalfriends.in cannot be renewed one day, open this address. It is the same app with your same data.</div>';
   h += '<div><a href="https://www.youtube.com/@capitalfriendsin" style="' + pill + '">YouTube</a>'
     + '<a href="https://www.linkedin.com/in/jagadeesh-manne/" style="' + pill + '">LinkedIn</a>'
     + '<a href="https://github.com/jagadeeshkmanne/capital-friends" style="' + pill + '">GitHub</a>'

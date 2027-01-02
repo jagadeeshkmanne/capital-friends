@@ -18,7 +18,7 @@ export default function SecondAddress({ onNoted }) {
       <NotebookPen size={19} />
       <p>
         <span>Please note this down: <a href={SECOND_ADDRESS} target="_blank" rel="noopener noreferrer">{NAME}</a></span>
-        <small>If capitalfriends.in does not open one day, open this one. Same app, same data, made by the same person.</small>
+        <small>If capitalfriends.in cannot be renewed one day, open this address. It is the same app with your same data.</small>
       </p>
       <div>
         <button type="button" onClick={copy} aria-label="Copy the address">{copied ? <Check size={15} /> : <Copy size={15} />}<i>{copied ? 'Copied' : 'Copy'}</i></button>
@@ -38,7 +38,7 @@ export function SecondAddressCard({ children }) {
 
 export function SecondAddressLine({ className = '' }) {
   return (
-    <a className={`sa-l ${className}`} href={SECOND_ADDRESS} target="_blank" rel="noopener noreferrer" title="If capitalfriends.in does not open one day, open this address: the same app with your same data">
+    <a className={`sa-l ${className}`} href={SECOND_ADDRESS} target="_blank" rel="noopener noreferrer" title="If capitalfriends.in cannot be renewed one day, open this address: the same app with your same data">
       <small>If capitalfriends.in does not open:</small><b>{NAME}</b>
     </a>
   )

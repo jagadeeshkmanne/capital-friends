@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { useFamily } from '../context/FamilyContext'
 import { parseDate } from '../utils/mfMetrics'
+import { isKid } from '../utils/safetyPlan'
 import { getNavHistories } from '../utils/navHistory'
 import { undated } from '../utils/stockReturns'
 import { fundRows, fundTax, harvest, shareRows, shareTax, totalOf, yearOf } from '../utils/taxHarvest'
@@ -37,7 +38,7 @@ function itemsOf({ mfPortfolios, mfHoldings, mfTransactions, stockPortfolios, st
   for (const k of new Set([...held.keys(), ...[...rows].filter(([, l]) => l.some((t) => soldSince(t, year.from))).map(([x]) => x)])) {
     const h = held.get(k), l = rows.get(k) || NO, pid = (h || l[0]).portfolioId, p = pf.get(pid); if (!p) continue
     const code = String(h ? h.schemeCode || h.fundCode : l[0].fundCode), name = (h || l[0]).fundName || '', kind = kinds.get(code)
-    items.push({ key: k, who: p.ownerId, kind: 'fund', code, name: nameParts(name).base || name, where: p.portfolioName || '', units: num(h?.units), price: num(h?.currentNav) || (num(h?.units) ? num(h?.currentValue) / num(h.units) : 0), tax: fundTax(kind, kind?.held, name), lock: kind?.sub === 'ELSS' ? 3 : 0, home: kind?.known && kind.held ? Math.round(kind.held.equity - kind.held.abroad) : null, fmv: oldPrices.get(code) || 0, rows: fundRows(l) })
+    items.push({ key: k, who: p.ownerId, kind: 'fund', code, name: nameParts(name).base || name, where: p.portfolioName || '', units: num(h?.units), price: num(h?.currentNav) || (num(h?.units) ? num(h?.currentValue) / num(h.units) : 0), tax: fundTax(kind, kind?.held, name), lock: kind?.sub === 'ELSS' ? 3 : 0, stop: !!h?.lumpsumRestricted, high: num(h?.athNav) > 0 ? Math.max(0, num(h.belowATHPct)) : null, home: kind?.known && kind.held ? Math.round(kind.held.equity - kind.held.abroad) : null, fmv: oldPrices.get(code) || 0, rows: fundRows(l) })
   }
   const own = new Map((stockHoldings || NO).filter((h) => num(h.quantity) > 0).map((h) => [key(h.portfolioId, h.symbol), h])), trades = group(stockTransactions, (t) => key(t.portfolioId, t.symbol)), noDate = undated(stockTransactions || NO, now)
   for (const k of new Set([...own.keys(), ...[...trades].filter(([, l]) => l.some((t) => soldSince(t, year.from))).map(([x]) => x)])) {
@@ -62,7 +63,7 @@ export function useTaxHarvest(ask = true) {
   const codes = useMemo(() => funds.map((f) => f.code), [funds]), kinds = useFundKinds(funds, ask), oldPrices = useOldPrices(mfTransactions, codes, ask)
   const outside = useMemo(() => read(settings?.TaxOutside), [settings?.TaxOutside]), more = outside[year.name]
   const model = useMemo(() => {
-    const people = (familyMembers || NO).map((m) => ({ id: m.memberId, name: m.memberName || '' }))
+    const people = (familyMembers || NO).map((m) => ({ id: m.memberId, name: m.memberName || '', kid: isKid(m, now) }))
     // Home and every page's bell use it too: a row it cannot read must never stop a page
     try { return harvest({ people, items: itemsOf({ mfPortfolios, mfHoldings, mfTransactions, stockPortfolios, stockHoldings, stockTransactions }, kinds, oldPrices, year, now), more: more || {}, now }) } catch (e) { console.warn('Tax harvesting:', e); return { year, people: [] } }
   }, [mfPortfolios, stockPortfolios, mfHoldings, mfTransactions, stockHoldings, stockTransactions, kinds, oldPrices, familyMembers, more, now, year])

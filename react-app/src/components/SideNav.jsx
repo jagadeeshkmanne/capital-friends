@@ -13,9 +13,10 @@ import { useCanTakeOut } from '../hooks/useBudget'
 import { usePlanChecks } from '../hooks/usePlanChecks'
 
 // Web side menu (1024px and wider; phones have the bottom bar and the Menu page). Always open:
-// Home, then Family, Investments and Planning, then Settings; Help & Feedback at the foot, and under it the second address of the app.
+// Home, then Family, Investments and Planning; at the foot, always in view: Settings, Feedback, and under them the second address of the app.
+// The rows share the height there is (shell.css), so that every page is in sight without a scroll, on a small laptop too.
 // A small amber dot marks a page with details the plans still need (Keep your details up to date: utils/planChecks.js).
-// Plain icons, one green highlight for the page you are on. A page can ask for a thin icon strip or no menu
+// Each icon has its page's colour (the same as on the phone's Menu page), one green highlight for the page you are on. A page can ask for a thin icon strip or no menu
 // (present mode): useSideNavOverride('rail' | 'hidden').
 
 const LOGO_ICON = `${import.meta.env.BASE_URL}logo-mark.png`   // trimmed, the same mark as the home page
@@ -55,7 +56,7 @@ export function useSideNavOverride(mode) {
 }
 
 // The laptop menu: every page in sight, nothing folded: Family first, then Investments and Planning. SIF waits until it
-// is ready, and the admin pages are one item at the foot (a tab row on top of them switches between them).
+// is ready, and the admin pages are one item in the line above the foot (a tab row on top of them switches between them).
 // The phone keeps its Menu page with every tile (NAV_GROUPS above).
 const WEB_GROUPS = ['family', 'invest', 'plan'].map((k) => GROUPS.find((g) => g.key === k)).map((g) => ({ ...g, items: g.items.filter((it) => !it[5]) }))
 // the pages a dot can mark, and the part of the list each one holds
@@ -85,11 +86,11 @@ export default function SideNav() {
 
   const hit = (to) => pathname === to || pathname.startsWith(to + '/')
   const admin = isAdmin ? ADMIN_PAGES : isResearch ? RESEARCH_PAGES : []
-  const row = ([to, label, Icon, , also, soon]) => (soon
+  const row = ([to, label, Icon, color, also, soon]) => (soon
     ? <span key={to} className="sm-it soon" title={`${label}: coming soon`}><Icon size={18} /><span className="sm-t">{label}</span><em className="sm-t">Soon</em></span>
     : (
       <NavLink key={to} to={to} title={counts[AREA_OF[to]] ? `${label}: ${counts[AREA_OF[to]]} to update` : label} className={() => `sm-it${hit(to) || (also || []).some(hit) ? ' on' : ''}`}>
-        <Icon size={18} /><span className="sm-t">{label}</span>{counts[AREA_OF[to]] > 0 && <i className="sm-dot" aria-label={`${counts[AREA_OF[to]]} to update`} />}
+        <Icon size={18} style={color ? { '--c': color } : undefined} /><span className="sm-t">{label}</span>{counts[AREA_OF[to]] > 0 && <i className="sm-dot" aria-label={`${counts[AREA_OF[to]]} to update`} />}
       </NavLink>
     ))
 
@@ -100,7 +101,7 @@ export default function SideNav() {
         <span className="sm-t sm-word"><b>Capital</b> <em>Friends</em></span>
       </Link>
       <nav ref={navRef} className="sm-nav" data-up={more.up || undefined} data-down={more.down || undefined}>
-        {row(['/dashboard', 'Home', Home])}
+        {row(['/dashboard', 'Home', Home, '#5fe0bd'])}
         {row(REPORTS)}
         {WEB_GROUPS.map((g) => (
           <div key={g.key} className="sm-grp">
@@ -108,16 +109,17 @@ export default function SideNav() {
             {g.items.filter(([to]) => canTake || to !== '/need-money').map(row)}
           </div>
         ))}
-        <div className="sm-grp sm-set">{row(['/settings', 'Settings', Settings])}</div>
       </nav>
       {more.down && ov !== 'rail' && (
         <button type="button" className="sm-more" onClick={() => navRef.current?.scrollBy({ top: 220, behavior: 'smooth' })} aria-label="More pages below">More pages <ChevronDown size={14} /></button>
       )}
       <div className="sm-foot">
-        {isAdmin && <div className="sm-adm sm-trade">{row(TRADE_PAGE)}</div>}
-        {admin.length > 0 && <div className="sm-adm">{row([admin[0][0], isAdmin ? 'Admin · only you' : 'Research', Wrench, '', ['/admin']])}</div>}
-        <button type="button" id="cf-feedback-btn" className="sm-it" onClick={() => openFeedback('rate')} title="Help & Feedback: report a problem, share an idea or rate the app">
-          <MessageSquareText size={18} /><span className="sm-t">Help &amp; Feedback</span>
+        {/* only the owner (and research viewers) see this line */}
+        {isAdmin && row([TRADE_PAGE[0], 'Trade', TRADE_PAGE[2], TRADE_PAGE[3]])}
+        {admin.length > 0 && row([admin[0][0], isAdmin ? 'Admin' : 'Research', Wrench, '#38bdf8', ['/admin']])}
+        {row(['/settings', 'Settings', Settings, '#a5b4cb'])}
+        <button type="button" id="cf-feedback-btn" className="sm-it" onClick={() => openFeedback('rate')} title="Feedback: report a problem, share an idea or rate the app">
+          <MessageSquareText size={18} style={{ '--c': '#a78bfa' }} /><span className="sm-t">Feedback</span>
         </button>
         {ov !== 'rail' && <SecondAddressLine />}
       </div>

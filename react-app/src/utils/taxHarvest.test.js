@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookOf, costOn, FREE, fundRows, fundTax, gainPlan, harvest, isLong, lossPlan, shareRows, shareTax, taxOf, yearOf } from './taxHarvest'
+import { bookOf, chosenPlan, costOn, EXTRA, FREE, fundRows, fundTax, gainPlan, harvest, isLong, KEEP, lossPlan, shareRows, shareTax, taxOf, usable, yearOf } from './taxHarvest'
 
 const d = (s) => { const [y, m, x] = s.split('-').map(Number); return new Date(y, m - 1, x) }, NOW = d('2027-01-02')
 const buy = (s, u, p, sure = true) => ({ d: d(s), u, p, sell: false, sure }), sell = (s, u, p) => ({ d: d(s), u, p, sell: true })
@@ -93,3 +93,70 @@ describe('how it is taxed', () => {
     const t = { date: '05/04/2021', quantity: 10, pricePerShare: 100, totalAmount: 1000, netAmount: 1005, type: 'BUY' }; expect(shareRows([t], new Set([t]))).toEqual([{ d: d('2021-04-05'), u: 10, p: 100.5, sell: false, sure: false }])
   })
 })
+describe('the funds a person ticks', () => {
+  const f = (name, cost, units = 1000, when = '2021-01-05', o = {}) => item({ name, units, price: 100, rows: [buy(when, units, cost)], ...o }), goal = FREE * (1 - KEEP)
+  it('lists every fund with gain that can be used, the biggest first, and none of the others', () => {
+    const r = one([f('Small', 90), f('Big', 20, 5000), f('New', 50, 1000, '2026-06-05'), f('Debt', 50, 1000, '2021-01-05', { tax: 'other' }), f('Down', 130), f('Locked', 50, 1000, '2025-01-10', { lock: 3 })])
+    expect(r.can.map((x) => [x.p.name, Math.round(x.most)])).toEqual([['Big', 400000], ['Small', 10000]]); expect(r.out.filter((o) => !['enough'].includes(o.why)).map((o) => o.why).sort()).toEqual(['locked', 'loss', 'other', 'young'])
+  })
+  it('uses each ticked fund, in proportion to its gain, and never more than is free of tax', () => {
+    const r = one([f('A', 20, 5000), f('B', 60, 5000), f('C', 50, 3000)]), list = r.can.map((x) => x.p), t = chosenPlan(list, FREE, ['A', 'B'])
+    expect(t.rows.map((x) => x.p.name)).toEqual(['A', 'B']); expect(t.gain).toBeCloseTo(goal, 0); expect(t.rows[0].gain / t.rows[1].gain).toBeCloseTo(2, 2); expect(t.short).toBeLessThan(1); expect(chosenPlan(list, FREE, []).rows).toEqual([]); expect(chosenPlan(list, FREE, ['C']).rows[0]).toMatchObject({ units: 2425, all: false })
+    expect(chosenPlan(one([f('S', 90), f('T', 80)]).can.map((x) => x.p), FREE, ['S'])).toMatchObject({ gain: 10000, short: goal - 10000, rows: [{ units: 1000, all: true }] })
+  })
+  it('sells whole shares; what one cannot give goes to the next', () => {
+    const big = item({ name: 'MRF', kind: 'share', units: 3, price: 150000, rows: [buy('2021-01-05', 3, 60000)] }), r = one([big, f('A', 20, 5000)]), t = chosenPlan(r.can.map((x) => x.p), FREE, ['MRF', 'A'])
+    expect(t.rows.map((x) => x.p.name)).toEqual(['A']); expect(t.gain).toBeCloseTo(goal, 0)
+  })
+  it('holds for 2,000 random families, recalculated from the purchases', () => {
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }, pick = (x, y) => x + rnd() * (y - x); let filled = 0
+    for (let n = 0; n < 2000; n++) {
+      const items = Array.from({ length: 1 + Math.floor(rnd() * 7) }, (_, i) => { const share = rnd() < 0.3, rows = Array.from({ length: 1 + Math.floor(rnd() * 5) }, () => { const t = new Date(2027, 0, 2 - Math.floor(pick(5, 2600))); return { d: t, u: share ? Math.ceil(pick(0, 90)) : Math.round(pick(1, 3000) * 1000) / 1000, p: pick(20, 180), sell: false, sure: true } }); return item({ name: 'F' + i, kind: share ? 'share' : 'fund', price: pick(50, 200), units: rows.reduce((a, r) => a + r.u, 0), rows }) })
+      const booked = rnd() < 0.5 ? pick(0, 120000) : 0, r = one(items, { R: { long: booked, short: 0 } }), can = r.can, keys = can.filter(() => rnd() < 0.6).map((x) => x.p.key), t = chosenPlan(can.map((x) => x.p), r.booked.room, keys), most = can.filter((x) => keys.includes(x.p.key)).reduce((a, x) => a + x.most, 0)
+      expect(t.gain).toBeLessThanOrEqual(r.booked.room + 0.01); expect(t.rows.every((x) => keys.includes(x.p.key) && x.units <= x.p.units + 1e-6 && (x.p.kind === 'fund' || Number.isInteger(x.units)))).toBe(true)
+      for (const x of t.rows) { let left = x.units, g = 0; for (const l of [...x.p.rows].sort((a, b) => a.d - b.d)) { const k = Math.min(left, l.u); if (k <= 1e-9) break; expect(isLong(l.d, NOW)).toBe(true); g += k * (x.p.price - l.p); left -= k } expect(left).toBeLessThan(1e-6); expect(g).toBeCloseTo(x.gain, 2); expect(x.amount).toBeCloseTo(x.units * x.p.price, 2) }
+      if (most > r.booked.room && can.filter((x) => keys.includes(x.p.key)).every((x) => x.p.kind === 'fund')) { filled++; expect(t.short).toBeLessThan(5); expect(t.rows.length).toBe(keys.length) } else if (most <= r.booked.room * (1 - KEEP)) expect(t.gain).toBeCloseTo(most, 1)
+    }
+    expect(filled).toBeGreaterThan(50)
+  })
+})
+describe('the smallest sale', () => {
+  const f = (name, cost, units, rows) => item({ name, units: rows ? rows.reduce((a, r) => a + r.u, 0) : units, price: 100, rows: rows || [buy('2021-01-05', units, cost)] }), names = (r) => r.plan.rows.map((x) => x.p.name)
+  it('does not sell a lot of one fund when two others need far less', () => {
+    // Big: ₹15.8 lakh for ₹80,000 of gain. Two and Three: a quarter of the money for the same
+    const r = one([f('Big', 94.9, 15800), f('Two', 75, 3100), f('Three', 76, 3100)]); expect(names(r)).toEqual(['Two', 'Three']); expect(r.plan.amount).toBeLessThan(510000); expect(r.plan.gain).toBeCloseTo(FREE * 0.97, 0); expect(r.plan.alone).toBe(0)
+  })
+  it('takes one more fund only when the sale gets ₹1 lakh smaller', () => {
+    const a = one([f('One', 70, 9000), f('Two', 50, 2000)]).plan   // One alone: ₹4.04 lakh. With Two: ₹2 lakh + ₹0.71 lakh
+    expect(a.rows.map((x) => x.p.name)).toEqual(['Two', 'One']); expect(a.amount).toBeCloseTo(200000 + 21250 / 0.3, -1); expect(a.alone).toBeCloseTo(121250 / 0.3, -1)
+    const b = one([f('One', 50, 9000), f('Two', 40, 1000)]).plan; expect(b.rows.map((x) => x.p.name)).toEqual(['One']); expect(b.amount).toBeCloseTo(242500, 0)   // Two would save ₹20,000 only
+  })
+  it('is the smallest there is: 3,000 random families against every possible split', () => {
+    let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }, pick = (x, y) => x + rnd() * (y - x); let several = 0, off = 0
+    for (let n = 0; n < 3000; n++) {
+      const items = Array.from({ length: 1 + Math.floor(rnd() * 5) }, (_, i) => f('F' + i, 0, 0, Array.from({ length: 1 + Math.floor(rnd() * 4) }, (_, k) => ({ d: new Date(2026 - k - (rnd() < 0.15 ? 0 : 1), 0, 1 + Math.floor(pick(0, 300))), u: Math.round(pick(50, n % 2 ? 5000 : 1500)), p: pick(15, 115), sell: false, sure: true })))), r = one(items), goal = FREE * 0.97
+      // every split where all holdings but one stop at the end of a purchase (the best one is always of this kind)
+      const E = items.map((x) => { const e = [{ g: 0, a: 0 }]; let g = 0, a = 0, top = 0; for (const l of [...x.rows].sort((p, q) => p.d - q.d)) { if (!isLong(l.d, NOW)) break; g += l.u * (100 - l.p); a += l.u * 100; if (g > top) { e.push({ g, a }); top = g } } return { e, rows: [...x.rows].sort((p, q) => p.d - q.d) } }), need = (x, want) => { let g = 0, a = 0; for (const l of x.rows) { if (!isLong(l.d, NOW)) break; const per = 100 - l.p; if (per > 0 && g + per * l.u >= want - 1e-6) return a + ((want - g) / per) * 100; g += per * l.u; a += l.u * 100 } return Infinity }
+      const most = E.reduce((a, x) => a + x.e.at(-1).g, 0); if (most < goal) { expect(r?.plan.gain || 0).toBeGreaterThanOrEqual(0); continue }
+      let low = Infinity; const go = (i, last, g, a, k) => { if (a + EXTRA * k >= low) return; if (i === E.length) { const rest = goal - g; if (rest > 1e-6) { const s = a + need(E[last], rest) + EXTRA * (k + 1); if (s < low) low = s } return } if (i === last) return go(i + 1, last, g, a, k); for (const x of E[i].e) if (x.g <= goal) go(i + 1, last, g + x.g, a + x.a, k + (x.g > 0 ? 1 : 0)) }
+      for (let last = 0; last < E.length; last++) go(0, last, 0, 0, 0)
+      const mine = r.plan.amount + EXTRA * r.plan.rows.length; if (r.plan.rows.length > 1) several++; expect(r.plan.gain).toBeLessThanOrEqual(FREE); expect(r.plan.short).toBeLessThan(2000); if (mine > low * 1.0005 + 20) off++
+    }
+    expect(several).toBeGreaterThan(300); expect(off).toBeLessThan(5)   // with four and more it may be a little off
+  })
+})
+describe('locked funds and children', () => {
+  const f = (name, cost, o = {}) => item({ name, units: 5000, price: 100, rows: [buy('2021-01-05', 5000, cost)], ...o })
+  it('leaves out a fund that takes no new lump sum: it could not be bought back', () => {
+    const r = one([f('Locked', 20, { stop: true }), f('Open', 60)]); expect(r.plan.rows.map((x) => x.p.name)).toEqual(['Open']); expect(r.can.map((x) => x.p.name)).toEqual(['Open']); expect(r.out).toMatchObject([{ why: 'stop' }])
+    const all = one([f('A', 20, { stop: true }), f('B', 60, { stop: true })]); expect(all.plan.rows).toEqual([]); expect(all.can).toEqual([]); expect(all.out.map((o) => o.why)).toEqual(['stop', 'stop'])
+    // a reason that holds anyway comes first; and a loss is not booked there either
+    expect(one([f('New', 50, { stop: true, rows: [buy('2026-06-05', 5000, 50)] })]).out[0].why).toBe('young')
+    expect(one([f('Down', 140, { stop: true })], { R: { long: 400000, short: 0 } }).loss.rows).toEqual([]); expect(one([f('Down', 140)], { R: { long: 400000, short: 0 } }).loss.rows.length).toBe(1)
+  })
+  it('gives someone under 18 no free amount: the gain counts with a parent', () => {
+    const r = harvest({ people: [{ id: 'R', name: 'Ravi' }, { id: 'K', name: 'Aarav', kid: true }], items: [f('Mine', 50), f('Kids', 50, { who: 'K', rows: [buy('2021-01-05', 6000, 50), sell('2026-06-05', 1000, 90)] })], now: NOW }).people, k = r.find((p) => p.id === 'K')
+    expect(k).toMatchObject({ kid: true, can: [], booked: { room: 0, tax: 0, long: 40000 } }); expect(k.plan.rows).toEqual([]); expect(k.loss.rows).toEqual([]); expect(k.out.map((o) => o.why)).toEqual(['kid']); expect(r.find((p) => p.id === 'R').plan.rows.length).toBe(1)
+  })
+})
+
