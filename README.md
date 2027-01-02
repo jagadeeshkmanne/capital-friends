@@ -2,7 +2,7 @@
 
 **Track every family member's mutual funds, stocks, FDs, EPF, PPF, NPS, gold, insurance and loans in one place, plan goals and retirement, and keep all of it in a Google Sheet in your own Google Drive. Free and open source.**
 
-🌐 Live app: **[capitalfriends.in](https://capitalfriends.in)** · [Guides](https://capitalfriends.in/guides/) · [Demo videos](https://www.youtube.com/@capitalfriendsin)
+🌐 Live app: **[capitalfriends.in](https://capitalfriends.in)** · Second address: **[jagadeeshkmanne.github.io](https://jagadeeshkmanne.github.io)** ([why two?](#two-addresses-one-app)) · [Guides](https://capitalfriends.in/guides/) · [Demo videos](https://www.youtube.com/@capitalfriendsin)
 
 Capital Friends tracks everything an Indian family owns and owes — mutual funds, stocks, fixed deposits, PPF, EPF, NPS, gold and silver, property, insurance and loans — for every family member, with one combined family view. Import a CAMS + KFintech consolidated account statement (CAS) and every purchase, SIP, switch and redemption comes in with its real date, so invested amount, XIRR and CAGR are right. There is no server database and no bank or broker login: the app works on one Google Sheet in **your** Drive, as you, and the developer has no access to it.
 
@@ -31,6 +31,7 @@ Capital Friends tracks everything an Indian family owns and owes — mutual fund
 - [How it compares](#how-it-compares)
 - [Trade-offs](#trade-offs)
 - [Get started](#get-started)
+- [Two addresses, one app](#two-addresses-one-app)
 - [Free calculators and guides](#free-calculators-and-guides)
 - [FAQ](#faq)
 - [How it works](#how-it-works)
@@ -103,6 +104,17 @@ Many families use it alongside the app they invest with. A longer comparison: [F
 1. Open [capitalfriends.in](https://capitalfriends.in) and sign in with Google. A private Google Sheet is created in your Drive.
 2. Add family members and their bank and investment accounts.
 3. Import each member's CAMS + KFintech CAS ([how to get it](https://capitalfriends.in/cams-cas-import/)) and stock statements, then add FDs, EPF, gold, insurance and loans.
+
+## Two addresses, one app
+
+| | Address | Repository |
+|---|---|---|
+| Main | **[capitalfriends.in](https://capitalfriends.in)** | This one: all the code |
+| Second | **[jagadeeshkmanne.github.io](https://jagadeeshkmanne.github.io)**, the app is at [/app](https://jagadeeshkmanne.github.io/app/) | **[jagadeeshkmanne.github.io](https://github.com/jagadeeshkmanne/jagadeeshkmanne.github.io)**: only a copy of the finished website |
+
+capitalfriends.in has to be renewed and paid for. The second address is free and never has to be renewed. So even if capitalfriends.in does not open one day, every family can still open the app and their data.
+
+Both are made by the same person, [Jagadeesh Manne](https://github.com/jagadeeshkmanne), and both open the same Google Sheet in your own Google Drive. The second repository is filled by the same script that updates the website ([deploy.sh](deploy.sh)). Nothing is changed there by hand.
 
 ## Free calculators and guides
 
@@ -337,6 +349,8 @@ The scripts at the repository root do everything. Deployment IDs are pinned, so 
 | `./deploy-all.sh` | Everything |
 
 Every deploy of the app or the server also updates the Google link at the end.
+
+Every deploy of the app also copies the whole site to the [second address](#two-addresses-one-app) (the public repo `jagadeeshkmanne.github.io`). Nothing is edited there: it is the same build, replaced each time. Only two files are its own, and they are kept here in `github-copy/`: the README of that repo, and `/app`, the page its sign-in button opens. That page shows the app of the Google link inside it.
 
 Backend changes never require a React redeploy — the frontend calls the pinned deployment live. Redeploy `react-app` only when its source or `.env` changes.
 

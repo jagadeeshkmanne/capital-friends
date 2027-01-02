@@ -424,6 +424,9 @@ export function AuthProvider({ children }) {
   // After explicit logout → show account picker so user can switch accounts.
   // Otherwise → try silent first (no screen), fall back to account picker only if needed.
   const signIn = useCallback(() => {
+    // The copy of the site on the free GitHub address (deploy.sh): Google allows this sign-in only on capitalfriends.in, so there the
+    // button goes to that copy's own page for it, which shows the app of the Google link (github-copy/app.html)
+    if (/\.github\.io$/.test(window.location.hostname)) { window.location.href = '/app/'; return }
     if (!tokenClientRef.current) return
     setError(null)
     const client = tokenClientRef.current

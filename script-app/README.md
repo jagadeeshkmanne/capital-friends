@@ -12,6 +12,13 @@ The website and the API it calls have deployments of their own, which `deploy-sc
 - `page.html` is the page people open. It gets the pieces through Google's own bridge (`google.script.run`), keeps them in the browser until the next build, and starts the app.
 - `AppPage.js` has the three functions of that page: the page, one piece of the app, and the person's own token for the files the app keeps in their Google Drive.
 
+## Inside the second address (`?in=gh`)
+
+[jagadeeshkmanne.github.io/app](https://jagadeeshkmanne.github.io/app/) (`github-copy/app.html`) shows this page inside its own, so people see that address and not `script.google.com`. Google asks who it is on its own pages, which never open inside another page: so the first time the person goes there and comes back with "Continue to your app".
+
+- Only for `?in=gh` the page may be shown inside another one. It then first asks who is around it, and shows nothing to any other website.
+- Chrome and Edge can do this, on a computer and on Android. Safari (every browser on an iPhone) and Firefox do not tell a page inside another one who is signed in to Google: there `/app` opens the plain link.
+
 ## What is different from the website
 
 - Google shows a notice on top: "This application was created by a Google Apps Script user".

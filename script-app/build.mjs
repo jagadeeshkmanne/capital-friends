@@ -20,14 +20,14 @@ for (const f of fs.readdirSync(GAS)) if (/\.(js|gs|json)$/.test(f) || f === '.cl
 // this deployment opens the app, where the other one shows the small page with links
 const web = path.join(STAGE, 'WebApp.js'), code = fs.readFileSync(web, 'utf8'), door = '  return doorPage_();\n}\n'
 if (code.split(door).length !== 2) stop('gas-webapp/WebApp.js has changed: doGet() no longer ends with doorPage_(). Change script-app/build.mjs too.')
-fs.writeFileSync(web, code.replace(door, '  return appPage_();\n}\n'))
+fs.writeFileSync(web, code.replace(door, '  return appPage_(e);\n}\n'))
 fs.copyFileSync(path.join(HERE, 'AppPage.js'), path.join(STAGE, 'AppPage.js'))
 
 const parts = {}
 const pack = (name, text) => { const b = zlib.gzipSync(text, { level: 9 }).toString('base64'); parts[name] = Math.ceil(b.length / SIZE); for (let i = 0; i < parts[name]; i++) fs.writeFileSync(path.join(STAGE, `part_${name}_${i + 1}.html`), b.slice(i * SIZE, (i + 1) * SIZE)); return b.length }
 const app = fs.readFileSync(path.join(OUT, 'app.css'), 'utf8') + '\u0001' + fs.readFileSync(path.join(OUT, 'app.js'), 'utf8'), size = pack('app', app) + pack('pdf', fs.readFileSync(PDF_WORKER, 'utf8'))
 const build = createHash('sha256').update(app).digest('hex').slice(0, 12), page = fs.readFileSync(path.join(HERE, 'page.html'), 'utf8')
-for (const k of ['{{ME}}', '{{BUILD}}', '{{PARTS}}']) if (page.split(k).length !== 2) stop(`script-app/page.html: ${k} has to be there once.`)
+for (const k of ['{{ME}}', '{{BUILD}}', '{{PARTS}}', '{{INSIDE}}']) if (page.split(k).length !== 2) stop(`script-app/page.html: ${k} has to be there once.`)
 fs.writeFileSync(path.join(STAGE, 'app_page.html'), page.replace('{{BUILD}}', () => JSON.stringify(build)).replace('{{PARTS}}', () => JSON.stringify(parts)))
 const total = fs.readdirSync(STAGE).reduce((s, f) => s + fs.statSync(path.join(STAGE, f)).size, 0)
 console.log(`✅ Build ${build}: the app in ${parts.app} + ${parts.pdf} pieces, ${(size / 1e6).toFixed(1)} MB; the whole script ${(total / 1e6).toFixed(1)} MB`)

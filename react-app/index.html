@@ -44,7 +44,7 @@
       })();
     </script>
   <script>window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__cfInstall=e;window.dispatchEvent(new Event('cf-install-ready'))})</script>
-    <script>if('serviceWorker' in navigator&&'%MODE%'==='production'){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}</script>
+    <script>if('serviceWorker' in navigator&&'%MODE%'==='production'&&!/\.github\.io$/.test(location.hostname)){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}</script>
   </head>
   <body style="margin:0;padding:0;background:#f8fafc">
     <!-- Signed-in users: hide the static landing copy (kept for Google and first-time visitors) until the app replaces it,

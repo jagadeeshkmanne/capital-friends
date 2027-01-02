@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><base target="_top"><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
-<style>html,body{margin:0;background:#0b1220;color:#e2e8f0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}#cf-load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}#cf-load b{font-size:20px}#cf-load p{margin:0;max-width:340px;font-size:14px;line-height:1.5;color:#94a3b8}#cf-load i{display:block;width:180px;height:4px;border-radius:9px;background:#1e293b;overflow:hidden}#cf-load u{display:block;width:6%;height:100%;border-radius:9px;background:#10b981;transition:width .4s}#cf-load button{padding:10px 20px;border:0;border-radius:10px;background:#10b981;color:#04261a;font:600 14px Inter,sans-serif;cursor:pointer}</style></head>
+<style>html,body{margin:0;background:#0b1220;color:#e2e8f0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}#cf-load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}#cf-load b{font-size:20px}#cf-load p{margin:0;max-width:340px;font-size:14px;line-height:1.5;color:#94a3b8}#cf-load i{display:block;width:180px;height:4px;border-radius:9px;background:#1e293b;overflow:hidden}#cf-load u{display:block;width:6%;height:100%;border-radius:9px;background:#10b981;transition:width .4s}#cf-load button,#cf-load a{padding:10px 20px;border:0;border-radius:10px;background:#10b981;color:#04261a;font:600 14px Inter,sans-serif;text-decoration:none;cursor:pointer}</style></head>
 <body><div id="root"></div>
 <div id="cf-load"><b>Capital Friends</b><p id="cf-say">Opening your app&hellip;</p><i><u id="cf-bar"></u></i></div>
 <script>
 (function () {
   // filled in by the script (AppPage.js): who opened the page, this build's name, and in how many pieces the app comes
-  var ME = {{ME}}, BUILD = {{BUILD}}, PARTS = {{PARTS}};
+  var ME = {{ME}}, BUILD = {{BUILD}}, PARTS = {{PARTS}}, INSIDE = {{INSIDE}}, COPY = 'https://jagadeeshkmanne.github.io';
   var $ = function (id) { return document.getElementById(id); }, app = null, token = null, got = 0;
 
   // Safari keeps nothing for a page inside another one, and throws: then it is kept while the page is open
@@ -53,6 +53,7 @@
     var d = document.createElement('div'); d.id = 'root'; document.body.prepend(d); window.__cfHere = null; go('/dashboard'); start();
   };
   window.__cfBye = function () {
+    if (INSIDE) { window.top.postMessage('cf-bye', COPY); return; }   // the page around goes to its home page
     try { window.__cfRoot.unmount(); } catch (e) { /* it was not up */ }
     $('cf-load').hidden = false; $('cf-load').style.display = ''; $('cf-load').innerHTML = '<b>You are signed out</b><p>Your data stays in your own Google Drive. You can close this page. To use another Google account, sign out of Google in this browser first.</p>';
     var b = document.createElement('button'); b.textContent = 'Open the app again'; b.onclick = function () { b.disabled = true; newToken().then(function () { seed(); window.__cfReload(); }); }; $('cf-load').append(b);
@@ -110,6 +111,25 @@
       run('apiRouter', { action: 'auth:me', params: {}, userName: ME.name }).then(function (r) { if (!r || !r.success) throw new Error((r && r.error) || 'The sheet could not be made.'); ME.sheetId = r.data.spreadsheetId; ME.role = r.data.role; ME.name = r.data.name || ME.name; open(); }).catch(fail);
     };
   }
-  begin();
+
+  // ── ?in=gh: the copy of the site at GitHub shows this page inside its own. Before anything is shown, this page makes sure that it is really that one
+  // around it: the question is sent only to that address, and only an answer from there counts. Any other website gets a line of text, and no data ──
+  function inside() {
+    var around = window.top, a = location.ancestorOrigins, outer = a && a.length ? a[a.length - 1] : '', times = 0, timer;
+    function on(e) { if (e.source === around && e.origin === COPY && e.data === 'cf-yes') { end(); begin(); } }
+    function end() { clearInterval(timer); window.removeEventListener('message', on); }
+    function ask() { if (++times > 30) { end(); other(); } else around.postMessage('cf-hello', COPY); }
+    if (outer === 'https://script.google.com') return signedIn();   // nothing around it: the person has just signed in on Google's own pages
+    if (outer && outer !== COPY) return other();
+    window.addEventListener('message', on); timer = setInterval(ask, 300); ask();
+  }
+  function say(title, text, link, to, target) {
+    $('cf-bar').parentNode.style.display = 'none'; document.querySelector('#cf-load b').textContent = title; $('cf-say').textContent = text;
+    var l = document.createElement('a'); l.textContent = link; l.href = to; l.target = target; $('cf-load').append(l);
+  }
+  function signedIn() { say('You are signed in', ME.email, 'Continue to your app', COPY + '/app/#in', '_top'); }
+  function other() { say('Capital Friends', 'The app does not open inside this website.', 'Open it on its own page', COPY + '/app/', '_blank'); }
+
+  if (INSIDE) inside(); else begin();
 })();
 </script></body></html>

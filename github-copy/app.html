@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capital Friends</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b1220">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@700;800&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark }
+  html, body { margin: 0; height: 100%; background: #0b1220; color: #e2e8f0; font: 14px/1.55 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif }
+  [hidden] { display: none !important }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; border: 0; opacity: 0; pointer-events: none }
+  iframe.on { opacity: 1; pointer-events: auto }
+  main { box-sizing: border-box; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 20px; text-align: center }
+  main img { height: 52px; width: auto }
+  h1 { margin: 0; font: 700 21px/1.2 Poppins, Inter, sans-serif; letter-spacing: -.01em } h1 b { font-weight: 800; color: #34d399 }
+  p { margin: 0; max-width: 330px; color: #94a3b8 }
+  .bar { width: 180px; height: 4px; border-radius: 9px; background: #1e293b; overflow: hidden }
+  .bar::before { content: ""; display: block; width: 40%; height: 100%; border-radius: 9px; background: #10b981; animation: go 1.3s ease-in-out infinite }
+  @keyframes go { from { transform: translateX(-100%) } to { transform: translateX(250%) } }
+  @media (prefers-reduced-motion: reduce) { .bar::before { animation: none; width: 100%; opacity: .6 } }
+  #ask { display: flex; flex-direction: column; align-items: center; gap: 14px }
+  .g { display: inline-flex; align-items: center; gap: 11px; padding: 12px 22px; border-radius: 10px; background: #fff; color: #1f2937; font-weight: 600; text-decoration: none }
+  .g:hover { background: #f1f5f9 } .g:focus-visible { outline: 3px solid #34d399; outline-offset: 2px }
+  small { max-width: 330px; font-size: 12.5px; color: #7c8aa0 } small a { color: #a7f3d0 }
+</style>
+</head>
+<body>
+<main id="card">
+  <img src="/logo-mark.png" alt="">
+  <h1>Capital <b>Friends</b></h1>
+  <p id="say">Opening your app&hellip;</p>
+  <div class="bar" id="bar"></div>
+  <div id="ask" hidden>
+    <a class="g" id="go" href="https://script.google.com/macros/s/{{ID}}/exec?in=gh"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>Continue with Google</a>
+    <small>The same app as capitalfriends.in, by the same person. Your data stays in your own Google Drive. <a href="https://github.com/jagadeeshkmanne/jagadeeshkmanne.github.io#readme">Why two addresses?</a></small>
+  </div>
+</main>
+<script>
+// The app on the free GitHub address. deploy.sh puts this page at /app of the repo jagadeeshkmanne.github.io, with the script's own link in place of {{ID}}.
+//
+// The app is the one on the Google link (script-app/), shown inside this page. Google asks who it is on its own pages, and those never open inside another
+// page: so the first time the person goes there and comes back, and after that the app opens here by itself. Chrome, Edge and the other browsers made from
+// Chrome can do that, on a computer and on Android. Safari (every browser on an iPhone) and Firefox do not let a page inside another one see who is signed
+// in to Google: they go to the Google link itself.
+(function () {
+  var APP = document.getElementById('go').href.split('?')[0], $ = function (id) { return document.getElementById(id); };
+  var back = location.hash === '#in';   // the person comes from Google's pages, signed in
+  var get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
+  var WEEK = 6048e5, outside = Date.now() - (+get('cf_outside') || 0) < WEEK;   // it did not work in this browser a short while ago
+  if (!navigator.userAgentData || (outside && !back)) { location.replace(APP); return; }
+  if (back) history.replaceState(null, '', location.pathname);
+
+  var known = get('cf_inside') === '1', open = false, timer, frame = document.createElement('iframe');
+  frame.title = 'Capital Friends'; frame.allow = 'clipboard-read *; clipboard-write *; fullscreen *; web-share *'; frame.src = APP + '?in=gh';
+  // the page inside says hello when it is there; when Google shows something else (its sign-in), nothing comes
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/[\w-]+\.googleusercontent\.com$/.test(e.origin)) return;   // where Google keeps the pages of scripts
+    if (e.data === 'cf-hello') { e.source.postMessage('cf-yes', e.origin); show(); }
+    if (e.data === 'cf-bye') location.href = '/';
+  });
+  function show() {
+    if (open) return;
+    open = true; clearTimeout(timer); set('cf_inside', '1'); set('cf_outside', '0'); $('card').hidden = true; frame.className = 'on'; frame.focus();
+  }
+  function late() {
+    if (open) return;
+    if (back) { set('cf_outside', String(Date.now())); location.replace(APP); return; }   // signed in, and still not here: this browser keeps it apart
+    $('say').textContent = 'Sign in with Google once. After that, the app opens here by itself.'; $('bar').hidden = true; $('ask').hidden = false;
+  }
+  frame.onload = function () { clearTimeout(timer); timer = setTimeout(late, back || known ? 9000 : 3000); };
+  timer = setTimeout(late, back || known ? 25000 : 9000);
+  document.body.append(frame);
+})();
+</script>
+<noscript><p style="position:fixed;left:0;right:0;bottom:24px;margin:auto">Please turn on JavaScript, or open <a style="color:#a7f3d0" href="https://capitalfriends.in">capitalfriends.in</a>.</p></noscript>
+</body>
+</html>
