@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <script>document.documentElement.setAttribute('data-theme','dark')</script>
+    <!-- Only on the copy at the free GitHub address: who is signed in there goes straight to the app (github-copy/app.html), as on capitalfriends.in -->
+    <script>if(/\.github\.io$/.test(location.hostname)&&location.pathname==='/'){try{if(localStorage.getItem('cf_inside')==='1')location.replace('/app/')}catch(e){}}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0a0f1f" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -45,11 +47,11 @@
     </script>
   <script>window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__cfInstall=e;window.dispatchEvent(new Event('cf-install-ready'))})</script>
     <script>if('serviceWorker' in navigator&&'production'==='production'&&!/\.github\.io$/.test(location.hostname)){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}</script>
-    <script type="module" crossorigin src="/assets/main-DdjoaxRM.js"></script>
+    <script type="module" crossorigin src="/assets/main-3OmnMde7.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/react-DFY-2Nnz.js">
-    <link rel="modulepreload" crossorigin href="/assets/useBudget-Bs865QCk.js">
+    <link rel="modulepreload" crossorigin href="/assets/useBudget-Cyh7ASFs.js">
     <link rel="stylesheet" crossorigin href="/assets/useBudget-DB5GOKpk.css">
-    <link rel="stylesheet" crossorigin href="/assets/main-CdkcmE-9.css">
+    <link rel="stylesheet" crossorigin href="/assets/main-PKRhTvS3.css">
   </head>
   <body style="margin:0;padding:0;background:#f8fafc">
     <!-- Signed-in users: hide the static landing copy (kept for Google and first-time visitors) until the app replaces it,

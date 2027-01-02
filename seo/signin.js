@@ -6,6 +6,13 @@
 (function () {
   var signed = /\bsigned\b/.test(document.documentElement.className)
   if (signed) return
+  // the copy of the site on the free GitHub address (deploy.sh): Google allows this sign-in only on capitalfriends.in, so there every button opens that
+  // copy's own page for the app (github-copy/app.html)
+  if (/\.github\.io$/.test(location.hostname)) {
+    window.cfSignIn = function () { location.href = '/app/'; return true }
+    Array.prototype.forEach.call(document.querySelectorAll('a[data-app]'), function (a) { a.href = '/app/' })
+    return
+  }
   var client = null, busy = false
 
   function store(r) {
